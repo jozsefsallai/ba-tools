@@ -25,6 +25,14 @@ export const SPRITE_VARIANT_OVERRIDES: Record<string, SpriteVariantOverride> = {
     family: null,
   },
 
+  // Kisaki disguised as other characters
+  cook_genbustore_sg: {
+    family: null,
+  },
+  np0121: {
+    family: null,
+  },
+
   // The barrel Saki and Miyako hide in
   np0018: {
     family: null,

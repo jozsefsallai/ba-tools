@@ -161,6 +161,12 @@ function getFramedStyle({ focusX, aspect }: SpriteFraming): CSSProperties {
   };
 }
 
+function slideWidth(scroller: HTMLElement) {
+  return scroller.children.length > 0
+    ? scroller.scrollWidth / scroller.children.length
+    : scroller.clientWidth;
+}
+
 const OVERLAY_CLASS =
   "opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100";
 
@@ -322,7 +328,7 @@ export function StudentSpriteCarousel({
 
       const clamped = Math.min(Math.max(target, 0), total - 1);
       scroller.scrollTo({
-        left: clamped * scroller.clientWidth,
+        left: clamped * slideWidth(scroller),
         behavior,
       });
     },
@@ -372,11 +378,12 @@ export function StudentSpriteCarousel({
 
   function handleScroll() {
     const scroller = scrollerRef.current;
-    if (!scroller || scroller.clientWidth === 0) {
+    const width = scroller ? slideWidth(scroller) : 0;
+    if (!scroller || width === 0) {
       return;
     }
 
-    setIndex(Math.round(scroller.scrollLeft / scroller.clientWidth));
+    setIndex(Math.round(scroller.scrollLeft / width));
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -431,8 +438,9 @@ export function StudentSpriteCarousel({
     scroller.releasePointerCapture(event.pointerId);
 
     const delta = drag.startX - event.clientX;
-    const startIndex = Math.round(drag.startScroll / scroller.clientWidth);
-    const threshold = scroller.clientWidth * 0.15;
+    const width = slideWidth(scroller);
+    const startIndex = Math.round(drag.startScroll / width);
+    const threshold = width * 0.15;
 
     if (delta > threshold) {
       scrollToIndex(startIndex + 1);
@@ -466,7 +474,7 @@ export function StudentSpriteCarousel({
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         className={cn(
-          "flex h-full overflow-x-auto overscroll-x-contain outline-none transition duration-300 ease-out motion-reduce:transition-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+          "flex h-full w-[round(down,100%,1px)] overflow-x-auto overscroll-x-contain outline-none transition duration-300 ease-out motion-reduce:transition-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
           isDragging ? "cursor-grabbing select-none" : "snap-x snap-mandatory",
           total > 1 && !isDragging && "cursor-grab",
           isGalleryOpen && "scale-90 opacity-0",
