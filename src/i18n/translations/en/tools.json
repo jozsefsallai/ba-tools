@@ -478,10 +478,20 @@
       "video": "Video",
       "videoProgress": "{percent}%"
     },
+    "share": {
+      "start": "Share your screen",
+      "stop": "Stop sharing",
+      "name": "Shared screen",
+      "description": "Or share the game's window and scroll through the lists. Items are read as they come into view.",
+      "live": "Scroll through the Items and Equipment lists in the game. Counts fill in as they're read. Stop screensharing to stop the scan.",
+      "keepVisible": "Keep this page visible while sharing (for example, next to the game): your browser stops reading the screen while it's hidden.",
+      "failed": "Your screen couldn't be shared."
+    },
     "label": {
       "screenshot": "screenshot {number}",
       "frame": "video {number} at {time}",
-      "frameName": "{name} at {time}"
+      "frameName": "{name} at {time}",
+      "screenFrame": "shared screen {number} at {time}"
     },
     "missing": {
       "between": "Between {previous} and {next}, which don't connect",

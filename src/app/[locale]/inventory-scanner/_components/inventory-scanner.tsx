@@ -26,6 +26,7 @@ import {
   type Edits,
   formatVideoTime,
   type InventoryEntry,
+  isLive,
   isVideoFile,
   type ScreenshotState,
   type Upload,
@@ -39,6 +40,7 @@ import type { ItemIconCatalog } from "@/lib/inventory-scan/catalog-format";
 import { InventoryScanClient } from "@/lib/inventory-scan/client";
 import { type MissingSpot, mergeScreenshots } from "@/lib/inventory-scan/merge";
 import { SCAN_GROUPS, type ScopedItem } from "@/lib/inventory-scan/scope";
+import { readScreenFrames, requestScreen } from "@/lib/inventory-scan/screen";
 import {
   readVideoFrames,
   UnsupportedVideoError,
@@ -104,6 +106,8 @@ export function InventoryScanner({ items }: { items: ScopedItem[] }) {
   const client = useRef<InventoryScanClient | null>(null);
   const urls = useRef(new Set<string>());
   const readers = useRef(new Map<string, AbortController>());
+  // Ends the reading of a shared screen without discarding it
+  const stops = useRef(new Map<string, AbortController>());
   const nextOrder = useRef(0);
 
   useEffect(() => {
@@ -180,51 +184,65 @@ export function InventoryScanner({ items }: { items: ScopedItem[] }) {
     frameFlush.current ??= setTimeout(flushFrames, FRAME_BATCH_DELAY);
   }
 
-  async function readVideo({ id, file, order }: VideoState) {
+  async function readVideo({ id, name, source, order }: VideoState) {
     client.current ??= new InventoryScanClient();
     const scanner = client.current;
     const reader = new AbortController();
+    const stop = new AbortController();
     readers.current.set(id, reader);
+    stops.current.set(id, stop);
 
-    try {
-      setCatalog(await scanner.load());
+    const onFrame = async (frame: ImageBitmap, time: number) => {
+      const result = await scanner.scan(frame, {
+        keepImage: true,
+      });
 
-      await readVideoFrames(file, {
-        signal: reader.signal,
-        onProgress: (progress) =>
-          updateVideo(id, {
-            progress,
-          }),
-        onFrame: async (frame, time) => {
-          const result = await scanner.scan(frame, {
-            keepImage: true,
-          });
+      if (!result.screenshot || !result.image || reader.signal.aborted) {
+        return;
+      }
 
-          if (!result.screenshot || !result.image || reader.signal.aborted) {
-            return;
-          }
+      const url = URL.createObjectURL(result.image);
+      urls.current.add(url);
 
-          const url = URL.createObjectURL(result.image);
-          urls.current.add(url);
-
-          queueFrame({
-            id: uuid(),
-            file: result.image as Blob,
-            name: t("tools.inventoryScanner.label.frameName", {
-              name: file.name,
-              time: formatVideoTime(time),
-            }),
-            url,
-            status: "done",
-            result,
-            order,
-            video: {
-              upload: id,
-              time,
-            },
-          });
+      queueFrame({
+        id: uuid(),
+        file: result.image as Blob,
+        name: t("tools.inventoryScanner.label.frameName", {
+          name,
+          time: formatVideoTime(time),
+        }),
+        url,
+        status: "done",
+        result,
+        order,
+        video: {
+          upload: id,
+          time,
         },
       });
+    };
+
+    try {
+      if (source.kind === "file") {
+        setCatalog(await scanner.load());
+
+        await readVideoFrames(source.file, {
+          signal: reader.signal,
+          onProgress: (progress) =>
+            updateVideo(id, {
+              progress,
+            }),
+          onFrame,
+        });
+      } else {
+        scanner.load().then(setCatalog, () => {});
+
+        await readScreenFrames(source.stream, {
+          signal: reader.signal,
+          stop: stop.signal,
+          onFrame,
+        });
+      }
 
       flushFrames();
       updateVideo(id, {
@@ -243,6 +261,67 @@ export function InventoryScanner({ items }: { items: ScopedItem[] }) {
       });
     } finally {
       readers.current.delete(id);
+      stops.current.delete(id);
+
+      if (source.kind === "screen") {
+        for (const track of source.stream.getTracks()) {
+          track.stop();
+        }
+      }
+    }
+  }
+
+  async function shareScreen() {
+    if (uploads.length >= MAX_UPLOADS) {
+      toast.error(
+        t("tools.inventoryScanner.input.tooMany", {
+          max: MAX_UPLOADS,
+        }),
+      );
+      return;
+    }
+
+    let stream: MediaStream;
+
+    try {
+      stream = await requestScreen();
+    } catch (error) {
+      // Closing the picker is a NotAllowedError too
+      if (
+        !(error instanceof DOMException && error.name === "NotAllowedError")
+      ) {
+        console.error(error);
+        toast.error(t("tools.inventoryScanner.share.failed"));
+      }
+
+      return;
+    }
+
+    const video: VideoState = {
+      id: uuid(),
+      name: t("tools.inventoryScanner.share.name"),
+      source: {
+        kind: "screen",
+        stream,
+      },
+      order: nextOrder.current++,
+      status: "reading",
+      progress: 0,
+    };
+
+    setVideos((current) => [
+      ...current,
+      video,
+    ]);
+
+    void readVideo(video);
+  }
+
+  function stopSharing() {
+    for (const video of videos) {
+      if (isLive(video)) {
+        stops.current.get(video.id)?.abort();
+      }
     }
   }
 
@@ -291,8 +370,12 @@ export function InventoryScanner({ items }: { items: ScopedItem[] }) {
       if (isVideoFile(file)) {
         addedVideos.push({
           id: uuid(),
-          file,
-          url,
+          name: file.name,
+          source: {
+            kind: "file",
+            file,
+            url,
+          },
           order,
           status: "reading",
           progress: 0,
@@ -330,9 +413,18 @@ export function InventoryScanner({ items }: { items: ScopedItem[] }) {
   }
 
   function release(removed: (ScreenshotState | VideoState)[]) {
-    for (const { url } of removed) {
-      URL.revokeObjectURL(url);
-      urls.current.delete(url);
+    for (const upload of removed) {
+      const url =
+        "url" in upload
+          ? upload.url
+          : upload.source.kind === "file"
+            ? upload.source.url
+            : null;
+
+      if (url) {
+        URL.revokeObjectURL(url);
+        urls.current.delete(url);
+      }
     }
   }
 
@@ -406,17 +498,28 @@ export function InventoryScanner({ items }: { items: ScopedItem[] }) {
       (video): Upload => ({
         kind: "video",
         ...video,
+        lastFrame:
+          screenshots.findLast(({ video: frame }) => frame?.upload === video.id)
+            ?.url ?? null,
       }),
     ),
   ].sort((a, b) => a.order - b.order);
 
-  const pending =
-    screenshots.filter(({ status }) => status === "queued").length +
-    videos.filter(({ status }) => status === "reading").length;
+  const live = videos.some(isLive);
+
+  const batch = uploads.filter(
+    (upload) => upload.kind !== "video" || upload.source.kind === "file",
+  );
+
+  const pending = batch.filter((upload) =>
+    upload.kind === "video"
+      ? upload.status === "reading"
+      : upload.status === "queued",
+  ).length;
   const finished = pending === 0 && screenshots.length > 0;
 
   // Progress of all uploads, with videos counting by how far they've been read
-  const progress = uploads.reduce(
+  const progress = batch.reduce(
     (total, upload) =>
       total +
       (upload.kind === "video"
@@ -440,11 +543,19 @@ export function InventoryScanner({ items }: { items: ScopedItem[] }) {
     const upload = screenshot.video?.upload ?? screenshot.id;
     const number = uploads.findIndex(({ id }) => id === upload) + 1;
 
+    const screen =
+      videos.find(({ id }) => id === upload)?.source.kind === "screen";
+
     return screenshot.video
-      ? t("tools.inventoryScanner.label.frame", {
-          number,
-          time: formatVideoTime(screenshot.video.time),
-        })
+      ? t(
+          screen
+            ? "tools.inventoryScanner.label.screenFrame"
+            : "tools.inventoryScanner.label.frame",
+          {
+            number,
+            time: formatVideoTime(screenshot.video.time),
+          },
+        )
       : t("tools.inventoryScanner.label.screenshot", {
           number,
         });
@@ -518,7 +629,7 @@ export function InventoryScanner({ items }: { items: ScopedItem[] }) {
   const scanTrackedRef = useRef(false);
 
   useEffect(() => {
-    if (!inventory) {
+    if (!inventory || live) {
       scanTrackedRef.current = false;
       return;
     }
@@ -531,7 +642,10 @@ export function InventoryScanner({ items }: { items: ScopedItem[] }) {
 
     track("inventory_scan_completed", {
       screenshot_count: screenshots.filter(({ video }) => !video).length,
-      video_count: videos.length,
+      video_count: videos.filter(({ source }) => source.kind === "file").length,
+      screen_share_count: videos.filter(
+        ({ source }) => source.kind === "screen",
+      ).length,
       frame_count: screenshots.filter(({ video }) => video).length,
       failed_count: failed,
       failed_video_count: failedVideos.length,
@@ -543,6 +657,7 @@ export function InventoryScanner({ items }: { items: ScopedItem[] }) {
     });
   }, [
     inventory,
+    live,
     screenshots,
     videos,
     failed,
@@ -588,6 +703,8 @@ export function InventoryScanner({ items }: { items: ScopedItem[] }) {
     <ScreenshotInput
       uploads={uploads}
       onAdd={add}
+      onShare={shareScreen}
+      onStopSharing={stopSharing}
       onView={viewUpload}
       onRemove={remove}
       onClear={clear}
@@ -610,11 +727,11 @@ export function InventoryScanner({ items }: { items: ScopedItem[] }) {
 
         {pending > 0 && (
           <div className="flex flex-col gap-2">
-            <Progress value={(progress / uploads.length) * 100} />
+            <Progress value={(progress / batch.length) * 100} />
             <p className="text-muted-foreground text-sm tabular-nums">
               {t("tools.inventoryScanner.input.progress", {
                 done: Math.floor(progress),
-                total: uploads.length,
+                total: batch.length,
               })}
             </p>
           </div>
@@ -664,7 +781,7 @@ export function InventoryScanner({ items }: { items: ScopedItem[] }) {
               <ul className="flex flex-col gap-1">
                 {failedVideos.map(({ video, problem }) => (
                   <li key={video.id}>
-                    <span className="font-medium">{video.file.name}</span>
+                    <span className="font-medium">{video.name}</span>
                     {": "}
                     {t(`tools.inventoryScanner.warnings.video.${problem}`)}
                   </li>
@@ -674,7 +791,7 @@ export function InventoryScanner({ items }: { items: ScopedItem[] }) {
           </Alert>
         )}
 
-        {nothingSupported && (
+        {!live && nothingSupported && (
           <Alert>
             <TriangleAlertIcon />
 
@@ -692,7 +809,7 @@ export function InventoryScanner({ items }: { items: ScopedItem[] }) {
           </Alert>
         )}
 
-        {inventory && !inventory.defaultOrder && (
+        {!live && inventory && !inventory.defaultOrder && (
           <Alert>
             <TriangleAlertIcon />
 
@@ -706,76 +823,81 @@ export function InventoryScanner({ items }: { items: ScopedItem[] }) {
           </Alert>
         )}
 
-        {inventory?.defaultOrder && !nothingSupported && unknown.length > 0 && (
-          <Alert>
-            <TriangleAlertIcon />
+        {!live &&
+          inventory?.defaultOrder &&
+          !nothingSupported &&
+          unknown.length > 0 && (
+            <Alert>
+              <TriangleAlertIcon />
 
-            <AlertTitle>
-              {t("tools.inventoryScanner.warnings.unknown.title", {
-                count: unknown.length,
-              })}
-            </AlertTitle>
+              <AlertTitle>
+                {t("tools.inventoryScanner.warnings.unknown.title", {
+                  count: unknown.length,
+                })}
+              </AlertTitle>
 
-            <AlertDescription>
-              <p>{t("tools.inventoryScanner.warnings.unknown.description")}</p>
+              <AlertDescription>
+                <p>
+                  {t("tools.inventoryScanner.warnings.unknown.description")}
+                </p>
 
-              <ul className="mt-1 flex w-full flex-col gap-2">
-                {missingSpots(unknown).map(({ spot, entries: missed }) => (
-                  <li
-                    key={`${spot.previous}:${spot.next}`}
-                    className="flex flex-col gap-1"
-                  >
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <span className="text-foreground font-medium">
-                        {missingText(missingT, spot, label)}
-                      </span>
+                <ul className="mt-1 flex w-full flex-col gap-2">
+                  {missingSpots(unknown).map(({ spot, entries: missed }) => (
+                    <li
+                      key={`${spot.previous}:${spot.next}`}
+                      className="flex flex-col gap-1"
+                    >
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <span className="text-foreground font-medium">
+                          {missingText(missingT, spot, label)}
+                        </span>
 
-                      {spot.previous !== null && (
-                        <Button
-                          variant="link"
-                          size="sm"
-                          className="h-auto p-0"
-                          onClick={() => viewScreenshot(spot.previous)}
-                        >
-                          {t("tools.inventoryScanner.missing.show", {
-                            name: label(spot.previous as number),
+                        {spot.previous !== null && (
+                          <Button
+                            variant="link"
+                            size="sm"
+                            className="h-auto p-0"
+                            onClick={() => viewScreenshot(spot.previous)}
+                          >
+                            {t("tools.inventoryScanner.missing.show", {
+                              name: label(spot.previous as number),
+                            })}
+                          </Button>
+                        )}
+
+                        {spot.next !== null && (
+                          <Button
+                            variant="link"
+                            size="sm"
+                            className="h-auto p-0"
+                            onClick={() => viewScreenshot(spot.next)}
+                          >
+                            {t("tools.inventoryScanner.missing.show", {
+                              name: label(spot.next as number),
+                            })}
+                          </Button>
+                        )}
+                      </div>
+
+                      <p>
+                        {missed
+                          .slice(0, MAX_LISTED_UNKNOWN)
+                          .map((entry) => itemName(entry, locale))
+                          .join(", ")}
+
+                        {missed.length > MAX_LISTED_UNKNOWN &&
+                          t("tools.inventoryScanner.missing.more", {
+                            count: missed.length - MAX_LISTED_UNKNOWN,
                           })}
-                        </Button>
-                      )}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              </AlertDescription>
+            </Alert>
+          )}
 
-                      {spot.next !== null && (
-                        <Button
-                          variant="link"
-                          size="sm"
-                          className="h-auto p-0"
-                          onClick={() => viewScreenshot(spot.next)}
-                        >
-                          {t("tools.inventoryScanner.missing.show", {
-                            name: label(spot.next as number),
-                          })}
-                        </Button>
-                      )}
-                    </div>
-
-                    <p>
-                      {missed
-                        .slice(0, MAX_LISTED_UNKNOWN)
-                        .map((entry) => itemName(entry, locale))
-                        .join(", ")}
-
-                      {missed.length > MAX_LISTED_UNKNOWN &&
-                        t("tools.inventoryScanner.missing.more", {
-                          count: missed.length - MAX_LISTED_UNKNOWN,
-                        })}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            </AlertDescription>
-          </Alert>
-        )}
-
-        {inventory && toCheck.length > 0 && (
+        {!live && inventory && toCheck.length > 0 && (
           <CheckList
             entries={toCheck}
             screenshots={screenshots}

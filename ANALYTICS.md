@@ -136,7 +136,7 @@ Screenshots and recordings are read in your browser and never uploaded. Only the
 
 | Event                      | When                                          | Properties                                                                                                                                                                  | Used for                                           |
 | -------------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| `inventory_scan_completed` | A batch of screenshots or recordings is read  | `screenshot_count`; `video_count`; `frame_count`; `failed_count`; `failed_video_count`; `item_count`; `recognized_count`; `to_check_count`; `unknown_count`; `read_nothing` | How accurate the scanner is, and which inputs fail |
+| `inventory_scan_completed` | A batch of screenshots or recordings is read, or screen sharing stops | `screenshot_count`; `video_count`; `screen_share_count`; `frame_count`; `failed_count`; `failed_video_count`; `item_count`; `recognized_count`; `to_check_count`; `unknown_count`; `read_nothing` | How accurate the scanner is, and which inputs fail |
 | `inventory_scan_exported`  | You download or copy the result for a planner | `exporter` (e.g. `justin-planner`); `method` (`download`/`copy`); `item_count`; `supported_count`                                                                           | Which planners to support                          |
 
 ### Missions

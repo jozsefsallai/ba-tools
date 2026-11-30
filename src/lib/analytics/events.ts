@@ -309,6 +309,7 @@ export interface AnalyticsEvents {
   inventory_scan_completed: {
     screenshot_count: number;
     video_count: number;
+    screen_share_count: number;
     frame_count: number;
     failed_count: number;
     failed_video_count: number;

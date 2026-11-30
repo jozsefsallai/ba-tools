@@ -56,6 +56,18 @@ export type ChangelogItemData = {
 
 export const CHANGELOG: ChangelogItemData[] = [
   {
+    date: "November 30, 2026",
+    features: [
+      {
+        scope: CHANGELOG_SCOPES.inventoryScanner,
+        description:
+          "Added ability to scan your inventory by screensharing your game window (desktop only).",
+      },
+    ],
+    changes: [],
+    fixes: [],
+  },
+  {
     date: "November 28, 2026",
     features: [
       {

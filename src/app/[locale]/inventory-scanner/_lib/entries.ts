@@ -24,13 +24,24 @@ export type ScreenshotState = {
   };
 };
 
+/** A screen recording, or a shared screen read while it's shared. */
 export type VideoState = {
   id: string;
-  file: File;
-  url: string;
+  name: string;
+  source:
+    | {
+        kind: "file";
+        file: File;
+        url: string;
+      }
+    | {
+        kind: "screen";
+        stream: MediaStream;
+      };
   order: number;
+  /** A shared screen is "reading" until sharing stops */
   status: "reading" | "done" | "failed" | "unsupported";
-  /** How far it's been read, from 0 to 1 */
+  /** How far a recording has been read, from 0 to 1 */
   progress: number;
 };
 
@@ -41,7 +52,12 @@ export type Upload =
     } & ScreenshotState)
   | ({
       kind: "video";
+      /** The newest frame read, shown for a shared screen once it ends */
+      lastFrame: string | null;
     } & VideoState);
+
+export const isLive = (video: VideoState) =>
+  video.source.kind === "screen" && video.status === "reading";
 
 /** Some systems leave the type of recordings empty. */
 export function isVideoFile(file: File) {

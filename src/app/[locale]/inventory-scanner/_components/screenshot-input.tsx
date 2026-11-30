@@ -4,16 +4,26 @@ import {
   FilmIcon,
   ImagePlusIcon,
   LoaderCircleIcon,
+  MonitorIcon,
+  MonitorUpIcon,
   TriangleAlertIcon,
   XIcon,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import {
+  isLive,
   isVideoFile,
   type Upload,
 } from "@/app/[locale]/inventory-scanner/_lib/entries";
 import { Button } from "@/components/ui/button";
+import { canShareScreen, readsInBackground } from "@/lib/inventory-scan/screen";
 import { cn } from "@/lib/utils";
 
 const INPUT_TYPES = [
@@ -25,15 +35,84 @@ const INPUT_TYPES = [
   "video/webm",
 ];
 
+const noSubscription = () => () => {};
+
+function useCanShareScreen() {
+  return useSyncExternalStore(noSubscription, canShareScreen, () => false);
+}
+
+function LivePreview({ stream }: { stream: MediaStream }) {
+  return (
+    <video
+      ref={(video) => {
+        if (video && video.srcObject !== stream) {
+          video.srcObject = stream;
+        }
+      }}
+      autoPlay
+      muted
+      playsInline
+      className="aspect-video w-full bg-black object-contain"
+    />
+  );
+}
+
+function UploadPreview({
+  upload,
+  dimmed,
+}: {
+  upload: Upload;
+  dimmed: boolean;
+}) {
+  const className = cn(
+    "aspect-video w-full object-cover",
+    dimmed && "opacity-40",
+  );
+
+  if (upload.kind === "screenshot") {
+    return <img src={upload.url} alt="" className={className} />;
+  }
+
+  if (upload.source.kind === "file") {
+    return (
+      <video
+        src={upload.source.url}
+        muted
+        playsInline
+        preload="metadata"
+        className={cn(className, "bg-black")}
+      />
+    );
+  }
+
+  if (isLive(upload)) {
+    return <LivePreview stream={upload.source.stream} />;
+  }
+
+  if (upload.lastFrame) {
+    return <img src={upload.lastFrame} alt="" className={className} />;
+  }
+
+  return (
+    <span className="bg-muted flex aspect-video w-full items-center justify-center">
+      <MonitorIcon className="text-muted-foreground size-5" />
+    </span>
+  );
+}
+
 export function ScreenshotInput({
   uploads,
   onAdd,
+  onShare,
+  onStopSharing,
   onView,
   onRemove,
   onClear,
 }: {
   uploads: Upload[];
   onAdd: (files: File[]) => void;
+  onShare: () => void;
+  onStopSharing: () => void;
   onView: (id: string) => void;
   onRemove: (id: string) => void;
   onClear: () => void;
@@ -43,6 +122,11 @@ export function ScreenshotInput({
   const input = useRef<HTMLInputElement>(null);
 
   const [dragging, setDragging] = useState(false);
+
+  const canShare = useCanShareScreen();
+  const sharing = uploads.some(
+    (upload) => upload.kind === "video" && isLive(upload),
+  );
 
   function add(files: Iterable<File> | null | undefined) {
     const images = [
@@ -108,13 +192,48 @@ export function ScreenshotInput({
         </span>
       </button>
 
+      {canShare && (
+        <div className="flex flex-col gap-1.5">
+          {sharing ? (
+            <Button variant="outline" onClick={onStopSharing}>
+              <span
+                aria-hidden
+                className="size-2 animate-pulse rounded-full bg-red-500"
+              />
+              {t("tools.inventoryScanner.share.stop")}
+            </Button>
+          ) : (
+            <Button variant="outline" onClick={onShare}>
+              <MonitorUpIcon />
+              {t("tools.inventoryScanner.share.start")}
+            </Button>
+          )}
+
+          <p className="text-muted-foreground text-sm">
+            {sharing
+              ? t("tools.inventoryScanner.share.live")
+              : t("tools.inventoryScanner.share.description")}
+          </p>
+
+          {sharing && !readsInBackground() && (
+            <p className="text-sm font-medium">
+              {t("tools.inventoryScanner.share.keepVisible")}
+            </p>
+          )}
+        </div>
+      )}
+
       {uploads.length > 0 && (
         <div className="flex flex-col gap-2">
           <ul className="grid max-h-80 grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-1.5 overflow-y-auto">
             {uploads.map((upload, index) => {
+              const screen =
+                upload.kind === "video" && upload.source.kind === "screen";
+              const live = upload.kind === "video" && isLive(upload);
+
               const busy =
                 upload.kind === "video"
-                  ? upload.status === "reading"
+                  ? upload.status === "reading" && !live
                   : upload.status === "queued";
 
               const problem =
@@ -130,8 +249,7 @@ export function ScreenshotInput({
                       ? "tools.inventoryScanner.input.noGrid"
                       : null;
 
-              const name =
-                upload.kind === "video" ? upload.file.name : upload.name;
+              const name = upload.name;
 
               return (
                 <li
@@ -150,38 +268,31 @@ export function ScreenshotInput({
                     })}
                     className="focus-visible:ring-ring block w-full cursor-zoom-in focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
                   >
-                    {upload.kind === "video" ? (
-                      <video
-                        src={upload.url}
-                        muted
-                        playsInline
-                        preload="metadata"
-                        className={cn(
-                          "aspect-video w-full bg-black object-cover",
-                          (problem || busy) && "opacity-40",
-                        )}
-                      />
-                    ) : (
-                      <img
-                        src={upload.url}
-                        alt=""
-                        className={cn(
-                          "aspect-video w-full object-cover",
-                          (problem || busy) && "opacity-40",
-                        )}
-                      />
-                    )}
+                    <UploadPreview
+                      upload={upload}
+                      dimmed={Boolean(problem) || busy}
+                    />
                   </button>
 
                   <span
                     aria-hidden
                     className="bg-background/85 pointer-events-none absolute bottom-0.5 left-0.5 flex items-center gap-1 rounded px-1 text-xs leading-4 font-medium tabular-nums"
                   >
-                    {upload.kind === "video" && (
-                      <FilmIcon
+                    {live && (
+                      <span className="size-1.5 animate-pulse rounded-full bg-red-500" />
+                    )}
+                    {screen ? (
+                      <MonitorIcon
                         className="size-3"
-                        aria-label={t("tools.inventoryScanner.input.video")}
+                        aria-label={t("tools.inventoryScanner.share.name")}
                       />
+                    ) : (
+                      upload.kind === "video" && (
+                        <FilmIcon
+                          className="size-3"
+                          aria-label={t("tools.inventoryScanner.input.video")}
+                        />
+                      )
                     )}
                     {index + 1}
                   </span>

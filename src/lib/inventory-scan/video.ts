@@ -1,15 +1,16 @@
 /**
- * Picks the frames of a screen recording worth scanning: one whenever the list
- * has come to rest somewhere new, and one every so often while it keeps moving,
- * so that each frame overlaps the one before.
+ * Picks the frames of a screen recording or a shared screen worth scanning:
+ * one whenever the list has come to rest somewhere new, and one every so often
+ * while it keeps moving, so that each frame overlaps the one before.
  *
- * The video is played, which is much faster than seeking frame by frame. The
+ * Recordings are played, which is much faster than seeking frame by frame. The
  * browser skips frames when it's busy, though, so stretches it skipped are
- * gone back to afterwards by seeking.
+ * gone back to afterwards by seeking. A shared screen can't be gone back to, so
+ * a frame passed over while the list moved is read once the list stops.
  */
 
 // How often frames are looked at, in seconds of the video
-const SAMPLE_INTERVAL = 1 / 8;
+export const SAMPLE_INTERVAL = 1 / 8;
 
 // Longest time between scanned frames while the list keeps moving. A fast
 // swipe on a phone moves the list by more than a screen in half a second
@@ -26,7 +27,7 @@ const THUMB_HEIGHT = 40;
 const MAX_WIDTH = 2400;
 
 // Frames waiting to be scanned before the video is paused
-const MAX_PENDING = 8;
+export const MAX_PENDING = 8;
 
 const PLAYBACK_RATE = 4;
 
@@ -51,7 +52,91 @@ function difference(a: Uint8Array, b: Uint8Array) {
   return total / a.length;
 }
 
-function abortError() {
+/** A small grey copy of a frame, which frames are compared by. */
+type Thumbnail = Uint8Array;
+
+/**
+ * Decides which frames to read: a frame is read when it differs from the last
+ * one read, and either the list has stopped moving or MAX_GAP has passed.
+ */
+export class FrameSampler {
+  private context: CanvasRenderingContext2D;
+  private previous: Thumbnail | null = null;
+  private read: Thumbnail | null = null;
+  private lastRead = Number.NEGATIVE_INFINITY;
+
+  constructor() {
+    const canvas = document.createElement("canvas");
+    canvas.width = THUMB_WIDTH;
+    canvas.height = THUMB_HEIGHT;
+    const context = canvas.getContext("2d", {
+      willReadFrequently: true,
+    });
+
+    if (!context) {
+      throw new Error("Canvas rendering unavailable");
+    }
+
+    this.context = context;
+  }
+
+  thumbnail(source: CanvasImageSource): Thumbnail {
+    this.context.drawImage(source, 0, 0, THUMB_WIDTH, THUMB_HEIGHT);
+    const { data } = this.context.getImageData(0, 0, THUMB_WIDTH, THUMB_HEIGHT);
+    const grey = new Uint8Array(THUMB_WIDTH * THUMB_HEIGHT);
+
+    for (let i = 0; i < grey.length; i++) {
+      grey[i] = (data[i * 4] + data[i * 4 + 1] + data[i * 4 + 2]) / 3;
+    }
+
+    return grey;
+  }
+
+  /**
+   * "read" when the frame should be read (call accept() once it is), "moving"
+   * when it's new but the list is still moving, "unchanged" otherwise.
+   */
+  decide(grey: Thumbnail, time: number) {
+    const motion = this.previous ? difference(grey, this.previous) : 0;
+    const change = this.read
+      ? difference(grey, this.read)
+      : Number.POSITIVE_INFINITY;
+    this.previous = grey;
+
+    if (change < CHANGED) {
+      return "unchanged";
+    }
+
+    if (motion >= STILL && time - this.lastRead < MAX_GAP) {
+      return "moving";
+    }
+
+    return "read";
+  }
+
+  /** Counts a frame as read. */
+  accept(grey: Thumbnail, time: number) {
+    this.lastRead = time;
+    this.read = grey;
+  }
+}
+
+/** A copy of the frame to scan, shrunk as screenshots are. */
+export function frameBitmap(
+  source: ImageBitmapSource,
+  sourceWidth: number,
+  sourceHeight: number,
+) {
+  const scale = Math.min(1, MAX_WIDTH / sourceWidth);
+
+  return createImageBitmap(source, {
+    resizeWidth: Math.round(sourceWidth * scale),
+    resizeHeight: Math.round(sourceHeight * scale),
+    resizeQuality: "high",
+  });
+}
+
+export function abortError() {
   return new DOMException("Scan canceled", "AbortError");
 }
 
@@ -132,6 +217,28 @@ async function loadMetadata(video: HTMLVideoElement, signal: AbortSignal) {
   }
 }
 
+/**
+ * Puts a muted video on the page where it can't be seen. WebKit pauses muted
+ * videos that aren't on the page or on the screen, so the video is kept on
+ * screen, too small and faint to notice.
+ */
+export function placeUnseen(video: HTMLVideoElement) {
+  video.muted = true;
+  video.playsInline = true;
+  video.disableRemotePlayback = true;
+  Object.assign(video.style, {
+    position: "fixed",
+    left: "0",
+    top: "0",
+    width: "1px",
+    height: "1px",
+    opacity: "0.01",
+    pointerEvents: "none",
+  });
+  video.setAttribute("aria-hidden", "true");
+  document.body.append(video);
+}
+
 export async function readVideoFrames(
   file: Blob,
   {
@@ -152,35 +259,11 @@ export async function readVideoFrames(
   }
 
   const url = URL.createObjectURL(file);
-  video.muted = true;
-  video.playsInline = true;
   video.preload = "auto";
-  video.disableRemotePlayback = true;
-  // WebKit pauses muted videos that aren't on the page or on the screen, so
-  // the video is kept on screen, too small and faint to notice
-  Object.assign(video.style, {
-    position: "fixed",
-    left: "0",
-    top: "0",
-    width: "1px",
-    height: "1px",
-    opacity: "0.01",
-    pointerEvents: "none",
-  });
-  video.setAttribute("aria-hidden", "true");
-  document.body.append(video);
+  placeUnseen(video);
   video.src = url;
 
-  const thumbCanvas = document.createElement("canvas");
-  thumbCanvas.width = THUMB_WIDTH;
-  thumbCanvas.height = THUMB_HEIGHT;
-  const thumbContext = thumbCanvas.getContext("2d", {
-    willReadFrequently: true,
-  });
-
-  if (!thumbContext) {
-    throw new Error("Canvas rendering unavailable");
-  }
+  const sampler = new FrameSampler();
 
   const pending = new Set<Promise<void>>();
   // Stretches of the video that playback skipped
@@ -189,9 +272,6 @@ export async function readVideoFrames(
     number,
   ][] = [];
   let lastSample = Number.NEGATIVE_INFINITY;
-  let lastRead = Number.NEGATIVE_INFINITY;
-  let previous: Uint8Array | null = null;
-  let read: Uint8Array | null = null;
   let failure: unknown = null;
   let reportedPercent = -1;
 
@@ -219,23 +299,6 @@ export async function readVideoFrames(
     }
   };
 
-  function thumbnail() {
-    thumbContext?.drawImage(video, 0, 0, THUMB_WIDTH, THUMB_HEIGHT);
-    const { data } = (thumbContext as CanvasRenderingContext2D).getImageData(
-      0,
-      0,
-      THUMB_WIDTH,
-      THUMB_HEIGHT,
-    );
-    const grey = new Uint8Array(THUMB_WIDTH * THUMB_HEIGHT);
-
-    for (let i = 0; i < grey.length; i++) {
-      grey[i] = (data[i * 4] + data[i * 4 + 1] + data[i * 4 + 2]) / 3;
-    }
-
-    return grey;
-  }
-
   function consider(time: number) {
     if (time - lastSample < SAMPLE_INTERVAL) {
       return;
@@ -259,27 +322,16 @@ export async function readVideoFrames(
       onProgress(percent / 100);
     }
 
-    const grey = thumbnail();
-    const motion = previous ? difference(grey, previous) : 0;
-    const change = read ? difference(grey, read) : Number.POSITIVE_INFINITY;
-    previous = grey;
+    const grey = sampler.thumbnail(video);
 
-    if (change < CHANGED || (motion >= STILL && time - lastRead < MAX_GAP)) {
-      return;
+    if (sampler.decide(grey, time) === "read") {
+      sampler.accept(grey, time);
+      readFrame(time);
     }
-
-    lastRead = time;
-    read = grey;
-    readFrame(time);
   }
 
   function readFrame(time: number) {
-    const scale = Math.min(1, MAX_WIDTH / video.videoWidth);
-    const job = createImageBitmap(video, {
-      resizeWidth: Math.round(video.videoWidth * scale),
-      resizeHeight: Math.round(video.videoHeight * scale),
-      resizeQuality: "high",
-    })
+    const job = frameBitmap(video, video.videoWidth, video.videoHeight)
       .then((frame) => onFrame(frame, time))
       .catch((error) => {
         failure ??= error;
