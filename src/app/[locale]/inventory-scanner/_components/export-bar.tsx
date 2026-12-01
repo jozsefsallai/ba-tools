@@ -3,6 +3,7 @@
 import { CopyIcon, DownloadIcon, ExternalLinkIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
+import { BondExport } from "@/app/[locale]/inventory-scanner/_components/bond-export";
 import type { InventoryEntry } from "@/app/[locale]/inventory-scanner/_lib/entries";
 import { Button } from "@/components/ui/button";
 import { track } from "@/lib/analytics/posthog.client";
@@ -120,14 +121,22 @@ function Exporter({
   );
 }
 
-export function ExportBar({ entries }: { entries: InventoryEntry[] }) {
+export function ExportBar({
+  entries,
+  giftIds,
+}: {
+  entries: InventoryEntry[];
+  giftIds: ReadonlySet<number>;
+}) {
   const t = useTranslations();
 
   return (
-    <section className="flex flex-col gap-3 border-t pt-4">
+    <section className="flex flex-col gap-5 border-t pt-4">
       <h2 className="font-semibold">
         {t("tools.inventoryScanner.export.title")}
       </h2>
+
+      <BondExport entries={entries} giftIds={giftIds} />
 
       {INVENTORY_EXPORTERS.map((exporter) => (
         <Exporter key={exporter.id} exporter={exporter} entries={entries} />

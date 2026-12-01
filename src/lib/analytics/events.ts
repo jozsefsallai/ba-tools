@@ -250,6 +250,12 @@ export interface AnalyticsEvents {
     target_count: number;
   };
 
+  gift_inventory_scan_applied: {
+    gift_type_count: number;
+    gift_boxes_found: boolean;
+    into_inventory: boolean;
+  };
+
   gift_target_created: {
     student_id: string;
     current_rank: number;
@@ -307,6 +313,7 @@ export interface AnalyticsEvents {
 
   // Inventory scanner
   inventory_scan_completed: {
+    context: "scanner" | "bond";
     screenshot_count: number;
     video_count: number;
     screen_share_count: number;
@@ -322,7 +329,7 @@ export interface AnalyticsEvents {
 
   inventory_scan_exported: {
     exporter: string;
-    method: "download" | "copy";
+    method: "download" | "copy" | "inventory" | "new_inventory";
     item_count: number;
     supported_count: number;
   };

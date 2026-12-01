@@ -56,6 +56,22 @@ export type ChangelogItemData = {
 
 export const CHANGELOG: ChangelogItemData[] = [
   {
+    date: "December 1, 2026",
+    features: [
+      {
+        scope: CHANGELOG_SCOPES.inventoryScanner,
+        description: "Added ability to save scanned gifts to a gift inventory.",
+      },
+      {
+        scope: CHANGELOG_SCOPES.bondCalculator,
+        description:
+          "Added button to scan gifts from your in-game Items list into your gift inventory.",
+      },
+    ],
+    changes: [],
+    fixes: [],
+  },
+  {
     date: "November 30, 2026",
     features: [
       {

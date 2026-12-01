@@ -10,6 +10,8 @@ import { InventoryTip } from "@/app/[locale]/bond/_components/inventory-tip";
 import { DirtyStateTrackerProvider } from "@/components/providers/dirty-state-tracker-provider";
 import { HelpSheet } from "@/components/sheets/help-sheet";
 import { Button } from "@/components/ui/button";
+import { isGiftChoiceBox } from "@/lib/bond/scanned-gifts";
+import { getScanItems } from "@/lib/data/scan-items.server";
 import { db } from "@/lib/db";
 import type { Gift, Student } from "@/lib/db/client";
 import { getCardMetadata } from "@/lib/og-metadata.server";
@@ -78,6 +80,12 @@ export default async function BondPage() {
     giftMap.set(gift.id, gift);
   }
 
+  const scanItems = (await getScanItems()).filter(
+    (item) =>
+      isGiftChoiceBox(item) ||
+      (item.group === "gifts" && giftMap.has(item.itemId)),
+  );
+
   const studentsWithGifts: StudentWithGifts[] = [];
   const giftsWithStudents: GiftWithStudents[] = [];
 
@@ -138,7 +146,11 @@ export default async function BondPage() {
 
       <Suspense>
         <DirtyStateTrackerProvider loggedInOnly>
-          <BondView students={studentsWithGifts} gifts={giftsWithStudents} />
+          <BondView
+            students={studentsWithGifts}
+            gifts={giftsWithStudents}
+            scanItems={scanItems}
+          />
         </DirtyStateTrackerProvider>
       </Suspense>
     </div>

@@ -40,3 +40,13 @@ export async function getScanItems(): Promise<ScopedItem[]> {
 
   return items.flatMap((item) => scopeItem(item) ?? []);
 }
+
+export async function getBondGiftIds() {
+  const gifts = await db.gift.findMany({
+    select: {
+      id: true,
+    },
+  });
+
+  return gifts.map(({ id }) => id);
+}

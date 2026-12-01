@@ -350,6 +350,24 @@
 
     "inventoryTip": "<strong>Tip:</strong> <signIn></signIn> to save your gift inventory and bond targets.",
 
+    "scan": {
+      "button": "Scan gifts",
+      "title": "Scan gifts",
+      "description": "Fill in your gift counts from screenshots or a recording of the game's Items list.",
+      "instructions": "Open Items in the game and scroll through your gifts. The Gift Choice Box is near the top of the list, with the other consumables.",
+      "applyHint": "{count, plural, =0 {No gift counts read yet.} one {# count will be filled in.} other {# counts will be filled in.}} Gifts without a count keep the one they have.",
+      "apply": "Use these counts",
+      "applied": "Gift counts filled in from the scan.",
+      "appliedToInventory": "Gift counts filled in from the scan. Save the inventory to keep them.",
+      "confirm": {
+        "title": "Check the gift counts",
+        "description": "These counts will replace the ones in the calculator. Gifts that aren't listed keep their count.",
+        "descriptionInventory": "These counts will replace the ones in the calculator. Gifts that aren't listed keep their count. Save the inventory afterwards to keep them.",
+        "summary": "{count, plural, one {# gift} other {# gifts}}, {changed} changed",
+        "back": "Back"
+      }
+    },
+
     "remaining": {
       "title": "EXP Needed to Reach Rank {targetBond}: {expNeeded}",
       "description": "In order to go from <strong>Rank {currentBond}</strong> to <strong>Rank {targetBond}</strong>, you will need one of the following:",
@@ -554,6 +572,20 @@
       "copyFailed": "Couldn't copy to the clipboard.",
       "included": "{count} of {total} supported items will be exported.",
       "justinPlanner": "Import the file in the planner's Transfer dialog. It only changes the materials listed here, and keeps your students and targets."
+    },
+
+    "bond": {
+      "title": "Relationship Rank Calculator",
+      "description": "Saves the gift counts to one of your gift inventories. Gifts the scan has no count for keep their saved count, and your bond targets stay as they are.",
+      "included": "{count} of {total} gifts will be saved.",
+      "save": "Save to inventory",
+      "open": "Open",
+      "saved": "Gift counts saved to the inventory.",
+      "failed": "Couldn't save the gift counts.",
+      "signIn": "Sign in to save the gift counts to a gift inventory.",
+      "newName": "Scanned gifts ({date, date, medium})",
+      "confirmExisting": "These counts will be saved to {name}. Gifts that aren't listed keep their saved count, and your bond targets stay as they are.",
+      "confirmNew": "A new gift inventory, {name}, will be created with these counts."
     },
     "groups": {
       "reports": "Activity Reports",

@@ -1,6 +1,6 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import { InventoryScanner } from "@/app/[locale]/inventory-scanner/_components/inventory-scanner";
-import { getScanItems } from "@/lib/data/scan-items.server";
+import { getBondGiftIds, getScanItems } from "@/lib/data/scan-items.server";
 import { getCardMetadata } from "@/lib/og-metadata.server";
 
 export const revalidate = 86_400;
@@ -11,7 +11,10 @@ export async function generateMetadata() {
 
 export default async function InventoryScannerPage() {
   const t = await getTranslations();
-  const items = await getScanItems();
+  const [items, giftIds] = await Promise.all([
+    getScanItems(),
+    getBondGiftIds(),
+  ]);
 
   return (
     <div className="flex flex-col gap-8">
@@ -24,7 +27,7 @@ export default async function InventoryScannerPage() {
         </p>
       </div>
 
-      <InventoryScanner items={items} />
+      <InventoryScanner items={items} giftIds={giftIds} />
     </div>
   );
 }

@@ -110,6 +110,7 @@ These are sent when an action succeeds: after a save goes through, or when a dow
 | `gift_inventory_created` | You create a gift inventory               | `gift_type_count` (gift types you have); `gift_boxes_used` | How inventories are set up                                                |
 | `gift_inventory_saved`   | You save a gift inventory                 | `target_count`; `source` (`button`/`leave_prompt`)         | How often the leave-page reminder saves work                              |
 | `gift_inventory_deleted` | You delete a gift inventory               | `target_count`                                             | Usage over time                                                           |
+| `gift_inventory_scan_applied` | You fill in gift counts by scanning screenshots | `gift_type_count` (gifts read); `gift_boxes_found`; `into_inventory` (a saved inventory is open) | Whether scanning gifts saves people time |
 | `gift_target_created`    | You add a bond target                     | `student_id`; `current_rank`; `target_rank`                | Which bond ranks people aim for                                           |
 | `gift_target_deleted`    | You remove a bond target                  | `student_id` (nullable)                                    | Usage over time                                                           |
 
@@ -136,8 +137,8 @@ Screenshots and recordings are read in your browser and never uploaded. Only the
 
 | Event                      | When                                          | Properties                                                                                                                                                                  | Used for                                           |
 | -------------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| `inventory_scan_completed` | A batch of screenshots or recordings is read, or screen sharing stops | `screenshot_count`; `video_count`; `screen_share_count`; `frame_count`; `failed_count`; `failed_video_count`; `item_count`; `recognized_count`; `to_check_count`; `unknown_count`; `read_nothing` | How accurate the scanner is, and which inputs fail |
-| `inventory_scan_exported`  | You download or copy the result for a planner | `exporter` (e.g. `justin-planner`); `method` (`download`/`copy`); `item_count`; `supported_count`                                                                           | Which planners to support                          |
+| `inventory_scan_completed` | A batch of screenshots or recordings is read, or screen sharing stops | `context` (`scanner`, or `bond` for the bond calculator's gift scan); `screenshot_count`; `video_count`; `screen_share_count`; `frame_count`; `failed_count`; `failed_video_count`; `item_count`; `recognized_count`; `to_check_count`; `unknown_count`; `read_nothing` | How accurate the scanner is, and which inputs fail |
+| `inventory_scan_exported`  | You download or copy the result for a planner, or save the gifts to a gift inventory | `exporter` (e.g. `justin-planner`, or `bond`); `method` (`download`/`copy`, or `inventory`/`new_inventory`); `item_count`; `supported_count`                                                                           | Which planners to support                          |
 
 ### Missions
 

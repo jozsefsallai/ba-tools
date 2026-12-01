@@ -34,6 +34,7 @@ type ScopeRule = {
   group: ScanGroup;
   pattern: RegExp;
   tierOffset?: number;
+  category?: string;
 };
 
 // Matched against the icon's name; captures the series and the tier
@@ -70,6 +71,11 @@ const RULES: Record<ScanParcelType, ScopeRule[]> = {
     {
       group: "workbooks",
       pattern: /^Item_Icon_WorkBook_(Potential\w+)$/i,
+    },
+    {
+      group: "gifts",
+      pattern: /^Item_Icon_Favor_(Selection)$/i,
+      category: "Consumable",
     },
     {
       group: "gifts",
@@ -125,16 +131,20 @@ export function scopeItem(item: {
     return null;
   }
 
-  for (const { group, pattern, tierOffset = 0 } of RULES[parcelType]) {
+  for (const { group, pattern, tierOffset = 0, ...rule } of RULES[parcelType]) {
     const match = pattern.exec(item.iconName);
 
     if (!match) {
       continue;
     }
 
-    const category = CATEGORIES[group];
+    const category = rule.category ?? CATEGORIES[group];
 
     if (category && item.itemCategory !== category) {
+      if (rule.category) {
+        continue;
+      }
+
       return null;
     }
 

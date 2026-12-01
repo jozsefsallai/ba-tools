@@ -1,17 +1,19 @@
 "use client";
 
 import { useUser } from "@clerk/nextjs";
-import { Authenticated, useMutation } from "convex/react";
+import { Authenticated, Unauthenticated, useMutation } from "convex/react";
 import {
   AlertCircleIcon,
   ChevronsUpDownIcon,
   EditIcon,
   PlusIcon,
   SaveIcon,
+  ScanLineIcon,
   XIcon,
 } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AddBondExpDialog } from "@/app/[locale]/bond/_components/add-bond-exp-dialog";
 import { BondProgress } from "@/app/[locale]/bond/_components/bond-progress";
@@ -20,6 +22,7 @@ import { GiftBreakdown } from "@/app/[locale]/bond/_components/gift-breakdown";
 import { GiftChoiceBoxCard } from "@/app/[locale]/bond/_components/gift-choice-box-card";
 import { GiftPreferenceFilter } from "@/app/[locale]/bond/_components/gift-preference-filter";
 import { RemainingExpBreakdownCard } from "@/app/[locale]/bond/_components/remaining-exp-breakdown-card";
+import { ScanGiftsDialog } from "@/app/[locale]/bond/_components/scan-gifts-dialog";
 import type {
   BondViewProps,
   StudentWithGifts,
@@ -69,6 +72,7 @@ import {
   getRemainingExpBreakdown,
   type RemainingExpBreakdown,
 } from "@/lib/bond/progress";
+import type { ScannedGifts } from "@/lib/bond/scanned-gifts";
 import { useQueryWithStatus } from "@/lib/convex";
 import {
   type FavorTableEntry,
@@ -91,7 +95,7 @@ export type {
 type TargetAllocations = Record<Id<"giftTarget">, Record<number, number>>;
 type TargetBoxAllocations = Record<Id<"giftTarget">, number>;
 
-export function BondView({ students, gifts }: BondViewProps) {
+export function BondView({ students, gifts, scanItems }: BondViewProps) {
   const t = useTranslations();
   const { isSignedIn } = useUser();
   const { studentMap } = useStudents();
@@ -229,6 +233,37 @@ export function BondView({ students, gifts }: BondViewProps) {
     api.gifts.getOwn,
     isSignedIn ? {} : "skip",
   );
+
+  const searchParams = useSearchParams();
+  const linkedInventoryId = searchParams.get("inventory");
+  const linkedInventoryHandled = useRef(false);
+
+  useEffect(() => {
+    if (
+      !linkedInventoryId ||
+      linkedInventoryHandled.current ||
+      inventoriesQuery.status !== "success"
+    ) {
+      return;
+    }
+
+    linkedInventoryHandled.current = true;
+
+    const linked = inventoriesQuery.data?.find(
+      (inventory) => inventory._id === linkedInventoryId,
+    );
+
+    if (linked) {
+      setSelectedInventoryId(linked._id);
+      setSelectedTargetId(null);
+    }
+
+    window.history.replaceState(null, "", window.location.pathname);
+  }, [
+    linkedInventoryId,
+    inventoriesQuery.status,
+    inventoriesQuery.data,
+  ]);
 
   const inventoryQuery = useQueryWithStatus(
     api.gifts.getOwnById,
@@ -555,6 +590,36 @@ export function BondView({ students, gifts }: BondViewProps) {
         },
       }));
     }
+  }
+
+  const currentGiftCounts = {
+    gifts: giftCounts,
+    giftBoxes: giftBoxesUsed,
+    inInventory: selectedInvenetoryId !== null,
+  };
+
+  function applyScannedGifts(scanned: ScannedGifts) {
+    for (const [giftId, count] of scanned.gifts) {
+      updateCount(giftId, count);
+    }
+
+    if (scanned.giftBoxes !== null) {
+      updateGiftBoxesUsed(scanned.giftBoxes);
+    }
+
+    toast.success(
+      t(
+        selectedInvenetoryId
+          ? "tools.bond.scan.appliedToInventory"
+          : "tools.bond.scan.applied",
+      ),
+    );
+
+    track("gift_inventory_scan_applied", {
+      gift_type_count: scanned.gifts.size,
+      gift_boxes_found: scanned.giftBoxes !== null,
+      into_inventory: selectedInvenetoryId !== null,
+    });
   }
 
   function updateAllocation(
@@ -1325,6 +1390,24 @@ export function BondView({ students, gifts }: BondViewProps) {
                     </Tooltip>
 
                     <Tooltip>
+                      <ScanGiftsDialog
+                        items={scanItems}
+                        current={currentGiftCounts}
+                        onApply={applyScannedGifts}
+                      >
+                        <TooltipTrigger asChild>
+                          <Button variant="outline" disabled={busy}>
+                            <ScanLineIcon />
+                          </Button>
+                        </TooltipTrigger>
+                      </ScanGiftsDialog>
+
+                      <TooltipContent className="text-center">
+                        {t("tools.bond.scan.button")}
+                      </TooltipContent>
+                    </Tooltip>
+
+                    <Tooltip>
                       <TooltipTrigger asChild>
                         <Button
                           disabled={busy || !selectedInvenetoryId}
@@ -1487,6 +1570,21 @@ export function BondView({ students, gifts }: BondViewProps) {
               />
             </>
           )}
+
+          <Unauthenticated>
+            <div className="ml-auto">
+              <ScanGiftsDialog
+                items={scanItems}
+                current={currentGiftCounts}
+                onApply={applyScannedGifts}
+              >
+                <Button variant="outline">
+                  <ScanLineIcon />
+                  {t("tools.bond.scan.button")}
+                </Button>
+              </ScanGiftsDialog>
+            </div>
+          </Unauthenticated>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
