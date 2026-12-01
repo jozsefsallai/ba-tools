@@ -571,7 +571,12 @@
       "copied": "Copied to clipboard.",
       "copyFailed": "Couldn't copy to the clipboard.",
       "included": "{count} of {total} supported items will be exported.",
-      "justinPlanner": "Import the file in the planner's Transfer dialog. It only changes the materials listed here, and keeps your students and targets."
+      "justinPlanner": "Import the file in the planner's Transfer dialog. It only changes the materials listed here, and keeps your students and targets.",
+      "baseFileHint": "If your version of the planner can't import only materials, export your data from it first and pick that file here. The download will be your file with these materials updated. Otherwise you don't have to select a file here.",
+      "baseFile": "Update an exported file",
+      "baseFileSelected": "Updating {name}",
+      "baseFileRemove": "Don't update this file",
+      "baseFileInvalid": "This file isn't an export from the planner."
     },
 
     "bond": {

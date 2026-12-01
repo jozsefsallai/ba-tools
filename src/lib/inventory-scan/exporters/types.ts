@@ -13,4 +13,5 @@ export type InventoryExporter = {
   /** Whether the planner has a place for this item */
   supports: (item: ScopedItem) => boolean;
   export: (entries: ExportEntry[]) => string;
+  update?: (base: string, entries: ExportEntry[]) => string;
 };

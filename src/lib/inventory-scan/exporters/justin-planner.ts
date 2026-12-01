@@ -1,4 +1,7 @@
-import type { InventoryExporter } from "@/lib/inventory-scan/exporters/types";
+import type {
+  ExportEntry,
+  InventoryExporter,
+} from "@/lib/inventory-scan/exporters/types";
 import type { ScopedItem } from "@/lib/inventory-scan/scope";
 
 const WEAPON_PARTS: Record<string, string> = {
@@ -32,6 +35,24 @@ function materialKey({ group, itemId, series, tier }: ScopedItem) {
   }
 }
 
+function toMaterials(entries: ExportEntry[]) {
+  const materials: Record<string, number> = {};
+
+  for (const { item, count } of entries) {
+    const key = materialKey(item);
+
+    if (key) {
+      materials[key] = count;
+    }
+  }
+
+  return materials;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 export const justinPlannerExporter: InventoryExporter = {
   id: "justin-planner",
   name: "Justin's Planner",
@@ -39,26 +60,34 @@ export const justinPlannerExporter: InventoryExporter = {
   filename: "justin-planner-inventory.json",
   supports: (item) => materialKey(item) !== null,
   // A partial import changes only the materials it lists
-  export: (entries) => {
-    const materials: Record<string, number> = {};
-
-    for (const { item, count } of entries) {
-      const key = materialKey(item);
-
-      if (key) {
-        materials[key] = count;
-      }
-    }
-
-    return JSON.stringify(
+  export: (entries) =>
+    JSON.stringify(
       {
         exportVersion: 2,
         import_type: "partial",
         characters: [],
-        owned_materials: materials,
+        owned_materials: toMaterials(entries),
       },
       null,
       2,
-    );
+    ),
+  update: (base, entries) => {
+    const data: unknown = JSON.parse(base);
+
+    if (
+      !isRecord(data) ||
+      !Array.isArray(data.characters) ||
+      (data.owned_materials !== undefined && !isRecord(data.owned_materials))
+    ) {
+      throw new Error("Not a Justin's Planner export");
+    }
+
+    return JSON.stringify({
+      ...data,
+      owned_materials: {
+        ...data.owned_materials,
+        ...toMaterials(entries),
+      },
+    });
   },
 };

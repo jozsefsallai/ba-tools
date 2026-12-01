@@ -67,6 +67,11 @@ export const CHANGELOG: ChangelogItemData[] = [
         description:
           "Added button to scan gifts from your in-game Items list into your gift inventory.",
       },
+      {
+        scope: CHANGELOG_SCOPES.inventoryScanner,
+        description:
+          "Added option to supply an existing Justin's Planner export to the inventory scanner's exporter (for Justin's Planner forks that don't support partial imports).",
+      },
     ],
     changes: [],
     fixes: [],

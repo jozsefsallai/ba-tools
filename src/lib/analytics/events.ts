@@ -332,6 +332,7 @@ export interface AnalyticsEvents {
     method: "download" | "copy" | "inventory" | "new_inventory";
     item_count: number;
     supported_count: number;
+    updated_file?: boolean;
   };
 
   // Missions

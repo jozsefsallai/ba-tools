@@ -1,14 +1,29 @@
 "use client";
 
-import { CopyIcon, DownloadIcon, ExternalLinkIcon } from "lucide-react";
+import {
+  CopyIcon,
+  DownloadIcon,
+  ExternalLinkIcon,
+  FileJsonIcon,
+  XIcon,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { BondExport } from "@/app/[locale]/inventory-scanner/_components/bond-export";
 import type { InventoryEntry } from "@/app/[locale]/inventory-scanner/_lib/entries";
 import { Button } from "@/components/ui/button";
 import { track } from "@/lib/analytics/posthog.client";
 import { INVENTORY_EXPORTERS } from "@/lib/inventory-scan/exporters";
-import type { InventoryExporter } from "@/lib/inventory-scan/exporters/types";
+import type {
+  ExportEntry,
+  InventoryExporter,
+} from "@/lib/inventory-scan/exporters/types";
+
+type BaseFile = {
+  name: string;
+  content: string;
+};
 
 function Exporter({
   exporter,
@@ -18,6 +33,8 @@ function Exporter({
   entries: InventoryEntry[];
 }) {
   const t = useTranslations();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [baseFile, setBaseFile] = useState<BaseFile | null>(null);
 
   const supported = entries.filter(({ item }) => exporter.supports(item));
   const exported = supported.flatMap(({ item, count }) =>
@@ -37,12 +54,37 @@ function Exporter({
       method,
       item_count: exported.length,
       supported_count: supported.length,
+      updated_file: baseFile !== null,
     });
+  }
+
+  function output(entries: ExportEntry[]) {
+    return baseFile && exporter.update
+      ? exporter.update(baseFile.content, entries)
+      : exporter.export(entries);
+  }
+
+  async function pickBaseFile(file: File | undefined) {
+    if (!file || !exporter.update) {
+      return;
+    }
+
+    try {
+      const content = await file.text();
+      // Checks that the file is one the planner exported
+      exporter.update(content, []);
+      setBaseFile({
+        name: file.name,
+        content,
+      });
+    } catch {
+      toast.error(t("tools.inventoryScanner.export.baseFileInvalid"));
+    }
   }
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(exporter.export(exported));
+      await navigator.clipboard.writeText(output(exported));
       toast.success(t("tools.inventoryScanner.export.copied"));
       trackExport("copy");
     } catch {
@@ -54,7 +96,7 @@ function Exporter({
     const url = URL.createObjectURL(
       new Blob(
         [
-          exporter.export(exported),
+          output(exported),
         ],
         {
           type: "application/json",
@@ -64,7 +106,7 @@ function Exporter({
 
     const link = document.createElement("a");
     link.href = url;
-    link.download = exporter.filename;
+    link.download = baseFile?.name ?? exporter.filename;
     link.click();
     trackExport("download");
 
@@ -90,6 +132,54 @@ function Exporter({
       <p className="text-muted-foreground text-sm">
         {t("tools.inventoryScanner.export.justinPlanner")}
       </p>
+
+      {exporter.update && (
+        <div className="flex flex-col gap-2">
+          <p className="text-muted-foreground text-sm">
+            {t("tools.inventoryScanner.export.baseFileHint")}
+          </p>
+
+          {baseFile ? (
+            <div className="flex items-center gap-2 text-sm">
+              <FileJsonIcon className="text-muted-foreground size-4 shrink-0" />
+              <span className="min-w-0 truncate">
+                {t("tools.inventoryScanner.export.baseFileSelected", {
+                  name: baseFile.name,
+                })}
+              </span>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={t("tools.inventoryScanner.export.baseFileRemove")}
+                onClick={() => setBaseFile(null)}
+              >
+                <XIcon />
+              </Button>
+            </div>
+          ) : (
+            <Button
+              variant="outline"
+              size="sm"
+              className="self-start"
+              onClick={() => fileInput.current?.click()}
+            >
+              <FileJsonIcon />
+              {t("tools.inventoryScanner.export.baseFile")}
+            </Button>
+          )}
+
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            onChange={(event) => {
+              void pickBaseFile(event.target.files?.[0]);
+              event.target.value = "";
+            }}
+          />
+        </div>
+      )}
 
       <p className="text-sm tabular-nums">
         {t("tools.inventoryScanner.export.included", {
