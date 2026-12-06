@@ -2051,6 +2051,7 @@
         "loading": "Loading recollection lobby...",
         "error": "Couldn't load the recollection lobby.",
         "lobby": "Lobby {index}",
+        "lobbyLabel": "Lobby",
         "talk": "Talk {index}",
         "animation": "Animation",
         "sequence": "Lobby sequence",

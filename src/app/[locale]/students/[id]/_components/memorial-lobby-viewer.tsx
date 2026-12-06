@@ -86,7 +86,7 @@ export function MemorialLobbyViewer({
   );
   const [animations, setAnimations] = useState<MemorialLobbyAnimation[]>([]);
   const [animation, setAnimation] = useState<string | null>(null);
-  const [animationMenuOpen, setAnimationMenuOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [localShowZones, setShowZones] = useState(false);
   const showZones = showZonesProp ?? localShowZones;
   const [cursor, setCursor] = useState<"default" | "grab" | "grabbing">(
@@ -436,42 +436,79 @@ export function MemorialLobbyViewer({
           </div>
         )}
 
-        {status === "ready" && animations.length > 0 && (
+        {(lobbies.length > 1 ||
+          (status === "ready" && animations.length > 0)) && (
           <div
             // Presses on the controls shouldn't touch the student.
             onPointerDown={(event) => event.stopPropagation()}
             className={cn(
-              "absolute top-3 left-3 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100",
-              animationMenuOpen && "opacity-100",
+              "absolute top-3 left-3 flex items-center gap-1.5 transition-opacity",
+              // Out of the way while the lobby plays; nothing to hide before.
+              status === "ready" &&
+                !menuOpen &&
+                "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100",
             )}
           >
-            <Select
-              value={animation ?? SEQUENCE}
-              onValueChange={selectAnimation}
-              onOpenChange={setAnimationMenuOpen}
-            >
-              <SelectTrigger
-                className={cn(OVERLAY_BUTTON_CLASS, "h-8 w-auto max-w-48")}
-                aria-label={t("tools.students.detail.memorialLobby.animation")}
+            {lobbies.length > 1 && (
+              <Select
+                value={String(lobbyIndex)}
+                onValueChange={(value) => setLobbyIndex(Number(value))}
+                onOpenChange={setMenuOpen}
               >
-                <SelectValue />
-              </SelectTrigger>
+                <SelectTrigger
+                  className={cn(OVERLAY_BUTTON_CLASS, "h-8 w-auto")}
+                  aria-label={t(
+                    "tools.students.detail.memorialLobby.lobbyLabel",
+                  )}
+                >
+                  <SelectValue />
+                </SelectTrigger>
 
-              <SelectContent
-                // The page's body isn't shown in fullscreen.
-                container={isFullscreen ? containerRef.current : undefined}
+                <SelectContent
+                  container={isFullscreen ? containerRef.current : undefined}
+                >
+                  {lobbies.map((l, idx) => (
+                    <SelectItem key={l.id} value={String(idx)}>
+                      {t("tools.students.detail.memorialLobby.lobby", {
+                        index: idx + 1,
+                      })}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+
+            {status === "ready" && animations.length > 0 && (
+              <Select
+                value={animation ?? SEQUENCE}
+                onValueChange={selectAnimation}
+                onOpenChange={setMenuOpen}
               >
-                <SelectItem value={SEQUENCE}>
-                  {t("tools.students.detail.memorialLobby.sequence")}
-                </SelectItem>
+                <SelectTrigger
+                  className={cn(OVERLAY_BUTTON_CLASS, "h-8 w-auto max-w-48")}
+                  aria-label={t(
+                    "tools.students.detail.memorialLobby.animation",
+                  )}
+                >
+                  <SelectValue />
+                </SelectTrigger>
 
-                {animations.map((a) => (
-                  <SelectItem key={a.id} value={a.id}>
-                    {a.id}
+                <SelectContent
+                  // The page's body isn't shown in fullscreen.
+                  container={isFullscreen ? containerRef.current : undefined}
+                >
+                  <SelectItem value={SEQUENCE}>
+                    {t("tools.students.detail.memorialLobby.sequence")}
                   </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+
+                  {animations.map((a) => (
+                    <SelectItem key={a.id} value={a.id}>
+                      {a.id}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
           </div>
         )}
 
@@ -557,46 +594,21 @@ export function MemorialLobbyViewer({
           </div>
         )}
 
-      {(lobbies.length > 1 || interactions.length > 0) && (
-        <div className="flex flex-wrap items-center gap-2">
-          {lobbies.length > 1 && (
-            <Select
-              value={String(lobbyIndex)}
-              onValueChange={(value) => setLobbyIndex(Number(value))}
-            >
-              <SelectTrigger className="h-8 w-40">
-                <SelectValue />
-              </SelectTrigger>
-
-              <SelectContent>
-                {lobbies.map((l, idx) => (
-                  <SelectItem key={l.id} value={String(idx)}>
-                    {t("tools.students.detail.memorialLobby.lobby", {
-                      index: idx + 1,
-                    })}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-
-          {/* {interactions.map((interaction) => (
-            <Button
-              key={interaction.id}
-              variant="outline"
-              size="sm"
-              onClick={() =>
-                rendererRef.current?.playInteraction(interaction.id)
-              }
-            >
-              <MessageCircleIcon />
-              {t("tools.students.detail.memorialLobby.talk", {
-                index: interaction.index,
-              })}
-            </Button>
-          ))} */}
-        </div>
-      )}
+      {/* {interactions.map((interaction) => (
+        <Button
+          key={interaction.id}
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            rendererRef.current?.playInteraction(interaction.id)
+          }
+        >
+          <MessageCircleIcon />
+          {t("tools.students.detail.memorialLobby.talk", {
+            index: interaction.index,
+          })}
+        </Button>
+      ))} */}
     </div>
   );
 }
