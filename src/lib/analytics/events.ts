@@ -283,6 +283,16 @@ export interface AnalyticsEvents {
     fullscreen: boolean;
   };
 
+  memorial_lobby_video_downloaded: {
+    student_id: string;
+    lobby_index: number;
+    sequence: boolean;
+    width: number;
+    fps: number;
+    loops: number;
+    duration_ms: number;
+  };
+
   // Inventory management
   inventory_simulation_completed: {
     failed: boolean;

@@ -3,6 +3,7 @@
 import {
   CameraIcon,
   CheckIcon,
+  FilmIcon,
   LoaderCircleIcon,
   MaximizeIcon,
   // MessageCircleIcon,
@@ -13,6 +14,7 @@ import {
 import { useTranslations } from "next-intl";
 import { type PointerEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { MemorialLobbyVideoDialog } from "@/app/[locale]/students/[id]/_components/memorial-lobby-video-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -87,6 +89,11 @@ export function MemorialLobbyViewer({
   const [animations, setAnimations] = useState<MemorialLobbyAnimation[]>([]);
   const [animation, setAnimation] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [video, setVideo] = useState<{
+    open: boolean;
+    playbackLength: MemorialLobbyRenderer["playbackLength"];
+    nativeSize: MemorialLobbyRenderer["nativeSize"];
+  } | null>(null);
   const [localShowZones, setShowZones] = useState(false);
   const showZones = showZonesProp ?? localShowZones;
   const [cursor, setCursor] = useState<"default" | "grab" | "grabbing">(
@@ -255,6 +262,23 @@ export function MemorialLobbyViewer({
     setCursor("default");
     touchModeRef.current = null;
     rendererRef.current?.playAnimation(id);
+  }
+
+  function openVideoDialog() {
+    const renderer = rendererRef.current;
+    if (!renderer) {
+      return;
+    }
+
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    }
+
+    setVideo({
+      open: true,
+      playbackLength: renderer.playbackLength,
+      nativeSize: renderer.nativeSize,
+    });
   }
 
   function toggleFullscreen() {
@@ -532,6 +556,19 @@ export function MemorialLobbyViewer({
               </span>
             </Button>
 
+            <Button
+              variant="outline"
+              size="icon-sm"
+              className={OVERLAY_BUTTON_CLASS}
+              onClick={openVideoDialog}
+              title={t("tools.students.detail.memorialLobby.video.title")}
+            >
+              <FilmIcon />
+              <span className="sr-only">
+                {t("tools.students.detail.memorialLobby.video.title")}
+              </span>
+            </Button>
+
             {canFullscreen && (
               <Button
                 variant="outline"
@@ -593,6 +630,29 @@ export function MemorialLobbyViewer({
               ))}
           </div>
         )}
+
+      {video && (
+        <MemorialLobbyVideoDialog
+          open={video.open}
+          onOpenChange={(open) =>
+            setVideo((current) =>
+              current
+                ? {
+                    ...current,
+                    open,
+                  }
+                : null,
+            )
+          }
+          lobby={lobby}
+          lobbyIndex={lobbyIndex}
+          lobbyCount={lobbies.length}
+          animation={animation}
+          playbackLength={video.playbackLength}
+          nativeSize={video.nativeSize}
+          studentId={studentId}
+        />
+      )}
 
       {/* {interactions.map((interaction) => (
         <Button

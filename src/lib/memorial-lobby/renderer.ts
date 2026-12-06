@@ -1583,15 +1583,32 @@ export class MemorialLobbyRenderer {
   private activeAreaTriggered = false;
   private draggedBones = new Map<Bone, DraggedBone>();
 
-  constructor(canvas: HTMLCanvasElement, width: number, height: number) {
+  /**
+   * With `manual`, the lobby only advances through `renderFrame`, and draws
+   * at exactly `width` x `height` pixels over black, as video frames.
+   */
+  constructor(
+    canvas: HTMLCanvasElement,
+    width: number,
+    height: number,
+    {
+      manual = false,
+    }: {
+      manual?: boolean;
+    } = {},
+  ) {
     this.app = new PIXI.Application({
       view: canvas,
       width,
       height,
-      backgroundAlpha: 0,
+      backgroundAlpha: manual ? 1 : 0,
+      backgroundColor: 0x000000,
       antialias: true,
-      autoDensity: true,
-      resolution: Math.min(window.devicePixelRatio || 1, 2),
+      autoDensity: !manual,
+      autoStart: !manual,
+      // Video frames are read from the canvas after it's drawn.
+      preserveDrawingBuffer: manual,
+      resolution: manual ? 1 : Math.min(window.devicePixelRatio || 1, 2),
     });
 
     const renderer = this.app.renderer as PIXI.Renderer;
@@ -1766,8 +1783,19 @@ export class MemorialLobbyRenderer {
   private readonly tick = () => {
     // Real time (pixi caps `deltaMS` at 100 ms, which slows everything down
     // on slow frames), but not a jump after the tab was in the background.
-    const dt = Math.min(this.app.ticker.elapsedMS / 1000, 0.25);
+    this.step(Math.min(this.app.ticker.elapsedMS / 1000, 0.25));
+  };
 
+  /**
+   * Advances the lobby by `dt` seconds and draws it, for renderers created
+   * with `manual` (video recording), which don't run on their own.
+   */
+  renderFrame(dt: number) {
+    this.step(dt);
+    this.render();
+  }
+
+  private step(dt: number) {
     this.time += dt;
 
     this.updateTimeline();
@@ -1788,7 +1816,7 @@ export class MemorialLobbyRenderer {
           }
         : null;
     });
-  };
+  }
 
   private spineNamed(name: string) {
     return this.spines.find((s) => s.name === name)?.spine ?? null;
@@ -2189,6 +2217,73 @@ export class MemorialLobbyRenderer {
             numeric: true,
           }),
       );
+  }
+
+  /**
+   * The length of what's playing, in seconds: the part played once (the
+   * intro of the lobby sequence) and the part that loops (the idle loop, or
+   * the animation played on its own). Until the idle begins, when it will is
+   * estimated from the intro.
+   */
+  get playbackLength(): {
+    intro: number;
+    loop: number;
+  } {
+    const main = this.main;
+    if (!main) {
+      return {
+        intro: 0,
+        loop: 0,
+      };
+    }
+
+    const { data } = main.skeleton;
+    const length = (name: string | undefined) =>
+      (name && data.findAnimation(name)?.duration) || 0;
+
+    if (this.selected) {
+      return {
+        intro: 0,
+        loop: Math.max(0, ...this.selected.parts.map(length)),
+      };
+    }
+
+    const timeline = this.sceneData?.timeline;
+    const mainName = this.spines.find((s) => s.spine === main)?.name;
+    const held = timeline?.clips.find(
+      (clip) => clip.holdAfterEnd && clip.skeleton === mainName,
+    );
+
+    const loop = held
+      ? length(held.animation)
+      : (restingAnimation(data)?.duration ?? 0);
+
+    const intro =
+      this.idleStartedAt ??
+      (timeline
+        ? (held?.start ?? timeline.duration)
+        : (introAnimation(data)?.duration ?? 0));
+
+    return {
+      intro,
+      loop,
+    };
+  }
+
+  /** The size of the in-game screen at the scene's own scale, in pixels. */
+  get nativeSize() {
+    const bounds = this.frame;
+    if (!bounds) {
+      return null;
+    }
+
+    const width = Math.min(bounds.width, bounds.height * SCENE_ASPECT);
+
+    // Even sizes, which video encoders need.
+    return {
+      width: Math.round(width / 2) * 2,
+      height: Math.round(width / SCENE_ASPECT / 2) * 2,
+    };
   }
 
   /**
