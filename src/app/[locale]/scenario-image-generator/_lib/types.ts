@@ -16,9 +16,15 @@ export type ScenarioCharacterData = {
   expressions?: Record<string, string>;
 };
 
+export type ScenarioFontFile = {
+  src: string;
+  weights?: string[];
+};
+
 export type ScenarioFontData = {
   label: string;
   family: string;
+  files: ScenarioFontFile[];
   nameY?: number;
   affiliationY?: number;
 };

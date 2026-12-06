@@ -18,6 +18,7 @@ import {
   SCENARIO_VIEW_HEIGHT,
   SCENARIO_VIEW_WIDTH,
 } from "@/app/[locale]/scenario-image-generator/_lib/constants";
+import { SCENARIO_FONT_EN } from "@/app/[locale]/scenario-image-generator/_lib/fonts";
 import {
   layoutRuby,
   parseRubyMarkup,
@@ -26,7 +27,10 @@ import {
   type ScenarioState,
   selectBackground,
 } from "@/app/[locale]/scenario-image-generator/_lib/store";
-import type { ScenarioCharacterData } from "@/app/[locale]/scenario-image-generator/_lib/types";
+import type {
+  ScenarioCharacterData,
+  ScenarioFontData,
+} from "@/app/[locale]/scenario-image-generator/_lib/types";
 
 const TEXT_X = (SCENARIO_VIEW_WIDTH - SCENARIO_LINE_WIDTH) / 2;
 
@@ -39,61 +43,34 @@ const TRIANGLE_MAX_DISTANCE = 10;
 const TRIANGLE_SPEED = 0.7;
 const TRIANGLE_IDLE_MS = 800;
 
-let fontsPromise: Promise<void> | null = null;
+const fontLoads = new Map<string, Promise<void>>();
+const loadedFonts = new Set<string>();
 
-function loadScenarioFonts(): Promise<void> {
-  if (!fontsPromise) {
-    fontsPromise = (async () => {
-      Assets.addBundle("scenario-fonts", [
-        {
-          alias: "Noto Sans",
-          src: "/assets/fonts/noto-sans/NotoSans-Regular.ttf",
-          data: {
-            family: "Noto Sans",
-          },
+function loadScenarioFont(font: ScenarioFontData): Promise<void> {
+  let load = fontLoads.get(font.family);
+  if (!load) {
+    load = Assets.load(
+      font.files.map(({ src, weights }) => ({
+        alias: src,
+        src,
+        data: {
+          family: font.family,
+          weights,
         },
-        {
-          alias: "Noto Sans SemiBold",
-          src: "/assets/fonts/noto-sans/NotoSans-SemiBold.ttf",
-          data: {
-            family: "Noto Sans",
-            weights: [
-              "600",
-            ],
-          },
-        },
-        {
-          alias: "Noto Sans Bold",
-          src: "/assets/fonts/noto-sans/NotoSans-Bold.ttf",
-          data: {
-            family: "Noto Sans",
-            weights: [
-              "700",
-              "bold",
-            ],
-          },
-        },
-        {
-          alias: "GyeonggiTitle",
-          src: "/assets/fonts/gyeonggi/Gyeonggi-Medium.woff",
-          data: {
-            family: "GyeonggiTitle",
-          },
-        },
-        {
-          alias: "ShinMGoUpr",
-          src: "/assets/fonts/shinmgoupr/U-OTF-ShinMGoUpr-Medium.otf",
-          data: {
-            family: "ShinMGoUpr",
-          },
-        },
-      ]);
-
-      await Assets.loadBundle("scenario-fonts");
-    })();
+      })),
+    ).then(
+      () => {
+        loadedFonts.add(font.family);
+      },
+      (error: unknown) => {
+        fontLoads.delete(font.family);
+        throw error;
+      },
+    );
+    fontLoads.set(font.family, load);
   }
 
-  return fontsPromise;
+  return load;
 }
 
 const userTextureCache = new Map<string, Promise<Texture>>();
@@ -219,6 +196,8 @@ export class ScenarioRenderer {
   private readonly app: Application;
 
   private lastState: ScenarioState | null = null;
+  private font: ScenarioFontData = SCENARIO_FONT_EN;
+  private destroyed = false;
 
   private sceneBackground: Graphics;
   private backgroundSprite: Sprite;
@@ -276,7 +255,7 @@ export class ScenarioRenderer {
 
     const [, triangleTexture, buttonsAutoOnTexture, buttonsAutoOffTexture] =
       await Promise.all([
-        loadScenarioFonts(),
+        loadScenarioFont(SCENARIO_FONT_EN),
         Assets.load<Texture>(
           "/assets/ui/scenario-viewer/scennario-triangle.png",
         ),
@@ -429,6 +408,7 @@ export class ScenarioRenderer {
   }
 
   destroy(): void {
+    this.destroyed = true;
     this.app.ticker.remove(this.tick, this);
     this.cancelWaits();
     this.cancelTweens(false);
@@ -446,8 +426,31 @@ export class ScenarioRenderer {
    * Applies the given scenario state to the Pixi scene graph. Called from a
    * store subscription. NEVER call this from react renders.
    */
-  sync(state: ScenarioState): void {
-    this.lastState = state;
+  sync(next: ScenarioState): void {
+    this.lastState = next;
+
+    if (loadedFonts.has(next.font.family)) {
+      this.font = next.font;
+    } else {
+      loadScenarioFont(next.font).then(
+        () => {
+          if (!this.destroyed && this.lastState === next) {
+            this.sync(next);
+          }
+        },
+        (error: unknown) => {
+          console.error(`Failed to load the ${next.font.family} font`, error);
+        },
+      );
+    }
+
+    const state =
+      next.font === this.font
+        ? next
+        : {
+            ...next,
+            font: this.font,
+          };
 
     this.sceneBackground.visible = !state.transparentBackground;
 

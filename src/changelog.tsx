@@ -56,6 +56,17 @@ export type ChangelogItemData = {
 
 export const CHANGELOG: ChangelogItemData[] = [
   {
+    date: "December 6, 2026",
+    features: [
+      {
+        scope: CHANGELOG_SCOPES.scenarioImageGenerator,
+        description: "Added fonts Noto Sans TC Medium (TW) and RSU Bold (TH).",
+      },
+    ],
+    changes: [],
+    fixes: [],
+  },
+  {
     date: "December 1, 2026",
     features: [
       {
