@@ -1436,6 +1436,11 @@ export class MemorialLobbyEffectPlayer {
     }
   }
 
+  /** Forgets the timeline switches applied, so the intro can play again. */
+  reset() {
+    this.switched.clear();
+  }
+
   /** Shows the effects active from the start and starts their particles. */
   start() {
     this.live.forEach((_, i) => {

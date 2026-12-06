@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/select";
 import { track } from "@/lib/analytics/posthog.client";
 import type {
+  MemorialLobbyAnimation,
   MemorialLobbyInteraction,
   MemorialLobbyRenderer,
   ResolvedMemorialLobby,
@@ -35,6 +36,8 @@ type Status = "idle" | "loading" | "ready" | "error";
 const SHOW_DEBUG_TOOLS = process.env.NODE_ENV !== "production";
 
 const SCREENSHOT_KEY = "s";
+/** The animation select's value for the lobby's own sequence. */
+const SEQUENCE = "sequence";
 const OVERLAY_BUTTON_CLASS = "bg-background/80 rounded-full backdrop-blur";
 
 export const ZONE_LEGEND = [
@@ -81,6 +84,9 @@ export function MemorialLobbyViewer({
   const [interactions, setInteractions] = useState<MemorialLobbyInteraction[]>(
     [],
   );
+  const [animations, setAnimations] = useState<MemorialLobbyAnimation[]>([]);
+  const [animation, setAnimation] = useState<string | null>(null);
+  const [animationMenuOpen, setAnimationMenuOpen] = useState(false);
   const [localShowZones, setShowZones] = useState(false);
   const showZones = showZonesProp ?? localShowZones;
   const [cursor, setCursor] = useState<"default" | "grab" | "grabbing">(
@@ -141,6 +147,9 @@ export function MemorialLobbyViewer({
 
     setStatus("loading");
     setInteractions([]);
+    setAnimations([]);
+    // A new renderer starts with the lobby's sequence.
+    setAnimation(null);
 
     (async () => {
       try {
@@ -166,6 +175,7 @@ export function MemorialLobbyViewer({
         }
 
         setInteractions(renderer.interactions);
+        setAnimations(renderer.animations);
         setStatus("ready");
       } catch (err) {
         console.error("Failed to load memorial lobby", err);
@@ -237,6 +247,15 @@ export function MemorialLobbyViewer({
   }, [
     status,
   ]);
+
+  function selectAnimation(value: string) {
+    const id = value === SEQUENCE ? null : value;
+
+    setAnimation(id);
+    setCursor("default");
+    touchModeRef.current = null;
+    rendererRef.current?.playAnimation(id);
+  }
 
   function toggleFullscreen() {
     if (document.fullscreenElement) {
@@ -414,6 +433,45 @@ export function MemorialLobbyViewer({
           <div className="text-muted-foreground absolute inset-0 flex items-center justify-center gap-2 text-sm">
             <TriangleAlertIcon className="size-4" />
             {t("tools.students.detail.memorialLobby.error")}
+          </div>
+        )}
+
+        {status === "ready" && animations.length > 0 && (
+          <div
+            // Presses on the controls shouldn't touch the student.
+            onPointerDown={(event) => event.stopPropagation()}
+            className={cn(
+              "absolute top-3 left-3 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100",
+              animationMenuOpen && "opacity-100",
+            )}
+          >
+            <Select
+              value={animation ?? SEQUENCE}
+              onValueChange={selectAnimation}
+              onOpenChange={setAnimationMenuOpen}
+            >
+              <SelectTrigger
+                className={cn(OVERLAY_BUTTON_CLASS, "h-8 w-auto max-w-48")}
+                aria-label={t("tools.students.detail.memorialLobby.animation")}
+              >
+                <SelectValue />
+              </SelectTrigger>
+
+              <SelectContent
+                // The page's body isn't shown in fullscreen.
+                container={isFullscreen ? containerRef.current : undefined}
+              >
+                <SelectItem value={SEQUENCE}>
+                  {t("tools.students.detail.memorialLobby.sequence")}
+                </SelectItem>
+
+                {animations.map((a) => (
+                  <SelectItem key={a.id} value={a.id}>
+                    {a.id}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
         )}
 

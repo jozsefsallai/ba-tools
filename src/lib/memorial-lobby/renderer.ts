@@ -140,6 +140,40 @@ export type MemorialLobbyInteraction = {
   index: number;
 };
 
+export type MemorialLobbyAnimationKind = "intro" | "idle" | "talk" | "other";
+
+/** An animation of the main skeleton that can be played on its own. */
+export type MemorialLobbyAnimation = {
+  /** Animation name, without the `_A` / `_M` suffix for body and mouth pairs. */
+  id: string;
+  kind: MemorialLobbyAnimationKind;
+  /** The skeleton's animations it plays, the body (`_A`) first. */
+  parts: string[];
+};
+
+const ANIMATION_KIND_ORDER: MemorialLobbyAnimationKind[] = [
+  "intro",
+  "idle",
+  "talk",
+  "other",
+];
+
+function animationKind(id: string): MemorialLobbyAnimationKind {
+  if (/^start_/i.test(id)) {
+    return "intro";
+  }
+
+  if (/^talk/i.test(id)) {
+    return "talk";
+  }
+
+  if (/^idle/i.test(id)) {
+    return "idle";
+  }
+
+  return "other";
+}
+
 function loadImage(url: string) {
   return new Promise<HTMLImageElement>((resolve, reject) => {
     const image = new Image();
@@ -650,6 +684,20 @@ function idleAnimation(data: SkeletonData) {
   }
 
   return data.animations.find((a) => a.name.startsWith("Idle")) ?? null;
+}
+
+/** The loop a skeleton rests in: its idle, or any animation that isn't extra. */
+function restingAnimation(data: SkeletonData) {
+  const intro = introAnimation(data);
+
+  return (
+    idleAnimation(data) ??
+    data.animations.find(
+      (a) =>
+        a !== intro && a.name !== "Dummy" && !REPEAT_ANIMATION_RE.test(a.name),
+    ) ??
+    null
+  );
 }
 
 function firstAnimation(spine: Spine, names: string[]) {
@@ -1490,7 +1538,20 @@ export class MemorialLobbyRenderer {
     spine: Spine;
     name: string;
     active: boolean;
+    /** Where the skeleton sits and whether it shows before the intro. */
+    initial: {
+      x: number;
+      y: number;
+      rotation: number;
+      scaleX: number;
+      scaleY: number;
+      visible: boolean;
+    };
   }[] = [];
+  private timelineSkeletons = new Set<string>();
+
+  /** The animation played on its own instead of the lobby sequence. */
+  private selected: MemorialLobbyAnimation | null = null;
   private sceneData: MemorialLobbyScene | null = null;
   private effects: MemorialLobbyEffectPlayer | null = null;
 
@@ -1596,7 +1657,7 @@ export class MemorialLobbyRenderer {
       display: PIXI.DisplayObject;
     }[] = [];
 
-    const timelineSkeletons = new Set(
+    this.timelineSkeletons = new Set(
       this.sceneData?.timeline?.clips.map((clip) => clip.skeleton),
     );
 
@@ -1633,6 +1694,14 @@ export class MemorialLobbyRenderer {
         spine,
         name: skeleton.name,
         active: skeleton.active ?? true,
+        initial: {
+          x: spine.position.x,
+          y: spine.position.y,
+          rotation: spine.rotation,
+          scaleX: spine.scale.x,
+          scaleY: spine.scale.y,
+          visible: spine.visible,
+        },
       });
     });
 
@@ -1668,19 +1737,7 @@ export class MemorialLobbyRenderer {
       this.scene.addChild(display);
     }
 
-    effects?.start();
-
-    // Scenery loops run under the intro, as in the game.
-    if (this.sceneData?.timeline) {
-      this.startSceneryLoops();
-    }
-
-    // Skeletons the intro timeline doesn't drive start on their own.
-    for (const { spine, name } of this.spines) {
-      if (!timelineSkeletons.has(name)) {
-        this.start(spine);
-      }
-    }
+    this.startSequence();
 
     if (this.main) {
       this.setupLook(this.main);
@@ -1744,7 +1801,7 @@ export class MemorialLobbyRenderer {
    */
   private updateTimeline() {
     const timeline = this.sceneData?.timeline;
-    if (!timeline) {
+    if (!timeline || this.selected) {
       return;
     }
 
@@ -2026,21 +2083,12 @@ export class MemorialLobbyRenderer {
    * Background skeletons get the same treatment; some have an intro of their
    * own, timed with the main one (Akari).
    */
-  private start(spine: Spine) {
+  private start(spine: Spine, { withIntro = true } = {}) {
     const { state } = spine;
     const { data } = spine.skeleton;
 
-    const intro = introAnimation(data);
-
-    const idle =
-      idleAnimation(data) ??
-      data.animations.find(
-        (a) =>
-          a !== intro &&
-          a.name !== "Dummy" &&
-          !REPEAT_ANIMATION_RE.test(a.name),
-      ) ??
-      null;
+    const intro = withIntro ? introAnimation(data) : null;
+    const idle = restingAnimation(data);
 
     const repeats = data.animations.filter((a) =>
       REPEAT_ANIMATION_RE.test(a.name),
@@ -2072,6 +2120,231 @@ export class MemorialLobbyRenderer {
       }
 
       startRepeats();
+    }
+  }
+
+  /**
+   * Starts the lobby as the game opens it: the intro timeline (or each
+   * skeleton's intro), then the idle loop.
+   */
+  private startSequence() {
+    this.effects?.start();
+
+    // Scenery loops run under the intro, as in the game.
+    if (this.sceneData?.timeline) {
+      this.startSceneryLoops();
+    }
+
+    // Skeletons the intro timeline doesn't drive start on their own.
+    for (const { spine, name } of this.spines) {
+      if (!this.timelineSkeletons.has(name)) {
+        this.start(spine);
+      }
+    }
+  }
+
+  /**
+   * The main skeleton's animations, for playing one on its own. Body and
+   * mouth pairs (`Talk_01_A`, `Talk_01_M`) are one entry, as they play
+   * together.
+   */
+  get animations(): MemorialLobbyAnimation[] {
+    if (!this.main) {
+      return [];
+    }
+
+    const parts = new Map<string, string[]>();
+
+    for (const { name } of this.main.skeleton.data.animations) {
+      if (name === "Dummy") {
+        continue;
+      }
+
+      const id = name.replace(/_[AM]$/, "");
+      const list = parts.get(id) ?? [];
+
+      // The body goes first: it plays on the lower track.
+      if (name.endsWith("_A")) {
+        list.unshift(name);
+      } else {
+        list.push(name);
+      }
+
+      parts.set(id, list);
+    }
+
+    return [
+      ...parts,
+    ]
+      .map(([id, names]) => ({
+        id,
+        kind: animationKind(id),
+        parts: names,
+      }))
+      .sort(
+        (a, b) =>
+          ANIMATION_KIND_ORDER.indexOf(a.kind) -
+            ANIMATION_KIND_ORDER.indexOf(b.kind) ||
+          a.id.localeCompare(b.id, "en", {
+            numeric: true,
+          }),
+      );
+  }
+
+  /**
+   * Plays one of `animations` on a loop, with the rest of the scene as it is
+   * once the intro is over, or the lobby sequence again with `null`. Touches
+   * work while an idle animation plays.
+   */
+  playAnimation(id: string | null) {
+    const animation =
+      id === null ? null : this.animations.find((a) => a.id === id);
+
+    if (!this.main || animation === undefined) {
+      return;
+    }
+
+    this.reset();
+    this.selected = animation;
+
+    if (animation) {
+      this.startAnimation(animation);
+    } else {
+      this.startSequence();
+    }
+  }
+
+  /** Puts every skeleton back where it starts, with nothing playing. */
+  private reset() {
+    for (const { spine, initial } of this.spines) {
+      spine.state.clearTracks();
+      spine.skeleton.setToSetupPose();
+
+      for (const constraint of spine.skeleton.physicsConstraints) {
+        constraint.reset();
+      }
+
+      spine.position.set(initial.x, initial.y);
+      spine.rotation = initial.rotation;
+      spine.scale.set(initial.scaleX, initial.scaleY);
+      spine.visible = initial.visible;
+    }
+
+    this.time = 0;
+    this.timelineStarted.clear();
+    this.timelineEnded.clear();
+    this.idleStartedAt = null;
+    this.sceneryLoopsStarted = false;
+    this.blockedUntil = 0;
+    this.randomIdleAt.clear();
+
+    this.touchMode = null;
+    this.lookTarget = null;
+    this.activeArea = null;
+    this.activeAreaTriggered = false;
+    this.draggedBones.clear();
+    this.dragBone = null;
+    this.dragRest = null;
+    this.lookOffset = {
+      x: 0,
+      y: 0,
+    };
+    this.dragOffset = {
+      x: 0,
+      y: 0,
+    };
+
+    this.effects?.reset();
+  }
+
+  private startAnimation(animation: MemorialLobbyAnimation) {
+    const main = this.main;
+    if (!main) {
+      return;
+    }
+
+    const timeline = this.sceneData?.timeline;
+
+    this.effects?.start();
+
+    // The rest of the scene shows as the intro leaves it.
+    if (timeline) {
+      for (const { skeleton, keys } of timeline.activations) {
+        const entry = this.spines.find((s) => s.name === skeleton);
+        const last = keys.at(-1);
+
+        if (entry && last) {
+          entry.spine.visible = last.active;
+        }
+      }
+
+      for (const { skeleton, keys } of timeline.transforms ?? []) {
+        const spine = this.spineNamed(skeleton);
+        const key = keys.at(-1);
+
+        if (spine && key) {
+          spine.position.set(key.x, -key.y);
+          spine.rotation = (-key.rotation * Math.PI) / 180;
+          spine.scale.set(key.scaleX, key.scaleY);
+        }
+      }
+
+      this.effects?.syncTimeline(Number.POSITIVE_INFINITY);
+
+      for (const clip of timeline.clips) {
+        const spine = this.spineNamed(clip.skeleton);
+        const held = spine?.skeleton.data.findAnimation(clip.animation);
+
+        if (clip.holdAfterEnd && spine && spine !== main && held) {
+          spine.state.setAnimationWith(clip.track, held, true);
+        }
+      }
+    }
+
+    for (const { spine, name } of this.spines) {
+      if (spine !== main && !this.timelineSkeletons.has(name)) {
+        this.start(spine, {
+          withIntro: false,
+        });
+      }
+    }
+
+    // Intros and idles play on their own; anything else plays over the idle,
+    // as talks and reactions do in the game.
+    const standalone =
+      animation.kind === "intro" ||
+      (animation.kind === "idle" && !REPEAT_ANIMATION_RE.test(animation.id));
+
+    const { data } = main.skeleton;
+    const resting = standalone ? null : restingAnimation(data);
+
+    if (resting) {
+      main.state.setAnimationWith(0, resting, true);
+    }
+
+    const tracks = standalone
+      ? [
+          0,
+          INTERACTION_MOUTH_TRACK,
+        ]
+      : [
+          INTERACTION_BODY_TRACK,
+          INTERACTION_MOUTH_TRACK,
+        ];
+
+    animation.parts.forEach((name, idx) => {
+      const part = data.findAnimation(name);
+      const track = tracks[idx];
+
+      if (part && track !== undefined) {
+        main.state.setAnimationWith(track, part, true);
+      }
+    });
+
+    this.startSceneryLoops();
+
+    if (animation.kind === "idle") {
+      this.idleStartedAt = 0;
     }
   }
 
