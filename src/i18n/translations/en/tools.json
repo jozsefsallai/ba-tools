@@ -2065,6 +2065,11 @@
           "fps": "{fps} fps",
           "loops": "Loops",
           "summary": "Length: {length} · About {size} MB",
+          "slow": {
+            "title": "This video will take a while",
+            "description": "Rendering it could take several minutes. Keep this tab open until it's done, or go back and pick a lower resolution, frame rate or fewer loops.",
+            "confirm": "Render anyway"
+          },
           "progress": "Rendering... {percent}%",
           "recording": "Rendering...",
           "download": "Download",

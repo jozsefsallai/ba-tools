@@ -75,11 +75,30 @@ export function estimateVideoSize(
   );
 }
 
+const RENDER_SECONDS_PER_PIXEL = 4e-9;
+
+export function estimateRenderTime(
+  width: number,
+  height: number,
+  fps: number,
+  seconds: number,
+) {
+  return width * height * fps * seconds * RENDER_SECONDS_PER_PIXEL;
+}
+
 const KEY_FRAME_INTERVAL = 2;
 
 const MAX_ENCODE_QUEUE = 4;
 
-const FRAMES_PER_YIELD = 5;
+const YIELD_INTERVAL = 100;
+
+function yieldToPage() {
+  return new Promise<void>((resolve) => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => resolve();
+    channel.port2.postMessage(null);
+  });
+}
 
 async function findEncoderConfig(width: number, height: number, fps: number) {
   for (const { codec, strings, bitsPerPixel } of CODECS) {
@@ -181,13 +200,6 @@ export async function recordMemorialLobby({
     await output.start();
     started = true;
 
-    let loopStart: number | null = null;
-
-    let cachedLoop: {
-      start: number;
-      packets: InstanceType<typeof mediabunny.EncodedPacket>[];
-    } | null = null;
-
     let writing = Promise.resolve();
     let encoderError: unknown = null;
     let firstMeta = true;
@@ -195,15 +207,6 @@ export async function recordMemorialLobby({
     encoder = new VideoEncoder({
       output: (chunk, meta) => {
         const packet = mediabunny.EncodedPacket.fromEncodedChunk(chunk);
-        const frame = Math.round(packet.timestamp * fps);
-
-        if (
-          cachedLoop &&
-          frame >= cachedLoop.start &&
-          frame < cachedLoop.start + loopFrames
-        ) {
-          cachedLoop.packets.push(packet);
-        }
 
         const packetMeta = firstMeta ? meta : undefined;
         firstMeta = false;
@@ -219,103 +222,50 @@ export async function recordMemorialLobby({
 
     const keyFrameEvery = Math.max(1, Math.round(KEY_FRAME_INTERVAL * fps));
 
-    let { intro, loop } = renderer.playbackLength;
-    let loopFrames = Math.round(loop * fps);
-    let totalFrames = Math.max(1, Math.round(intro * fps) + loopFrames * loops);
+    let lastYield = performance.now();
 
-    let lastKeyFrame = 0;
-    let drawing = true;
-
-    for (let frame = 0; frame < totalFrames; frame++) {
+    for (let frame = 0; ; frame++) {
       signal?.throwIfAborted();
 
       if (encoderError) {
         throw encoderError;
       }
 
-      renderer.advance(frame === 0 ? 0 : 1 / fps);
+      const { intro, loop } = renderer.playbackLength;
+      const totalFrames = Math.max(1, Math.round((intro + loop * loops) * fps));
 
-      if (loopStart === null) {
-        ({ intro, loop } = renderer.playbackLength);
-        loopFrames = Math.round(loop * fps);
-        totalFrames = Math.max(1, Math.round(intro * fps) + loopFrames * loops);
-
-        if (loopFrames > 0 && frame >= Math.round(intro * fps)) {
-          loopStart = frame;
-          renderer.setRecordingLoops({
-            start: frame / fps,
-            length: loopFrames / fps,
-            end: totalFrames / fps,
-            frame: 1 / fps,
-          });
-        }
+      if (frame >= totalFrames) {
+        break;
       }
 
-      const loopBegins =
-        loopStart !== null && (frame - loopStart) % loopFrames === 0;
+      renderer.renderFrame(frame === 0 ? 0 : 1 / fps);
 
-      if (loopBegins) {
-        if (renderer.playingSpecialClip || !cachedLoop) {
-          drawing = true;
-          cachedLoop ??= renderer.playingSpecialClip
-            ? null
-            : {
-                start: frame,
-                packets: [],
-              };
-        } else {
-          drawing = false;
+      const videoFrame = new VideoFrame(canvas, {
+        timestamp: Math.round((frame * 1e6) / fps),
+        duration: Math.round(1e6 / fps),
+      });
 
-          await encoder.flush();
-          await writing;
+      encoder.encode(videoFrame, {
+        keyFrame: frame % keyFrameEvery === 0,
+      });
+      videoFrame.close();
 
-          const offset = (frame - cachedLoop.start) / fps;
-
-          for (const packet of cachedLoop.packets) {
-            await source.add(
-              packet.clone({
-                timestamp: packet.timestamp + offset,
-              }),
-            );
-          }
-        }
+      while (encoder.encodeQueueSize >= MAX_ENCODE_QUEUE) {
+        await new Promise((resolve) =>
+          encoder?.addEventListener("dequeue", resolve, {
+            once: true,
+          }),
+        );
       }
 
-      if (drawing) {
-        renderer.draw();
-
-        const keyFrame =
-          frame === 0 || loopBegins || frame - lastKeyFrame >= keyFrameEvery;
-
-        if (keyFrame) {
-          lastKeyFrame = frame;
-        }
-
-        const videoFrame = new VideoFrame(canvas, {
-          timestamp: Math.round((frame * 1e6) / fps),
-          duration: Math.round(1e6 / fps),
-        });
-
-        encoder.encode(videoFrame, {
-          keyFrame,
-        });
-        videoFrame.close();
-
-        while (encoder.encodeQueueSize >= MAX_ENCODE_QUEUE) {
-          await new Promise((resolve) =>
-            encoder?.addEventListener("dequeue", resolve, {
-              once: true,
-            }),
-          );
-        }
-      }
-
-      onProgress?.((frame + 1) / totalFrames);
-
-      if (frame % FRAMES_PER_YIELD === 0) {
-        await new Promise((resolve) => setTimeout(resolve, 0));
+      if (performance.now() - lastYield >= YIELD_INTERVAL) {
+        onProgress?.((frame + 1) / totalFrames);
+        await yieldToPage();
+        lastYield = performance.now();
       }
     }
+
+    onProgress?.(1);
 
     await encoder.flush();
     await writing;

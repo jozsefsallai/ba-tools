@@ -4,6 +4,16 @@ import { DownloadIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -27,7 +37,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { track } from "@/lib/analytics/posthog.client";
-import { estimateVideoSize } from "@/lib/memorial-lobby/record";
+import {
+  estimateRenderTime,
+  estimateVideoSize,
+} from "@/lib/memorial-lobby/record";
 import type { ResolvedMemorialLobby } from "@/lib/memorial-lobby/renderer";
 
 const WIDTHS = [
@@ -47,6 +60,8 @@ const FRAME_RATES = [
 const DEFAULT_FRAME_RATE = 60;
 
 const MAX_LOOPS = 20;
+
+const SLOW_RENDER_SECONDS = 60;
 
 type Size = {
   width: number;
@@ -130,6 +145,7 @@ export function MemorialLobbyVideoDialog({
     Math.max(1, Math.floor(Number(loopsInput) || 1)),
   );
 
+  const [confirming, setConfirming] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const recording = progress !== null;
@@ -154,6 +170,11 @@ export function MemorialLobbyVideoDialog({
   const megabytes = size
     ? estimateVideoSize(size.width, size.height, fps, length) / 1e6
     : 0;
+
+  const slow =
+    !!size &&
+    estimateRenderTime(size.width, size.height, fps, length) >
+      SLOW_RENDER_SECONDS;
 
   async function record() {
     if (!size) {
@@ -365,7 +386,10 @@ export function MemorialLobbyVideoDialog({
             {t("tools.students.detail.memorialLobby.video.cancel")}
           </Button>
 
-          <Button onClick={record} disabled={recording || !size}>
+          <Button
+            onClick={() => (slow ? setConfirming(true) : record())}
+            disabled={recording || !size}
+          >
             <DownloadIcon />
             {recording
               ? t("tools.students.detail.memorialLobby.video.recording")
@@ -373,6 +397,30 @@ export function MemorialLobbyVideoDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
+
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t("tools.students.detail.memorialLobby.video.slow.title")}
+            </AlertDialogTitle>
+
+            <AlertDialogDescription>
+              {t("tools.students.detail.memorialLobby.video.slow.description")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+
+          <AlertDialogFooter>
+            <AlertDialogCancel>
+              {t("tools.students.detail.memorialLobby.video.cancel")}
+            </AlertDialogCancel>
+
+            <AlertDialogAction onClick={record}>
+              {t("tools.students.detail.memorialLobby.video.slow.confirm")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Dialog>
   );
 }
