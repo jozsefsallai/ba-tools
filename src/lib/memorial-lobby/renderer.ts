@@ -20,6 +20,7 @@ import {
 import * as PIXI from "pixi.js-v7";
 
 import type {
+  MemorialLobbyClip,
   MemorialLobbyPoint,
   MemorialLobbyScene,
   MemorialLobbyTouchArea,
@@ -684,6 +685,14 @@ function idleAnimation(data: SkeletonData) {
   }
 
   return data.animations.find((a) => a.name.startsWith("Idle")) ?? null;
+}
+
+// Random clips up to this long (blinks) play within a recording's loops;
+// longer ones are special (see `setRecordingLoops`).
+const SHORT_CLIP_LENGTH = 1;
+
+function isSpecialClip(clip: MemorialLobbyClip, length: number) {
+  return clip.blocksTouch || length > SHORT_CLIP_LENGTH;
 }
 
 /** The loop a skeleton rests in: its idle, or any animation that isn't extra. */
@@ -1567,6 +1576,17 @@ export class MemorialLobbyRenderer {
   /** Touches are ignored until then (clips that block interaction). */
   private blockedUntil = 0;
 
+  /** See `setRecordingLoops`. */
+  private recordingLoops: {
+    start: number;
+    length: number;
+    end: number;
+    frame: number;
+  } | null = null;
+
+  /** When the special random clip playing ends, mix out included. */
+  private specialUntil = 0;
+
   /** When each random idle clip (blinks, `Idle_01_R`) plays next. */
   private randomIdleAt = new Map<number, number>();
 
@@ -1793,6 +1813,38 @@ export class MemorialLobbyRenderer {
   renderFrame(dt: number) {
     this.step(dt);
     this.render();
+  }
+
+  /** Advances the lobby by `dt` seconds without drawing it (`manual` only). */
+  advance(dt: number) {
+    this.step(dt);
+  }
+
+  /** Draws the lobby as it is now (`manual` only). */
+  draw() {
+    this.render();
+  }
+
+  /**
+   * For recordings that repeat a rendered loop instead of rendering every
+   * one: where the loops are, in seconds, so random clips keep to them.
+   * Short ones (blinks) only start if they end within the loop; special ones
+   * (a yawn) only start as a loop begins, and only if they end before the
+   * video does, so a repeated loop never cuts one off. `frame` is the
+   * recording's frame duration.
+   */
+  setRecordingLoops(loops: {
+    start: number;
+    length: number;
+    end: number;
+    frame: number;
+  }) {
+    this.recordingLoops = loops;
+  }
+
+  /** Whether a special random clip plays now (see `setRecordingLoops`). */
+  get playingSpecialClip() {
+    return this.time < this.specialUntil;
   }
 
   private step(dt: number) {
@@ -2027,7 +2079,25 @@ export class MemorialLobbyRenderer {
           )
         : 0;
 
+      const loops = this.recordingLoops;
+
+      if (loops) {
+        const at = this.recordingClipStart(clip, extra, loops);
+
+        if (at !== null) {
+          this.randomIdleAt.set(idx, at);
+          continue;
+        }
+      }
+
       const duration = this.playClip(idx, extra, true);
+
+      if (loops && isSpecialClip(clip, this.clipLength(clip, extra))) {
+        this.specialUntil = Math.max(
+          this.specialUntil,
+          this.time + this.clipLength(clip, extra),
+        );
+      }
 
       if (clip.blocksTouch) {
         this.blockedUntil = Math.max(this.blockedUntil, this.time + duration);
@@ -2039,6 +2109,51 @@ export class MemorialLobbyRenderer {
 
       this.randomIdleAt.set(idx, this.time + duration + delay);
     }
+  }
+
+  /** How long a random clip plays with its extra loops, mix out included. */
+  private clipLength(clip: MemorialLobbyClip, extraLoops: number) {
+    const animation = this.main?.skeleton.data.findAnimation(clip.animation);
+
+    return (
+      (animation?.duration ?? 0) * (1 + extraLoops) +
+      (clip.outroMix ?? MIX_DURATION)
+    );
+  }
+
+  /**
+   * When a random clip due now may start in a recording (see
+   * `setRecordingLoops`): `null` for now, otherwise later (`Infinity` for
+   * never).
+   */
+  private recordingClipStart(
+    clip: MemorialLobbyClip,
+    extraLoops: number,
+    loops: {
+      start: number;
+      length: number;
+      end: number;
+      frame: number;
+    },
+  ) {
+    const length = this.clipLength(clip, extraLoops);
+
+    // The loop playing now; half a frame of slack for rounding.
+    const index = Math.floor(
+      (this.time - loops.start + loops.frame / 2) / loops.length,
+    );
+    const loopStart = loops.start + index * loops.length;
+    const nextLoop = loopStart + loops.length;
+
+    if (isSpecialClip(clip, length)) {
+      if (this.time - loopStart >= loops.frame) {
+        return nextLoop;
+      }
+
+      return loopStart + length > loops.end ? Number.POSITIVE_INFINITY : null;
+    }
+
+    return this.time + length > nextLoop ? nextLoop : null;
   }
 
   /**
@@ -2331,6 +2446,7 @@ export class MemorialLobbyRenderer {
     this.idleStartedAt = null;
     this.sceneryLoopsStarted = false;
     this.blockedUntil = 0;
+    this.specialUntil = 0;
     this.randomIdleAt.clear();
 
     this.touchMode = null;
