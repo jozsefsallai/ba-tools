@@ -62,8 +62,24 @@ export const CHANGELOG: ChangelogItemData[] = [
         scope: CHANGELOG_SCOPES.scenarioImageGenerator,
         description: "Added fonts Noto Sans TC Medium (TW) and RSU Bold (TH).",
       },
+      {
+        scope: CHANGELOG_SCOPES.memorialLobby,
+        description:
+          "Recollection lobby animations can now be switched in the recollection lobby viewer.",
+      },
+      {
+        scope: CHANGELOG_SCOPES.memorialLobby,
+        description:
+          "Added ability to download a video of a recollection lobby animation.",
+      },
     ],
-    changes: [],
+    changes: [
+      {
+        scope: CHANGELOG_SCOPES.memorialLobby,
+        description:
+          "Moved location of lobby selector for students with multiple recollection lobbies.",
+      },
+    ],
     fixes: [],
   },
   {
