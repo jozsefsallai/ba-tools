@@ -67,6 +67,14 @@ export const CHANGELOG: ChangelogItemData[] = [
         scope: CHANGELOG_SCOPES.inventoryManagement,
         description: "Multiple recommended presets can be displayed.",
       },
+      {
+        scope: CHANGELOG_SCOPES.inventoryManagement,
+        description: "Added Undo/Redo support.",
+      },
+      {
+        scope: CHANGELOG_SCOPES.inventoryManagement,
+        description: "Added keyboard shortcuts.",
+      },
     ],
     fixes: [],
     changes: [
@@ -74,6 +82,10 @@ export const CHANGELOG: ChangelogItemData[] = [
         scope: CHANGELOG_SCOPES.inventoryManagement,
         description:
           "Improved simulation algorithm, replacing the Monte Carlo simulation approach with exact probability calculations. This should improve the simulation's speed significantly.",
+      },
+      {
+        scope: CHANGELOG_SCOPES.inventoryManagement,
+        description: "Revamped UI and UX of the Inventory Management tool.",
       },
     ],
   },

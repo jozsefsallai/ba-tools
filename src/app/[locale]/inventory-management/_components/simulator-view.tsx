@@ -2,332 +2,106 @@
 
 import { formatDistanceToNow } from "date-fns";
 import {
-  CheckIcon,
-  CopyIcon,
-  LightbulbIcon,
-  MoveIcon,
-  XIcon,
+  ChevronDownIcon,
+  EraserIcon,
+  EyeIcon,
+  FolderOpenIcon,
+  LoaderCircleIcon,
+  Redo2Icon,
+  SaveIcon,
+  Undo2Icon,
 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { type SetStateAction, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
-  type BlockedCoords,
-  type DisplayedItem,
-  Grid,
-  type SelectRegion,
-} from "@/app/[locale]/inventory-management/_components/grid";
+  Board,
+  type HeldItem,
+  type Probabilities,
+} from "@/app/[locale]/inventory-management/_components/board";
+import { ItemTray } from "@/app/[locale]/inventory-management/_components/item-tray";
+import { RecommendedPresetCard } from "@/app/[locale]/inventory-management/_components/recommended-preset-card";
+import {
+  BOARD_CELLS,
+  type BoardState,
+  cellKey,
+  emptyBoard,
+  ITEM_INDEXES,
+  type ItemIndex,
+  openedCells,
+  placedItemCells,
+  placeItem,
+  removePlacedItem,
+  setCellsEmpty,
+  updateItem,
+} from "@/app/[locale]/inventory-management/_lib/board";
+import { paletteClassName } from "@/app/[locale]/inventory-management/_lib/palette";
 import {
   type InventoryManagementPreset,
   inventoryManagementPresets,
 } from "@/app/[locale]/inventory-management/_lib/presets";
+import { useHistory } from "@/app/[locale]/inventory-management/_lib/use-history";
 import { MessageBox } from "@/components/common/message-box";
 import { ConfirmDialog } from "@/components/dialogs/confirm-dialog";
 import { LoadInventoryPresetDialog } from "@/components/dialogs/load-inventory-management-preset-dialog";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-} from "@/components/ui/select";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { track } from "@/lib/analytics/posthog.client";
 import {
   type AoiInventoryData,
   type AoiInventorySlot,
   aoiInventoryStorage,
 } from "@/lib/storage/aoi-inventory";
+import { cn } from "@/lib/utils";
 import { createNativeModulesWorker } from "@/workers/create-native-modules-worker";
 import type {
   InitEvent,
-  InventoryManagementItem,
   InventoryManagementResult,
   SimulateInventoryManagementEvent,
   WorkerResponse,
 } from "@/workers/types";
 
-function ItemSetup({
-  title,
-  item,
-  onChange,
-  isPlacing,
-  onPlacingToggled,
-}: {
-  title: string;
-  item: InventoryManagementItem;
-  onChange: (newItem: Partial<InventoryManagementItem>) => void;
-  isPlacing?: boolean;
-  onPlacingToggled?: (rotated: boolean) => void;
-}) {
-  const t = useTranslations();
+const SLOTS: AoiInventorySlot[] = [
+  "slot1",
+  "slot2",
+  "slot3",
+];
 
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-      </CardHeader>
+type Snapshot = {
+  board: BoardState;
+  presetId: string | null;
+  roundIndex: number;
+};
 
-      <CardContent className="flex flex-col gap-2">
-        <div className="flex gap-2">
-          <div className="flex flex-col gap-2">
-            <Label>{t("common.width")}</Label>
-            <Input
-              type="number"
-              min={1}
-              max={4}
-              value={item.width}
-              onChange={(e) =>
-                onChange({
-                  width: Number(e.target.value),
-                })
-              }
-            />
-          </div>
+function presetBoard(preset: InventoryManagementPreset, roundIndex: number) {
+  const round = preset.rounds[Math.min(roundIndex, preset.rounds.length - 1)];
 
-          <div className="flex flex-col gap-2">
-            <Label>{t("common.height")}</Label>
-            <Input
-              type="number"
-              min={1}
-              max={4}
-              value={item.height}
-              onChange={(e) =>
-                onChange({
-                  height: Number(e.target.value),
-                })
-              }
-            />
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <Label>{t("common.count")}</Label>
-            <Input
-              type="number"
-              min={0}
-              max={7}
-              value={item.count}
-              onChange={(e) =>
-                onChange({
-                  count: Number(e.target.value),
-                })
-              }
-            />
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-2">
-          {item.width === item.height && item.count > 0 && (
-            <Button
-              variant={isPlacing ? "destructive" : "outline"}
-              onClick={() => onPlacingToggled?.(false)}
-            >
-              {isPlacing && <XIcon />}
-              {!isPlacing && <MoveIcon />}
-              {isPlacing ? t("common.cancel") : t("common.place")}
-            </Button>
-          )}
-
-          {item.width !== item.height && item.count > 0 && (
-            <>
-              <Button
-                variant={isPlacing ? "destructive" : "outline"}
-                onClick={() => onPlacingToggled?.(false)}
-              >
-                {isPlacing && <XIcon />}
-                {!isPlacing && <MoveIcon />}
-                {isPlacing ? t("common.cancel") : t("common.placeHorizontally")}
-              </Button>
-
-              {!isPlacing && (
-                <Button
-                  variant="outline"
-                  onClick={() => onPlacingToggled?.(true)}
-                >
-                  {!isPlacing && <MoveIcon />}
-                  {isPlacing ? t("common.cancel") : t("common.placeVertically")}
-                </Button>
-              )}
-            </>
-          )}
-        </div>
-      </CardContent>
-    </Card>
+  return emptyBoard(
+    round.map(({ width, height, count }) => ({
+      width,
+      height,
+      count,
+    })) as BoardState["items"],
   );
 }
 
-function useSharePreset(presetId: string) {
-  const t = useTranslations();
-  const [copied, setCopied] = useState(false);
-
-  async function share() {
-    if (copied) {
-      return;
-    }
-
-    const url = new URL(window.location.href);
-    url.searchParams.set("preset", presetId);
-    url.searchParams.delete("round");
-    url.searchParams.delete("slot");
-
-    try {
-      await navigator.clipboard.writeText(url.toString());
-      setCopied(true);
-      toast.success(t("tools.inventoryManagement.toasts.presetShareCopied"));
-      track("inventory_preset_link_copied", {
-        preset_id: presetId,
-      });
-      setTimeout(() => setCopied(false), 2500);
-    } catch (error) {
-      console.error(error);
-      toast.error(t("tools.inventoryManagement.toasts.presetShareFailed"));
-    }
-  }
-
-  return {
-    copied,
-    share,
-  };
-}
-
-function RecommendedPresetRow({
-  preset,
-  onApply,
-}: {
-  preset: InventoryManagementPreset;
-  onApply: () => void;
-}) {
-  const t = useTranslations();
-  const { copied, share } = useSharePreset(preset.id);
-  const shareLabel = copied
-    ? t("tools.inventoryManagement.recommendedPreset.copied")
-    : t("tools.inventoryManagement.recommendedPreset.share");
-
+function isTyping(target: EventTarget | null) {
   return (
-    <li className="flex min-w-0 flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:py-2.5 sm:items-center sm:gap-4">
-      <p className="min-w-0 flex-1 text-pretty break-words font-semibold leading-snug">
-        {preset.name}
-      </p>
-
-      <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto">
-        <Button size="sm" className="flex-1 sm:flex-none" onClick={onApply}>
-          <CheckIcon />
-          {t("tools.inventoryManagement.recommendedPreset.apply")}
-        </Button>
-
-        <Button
-          size="icon-sm"
-          variant="outline"
-          onClick={share}
-          disabled={copied}
-          aria-label={shareLabel}
-          title={shareLabel}
-        >
-          {copied ? <CheckIcon /> : <CopyIcon />}
-        </Button>
-      </div>
-    </li>
-  );
-}
-
-function SingleRecommendedPresetActions({
-  preset,
-  onApply,
-}: {
-  preset: InventoryManagementPreset;
-  onApply: () => void;
-}) {
-  const t = useTranslations();
-  const { copied, share } = useSharePreset(preset.id);
-
-  return (
-    <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
-      <Button className="min-w-0 w-full" onClick={onApply}>
-        <CheckIcon />
-        {t("tools.inventoryManagement.recommendedPreset.apply")}
-      </Button>
-
-      <Button
-        className="min-w-0 w-full"
-        variant="outline"
-        onClick={share}
-        disabled={copied}
-      >
-        {copied ? <CheckIcon /> : <CopyIcon />}
-        {copied
-          ? t("tools.inventoryManagement.recommendedPreset.copied")
-          : t("tools.inventoryManagement.recommendedPreset.share")}
-      </Button>
-    </div>
-  );
-}
-
-function RecommendedPresetCard({
-  presets,
-  onApply,
-}: {
-  presets: InventoryManagementPreset[];
-  onApply: (preset: InventoryManagementPreset) => void;
-}) {
-  const t = useTranslations();
-  const single = presets.length === 1 ? presets[0] : null;
-
-  return (
-    <Card className="relative min-w-0 w-full max-w-[min(42rem,calc(100vw-2rem))] overflow-hidden border-blue-500/25 bg-blue-500/[0.04] py-0 shadow-sm">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -right-12 -top-16 size-40 rounded-full bg-blue-500/10 blur-2xl"
-      />
-
-      <CardContent className="relative flex flex-col gap-4 p-5">
-        <div className="flex min-w-0 items-start gap-3">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-blue-500/20 bg-blue-500/10 text-blue-600 dark:text-blue-400">
-            <LightbulbIcon className="size-5" aria-hidden="true" />
-          </div>
-
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-blue-600 dark:text-blue-400">
-              {single
-                ? t("tools.inventoryManagement.recommendedPreset.title")
-                : t(
-                    "tools.inventoryManagement.recommendedPreset.titleMultiple",
-                  )}
-            </p>
-            {single && (
-              <p className="mt-1 truncate font-semibold">{single.name}</p>
-            )}
-            <p className="mt-1 text-sm leading-5 text-muted-foreground">
-              {single
-                ? t("tools.inventoryManagement.recommendedPreset.description")
-                : t(
-                    "tools.inventoryManagement.recommendedPreset.descriptionMultiple",
-                  )}
-            </p>
-          </div>
-        </div>
-
-        {single ? (
-          <SingleRecommendedPresetActions
-            preset={single}
-            onApply={() => onApply(single)}
-          />
-        ) : (
-          <ul className="flex flex-col divide-y divide-blue-500/15 border-t border-blue-500/15 pt-3 sm:pt-2.5">
-            {presets.map((preset) => (
-              <RecommendedPresetRow
-                key={preset.id}
-                preset={preset}
-                onApply={() => onApply(preset)}
-              />
-            ))}
-          </ul>
-        )}
-      </CardContent>
-    </Card>
+    target instanceof HTMLElement &&
+    (target.isContentEditable ||
+      [
+        "INPUT",
+        "TEXTAREA",
+        "SELECT",
+      ].includes(target.tagName))
   );
 }
 
@@ -341,13 +115,6 @@ export function InventoryManagementSimulatorView({
   const [initError, setInitError] = useState<string | null>(null);
   const workerRef = useRef<Worker | null>(null);
 
-  const simulationRef = useRef<{
-    presetId: string | null;
-    roundIndex: number | null;
-    blockedCellCount: number;
-    startedAt: number;
-  } | null>(null);
-
   const searchParams = useSearchParams();
 
   const presetParam = searchParams.get("preset");
@@ -359,57 +126,67 @@ export function InventoryManagementSimulatorView({
       )
     : undefined;
 
-  const [requestInProgress, setRequestInProgress] = useState(false);
+  const {
+    state: snapshot,
+    set: setSnapshot,
+    undo,
+    redo,
+    canUndo,
+    canRedo,
+  } = useHistory<Snapshot>(() => {
+    const lastPreset =
+      inventoryManagementPresets[inventoryManagementPresets.length - 1];
 
-  const [displayedItem, setDisplayedItem] = useState<
-    DisplayedItem | undefined
-  >();
-
-  const [preset, setPreset] = useState<InventoryManagementPreset | null>(null);
-  const [presetRoundIndex, setPresetRoundIndex] = useState<number>(0);
-
-  const LAST_PRESET =
-    inventoryManagementPresets[inventoryManagementPresets.length - 1];
-  const FIRST_ROUND = LAST_PRESET.rounds[0];
-
-  const [firstItem, setFirstItem] = useState<InventoryManagementItem>({
-    width: FIRST_ROUND[0].width,
-    height: FIRST_ROUND[0].height,
-    count: FIRST_ROUND[0].count,
+    return {
+      board: presetBoard(lastPreset, 0),
+      presetId: null,
+      roundIndex: 0,
+    };
   });
 
-  const [secondItem, setSecondItem] = useState<InventoryManagementItem>({
-    width: FIRST_ROUND[1].width,
-    height: FIRST_ROUND[1].height,
-    count: FIRST_ROUND[1].count,
+  const { board } = snapshot;
+
+  const preset = snapshot.presetId
+    ? (inventoryManagementPresets.find((p) => p.id === snapshot.presetId) ??
+      null)
+    : null;
+
+  const [held, setHeld] = useState<HeldItem | null>(null);
+  const [shownItems, setShownItems] = useState<ItemIndex[]>(ITEM_INDEXES);
+
+  const [results, setResults] = useState<Probabilities | undefined>();
+  const [calculationError, setCalculationError] = useState<string | null>(null);
+  const [calculating, setCalculating] = useState(false);
+
+  const requestsRef = useRef({
+    sent: 0,
+    received: 0,
+    startedAt: 0,
   });
-
-  const [thirdItem, setThirdItem] = useState<InventoryManagementItem>({
-    width: FIRST_ROUND[2].width,
-    height: FIRST_ROUND[2].height,
-    count: FIRST_ROUND[2].count,
-  });
-
-  const [results, setResults] = useState<
-    NonNullable<InventoryManagementResult["result"]> | undefined
-  >();
-
-  const [blockedCells, setBlockedCells] = useState<BlockedCoords[]>([]);
-
-  const [selectRegion, setSelectRegion] = useState<SelectRegion>({
-    width: 1,
-    height: 1,
-  });
-
-  const [placingItem, setPlacingItem] =
-    useState<InventoryManagementItem | null>(null);
 
   const [saveData, setSaveData] = useState<AoiInventoryData | null>(null);
+
+  const itemNames = ITEM_INDEXES.map((index) => {
+    const presetName =
+      preset?.rounds[Math.min(snapshot.roundIndex, preset.rounds.length - 1)]?.[
+        index
+      ]?.name;
+
+    return (
+      presetName ??
+      [
+        t("tools.inventoryManagement.firstItem"),
+        t("tools.inventoryManagement.secondItem"),
+        t("tools.inventoryManagement.thirdItem"),
+      ][index]
+    );
+  });
 
   const recommendedPresets = recommendedPresetIds.flatMap((id) => {
     const match = inventoryManagementPresets.find(
       (candidate) => candidate.id === id,
     );
+
     return match
       ? [
           match,
@@ -417,151 +194,44 @@ export function InventoryManagementSimulatorView({
       : [];
   });
 
-  function handleWantsToBlockCell(coords: BlockedCoords) {
-    const endX = coords.x + selectRegion.width - 1;
-    const endY = coords.y + selectRegion.height - 1;
+  const updateBoard = (update: (board: BoardState) => BoardState) =>
+    setSnapshot((current) => {
+      const next = update(current.board);
 
-    if (endX >= 9 || endY >= 5) {
-      toast.error(t("tools.inventoryManagement.toasts.cannotBlockOutside"));
+      return next === current.board
+        ? current
+        : {
+            ...current,
+            board: next,
+          };
+    });
+
+  useEffect(() => {
+    if (held && board.items[held.item].count === 0) {
+      setHeld(null);
+    }
+  }, [
+    held,
+    board,
+  ]);
+
+  function hold(next: HeldItem | null) {
+    if (next && board.items[next.item].count === 0) {
       return;
     }
 
-    setBlockedCells((oldBlockedCells) => {
-      const newBlockedCells = [
-        ...oldBlockedCells,
-      ];
+    setHeld(next);
+  }
 
-      for (let x = coords.x; x <= endX; x++) {
-        for (let y = coords.y; y <= endY; y++) {
-          if (oldBlockedCells.some((cell) => cell.x === x && cell.y === y)) {
-            continue;
+  function rotateHeld() {
+    setHeld((current) =>
+      current
+        ? {
+            ...current,
+            rotated: !current.rotated,
           }
-
-          newBlockedCells.push({
-            x,
-            y,
-          });
-        }
-      }
-
-      return newBlockedCells;
-    });
-
-    if (placingItem === firstItem) {
-      setFirstItem((oldItem) => ({
-        ...oldItem,
-        count: Math.max(oldItem.count - 1, 0),
-      }));
-    }
-
-    if (placingItem === secondItem) {
-      setSecondItem((oldItem) => ({
-        ...oldItem,
-        count: Math.max(oldItem.count - 1, 0),
-      }));
-    }
-
-    if (placingItem === thirdItem) {
-      setThirdItem((oldItem) => ({
-        ...oldItem,
-        count: Math.max(oldItem.count - 1, 0),
-      }));
-    }
-
-    setSelectRegion({
-      width: 1,
-      height: 1,
-    });
-    setPlacingItem(null);
-  }
-
-  function handleWantsToUnblockCell(coords: BlockedCoords) {
-    setBlockedCells((oldBlockedCells) =>
-      oldBlockedCells.filter(
-        (cell) => cell.x !== coords.x || cell.y !== coords.y,
-      ),
+        : current,
     );
-  }
-
-  function startSimulation() {
-    if (!ready || !workerRef.current) {
-      return;
-    }
-
-    setRequestInProgress(true);
-
-    simulationRef.current = {
-      presetId: preset?.id ?? null,
-      roundIndex: preset ? presetRoundIndex : null,
-      blockedCellCount: blockedCells.length,
-      startedAt: performance.now(),
-    };
-
-    workerRef.current.postMessage({
-      type: "simulate_inventory_management",
-      payload: {
-        items: [
-          firstItem,
-          secondItem,
-          thirdItem,
-        ],
-        blockedCells,
-      },
-    } satisfies SimulateInventoryManagementEvent);
-  }
-
-  function ingestSimulationResult({
-    result,
-    error,
-  }: InventoryManagementResult) {
-    if (error === "no_valid_layouts") {
-      toast.error(t("tools.inventoryManagement.toasts.noValidLayouts"));
-    } else if (error === "invalid_input") {
-      toast.error(t("tools.inventoryManagement.toasts.invalidInput"));
-    } else if (error) {
-      toast.error(t("tools.inventoryManagement.toasts.simulationFailed"));
-    } else {
-      setResults(result ?? undefined);
-    }
-
-    const simulation = simulationRef.current;
-    if (simulation) {
-      simulationRef.current = null;
-      track("inventory_simulation_completed", {
-        failed: Boolean(error),
-        preset_id: simulation.presetId,
-        round_index: simulation.roundIndex,
-        blocked_cell_count: simulation.blockedCellCount,
-        duration_ms: Math.round(performance.now() - simulation.startedAt),
-      });
-    }
-
-    setRequestInProgress(false);
-  }
-
-  function handleItemChange(
-    setter: React.Dispatch<SetStateAction<InventoryManagementItem>>,
-    newItem: Partial<InventoryManagementItem>,
-  ) {
-    setter((oldItem) => ({
-      ...oldItem,
-      ...newItem,
-    }));
-  }
-
-  function changeDisplayedItem(value: string) {
-    if (value === "all") {
-      setDisplayedItem(undefined);
-    } else if (value.includes("+")) {
-      setDisplayedItem(value as DisplayedItem);
-    } else {
-      setDisplayedItem(Number(value) as DisplayedItem);
-    }
-  }
-
-  function handleReset() {
-    setResults(undefined);
-    setBlockedCells([]);
   }
 
   function handleLoad(
@@ -569,26 +239,41 @@ export function InventoryManagementSimulatorView({
     source: "button" | "url" = "button",
   ) {
     const data = aoiInventoryStorage.get();
-    if (!data?.[slot]) {
+
+    const saved = data?.[slot];
+    if (!saved) {
       toast.warning(t("tools.inventoryManagement.toasts.noSavedData"));
       return;
     }
 
-    const { presetId, roundIndex, first, second, third, blockedCells } =
-      data[slot];
+    const placedItems = saved.placedItems ?? [];
 
-    setFirstItem(first);
-    setSecondItem(second);
-    setThirdItem(third);
-    setBlockedCells(blockedCells);
+    const covered = new Set(
+      placedItems
+        .flatMap(placedItemCells)
+        .map((cell) => cellKey(cell.x, cell.y)),
+    );
 
-    if (presetId) {
-      const preset = inventoryManagementPresets.find((p) => p.id === presetId);
-      if (preset) {
-        setPreset(preset);
-        setPresetRoundIndex(roundIndex ?? 0);
-      }
-    }
+    const savedPreset = saved.presetId
+      ? inventoryManagementPresets.find((p) => p.id === saved.presetId)
+      : undefined;
+
+    setSnapshot(() => ({
+      board: {
+        items: [
+          saved.first,
+          saved.second,
+          saved.third,
+        ],
+        emptyCells: saved.blockedCells.filter(
+          (cell) => !covered.has(cellKey(cell.x, cell.y)),
+        ),
+        placedItems,
+      },
+      presetId: savedPreset?.id ?? null,
+      roundIndex: savedPreset ? (saved.roundIndex ?? 0) : 0,
+    }));
+    setHeld(null);
 
     toast.success(t("tools.inventoryManagement.toasts.dataLoaded"));
     track("inventory_layout_loaded", {
@@ -598,33 +283,23 @@ export function InventoryManagementSimulatorView({
   }
 
   function handleSave(slot: AoiInventorySlot) {
-    const oldStorage = aoiInventoryStorage.get() ?? {};
+    const slotData = {
+      savedAt: Date.now(),
+      presetId: preset?.id,
+      roundIndex: snapshot.roundIndex,
+      first: board.items[0],
+      second: board.items[1],
+      third: board.items[2],
+      blockedCells: openedCells(board),
+      placedItems: board.placedItems,
+    };
 
-    aoiInventoryStorage.set({
-      ...oldStorage,
-      [slot]: {
-        savedAt: Date.now(),
-        presetId: preset?.id,
-        roundIndex: presetRoundIndex,
-        first: firstItem,
-        second: secondItem,
-        third: thirdItem,
-        blockedCells,
-      },
-    });
-
-    setSaveData((oldData) => ({
-      ...oldData,
-      [slot]: {
-        savedAt: Date.now(),
-        presetId: preset?.id,
-        roundIndex: presetRoundIndex,
-        first: firstItem,
-        second: secondItem,
-        third: thirdItem,
-        blockedCells,
-      },
-    }));
+    const next = {
+      ...(aoiInventoryStorage.get() ?? {}),
+      [slot]: slotData,
+    };
+    aoiInventoryStorage.set(next);
+    setSaveData(next);
 
     toast.success(t("tools.inventoryManagement.toasts.dataSaved"));
     track("inventory_layout_saved", {
@@ -637,8 +312,8 @@ export function InventoryManagementSimulatorView({
     roundIndex: number,
     source: "recommended" | "dialog" | "next_round" | "url" = "dialog",
   ) {
-    const preset = inventoryManagementPresets.find((p) => p.id === id);
-    if (!preset) {
+    const loaded = inventoryManagementPresets.find((p) => p.id === id);
+    if (!loaded) {
       toast.error(t("tools.inventoryManagement.toasts.presetNotFound"));
       return;
     }
@@ -648,73 +323,175 @@ export function InventoryManagementSimulatorView({
       return;
     }
 
-    const round = preset.rounds[Math.min(roundIndex, preset.rounds.length - 1)];
-    const [first, second, third] = round;
+    setSnapshot(() => ({
+      board: presetBoard(loaded, roundIndex),
+      presetId: loaded.id,
+      roundIndex,
+    }));
 
-    setPreset(preset);
-    setPresetRoundIndex(roundIndex);
-
-    setFirstItem({
-      width: first.width,
-      height: first.height,
-      count: first.count,
-    });
-
-    setSecondItem({
-      width: second.width,
-      height: second.height,
-      count: second.count,
-    });
-
-    setThirdItem({
-      width: third.width,
-      height: third.height,
-      count: third.count,
-    });
-
-    setBlockedCells([]);
-    setResults(undefined);
+    setHeld(null);
 
     toast.success(
       t("tools.inventoryManagement.toasts.presetLoaded", {
-        name: preset.name,
+        name: loaded.name,
         round: roundIndex + 1,
       }),
     );
     track("inventory_preset_loaded", {
-      preset_id: preset.id,
+      preset_id: loaded.id,
       round_index: roundIndex,
       source,
     });
   }
 
-  function onPlacingToggled(item: InventoryManagementItem, rotated: boolean) {
-    if (placingItem === item) {
-      setPlacingItem(null);
-      setSelectRegion({
-        width: 1,
-        height: 1,
-      });
+  function handleReset() {
+    updateBoard((current) =>
+      current.emptyCells.length === 0 && current.placedItems.length === 0
+        ? current
+        : current.placedItems.reduce(removePlacedItem, {
+            ...current,
+            emptyCells: [],
+          }),
+    );
+
+    setHeld(null);
+  }
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (isTyping(event.target) || event.altKey) {
+        return;
+      }
+
+      const mod = event.ctrlKey || event.metaKey;
+      const key = event.key.toLowerCase();
+
+      if (mod && key === "z") {
+        event.preventDefault();
+
+        if (event.shiftKey) {
+          redo();
+        } else {
+          undo();
+        }
+
+        return;
+      }
+
+      if (mod && key === "y") {
+        event.preventDefault();
+        redo();
+        return;
+      }
+
+      if (mod || document.querySelector("[role=dialog]")) {
+        return;
+      }
+
+      if (key === "escape") {
+        setHeld(null);
+      } else if (key === "r") {
+        rotateHeld();
+      } else if (
+        [
+          "1",
+          "2",
+          "3",
+        ].includes(key)
+      ) {
+        const index = (Number(key) - 1) as ItemIndex;
+
+        setHeld((current) =>
+          current?.item === index || board.items[index].count === 0
+            ? null
+            : {
+                item: index,
+                rotated: false,
+              },
+        );
+      }
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    board,
+    undo,
+    redo,
+  ]);
+
+  useEffect(() => {
+    if (!ready || !workerRef.current) {
       return;
     }
 
-    const width = rotated ? item.height : item.width;
-    const height = rotated ? item.width : item.height;
+    const requests = requestsRef.current;
+    requests.sent++;
+    requests.startedAt = performance.now();
 
-    setPlacingItem(item);
-    setSelectRegion({
-      width,
-      height,
+    const timer = setTimeout(() => {
+      if (requests.received < requests.sent) {
+        setCalculating(true);
+      }
+    }, 150);
+
+    workerRef.current.postMessage({
+      type: "simulate_inventory_management",
+      payload: {
+        items: board.items,
+        blockedCells: openedCells(board),
+      },
+    } satisfies SimulateInventoryManagementEvent);
+
+    return () => clearTimeout(timer);
+  }, [
+    ready,
+    board,
+  ]);
+
+  function ingestSimulationResult({
+    result,
+    error,
+  }: InventoryManagementResult) {
+    const requests = requestsRef.current;
+    requests.received++;
+
+    if (requests.received < requests.sent) {
+      return;
+    }
+
+    setCalculating(false);
+
+    if (error === "no_valid_layouts") {
+      setCalculationError(t("tools.inventoryManagement.toasts.noValidLayouts"));
+    } else if (error === "invalid_input") {
+      setCalculationError(t("tools.inventoryManagement.toasts.invalidInput"));
+    } else if (error) {
+      setCalculationError(
+        t("tools.inventoryManagement.toasts.simulationFailed"),
+      );
+    } else {
+      setCalculationError(null);
+    }
+
+    setResults(result ?? undefined);
+
+    track("inventory_simulation_completed", {
+      failed: Boolean(error),
+      preset_id: snapshotRef.current.presetId,
+      round_index: snapshotRef.current.presetId
+        ? snapshotRef.current.roundIndex
+        : null,
+      blocked_cell_count: openedCells(snapshotRef.current.board).length,
+      duration_ms: Math.round(performance.now() - requests.startedAt),
     });
   }
 
-  function handleNextRound() {
-    if (!preset) {
-      return;
-    }
+  const snapshotRef = useRef(snapshot);
+  snapshotRef.current = snapshot;
 
-    handlePresetLoaded(preset.id, presetRoundIndex + 1, "next_round");
-  }
+  const ingestRef = useRef(ingestSimulationResult);
+  ingestRef.current = ingestSimulationResult;
 
   useEffect(() => {
     const worker = createNativeModulesWorker();
@@ -731,24 +508,21 @@ export function InventoryManagementSimulatorView({
           }
 
           case "simulate_inventory_management": {
-            ingestSimulationResult(event.data.result);
+            ingestRef.current(event.data.result);
             break;
           }
         }
       },
     );
 
-    const baseUrl = window.location.origin;
-
     worker.postMessage({
       type: "init",
       payload: {
-        baseUrl,
+        baseUrl: window.location.origin,
       },
     } satisfies InitEvent);
 
-    const saveData = aoiInventoryStorage.get();
-    setSaveData(saveData);
+    setSaveData(aoiInventoryStorage.get());
 
     return () => {
       worker.terminate();
@@ -767,19 +541,17 @@ export function InventoryManagementSimulatorView({
       parsedSlotParam >= 1 &&
       parsedSlotParam <= 3
     ) {
-      const slot = `slot${parsedSlotParam}` as AoiInventorySlot;
-      handleLoad(slot, "url");
+      handleLoad(`slot${parsedSlotParam}` as AoiInventorySlot, "url");
       return;
     }
 
-    let preset: InventoryManagementPreset | undefined;
-    let roundIndex = 0;
-
-    if (presetParam) {
-      preset = inventoryManagementPresets.find((p) => p.id === presetParam);
+    if (!presetFromSearchParams) {
+      return;
     }
 
-    if (preset && roundParam) {
+    let roundIndex = 0;
+
+    if (roundParam) {
       const parsedRoundParam = Number.parseInt(roundParam, 10);
 
       if (!Number.isNaN(parsedRoundParam) && parsedRoundParam >= 1) {
@@ -787,9 +559,7 @@ export function InventoryManagementSimulatorView({
       }
     }
 
-    if (preset) {
-      handlePresetLoaded(preset.id, roundIndex, "url");
-    }
+    handlePresetLoaded(presetFromSearchParams.id, roundIndex, "url");
   }, [
     presetParam,
     roundParam,
@@ -808,246 +578,284 @@ export function InventoryManagementSimulatorView({
     return <MessageBox>{t("common.loadingNativeModules")}</MessageBox>;
   }
 
+  const unopened = BOARD_CELLS - openedCells(board).length;
+
+  function slotLabel(slot: AoiInventorySlot, index: number) {
+    const saved = saveData?.[slot];
+
+    return saved
+      ? t("tools.inventoryManagement.slotLastSave", {
+          number: index + 1,
+          time: formatDistanceToNow(saved.savedAt, {
+            addSuffix: true,
+          }),
+        })
+      : t("tools.inventoryManagement.slotEmpty", {
+          number: index + 1,
+        });
+  }
+
+  const loadPresetButton = (
+    <LoadInventoryPresetDialog
+      onFinish={(id, roundIndex) =>
+        handlePresetLoaded(id, roundIndex, "dialog")
+      }
+    >
+      <Button variant="outline" size="sm">
+        {t("tools.inventoryManagement.loadPreset")}
+      </Button>
+    </LoadInventoryPresetDialog>
+  );
+
   return (
-    <div className="flex min-w-0 flex-col items-center justify-center gap-8">
-      <div className="flex w-full min-w-0 flex-col items-center justify-center gap-4">
-        <div className="text-muted-foreground text-sm">
-          <strong>{t("tools.inventoryManagement.remainingSlots")}</strong>{" "}
-          {45 - blockedCells.length} / 45
-        </div>
-
-        {!preset &&
-          !presetFromSearchParams &&
-          recommendedPresets.length > 0 && (
-            <RecommendedPresetCard
-              presets={recommendedPresets}
-              onApply={(recommended) =>
-                handlePresetLoaded(recommended.id, 0, "recommended")
-              }
-            />
-          )}
-
-        <Grid
-          probabilities={results}
-          displayedItem={displayedItem}
-          blockedCells={blockedCells}
-          selectRegion={selectRegion}
-          onWantsToBlockCell={handleWantsToBlockCell}
-          onWantsToUnblockCell={handleWantsToUnblockCell}
+    <div
+      className={cn(
+        paletteClassName,
+        "flex min-w-0 flex-col items-center gap-6",
+      )}
+    >
+      {!preset && !presetFromSearchParams && recommendedPresets.length > 0 && (
+        <RecommendedPresetCard
+          presets={recommendedPresets}
+          onApply={(recommended) =>
+            handlePresetLoaded(recommended.id, 0, "recommended")
+          }
         />
-
-        <div className="flex flex-col md:flex-row gap-4 w-full md:w-auto">
-          <Button onClick={startSimulation} disabled={requestInProgress}>
-            {t("tools.inventoryManagement.simulate")}
-          </Button>
-
-          <Select
-            value=""
-            onValueChange={(val) => handleLoad(val as AoiInventorySlot)}
-          >
-            <SelectTrigger>{t("tools.inventoryManagement.load")}</SelectTrigger>
-
-            <SelectContent>
-              <SelectItem value="slot1" disabled={!saveData?.slot1}>
-                {saveData?.slot1
-                  ? t("tools.inventoryManagement.slotLastSave", {
-                      number: 1,
-                      time: formatDistanceToNow(saveData.slot1.savedAt, {
-                        addSuffix: true,
-                      }),
-                    })
-                  : t("tools.inventoryManagement.slotEmpty", {
-                      number: 1,
-                    })}
-              </SelectItem>
-
-              <SelectItem value="slot2" disabled={!saveData?.slot2}>
-                {saveData?.slot2
-                  ? t("tools.inventoryManagement.slotLastSave", {
-                      number: 2,
-                      time: formatDistanceToNow(saveData.slot2.savedAt, {
-                        addSuffix: true,
-                      }),
-                    })
-                  : t("tools.inventoryManagement.slotEmpty", {
-                      number: 2,
-                    })}
-              </SelectItem>
-
-              <SelectItem value="slot3" disabled={!saveData?.slot3}>
-                {saveData?.slot3
-                  ? t("tools.inventoryManagement.slotLastSave", {
-                      number: 3,
-                      time: formatDistanceToNow(saveData.slot3.savedAt, {
-                        addSuffix: true,
-                      }),
-                    })
-                  : t("tools.inventoryManagement.slotEmpty", {
-                      number: 3,
-                    })}
-              </SelectItem>
-            </SelectContent>
-          </Select>
-
-          <Select
-            value=""
-            onValueChange={(val) => handleSave(val as AoiInventorySlot)}
-          >
-            <SelectTrigger>{t("tools.inventoryManagement.save")}</SelectTrigger>
-
-            <SelectContent>
-              <SelectItem value="slot1">
-                {saveData?.slot1
-                  ? t("tools.inventoryManagement.slotLastSave", {
-                      number: 1,
-                      time: formatDistanceToNow(saveData.slot1.savedAt, {
-                        addSuffix: true,
-                      }),
-                    })
-                  : t("tools.inventoryManagement.slotEmpty", {
-                      number: 1,
-                    })}
-              </SelectItem>
-
-              <SelectItem value="slot2">
-                {saveData?.slot2
-                  ? t("tools.inventoryManagement.slotLastSave", {
-                      number: 2,
-                      time: formatDistanceToNow(saveData.slot2.savedAt, {
-                        addSuffix: true,
-                      }),
-                    })
-                  : t("tools.inventoryManagement.slotEmpty", {
-                      number: 2,
-                    })}
-              </SelectItem>
-
-              <SelectItem value="slot3">
-                {saveData?.slot3
-                  ? t("tools.inventoryManagement.slotLastSave", {
-                      number: 3,
-                      time: formatDistanceToNow(saveData.slot3.savedAt, {
-                        addSuffix: true,
-                      }),
-                    })
-                  : t("tools.inventoryManagement.slotEmpty", {
-                      number: 3,
-                    })}
-              </SelectItem>
-            </SelectContent>
-          </Select>
-
-          <LoadInventoryPresetDialog
-            onFinish={(id, roundIndex) =>
-              handlePresetLoaded(id, roundIndex, "dialog")
-            }
-          >
-            <Button variant="outline">
-              {t("tools.inventoryManagement.loadPreset")}
-            </Button>
-          </LoadInventoryPresetDialog>
-
-          <Button variant="destructive" onClick={handleReset}>
-            {t("tools.inventoryManagement.reset")}
-          </Button>
-        </div>
-      </div>
-
-      {preset && (
-        <Card className="py-2">
-          <CardContent className="flex flex-col md:flex-row gap-2 items-center justify-between">
-            <div className="text-sm text-muted-foreground text-center">
-              {t("tools.inventoryManagement.preset")}{" "}
-              <strong>{preset.name}</strong>,{" "}
-              {t("tools.inventoryManagement.round")}{" "}
-              <strong>{presetRoundIndex + 1}</strong>
-            </div>
-
-            <ConfirmDialog
-              title={t("tools.inventoryManagement.confirmNextRound.title")}
-              description={t(
-                "tools.inventoryManagement.confirmNextRound.description",
-              )}
-              confirmText={t(
-                "tools.inventoryManagement.confirmNextRound.confirm",
-              )}
-              cancelText={t(
-                "tools.inventoryManagement.confirmNextRound.cancel",
-              )}
-              onConfirm={handleNextRound}
-            >
-              <Button variant="outline" size="sm">
-                {t("tools.inventoryManagement.nextRound")}
-              </Button>
-            </ConfirmDialog>
-          </CardContent>
-        </Card>
       )}
 
-      <div className="flex flex-col md:flex-row gap-4">
-        <ItemSetup
-          title={t("tools.inventoryManagement.firstItem")}
-          item={firstItem}
-          onChange={(newItem) => handleItemChange(setFirstItem, newItem)}
-          isPlacing={placingItem === firstItem}
-          onPlacingToggled={(rotated) => onPlacingToggled(firstItem, rotated)}
+      <div className="flex w-full max-w-[40rem] flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {preset ? (
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold" title={preset.name}>
+                {preset.name}
+              </p>
+
+              <p className="text-sm text-muted-foreground">
+                {t("tools.inventoryManagement.roundNumber", {
+                  round: snapshot.roundIndex + 1,
+                })}
+              </p>
+            </div>
+          ) : (
+            <div className="flex-1" />
+          )}
+
+          <div className="flex items-center gap-2">
+            {preset && snapshot.roundIndex + 1 < preset.rounds.length && (
+              <ConfirmDialog
+                title={t("tools.inventoryManagement.confirmNextRound.title")}
+                description={t(
+                  "tools.inventoryManagement.confirmNextRound.description",
+                )}
+                confirmText={t(
+                  "tools.inventoryManagement.confirmNextRound.confirm",
+                )}
+                cancelText={t(
+                  "tools.inventoryManagement.confirmNextRound.cancel",
+                )}
+                onConfirm={() =>
+                  handlePresetLoaded(
+                    preset.id,
+                    snapshot.roundIndex + 1,
+                    "next_round",
+                  )
+                }
+              >
+                <Button variant="outline" size="sm">
+                  {t("tools.inventoryManagement.nextRound")}
+                </Button>
+              </ConfirmDialog>
+            )}
+            {loadPresetButton}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-muted-foreground" aria-live="polite">
+            <strong>{t("tools.inventoryManagement.remainingSlots")}</strong>{" "}
+            <span className="tabular-nums">
+              {unopened} / {BOARD_CELLS}
+            </span>
+            {calculating && (
+              <LoaderCircleIcon
+                className="ml-2 inline size-3.5 animate-spin align-[-2px]"
+                aria-label={t("tools.inventoryManagement.board.calculating")}
+              />
+            )}
+          </p>
+
+          <div className="flex flex-wrap items-center gap-1">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="max-w-56 min-w-0"
+                  title={t("tools.inventoryManagement.displayedItems")}
+                  aria-label={t("tools.inventoryManagement.displayedItems")}
+                >
+                  <EyeIcon />
+
+                  <span className="truncate">
+                    {shownItems.length === ITEM_INDEXES.length
+                      ? t("tools.inventoryManagement.chances.all")
+                      : shownItems.map((index) => index + 1).join(" + ")}
+                  </span>
+
+                  <ChevronDownIcon className="opacity-50" />
+                </Button>
+              </DropdownMenuTrigger>
+
+              <DropdownMenuContent align="end">
+                <DropdownMenuLabel>
+                  {t("tools.inventoryManagement.displayedItems")}
+                </DropdownMenuLabel>
+
+                {ITEM_INDEXES.map((index) => (
+                  <DropdownMenuCheckboxItem
+                    key={index}
+                    checked={shownItems.includes(index)}
+                    // At least one item stays shown.
+                    disabled={
+                      shownItems.length === 1 && shownItems[0] === index
+                    }
+                    onSelect={(event) => event.preventDefault()}
+                    onCheckedChange={(checked) =>
+                      setShownItems((current) =>
+                        ITEM_INDEXES.filter((other) =>
+                          other === index ? checked : current.includes(other),
+                        ),
+                      )
+                    }
+                  >
+                    <span
+                      className="size-3 shrink-0 rounded-[3px]"
+                      style={{
+                        backgroundColor: `var(--item-${index})`,
+                      }}
+                      aria-hidden="true"
+                    />
+                    {itemNames[index]}
+                  </DropdownMenuCheckboxItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              disabled={!canUndo}
+              onClick={undo}
+              aria-label={t("tools.inventoryManagement.undo")}
+              title={t("tools.inventoryManagement.undoShortcut")}
+            >
+              <Undo2Icon />
+            </Button>
+
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              disabled={!canRedo}
+              onClick={redo}
+              aria-label={t("tools.inventoryManagement.redo")}
+              title={t("tools.inventoryManagement.redoShortcut")}
+            >
+              <Redo2Icon />
+            </Button>
+
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t("tools.inventoryManagement.load")}
+                  title={t("tools.inventoryManagement.load")}
+                >
+                  <FolderOpenIcon />
+                </Button>
+              </DropdownMenuTrigger>
+
+              <DropdownMenuContent align="end">
+                {SLOTS.map((slot, index) => (
+                  <DropdownMenuItem
+                    key={slot}
+                    disabled={!saveData?.[slot]}
+                    onSelect={() => handleLoad(slot)}
+                  >
+                    {slotLabel(slot, index)}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t("tools.inventoryManagement.save")}
+                  title={t("tools.inventoryManagement.save")}
+                >
+                  <SaveIcon />
+                </Button>
+              </DropdownMenuTrigger>
+
+              <DropdownMenuContent align="end">
+                {SLOTS.map((slot, index) => (
+                  <DropdownMenuItem
+                    key={slot}
+                    onSelect={() => handleSave(slot)}
+                  >
+                    {slotLabel(slot, index)}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            <Button variant="ghost" size="sm" onClick={handleReset}>
+              <EraserIcon />
+              {t("tools.inventoryManagement.reset")}
+            </Button>
+          </div>
+        </div>
+
+        <Board
+          board={board}
+          probabilities={calculationError ? undefined : results}
+          shownItems={shownItems}
+          itemNames={itemNames}
+          held={held}
+          onPlace={(placed) => {
+            updateBoard((current) => placeItem(current, placed));
+            setHeld(null);
+          }}
+          onRemove={(placed) =>
+            updateBoard((current) => removePlacedItem(current, placed))
+          }
+          onSetCellsEmpty={(cells, open) =>
+            updateBoard((current) => setCellsEmpty(current, cells, open))
+          }
+          onRotate={rotateHeld}
         />
 
-        <ItemSetup
-          title={t("tools.inventoryManagement.secondItem")}
-          item={secondItem}
-          onChange={(newItem) => handleItemChange(setSecondItem, newItem)}
-          isPlacing={placingItem === secondItem}
-          onPlacingToggled={(rotated) => onPlacingToggled(secondItem, rotated)}
-        />
-
-        <ItemSetup
-          title={t("tools.inventoryManagement.thirdItem")}
-          item={thirdItem}
-          onChange={(newItem) => handleItemChange(setThirdItem, newItem)}
-          isPlacing={placingItem === thirdItem}
-          onPlacingToggled={(rotated) => onPlacingToggled(thirdItem, rotated)}
-        />
+        {calculationError && (
+          <p className="text-sm text-destructive" role="alert">
+            {calculationError}
+          </p>
+        )}
       </div>
 
-      <div className="flex flex-col md:flex-row items-center gap-4">
-        <Label>{t("tools.inventoryManagement.displayedItems")}</Label>
-
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          value={displayedItem ? displayedItem.toString() : "all"}
-          onValueChange={changeDisplayedItem}
-        >
-          <ToggleGroupItem className="px-4" value="all">
-            {t("tools.inventoryManagement.all")}
-          </ToggleGroupItem>
-
-          <ToggleGroupItem className="px-4" value="1">
-            1
-          </ToggleGroupItem>
-
-          <ToggleGroupItem className="px-4" value="2">
-            2
-          </ToggleGroupItem>
-
-          <ToggleGroupItem className="px-4" value="3">
-            3
-          </ToggleGroupItem>
-
-          <ToggleGroupItem className="px-4" value="1+2">
-            1 + 2
-          </ToggleGroupItem>
-
-          <ToggleGroupItem className="px-4" value="1+3">
-            1 + 3
-          </ToggleGroupItem>
-
-          <ToggleGroupItem className="px-4" value="2+3">
-            2 + 3
-          </ToggleGroupItem>
-        </ToggleGroup>
-      </div>
+      <ItemTray
+        board={board}
+        itemNames={itemNames}
+        held={held}
+        onChange={(index, changes) =>
+          updateBoard((current) => updateItem(current, index, changes))
+        }
+        onHold={hold}
+        onRotate={rotateHeld}
+      />
     </div>
   );
 }

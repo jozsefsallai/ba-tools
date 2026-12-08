@@ -21,29 +21,31 @@ pick layouts that way, so use the results as a guideline, not as a guarantee.
 2. Look at the item dimensions and counts for the current round in the bottom
    left corner. You can find the item dimensions by clicking the **All Rewards**
    button in the top left.
-3. Input the item dimensions and counts in the tool.
-4. Click on the cells in the grid that you've already revealed in-game. The tool
-   will not try to place an item in these cells.
-5. Click on the **Simulate** button to calculate the probabilities.
+3. Enter them in the three item cards below the board, or load the event's
+   preset with **Load Preset**.
 
-Once you've run the simulation, the tool will display the probabilities within
-each cell and it will also color code them depending on the probability value.
-The cell with the highest likelihood (and thus the one you should most likely
-reveal next) will be highlighted with a thick border.
+The board shows each unopened cell's chance of hiding part of an item, and
+outlines the most likely one: that's the cell to open next. The chances update
+by themselves whenever you change the board.
 
-When you reveal items in the game, make sure to update both the count and the
-grid's revealed cells in the tool before running another simulation. You can
-use the **Place Horizontally/Vertically** buttons under the items to quickly
-mark cell areas as revealed and also automatically decrement the item's count.
-Alternatively, you can manually click on every cell you've revealed and then
-decrement the item's count.
+## Copying the game's board
 
-You can use the buttons in the **Displayed Items** section to toggle displaying
-the probabilities for each item in particular (or **All** to display the
-cumulative probabilities).
+- **Empty cells:** click the cells you opened that had nothing in them, or drag
+  across several at once. Click an opened cell again to unopen it.
+- **Found items:** pick the item in its card (or press **1**, **2** or **3**),
+  then click where it is on the board. The outline follows your cursor and
+  turns red where the item can't go. Press **R** or right-click to rotate it,
+  and **Esc** to put it back. On a touch screen, tap to move the outline and
+  tap it again to place the item. Placing an item lowers its **Count**; clicking a
+  placed item takes it back off.
+- **Mistakes:** use the undo and redo buttons above the board, or
+  **Ctrl+Z** and **Ctrl+Shift+Z** (**Cmd** on a Mac).
 
-You can use the **Reset** button to clear the grid. This will not reset the
-items.
+**Show chances for**, above the board, limits the chances to some of the
+items, for example to find where the largest one can still be.
+
+**Reset**, next to **Load** and **Save** above the board, clears the board but
+keeps the items (and can be undone).
 
 ## Load/Save
 
@@ -63,7 +65,7 @@ a round to automatically load the item dimensions and counts.
 
 **Q:** The tool is stuck on "Loading native modules."
 
-**A:** The tool uses WebAssembly to perform the simulation. This message is
+**A:** The tool uses WebAssembly to calculate the chances. This message is
 displayed when you load the page because the browser has to set up the web
 workers and load the WebAssembly module (which can be pretty large). If you see
 this for more than 10 seconds, try refreshing the page, and if the issue still

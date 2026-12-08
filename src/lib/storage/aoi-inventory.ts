@@ -1,4 +1,7 @@
-import type { BlockedCoords } from "@/app/[locale]/inventory-management/_components/grid";
+import type {
+  CellCoords,
+  PlacedItem,
+} from "@/app/[locale]/inventory-management/_lib/board";
 import { Storage } from "@/lib/storage";
 import type { InventoryManagementItem } from "@/workers/types";
 
@@ -7,7 +10,7 @@ export type OldAoiInventoryData = {
   second: InventoryManagementItem;
   third: InventoryManagementItem;
 
-  blockedCells: BlockedCoords[];
+  blockedCells: CellCoords[];
 };
 
 export type AoiInventoryDataSlot = {
@@ -20,7 +23,11 @@ export type AoiInventoryDataSlot = {
   second: InventoryManagementItem;
   third: InventoryManagementItem;
 
-  blockedCells: BlockedCoords[];
+  /** Every opened cell, including the ones found items cover. */
+  blockedCells: CellCoords[];
+
+  /** Found items. Older saves don't have them. */
+  placedItems?: PlacedItem[];
 };
 
 export type AoiInventoryData = {

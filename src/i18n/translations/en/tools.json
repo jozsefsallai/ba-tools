@@ -1463,14 +1463,29 @@
     "notice": "<strong>Note:</strong> The probabilities treat every way the remaining items could fit around the revealed cells as equally likely. The game may not pick layouts that way, so use the results as a guideline, not as a guarantee.",
 
     "remainingSlots": "Remaining Slots:",
-    "simulate": "Simulate",
     "load": "Load",
     "save": "Save",
     "loadPreset": "Load Preset",
     "reset": "Reset",
-    "preset": "Preset:",
-    "round": "round",
+    "roundNumber": "Round {round}",
     "nextRound": "Next Round",
+    "undo": "Undo",
+    "redo": "Redo",
+    "undoShortcut": "Undo (Ctrl+Z)",
+    "redoShortcut": "Redo (Ctrl+Shift+Z)",
+
+    "board": {
+      "calculating": "Calculating…",
+      "cellLabel": "Column {x}, row {y}: {chance} chance of an item",
+      "emptyCellLabel": "Column {x}, row {y}: opened, empty",
+      "removeItem": "Take {name} off the board"
+    },
+
+    "items": {
+      "hidden": "Still hidden",
+      "place": "Place {name} on the board",
+      "rotate": "Rotate"
+    },
 
     "recommendedPreset": {
       "title": "Recommended preset",
@@ -1493,8 +1508,10 @@
     "secondItem": "Second Item",
     "thirdItem": "Third Item",
 
-    "displayedItems": "Displayed Items:",
-    "all": "All",
+    "displayedItems": "Show chances for",
+    "chances": {
+      "all": "All items"
+    },
 
     "slot": "Slot {number}",
     "slotLastSave": "Slot {number} - last save: {time}",

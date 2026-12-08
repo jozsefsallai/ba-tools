@@ -58,8 +58,8 @@ export default async function InventoryManagementPage() {
               <li>Select the event and round from the preset.</li>
 
               <li>
-                Click <strong>Simulate</strong> to get the item placement
-                probabilities.
+                The board shows each cell's chance of hiding part of an item,
+                and outlines the most likely one.
               </li>
 
               <li>
@@ -74,10 +74,11 @@ export default async function InventoryManagementPage() {
               </li>
 
               <li>
-                In the simulator, place the item you uncovered in the previous
-                step using the buttons below the board. If you haven't uncovered
-                anything, just click on the tile you uncovered. Your board on
-                the tool should always match the in-game board.
+                Copy what you found onto the board: click the tiles that were
+                empty (or drag across several), and place any item you uncovered
+                by picking it below the board and clicking where it is. Your
+                board on the tool should always match the in-game board. Made a
+                mistake? Undo it.
               </li>
 
               <li>
@@ -86,8 +87,9 @@ export default async function InventoryManagementPage() {
               </li>
 
               <li>
-                When you're done with the round, select the new round from the
-                presets and repeat the process.
+                When you're done with the round, click{" "}
+                <strong>Next Round</strong> above the board and repeat the
+                process.
               </li>
             </ol>
           </div>
