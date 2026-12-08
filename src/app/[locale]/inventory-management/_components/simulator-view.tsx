@@ -514,8 +514,12 @@ export function InventoryManagementSimulatorView({
     result,
     error,
   }: InventoryManagementResult) {
-    if (error) {
-      toast.error(error);
+    if (error === "no_valid_layouts") {
+      toast.error(t("tools.inventoryManagement.toasts.noValidLayouts"));
+    } else if (error === "invalid_input") {
+      toast.error(t("tools.inventoryManagement.toasts.invalidInput"));
+    } else if (error) {
+      toast.error(t("tools.inventoryManagement.toasts.simulationFailed"));
     } else {
       setResults(result ?? undefined);
     }

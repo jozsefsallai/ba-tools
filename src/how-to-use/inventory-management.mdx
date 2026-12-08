@@ -5,16 +5,15 @@ amount of currency you spend revealing cells.
 
 ## How It Works
 
-The tool does what we in the gacha gaming industry like to call "gambling". More
-specifically, it performs a Monte Carlo simulation in which it repeatedly places
-items all over the board and counts how many times each cell contains an item in
-a valid configuration. Once that's done, it does the probability calculation and
-displays the results.
+The tool goes through every way the remaining items could fit on the board
+without covering a cell you've already revealed, and counts how many of them
+place an item on each cell. A cell's probability is the share of those layouts
+that cover it. The layouts are counted rather than listed one by one, so even
+with billions of them the results come back almost instantly, and they are
+exact: running it again gives the same numbers.
 
-**Note:** While the tool does have some biases and multiple checks in place to
-finetune the probabilities, at the end of the day, it can still result in false
-positives, especially when the board contains many small items. Use the results
-as a guideline, not as a guarantee.
+**Note:** Every possible layout is treated as equally likely. The game may not
+pick layouts that way, so use the results as a guideline, not as a guarantee.
 
 ## Getting Started
 
@@ -25,8 +24,7 @@ as a guideline, not as a guarantee.
 3. Input the item dimensions and counts in the tool.
 4. Click on the cells in the grid that you've already revealed in-game. The tool
    will not try to place an item in these cells.
-5. Click on the **Simulate** button to run the simulation. Please note that this
-   process can take a few seconds.
+5. Click on the **Simulate** button to calculate the probabilities.
 
 Once you've run the simulation, the tool will display the probabilities within
 each cell and it will also color code them depending on the probability value.
@@ -76,21 +74,19 @@ persists, make sure your browser supports WebAssembly.
 **A:** This means the WebAssembly module failed to load. Please let me know
 about the issue on [GitHub][github-issues-link].
 
-**Q:** The tool says "No successful simulations" even though my configuration is
-valid.
+**Q:** The tool says the remaining items can't fit around the revealed cells.
 
-**A:** If you're extra sure your item and grid configuration is valid and still
-see this error, please let me know about the issue on [GitHub][github-issues-link].
-Make sure to include the exact item and grid configuration in your report (a
-screenshot of the tool's state would suffice).
+**A:** No layout of the remaining items avoids every cell you've marked as
+revealed. Check that the item sizes and counts match the game, that you've
+decremented the counts of the items you've found, and that you haven't marked a
+cell by mistake. If everything matches and you still see this error, please let
+me know about the issue on [GitHub][github-issues-link], including the exact
+item and grid configuration (a screenshot of the tool's state would suffice).
 
 **Q:** I've been waiting for several seconds and still nothing.
 
-**A:** The tool runs tens of thousands of simulations and analyzes each of them.
-This process can take a while depending on your device's performance and the
-complexity of the configuration. If you've been waiting here for a long time, it
-is also possible it got stuck somewhere. If the issue persists across reloads,
-please create a [GitHub issue][github-issues-link] with the exact item and grid
-configuration.
+**A:** The calculation usually takes a fraction of a second. If it doesn't
+finish and the issue persists across reloads, please create a
+[GitHub issue][github-issues-link] with the exact item and grid configuration.
 
 [github-issues-link]: https://github.com/jozsefsallai/ba-tools/issues

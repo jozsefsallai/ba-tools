@@ -69,7 +69,13 @@ export const CHANGELOG: ChangelogItemData[] = [
       },
     ],
     fixes: [],
-    changes: [],
+    changes: [
+      {
+        scope: CHANGELOG_SCOPES.inventoryManagement,
+        description:
+          "Improved simulation algorithm, replacing the Monte Carlo simulation approach with exact probability calculations. This should improve the simulation's speed significantly.",
+      },
+    ],
   },
   {
     date: "December 6, 2026",

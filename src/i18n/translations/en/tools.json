@@ -1460,7 +1460,7 @@
   "inventoryManagement": {
     "title": "Inventory Management",
     "description": "This tool allows you to simulate the probabilities of each item's placement in the inventory management events (e.g. Aoi's event).",
-    "notice": "<strong>Note:</strong> While the tool does have some biases and multiple checks in place to finetune the probabilities, at the end of the day, it can still result in false positives, especially when the board contains many small items. Use the results as a guideline, not as a guarantee.",
+    "notice": "<strong>Note:</strong> The probabilities treat every way the remaining items could fit around the revealed cells as equally likely. The game may not pick layouts that way, so use the results as a guideline, not as a guarantee.",
 
     "remainingSlots": "Remaining Slots:",
     "simulate": "Simulate",
@@ -1521,7 +1521,10 @@
       "invalidRound": "Invalid round index for the selected preset.",
       "cannotBlockOutside": "Cannot block cells outside the grid.",
       "presetShareCopied": "Preset link copied to clipboard!",
-      "presetShareFailed": "Failed to copy preset link."
+      "presetShareFailed": "Failed to copy preset link.",
+      "noValidLayouts": "The remaining items can't fit around the revealed cells. Check the item sizes, the counts and the revealed cells.",
+      "invalidInput": "Item sizes must be between 1 and 4, and counts between 0 and 7.",
+      "simulationFailed": "Failed to calculate the probabilities."
     }
   },
 

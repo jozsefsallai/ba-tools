@@ -32,7 +32,7 @@ func InventoryManagement(payload js.Value) (js.Value, error) {
 		}
 	}
 
-	result, err := im.CalculateProbabilities(im.GridWidth, im.GridHeight, items, blockedCells, im.Simulations)
+	result, err := im.CalculateProbabilities(im.GridWidth, im.GridHeight, items, blockedCells)
 
 	if err != nil {
 		return js.Undefined(), err

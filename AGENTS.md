@@ -94,7 +94,7 @@ Started in `src/instrumentation-client.ts`, configured in `src/lib/analytics/pos
 
 ## Go/WASM Native Module
 
-- `native/` — standalone Go module compiled with **TinyGo** (not standard Go). Exposes `NativeModules.simulateInventoryManagement` (Monte Carlo sim, 30k iterations).
+- `native/` — standalone Go module compiled with **TinyGo** (not standard Go). Exposes `NativeModules.simulateInventoryManagement`, which counts every layout of the remaining items exactly (broken-profile DP, `native/inventory-management/solver.go`; every layout equally likely). Tests compare it with brute force: `cd native && go test ./...`.
 - Output: `public/wasm/main.wasm` + `public/wasm/wasm_exec.js` (TinyGo shim). Binary is committed.
 - Rebuild only when changing Go code: `sh build-native-modules.sh` (dev) or `sh build-native-modules.sh --prod`.
 - Loaded in a Web Worker (`src/workers/native-modules.ts`) to avoid blocking the main thread.
