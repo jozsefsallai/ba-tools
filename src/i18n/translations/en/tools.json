@@ -1476,6 +1476,7 @@
 
     "board": {
       "calculating": "Calculating…",
+      "rotateTip": "<strong>Tip:</strong> To rotate an item while placing it, press <key>R</key> or right-click the board. On a touch screen, tap the rotate button on its card.",
       "cellLabel": "Column {x}, row {y}: {chance} chance of an item",
       "emptyCellLabel": "Column {x}, row {y}: opened, empty",
       "removeItem": "Take {name} off the board"

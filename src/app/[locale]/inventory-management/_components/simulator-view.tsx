@@ -6,6 +6,7 @@ import {
   EraserIcon,
   EyeIcon,
   FolderOpenIcon,
+  LightbulbIcon,
   LoaderCircleIcon,
   Redo2Icon,
   SaveIcon,
@@ -54,6 +55,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Kbd } from "@/components/ui/kbd";
 import { track } from "@/lib/analytics/posthog.client";
 import {
   type AoiInventoryData,
@@ -844,6 +846,22 @@ export function InventoryManagementSimulatorView({
             {calculationError}
           </p>
         )}
+
+        <p className="flex items-start gap-2 text-sm text-muted-foreground">
+          <LightbulbIcon
+            className="mt-0.5 size-4 shrink-0"
+            aria-hidden="true"
+          />
+
+          <span>
+            {t.rich("tools.inventoryManagement.board.rotateTip", {
+              strong: (chunks) => (
+                <strong className="text-foreground">{chunks}</strong>
+              ),
+              key: (chunks) => <Kbd>{chunks}</Kbd>,
+            })}
+          </span>
+        </p>
       </div>
 
       <ItemTray
