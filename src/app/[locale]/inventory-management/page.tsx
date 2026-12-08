@@ -38,9 +38,12 @@ export default async function InventoryManagementPage() {
 
       <Suspense>
         <InventoryManagementSimulatorView
-          recommendedPresetId={
-            process.env.INVENTORY_MANAGEMENT_RECOMMENDED_PRESET_ID
-          }
+          recommendedPresetIds={(
+            process.env.INVENTORY_MANAGEMENT_RECOMMENDED_PRESET_ID ?? ""
+          )
+            .split(",")
+            .map((id) => id.trim())
+            .filter(Boolean)}
         />
       </Suspense>
 

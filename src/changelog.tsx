@@ -63,6 +63,10 @@ export const CHANGELOG: ChangelogItemData[] = [
         description:
           "Sessions can now be filled in from screenshots of the recruitment results. The pulls, 3★ students and pick-ups (with the charge they came at) are read from them in your browser, and can be reviewed and corrected before they're applied. Screenshots of the same recruitment are only counted once.",
       },
+      {
+        scope: CHANGELOG_SCOPES.inventoryManagement,
+        description: "Multiple recommended presets can be displayed.",
+      },
     ],
     fixes: [],
     changes: [],

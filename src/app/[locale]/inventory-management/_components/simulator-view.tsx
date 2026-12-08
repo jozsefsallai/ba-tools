@@ -160,23 +160,17 @@ function ItemSetup({
   );
 }
 
-function RecommendedPresetCard({
-  preset,
-  onApply,
-}: {
-  preset: InventoryManagementPreset;
-  onApply: () => void;
-}) {
+function useSharePreset(presetId: string) {
   const t = useTranslations();
   const [copied, setCopied] = useState(false);
 
-  async function handleShare() {
+  async function share() {
     if (copied) {
       return;
     }
 
     const url = new URL(window.location.href);
-    url.searchParams.set("preset", preset.id);
+    url.searchParams.set("preset", presetId);
     url.searchParams.delete("round");
     url.searchParams.delete("slot");
 
@@ -185,7 +179,7 @@ function RecommendedPresetCard({
       setCopied(true);
       toast.success(t("tools.inventoryManagement.toasts.presetShareCopied"));
       track("inventory_preset_link_copied", {
-        preset_id: preset.id,
+        preset_id: presetId,
       });
       setTimeout(() => setCopied(false), 2500);
     } catch (error) {
@@ -193,6 +187,94 @@ function RecommendedPresetCard({
       toast.error(t("tools.inventoryManagement.toasts.presetShareFailed"));
     }
   }
+
+  return {
+    copied,
+    share,
+  };
+}
+
+function RecommendedPresetRow({
+  preset,
+  onApply,
+}: {
+  preset: InventoryManagementPreset;
+  onApply: () => void;
+}) {
+  const t = useTranslations();
+  const { copied, share } = useSharePreset(preset.id);
+  const shareLabel = copied
+    ? t("tools.inventoryManagement.recommendedPreset.copied")
+    : t("tools.inventoryManagement.recommendedPreset.share");
+
+  return (
+    <li className="flex min-w-0 flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:py-2.5 sm:items-center sm:gap-4">
+      <p className="min-w-0 flex-1 text-pretty break-words font-semibold leading-snug">
+        {preset.name}
+      </p>
+
+      <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto">
+        <Button size="sm" className="flex-1 sm:flex-none" onClick={onApply}>
+          <CheckIcon />
+          {t("tools.inventoryManagement.recommendedPreset.apply")}
+        </Button>
+
+        <Button
+          size="icon-sm"
+          variant="outline"
+          onClick={share}
+          disabled={copied}
+          aria-label={shareLabel}
+          title={shareLabel}
+        >
+          {copied ? <CheckIcon /> : <CopyIcon />}
+        </Button>
+      </div>
+    </li>
+  );
+}
+
+function SingleRecommendedPresetActions({
+  preset,
+  onApply,
+}: {
+  preset: InventoryManagementPreset;
+  onApply: () => void;
+}) {
+  const t = useTranslations();
+  const { copied, share } = useSharePreset(preset.id);
+
+  return (
+    <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
+      <Button className="min-w-0 w-full" onClick={onApply}>
+        <CheckIcon />
+        {t("tools.inventoryManagement.recommendedPreset.apply")}
+      </Button>
+
+      <Button
+        className="min-w-0 w-full"
+        variant="outline"
+        onClick={share}
+        disabled={copied}
+      >
+        {copied ? <CheckIcon /> : <CopyIcon />}
+        {copied
+          ? t("tools.inventoryManagement.recommendedPreset.copied")
+          : t("tools.inventoryManagement.recommendedPreset.share")}
+      </Button>
+    </div>
+  );
+}
+
+function RecommendedPresetCard({
+  presets,
+  onApply,
+}: {
+  presets: InventoryManagementPreset[];
+  onApply: (preset: InventoryManagementPreset) => void;
+}) {
+  const t = useTranslations();
+  const single = presets.length === 1 ? presets[0] : null;
 
   return (
     <Card className="relative min-w-0 w-full max-w-[min(42rem,calc(100vw-2rem))] overflow-hidden border-blue-500/25 bg-blue-500/[0.04] py-0 shadow-sm">
@@ -209,42 +291,50 @@ function RecommendedPresetCard({
 
           <div className="min-w-0">
             <p className="text-sm font-semibold text-blue-600 dark:text-blue-400">
-              {t("tools.inventoryManagement.recommendedPreset.title")}
+              {single
+                ? t("tools.inventoryManagement.recommendedPreset.title")
+                : t(
+                    "tools.inventoryManagement.recommendedPreset.titleMultiple",
+                  )}
             </p>
-            <p className="mt-1 truncate font-semibold">{preset.name}</p>
+            {single && (
+              <p className="mt-1 truncate font-semibold">{single.name}</p>
+            )}
             <p className="mt-1 text-sm leading-5 text-muted-foreground">
-              {t("tools.inventoryManagement.recommendedPreset.description")}
+              {single
+                ? t("tools.inventoryManagement.recommendedPreset.description")
+                : t(
+                    "tools.inventoryManagement.recommendedPreset.descriptionMultiple",
+                  )}
             </p>
           </div>
         </div>
 
-        <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
-          <Button className="min-w-0 w-full" onClick={onApply}>
-            <CheckIcon />
-            {t("tools.inventoryManagement.recommendedPreset.apply")}
-          </Button>
-
-          <Button
-            className="min-w-0 w-full"
-            variant="outline"
-            onClick={handleShare}
-            disabled={copied}
-          >
-            {copied ? <CheckIcon /> : <CopyIcon />}
-            {copied
-              ? t("tools.inventoryManagement.recommendedPreset.copied")
-              : t("tools.inventoryManagement.recommendedPreset.share")}
-          </Button>
-        </div>
+        {single ? (
+          <SingleRecommendedPresetActions
+            preset={single}
+            onApply={() => onApply(single)}
+          />
+        ) : (
+          <ul className="flex flex-col divide-y divide-blue-500/15 border-t border-blue-500/15 pt-3 sm:pt-2.5">
+            {presets.map((preset) => (
+              <RecommendedPresetRow
+                key={preset.id}
+                preset={preset}
+                onApply={() => onApply(preset)}
+              />
+            ))}
+          </ul>
+        )}
       </CardContent>
     </Card>
   );
 }
 
 export function InventoryManagementSimulatorView({
-  recommendedPresetId,
+  recommendedPresetIds = [],
 }: {
-  recommendedPresetId?: string;
+  recommendedPresetIds?: string[];
 }) {
   const t = useTranslations();
   const [ready, setReady] = useState(false);
@@ -316,11 +406,16 @@ export function InventoryManagementSimulatorView({
 
   const [saveData, setSaveData] = useState<AoiInventoryData | null>(null);
 
-  const recommendedPreset = recommendedPresetId
-    ? inventoryManagementPresets.find(
-        (candidate) => candidate.id === recommendedPresetId,
-      )
-    : undefined;
+  const recommendedPresets = recommendedPresetIds.flatMap((id) => {
+    const match = inventoryManagementPresets.find(
+      (candidate) => candidate.id === id,
+    );
+    return match
+      ? [
+          match,
+        ]
+      : [];
+  });
 
   function handleWantsToBlockCell(coords: BlockedCoords) {
     const endX = coords.x + selectRegion.width - 1;
@@ -717,14 +812,16 @@ export function InventoryManagementSimulatorView({
           {45 - blockedCells.length} / 45
         </div>
 
-        {!preset && !presetFromSearchParams && recommendedPreset && (
-          <RecommendedPresetCard
-            preset={recommendedPreset}
-            onApply={() =>
-              handlePresetLoaded(recommendedPreset.id, 0, "recommended")
-            }
-          />
-        )}
+        {!preset &&
+          !presetFromSearchParams &&
+          recommendedPresets.length > 0 && (
+            <RecommendedPresetCard
+              presets={recommendedPresets}
+              onApply={(recommended) =>
+                handlePresetLoaded(recommended.id, 0, "recommended")
+              }
+            />
+          )}
 
         <Grid
           probabilities={results}

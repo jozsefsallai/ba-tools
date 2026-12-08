@@ -1474,7 +1474,9 @@
 
     "recommendedPreset": {
       "title": "Recommended preset",
+      "titleMultiple": "Recommended presets",
       "description": "Start with a ready-to-use setup for this event.",
+      "descriptionMultiple": "Pick the event you're playing to start with a ready-to-use setup.",
       "apply": "Apply preset",
       "share": "Share preset",
       "copied": "Copied!"
