@@ -15,6 +15,42 @@ import type {
   PvpWorkerResponse,
 } from "@/lib/pvp/worker-types";
 
+export async function loadPvpIconCatalog() {
+  const base = getPvpIconAssetBaseUrl();
+  const manifest = await fetch(getPvpIconCatalogUrl());
+
+  if (!manifest.ok) {
+    throw new Error("Unable to load student icon catalog");
+  }
+
+  const catalog: PvpIconCatalog = await manifest.json();
+
+  if (
+    catalog.format !== PVP_ICON_CATALOG_FORMAT ||
+    !Array.isArray(catalog.students) ||
+    !/^[a-f0-9]{16}\.bin$/.test(catalog.asset)
+  ) {
+    throw new Error("Invalid student icon catalog");
+  }
+
+  const response = await fetch(new URL(catalog.asset, base));
+
+  if (!response.ok) {
+    throw new Error("Unable to load student icon templates");
+  }
+
+  const templates = new Uint8Array(await response.arrayBuffer());
+
+  if (templates.length !== catalog.students.length * PVP_ICON_TEMPLATE_BYTES) {
+    throw new Error("Incomplete student icon templates");
+  }
+
+  return {
+    catalog,
+    templates,
+  };
+}
+
 export class PvpIconMatcher {
   private worker: Worker | null = null;
   private loading: Promise<void> | null = null;
@@ -38,35 +74,7 @@ export class PvpIconMatcher {
         progress: 0,
       });
 
-      const base = getPvpIconAssetBaseUrl();
-      const manifest = await fetch(getPvpIconCatalogUrl());
-
-      if (!manifest.ok) {
-        throw new Error("Unable to load student icon catalog");
-      }
-
-      const catalog: PvpIconCatalog = await manifest.json();
-
-      if (
-        catalog.format !== PVP_ICON_CATALOG_FORMAT ||
-        !Array.isArray(catalog.students) ||
-        !/^[a-f0-9]{16}\.bin$/.test(catalog.asset)
-      ) {
-        throw new Error("Invalid student icon catalog");
-      }
-
-      const response = await fetch(new URL(catalog.asset, base));
-      if (!response.ok) {
-        throw new Error("Unable to load student icon templates");
-      }
-
-      const templates = new Uint8Array(await response.arrayBuffer());
-      if (
-        templates.length !==
-        catalog.students.length * PVP_ICON_TEMPLATE_BYTES
-      ) {
-        throw new Error("Incomplete student icon templates");
-      }
+      const { catalog, templates } = await loadPvpIconCatalog();
 
       if (generation !== this.generation) {
         throw new DOMException("Import canceled", "AbortError");

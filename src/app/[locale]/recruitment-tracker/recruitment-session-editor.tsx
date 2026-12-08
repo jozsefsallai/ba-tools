@@ -3,6 +3,7 @@
 import { useMutation, useQuery } from "convex/react";
 import {
   ChevronLeftIcon,
+  ImagesIcon,
   InfoIcon,
   PlusIcon,
   SaveIcon,
@@ -18,6 +19,7 @@ import {
   PoolFields,
 } from "@/app/[locale]/recruitment-tracker/_components/fields";
 import { PickupRow } from "@/app/[locale]/recruitment-tracker/_components/pickup-row";
+import { ScreenshotImportDialog } from "@/app/[locale]/recruitment-tracker/_components/screenshot-import-dialog";
 import { SessionSummary } from "@/app/[locale]/recruitment-tracker/_components/session-summary";
 import type { PickupDraft } from "@/app/[locale]/recruitment-tracker/_components/types";
 import { MessageBox } from "@/components/common/message-box";
@@ -51,6 +53,7 @@ import {
   totalPullsOf,
   usableRebateTickets,
 } from "@/lib/recruitment";
+import type { ImportedSession } from "@/lib/recruitment-scan/session";
 import { api } from "~convex/api";
 import type { Id } from "~convex/dataModel";
 
@@ -172,6 +175,7 @@ export function RecruitmentSessionEditor({
     useState<NumericInputValue>();
   const [pickups, setPickups] = useState<PickupDraft[]>([]);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
 
   const accountPath = `/recruitment-tracker/${accountId}`;
 
@@ -440,6 +444,33 @@ export function RecruitmentSessionEditor({
     setPickups(pickups.filter((_, i) => i !== index));
   }
 
+  function applyImport(imported: ImportedSession, suggestedName: string) {
+    if (imported.pulls.permanent !== null) {
+      setPermanentPulls(imported.pulls.permanent);
+    }
+
+    if (imported.pulls.limited !== null) {
+      setLimitedPulls(imported.pulls.limited);
+    }
+
+    setThreeStarCount(imported.threeStars);
+
+    setPickups(
+      imported.pickups.map((pickup) => ({
+        studentId: pickup.studentId,
+        kind: pickup.kind,
+        charge: pickup.charge ?? "",
+        calculated: pickup.charge === undefined,
+        totalPulls: pickup.totalPulls ?? "",
+        chargeAfter: pickup.chargeAfter ?? "",
+      })),
+    );
+
+    if (!name.trim()) {
+      setName(suggestedName);
+    }
+  }
+
   async function save() {
     if (!stats.value || !input || !name.trim()) {
       return;
@@ -572,6 +603,21 @@ export function RecruitmentSessionEditor({
               </AlertDescription>
             </Alert>
           )}
+
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-md border p-3">
+            <p className="min-w-48 flex-1 text-sm text-muted-foreground">
+              {t("tools.recruitment.import.prompt")}
+            </p>
+
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setImportDialogOpen(true)}
+            >
+              <ImagesIcon />
+              {t("tools.recruitment.import.open")}
+            </Button>
+          </div>
 
           <FormSection title={t("tools.recruitment.sessionDetails")}>
             <p className="text-xs text-muted-foreground">
@@ -724,6 +770,16 @@ export function RecruitmentSessionEditor({
       </div>
 
       <div className="flex gap-2 xl:hidden">{actions}</div>
+
+      <ScreenshotImportDialog
+        open={importDialogOpen}
+        onOpenChange={setImportDialogOpen}
+        startCharges={{
+          permanent: permanentStartCharge,
+          limited: limitedStartCharge,
+        }}
+        onApply={applyImport}
+      />
 
       <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <DialogContent>
