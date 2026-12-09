@@ -68,6 +68,11 @@ export const CHANGELOG: ChangelogItemData[] = [
         description:
           "Added filters for student skill effects in the student list. These filters are also available in the API and MCP.",
       },
+      {
+        scope: CHANGELOG_SCOPES.mcp,
+        description:
+          "Added search_story tool, allowing agents to query questions from in-game stories.",
+      },
     ],
     fixes: [
       {

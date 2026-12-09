@@ -33,7 +33,7 @@ export async function queryLore(
       ? await searchStories(queries)
       : await queryChroma(queries);
   } catch (err) {
-    console.error("Plana lore lookup failed", err);
+    console.error("Story lookup failed", err);
     return null;
   }
 }

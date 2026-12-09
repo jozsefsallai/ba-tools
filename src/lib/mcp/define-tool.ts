@@ -129,6 +129,11 @@ export function defineTool<S extends z.ZodRawShape = z.ZodRawShape>(
         return textResult("Done.");
       }
 
+      // Prose (like story passages) reads better unescaped.
+      if (typeof result === "string") {
+        return textResult(result);
+      }
+
       const enriched = withEnumLabels(await withGiftNames(result));
 
       return textResult(JSON.stringify(enriched, null, 2));

@@ -9,11 +9,13 @@ import { registerPvpStatsTools } from "@/lib/mcp/tools/pvp-stats";
 import { registerRecruitmentTools } from "@/lib/mcp/tools/recruitment";
 import { registerRosterTools } from "@/lib/mcp/tools/rosters";
 import { registerSharedContentTools } from "@/lib/mcp/tools/shared-content";
+import { registerStoryTools } from "@/lib/mcp/tools/stories";
 import { registerTimelineGroupTools } from "@/lib/mcp/tools/timeline-groups";
 import { registerTimelineTools } from "@/lib/mcp/tools/timelines";
 
 export function registerMcpTools(server: McpServer) {
   registerGameDataTools(server);
+  registerStoryTools(server);
   registerCalculatorTools(server);
   registerSharedContentTools(server);
   registerPvpStatsTools(server);
