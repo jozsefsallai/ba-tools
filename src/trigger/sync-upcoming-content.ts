@@ -8,6 +8,7 @@ import {
   saveUpcomingContent,
 } from "../lib/game-data/upcoming-content.server";
 import { loadMxDataSync } from "./lib/mx-data-sync";
+import { retryOnLargerMachine } from "./lib/retry";
 import {
   type SyncUpcomingContentPayload,
   syncUpcomingContentPayload,
@@ -68,6 +69,7 @@ export const syncUpcomingContentTask: Task<
   SyncUpcomingContentResult
 > = task({
   id: SYNC_UPCOMING_CONTENT_TASK_ID,
+  retry: retryOnLargerMachine("small-2x"),
   run: async (payload: SyncUpcomingContentPayload) => {
     const { sqlcipherKey, globalSqlcipherKey, source, retry } =
       syncUpcomingContentPayload.parse(payload ?? {});

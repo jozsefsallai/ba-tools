@@ -451,12 +451,20 @@ class MissionMap {
     return this.byKey.get(hexKey(c));
   }
 
+  private readonly coords: HexCoord[] = [];
+
+  /** The tile's coordinates; one shared object per tile, never changed. */
   coord(tile: number): HexCoord {
-    const t = this.tiles[tile];
-    return {
-      x: t.x,
-      y: t.y,
-    };
+    let coord = this.coords[tile];
+    if (!coord) {
+      const t = this.tiles[tile];
+      coord = {
+        x: t.x,
+        y: t.y,
+      };
+      this.coords[tile] = coord;
+    }
+    return coord;
   }
 
   newWorld(): World {
@@ -564,7 +572,10 @@ class MissionMap {
 
 /** An echelon defeats an enemy, whoever started the battle. */
 function fight(map: MissionMap, st: State, echelon: number, unit: number) {
+  // Replaced rather than changed in place: boards share them (see `cloneState`).
+  st.armor = st.armor.slice();
   st.armor[echelon] |= armorMask(map.units[unit]);
+  st.fights = st.fights.slice();
   st.fights[echelon]++;
   map.defeat(st.w, unit);
 }
@@ -1353,6 +1364,48 @@ interface Begin {
   log: Log;
 }
 
+/**
+ * Values by board, keyed by a board's world key and positions key, in the
+ * order they were added (replacing a value keeps its place). Looking boards up
+ * by world first means no combined key string is kept for each of the
+ * millions of boards a turn can reach.
+ */
+class Boards<V> {
+  private readonly index = new Map<string, Map<string, number>>();
+  private readonly list: V[] = [];
+
+  get size() {
+    return this.list.length;
+  }
+
+  get(world: string, positions: string): V | undefined {
+    const i = this.index.get(world)?.get(positions);
+    return i === undefined ? undefined : this.list[i];
+  }
+
+  set(world: string, positions: string, value: V) {
+    let byPositions = this.index.get(world);
+
+    if (!byPositions) {
+      byPositions = new Map();
+      this.index.set(world, byPositions);
+    }
+
+    const i = byPositions.get(positions);
+
+    if (i === undefined) {
+      byPositions.set(positions, this.list.length);
+      this.list.push(value);
+    } else {
+      this.list[i] = value;
+    }
+  }
+
+  values(): V[] {
+    return this.list;
+  }
+}
+
 /** A point in a player phase, reached by `action` from `parent`. */
 interface Partial {
   st: State;
@@ -1385,14 +1438,10 @@ const cloneState = (st: State): State => ({
   ech: [
     ...st.ech,
   ],
-  // Replaced, never changed in place (see `arrived`).
+  // Replaced, never changed in place (see `arrived` and `fight`).
   order: st.order,
-  armor: [
-    ...st.armor,
-  ],
-  fights: [
-    ...st.fights,
-  ],
+  armor: st.armor,
+  fights: st.fights,
   w: st.w.slice(),
   pending: st.pending,
 });
@@ -1420,9 +1469,19 @@ function actionsOf(partial: Partial | null) {
  * reached from another start aren't explored again.
  */
 function playerPhases(map: MissionMap, begins: Begin[]): Partial[] {
-  const seen = new Set<string>();
-  const ends = new Map<string, Partial>();
+  const seen = new Boards<true>();
+  const ends = new Boards<Partial>();
   const queue: Partial[] = [];
+
+  // Most moves leave the world as it was, so boards with the same world share
+  // one copy of it (worlds aren't changed once a board is queued).
+  const worlds = new Map<
+    string,
+    {
+      w: World;
+      key: string;
+    }
+  >();
 
   const push = (p: Partial) => {
     // Losing the boss with its tile loses the mission.
@@ -1430,13 +1489,26 @@ function playerPhases(map: MissionMap, begins: Begin[]): Partial[] {
       return;
     }
 
-    const key = `${positionsKey(map, p.st, p.acted)}#${worldKey(p.st)}`;
+    const world = worldKey(p.st);
+    const positions = positionsKey(map, p.st, p.acted);
 
-    if (seen.has(key)) {
+    if (seen.get(world, positions)) {
       return;
     }
 
-    seen.add(key);
+    seen.set(world, positions, true);
+
+    const shared = worlds.get(world);
+    if (shared) {
+      p.st.w = shared.w;
+      p.st.key = shared.key;
+    } else {
+      worlds.set(world, {
+        w: p.st.w,
+        key: world,
+      });
+    }
+
     queue.push(p);
   };
 
@@ -1455,12 +1527,17 @@ function playerPhases(map: MissionMap, begins: Begin[]): Partial[] {
   for (let q = 0; q < queue.length; q++) {
     const p = queue[q];
 
+    // Done with it here: what's still needed holds on to it (an end, or a
+    // board that came from it), and the rest can be freed during the turn.
+    queue[q] = null as unknown as Partial;
+
     const { st, acted } = p;
 
-    const endKey = `${positionsKey(map, st, 0)}#${worldKey(st)}`;
+    const endWorld = worldKey(st);
+    const endPositions = positionsKey(map, st, 0);
 
-    if (!ends.has(endKey)) {
-      ends.set(endKey, p);
+    if (!ends.get(endWorld, endPositions)) {
+      ends.set(endWorld, endPositions, p);
     }
 
     if (st.w[map.WON] === 1) {
@@ -1599,9 +1676,7 @@ function playerPhases(map: MissionMap, begins: Begin[]): Partial[] {
     });
   }
 
-  return [
-    ...ends.values(),
-  ];
+  return ends.values();
 }
 
 function* subsets<T>(items: T[], size: number): Generator<T[]> {
@@ -1831,7 +1906,7 @@ export function solveMission(
       };
     });
 
-    const next = new Map<string, Node>();
+    const next = new Boards<Node>();
 
     // Between boards that are otherwise the same, keep the one with the fewest
     // withdrawals, then where teams met the fewest armor types, then where the
@@ -1900,11 +1975,12 @@ export function solveMission(
           continue;
         }
 
-        const key = `${positionsKey(map, st, 0, false)}#${worldKey(st)}`;
-        const existing = next.get(key);
+        const world = worldKey(st);
+        const positions = positionsKey(map, st, 0, false);
+        const existing = next.get(world, positions);
 
         if (!existing || rank(child) < rank(existing)) {
-          next.set(key, child);
+          next.set(world, positions, child);
         }
       }
     }
@@ -1961,9 +2037,7 @@ export function solveMission(
       break;
     }
 
-    frontier = [
-      ...next.values(),
-    ];
+    frontier = next.values();
   }
 
   return {

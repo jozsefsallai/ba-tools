@@ -9,6 +9,7 @@ import {
   saveStudentSkills,
 } from "../lib/game-data/student-skills.server";
 import { loadMxDataSync } from "./lib/mx-data-sync";
+import { retryOnLargerMachine } from "./lib/retry";
 import {
   type SyncStudentSkillsPayload,
   syncStudentSkillsPayload,
@@ -35,6 +36,9 @@ export const syncStudentSkillsTask: Task<
   SyncStudentSkillsResult
 > = task({
   id: "sync-student-skills",
+  // Peaks at about 550 MB: JP's and Global's skill tables.
+  machine: "small-2x",
+  retry: retryOnLargerMachine("medium-1x"),
   run: async (payload: SyncStudentSkillsPayload) => {
     const { sqlcipherKey, globalSqlcipherKey, devNames, dryRun } =
       syncStudentSkillsPayload.parse(payload);

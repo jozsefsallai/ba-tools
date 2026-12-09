@@ -107,6 +107,11 @@ export interface ExtractImageAssetsOptions {
   spineSprites?: boolean;
   memorialLobbies?: boolean;
   renderThreads?: number;
+  /**
+   * Students (and story-only variants) whose Spine assets are fetched and
+   * rendered at the same time; 4 by default. Each holds its textures in memory.
+   */
+  concurrency?: number;
   reuseExisting?: boolean;
   /**
    * Every playable student. With it (and `spineSprites`), the run renders the

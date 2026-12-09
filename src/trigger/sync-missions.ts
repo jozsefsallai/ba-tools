@@ -7,6 +7,7 @@ import {
   saveMissions,
 } from "../lib/game-data/missions.server";
 import { loadMxDataSync } from "./lib/mx-data-sync";
+import { retryOnLargerMachine } from "./lib/retry";
 import { type SyncMissionsPayload, syncMissionsPayload } from "./schemas";
 
 export type SyncMissionsResult = {
@@ -29,6 +30,9 @@ export const syncMissionsTask: Task<
   SyncMissionsResult
 > = task({
   id: "sync-missions",
+  // Working out the routes of the late Hard missions takes about 600 MB.
+  machine: "medium-1x",
+  retry: retryOnLargerMachine("medium-2x"),
   run: async (payload: SyncMissionsPayload) => {
     const { sqlcipherKey, globalSqlcipherKey, dryRun } =
       syncMissionsPayload.parse(payload);

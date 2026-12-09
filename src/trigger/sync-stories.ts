@@ -8,6 +8,7 @@ import {
   syncStoryIndex,
 } from "../lib/game-data/story-index.server";
 import { loadMxDataSync } from "./lib/mx-data-sync";
+import { retryOnLargerMachine } from "./lib/retry";
 import { type SyncStoriesPayload, syncStoriesPayload } from "./schemas";
 
 export type SyncStoriesResult = {
@@ -32,21 +33,18 @@ export const syncStoriesTask: Task<
   SyncStoriesResult
 > = task({
   id: "sync-stories",
+  // Peaks at about 500 MB: the stories and their search index records.
+  machine: "small-2x",
+  retry: retryOnLargerMachine("medium-1x"),
   run: async (payload: SyncStoriesPayload) => {
     const { globalSqlcipherKey, storyTypes, dryRun } =
       syncStoriesPayload.parse(payload);
 
-    const { extractStories } = await loadMxDataSync();
-
-    const workDir = await mkdtemp(join(tmpdir(), "mx-data-sync-"));
-    const result = await extractStories({
+    // Only the records are kept, so the episodes can be freed before syncing
+    const { episodes, records, ...result } = await extractStoryRecords({
       globalSqlcipherKey,
       storyTypes,
-      cacheDir: join(workDir, "cache"),
-      logger,
     });
-
-    const records = buildStoryRecords(result.episodes);
     const synced = await syncStoryIndex(records, {
       dryRun,
       storyTypes,
@@ -57,7 +55,7 @@ export const syncStoriesTask: Task<
       gameVersion: result.gameVersion,
       dryRun,
       extracted: {
-        episodes: result.episodes.length,
+        episodes,
         records: records.length,
       },
       synced,
@@ -66,3 +64,22 @@ export const syncStoriesTask: Task<
     };
   },
 });
+
+async function extractStoryRecords(
+  options: Pick<SyncStoriesPayload, "globalSqlcipherKey" | "storyTypes">,
+) {
+  const { extractStories } = await loadMxDataSync();
+
+  const workDir = await mkdtemp(join(tmpdir(), "mx-data-sync-"));
+  const { episodes, ...result } = await extractStories({
+    ...options,
+    cacheDir: join(workDir, "cache"),
+    logger,
+  });
+
+  return {
+    ...result,
+    episodes: episodes.length,
+    records: buildStoryRecords(episodes),
+  };
+}

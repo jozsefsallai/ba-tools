@@ -8,6 +8,7 @@ import {
 } from "../lib/game-data/bond-stories.server";
 import { resolveSkillStudents } from "../lib/game-data/student-skills.server";
 import { loadMxDataSync } from "./lib/mx-data-sync";
+import { retryOnLargerMachine } from "./lib/retry";
 import { type SyncBondStoriesPayload, syncBondStoriesPayload } from "./schemas";
 
 export type SyncBondStoriesResult = {
@@ -30,6 +31,7 @@ export const syncBondStoriesTask: Task<
   SyncBondStoriesResult
 > = task({
   id: "sync-bond-stories",
+  retry: retryOnLargerMachine("small-2x"),
   run: async (payload: SyncBondStoriesPayload) => {
     const { sqlcipherKey, globalSqlcipherKey, devNames, dryRun } =
       syncBondStoriesPayload.parse(payload);

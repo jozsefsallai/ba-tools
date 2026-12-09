@@ -5,6 +5,7 @@ import { esbuildPlugin } from "@trigger.dev/build/extensions";
 import { additionalPackages } from "@trigger.dev/build/extensions/core";
 import { prismaExtension } from "@trigger.dev/build/extensions/prisma";
 import { defineConfig } from "@trigger.dev/sdk/v3";
+import { defaultRetry } from "./src/trigger/lib/retry";
 
 // The mx-data-sync submodule is optional. Without it, certain tasks get a stub
 // and abort
@@ -36,13 +37,7 @@ export default defineConfig({
   maxDuration: 3600,
   retries: {
     enabledInDev: true,
-    default: {
-      maxAttempts: 3,
-      minTimeoutInMs: 1000,
-      maxTimeoutInMs: 10000,
-      factor: 2,
-      randomize: true,
-    },
+    default: defaultRetry,
   },
   dirs: [
     "./src/trigger",

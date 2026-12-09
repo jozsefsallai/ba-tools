@@ -7,6 +7,7 @@ import {
   saveGameItems,
 } from "../lib/game-data/game-items.server";
 import { loadMxDataSync } from "./lib/mx-data-sync";
+import { retryOnLargerMachine } from "./lib/retry";
 import { type SyncGameItemsPayload, syncGameItemsPayload } from "./schemas";
 
 export type SyncGameItemsResult = {
@@ -25,6 +26,7 @@ export const syncGameItemsTask: Task<
   SyncGameItemsResult
 > = task({
   id: "sync-game-items",
+  retry: retryOnLargerMachine("small-2x"),
   run: async (payload: SyncGameItemsPayload) => {
     const { sqlcipherKey, globalSqlcipherKey, dryRun } =
       syncGameItemsPayload.parse(payload);

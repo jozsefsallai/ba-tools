@@ -7,6 +7,7 @@ import axios from "axios";
 import { db } from "../lib/db";
 import type { ItemRarity } from "../lib/db/client";
 import { fetchStudentsData } from "./lib/common";
+import { retryOnLargerMachine } from "./lib/retry";
 import { type SeedGiftsPayload, seedGiftsPayload } from "./schemas";
 
 const ITEMS_TABLE = "https://schaledb.com/data/en/items.min.json";
@@ -312,6 +313,7 @@ export const seedGiftsTask: Task<
   }
 > = task({
   id: "seed-gifts",
+  retry: retryOnLargerMachine("small-2x"),
   run: async (payload) => {
     const { students, sqlcipherKey } = seedGiftsPayload.parse(payload ?? {});
     const incompleteStudents = await seedGifts(students, sqlcipherKey);
