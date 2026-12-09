@@ -30,7 +30,6 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useIsMobile } from "@/hooks/use-mobile";
-import type { Messages } from "@/i18n/types";
 import { SKILL_EFFECT_CATEGORY_TEXT } from "@/lib/skills/effect-category-styles";
 import {
   createConditionMatcher,
@@ -38,6 +37,7 @@ import {
   DAMAGE_EFFECT_ID,
   type FilterableEffectCategory,
   getAlternativeTargets,
+  getSkillEffectName,
   resolveSkillEffectOptions,
   SKILL_EFFECT_FILTER_CATEGORIES,
   SKILL_SLOTS,
@@ -50,9 +50,6 @@ import {
 import type { SkillTarget } from "@/lib/skills/skill-targets";
 import { cn } from "@/lib/utils";
 
-type FallbackNameKey =
-  keyof Messages["tools"]["students"]["skillEffects"]["fallbackNames"];
-
 const SUMMARY_ICONS = 3;
 
 const NAMED_EFFECTS = 4;
@@ -60,20 +57,8 @@ const NAMED_EFFECTS = 4;
 export function useSkillEffectName() {
   const t = useTranslations();
 
-  return (option: SkillEffectFilterOption) => {
-    if (option.name) {
-      return option.name;
-    }
-
-    const key =
-      `tools.students.skillEffects.fallbackNames.${option.iconName}` as `tools.students.skillEffects.fallbackNames.${FallbackNameKey}`;
-
-    if (option.iconName && t.has(key)) {
-      return t(key);
-    }
-
-    return option.fallbackName ?? option.id;
-  };
+  return (option: SkillEffectFilterOption) =>
+    getSkillEffectName(option, (key) => (t.has(key) ? t(key) : null));
 }
 
 function EffectIcon({

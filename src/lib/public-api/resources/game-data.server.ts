@@ -1,5 +1,6 @@
 import "server-only";
 
+import { getTranslations } from "next-intl/server";
 import { z } from "zod";
 import { getBondRanks, MAX_BOND_RANK } from "@/lib/bond/progress";
 import {
@@ -8,6 +9,7 @@ import {
   resolveDefenseType,
 } from "@/lib/combat-colors";
 import { getGift as findGift, searchGifts } from "@/lib/data/gifts.server";
+import { getSkillEffectFilterOptions } from "@/lib/data/student-skill-effects.server";
 import { getStudentSkills as getSkills } from "@/lib/data/student-skills.server";
 import {
   getStudentDetails,
@@ -15,9 +17,17 @@ import {
   studentMediaUrls,
 } from "@/lib/data/students.server";
 import { getCachedGameBanners } from "@/lib/game-banners.server";
+import { ApiError } from "@/lib/public-api/response";
 import { notFound } from "@/lib/public-api/route";
 import { ROADMAP_ITEM_KINDS } from "@/lib/roadmap/constants";
 import { getCachedRoadmapItems } from "@/lib/roadmap/roadmap.server";
+import {
+  createSkillEffectMatcher,
+  findSkillEffectConditionProblems,
+  getSkillEffectName,
+  parseSkillEffectConditions,
+  SKILL_EFFECT_FILTER_CATEGORIES,
+} from "@/lib/skills/skill-effect-filter";
 import { resolveStudentIdentifier } from "@/lib/student-resolve.server";
 import { buildItemIconUrl } from "@/lib/url";
 import {
@@ -46,6 +56,12 @@ export const studentSearchSchema = z.object({
     .max(3)
     .optional()
     .describe("Base star rarity, 1-3."),
+  skillEffects: z
+    .string()
+    .optional()
+    .describe(
+      "Students whose skills have these effects. Conditions are separated by `,` and all have to be met; a condition's alternatives are separated by `|` and any of them will do. An alternative is `effects.slots.targets`: effect ids from `list_skill_effects` (or a whole category: `Buff`, `Debuff`, `CrowdControl`, `Heal`; `Damage` is damage dealing) joined by `~`, any of which will do; then optionally the skills it has to be on (`EX`, `Basic`, `BasicPlus` for the bond gear upgrade, `Enhanced`, `EnhancedPlus` for the Exclusive Weapon ★2 upgrade, `Sub`) and who it has to reach (`Self`, `Single`, `Area`, `Special`, `Striker`; only buffs and heals take `Self`, `Special` and `Striker`), each joined by `-`. Leave a part empty for any. Example: `CrowdControl.EX,Buff_ATK..Special|Heal.Sub.Striker` = a crowd control effect on the EX skill, and either an ATK buff on Special students or a heal on Strikers from the passive skill. Targets are read from the skill descriptions, so effects that couldn't be placed only match with no target given.",
+    ),
   limit: z.coerce
     .number()
     .int()
@@ -55,15 +71,61 @@ export const studentSearchSchema = z.object({
     .describe("Maximum number of students to return."),
 });
 
+async function skillEffectOptionsById(locale: string) {
+  const options = await getSkillEffectFilterOptions(locale);
+
+  return new Map(
+    options.map((option) => [
+      option.id,
+      option,
+    ]),
+  );
+}
+
+async function studentsWithSkillEffects(value: string) {
+  const options = await skillEffectOptionsById("en");
+
+  const problems = findSkillEffectConditionProblems(value, options);
+  if (problems.length > 0) {
+    throw new ApiError(
+      "INVALID_REQUEST",
+      "Invalid skill effect conditions.",
+      problems.map((message) => ({
+        path: "skillEffects",
+        message,
+      })),
+    );
+  }
+
+  const matches = createSkillEffectMatcher(
+    parseSkillEffectConditions(value, options),
+    options,
+  );
+
+  const studentIds = new Set(
+    [
+      ...options.values(),
+    ].flatMap((option) => Object.keys(option.students)),
+  );
+
+  return [
+    ...studentIds,
+  ].filter((id) => matches?.(id) ?? true);
+}
+
 export async function listStudents({
   q,
   attackType,
   defenseType,
+  skillEffects,
   ...filters
 }: z.infer<typeof studentSearchSchema>) {
   const students = await searchStudents({
     query: q,
     ...filters,
+    ids: skillEffects
+      ? await studentsWithSkillEffects(skillEffects)
+      : undefined,
     attackType: attackType && resolveAttackType(attackType),
     defenseType: defenseType && resolveDefenseType(defenseType),
   });
@@ -72,6 +134,42 @@ export async function listStudents({
     ...student,
     ...studentMediaUrls(student.id),
   }));
+}
+
+export const skillEffectListSchema = z.object({
+  locale: z
+    .enum([
+      "en",
+      "ja",
+    ])
+    .default("en")
+    .describe("Language of the effect names."),
+  category: z
+    .enum(SKILL_EFFECT_FILTER_CATEGORIES)
+    .optional()
+    .describe("Only effects of this category."),
+});
+
+export async function listSkillEffects({
+  locale,
+  category,
+}: z.infer<typeof skillEffectListSchema>) {
+  const [options, t] = await Promise.all([
+    getSkillEffectFilterOptions(locale),
+    getTranslations({
+      locale,
+    }),
+  ]);
+
+  return options
+    .filter((option) => !category || option.category === category)
+    .map((option) => ({
+      id: option.id,
+      category: option.category,
+      name: getSkillEffectName(option, (key) => (t.has(key) ? t(key) : null)),
+      iconUrl: option.iconUrl,
+      studentCount: Object.keys(option.students).length,
+    }));
 }
 
 export async function getStudent(identifier: string) {

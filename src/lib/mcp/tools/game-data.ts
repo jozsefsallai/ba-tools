@@ -11,8 +11,10 @@ import {
   listBanners,
   listBondRanks,
   listGifts,
+  listSkillEffects,
   listStudents,
   roadmapSchema,
+  skillEffectListSchema,
   studentSearchSchema,
   studentSkillsSchema,
 } from "@/lib/public-api/resources/game-data.server";
@@ -53,11 +55,24 @@ export function registerGameDataTools(server: McpServer) {
     {
       title: "Search students",
       description:
-        "Search Blue Archive students by fuzzy name (`q`) and combat filters. With `q`, results are best match first and include `matchScore`. Each student has `iconUrl` and `portraitUrl`. Enum fields are internal names; use the `…Label` field beside each (e.g. `defenseType: Unarmed`, `defenseTypeLabel: Special`) when talking to the user.",
+        "Search Blue Archive students by fuzzy name (`q`), combat filters, and what their skills do (`skillEffects`: buffs, debuffs, crowd control, healing and damage, by skill and target; get effect ids from `list_skill_effects`). With `q`, results are best match first and include `matchScore`. Each student has `iconUrl` and `portraitUrl`. Enum fields are internal names; use the `…Label` field beside each (e.g. `defenseType: Unarmed`, `defenseTypeLabel: Special`) when talking to the user.",
       kind: "read",
       input: studentSearchInput,
     },
     (input) => listStudents(input),
+  );
+
+  defineTool(
+    server,
+    "list_skill_effects",
+    {
+      title: "List skill effects",
+      description:
+        "The skill effects students can be searched by with `search_students`' `skillEffects`: buffs, debuffs, crowd control, healing, and `Damage` for damage dealing. Each has its `id`, `category`, `name` and how many students have it (`studentCount`).",
+      kind: "read",
+      input: skillEffectListSchema.shape,
+    },
+    (input) => listSkillEffects(input),
   );
 
   defineTool(

@@ -7,6 +7,7 @@ icon: history
 
 ## v1 (2026-11)
 
+- `GET /api/v1/students` (and `search_students`) can find students by what their skills do with `skillEffects`: buffs, debuffs, crowd control, healing and damage, on the skills and targets you pick. `GET /api/v1/skill-effects` (and `list_skill_effects`) lists the effects.
 - `GET /api/v1/calculators/raid-score` (and `calculate_raid_score`) works out Total Assault and Grand Assault scores and clear times. `GET /api/v1/calculators/student-exp` (and `calculate_student_exp`) works out how many students your Activity Reports can raise.
 - Gift targets accept `currentRank` and `currentRankExp` (the EXP within the rank) instead of the total `currentExp`, and updates accept `addExp` to add to the saved EXP.
 - `GET /api/v1/bond-ranks` (and `list_bond_ranks`) lists the EXP each bond rank needs.

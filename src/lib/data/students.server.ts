@@ -50,6 +50,8 @@ export type StudentSearchFilters = {
   combatRole?: CombatRole;
   weaponType?: WeaponType;
   rarity?: number;
+  /** Only these students. */
+  ids?: string[];
   limit: number;
 };
 
@@ -95,13 +97,24 @@ export function studentMediaUrls(id: string) {
 }
 
 export async function searchStudents(filters: StudentSearchFilters) {
-  const { query, limit, ...rest } = filters;
+  const { query, limit, ids, ...rest } = filters;
 
-  const structuralFilters = Object.entries(rest)
-    .filter(([, value]) => value !== undefined)
-    .map(([key, value]) => ({
-      [key]: value,
-    }));
+  const structuralFilters = [
+    ...Object.entries(rest)
+      .filter(([, value]) => value !== undefined)
+      .map(([key, value]) => ({
+        [key]: value,
+      })),
+    ...(ids
+      ? [
+          {
+            id: {
+              in: ids,
+            },
+          },
+        ]
+      : []),
+  ];
 
   const where =
     structuralFilters.length > 0

@@ -872,7 +872,7 @@
         "authenticationType": null,
         "body": {},
         "bodyType": null,
-        "description": "Lists playable students in the default roster order. With `q`, every\nstudent matching the other filters is ranked by a fuzzy match on the name\nand search tags, best first, and each result gets a `matchScore`.\n\nFilters take the values used in responses, for example `school=Abydos`\nor `combatRole=Tanker`.\n\n**Parameters**\n\n- `q`: Fuzzy search on the name and search tags.\n- `school`: `Abydos`, `Arius`, `Gehenna`, `Hyakkiyako`, `Millennium`, `RedWinter`, `Shanhaijing`, `SRT`, `Trinity`, `Valkyrie`, `Highlander`, `WildHunt`, `Odyssey`, `Tokiwadai`, `Sakugawa` or `ETC`.\n- `club`: Club, e.g. `Countermeasure`.\n- `attackType`: `Explosion`, `Pierce`, `Mystic`, `Sonic`, `Chemical`, `Normal` or `Mixed`, or a color: `red` (Explosion), `yellow` (Pierce), `blue` (Mystic), `purple` (Sonic) or `green` (Chemical).\n- `defenseType`: `LightArmor`, `HeavyArmor`, `Unarmed`, `ElasticArmor`, `CompositeArmor`, `Normal` or `Mixed`, or a color: `red` (LightArmor), `yellow` (HeavyArmor), `blue` (Unarmed), `purple` (ElasticArmor) or `green` (CompositeArmor).\n- `combatClass`: `Main` (striker) or `Support` (special).\n- `combatRole`: `DamageDealer`, `Tanker`, `Healer`, `Supporter` or `Vehicle`.\n- `weaponType`: `SR`, `SG`, `AR`, `MG`, `SMG`, `RG`, `HG`, `GL`, `RL`, `FT` or `MT`.\n- `rarity`: Initial star rarity, 1–3.\n- `limit`: Maximum number of results, 1–500. Defaults to 500.\n\n```response:200\n{\n  \"data\": [\n    {\n      \"id\": \"hoshino\",\n      \"name\": \"Hoshino\",\n      \"devName\": \"Hoshino\",\n      \"school\": \"Abydos\",\n      \"club\": \"Countermeasure\",\n      \"combatClass\": \"Main\",\n      \"combatRole\": \"Tanker\",\n      \"combatPosition\": \"Front\",\n      \"attackType\": \"Pierce\",\n      \"defenseType\": \"HeavyArmor\",\n      \"weaponType\": \"SG\",\n      \"rarity\": 3,\n      \"searchTags\": [\n        \"ホシノ\",\n        \"おじさん\",\n        \"호시노\",\n        \"星野\"\n      ],\n      \"iconUrl\": \"https://ba.cdn.nimblebun.works/v2/images/students/icons/hoshino.png\",\n      \"portraitUrl\": \"https://ba.cdn.nimblebun.works/v2/images/students/portraits/hoshino.png\",\n      \"matchScore\": 0.989901\n    }\n  ]\n}\n```\n\n```response:400\n{\n  \"error\": {\n    \"code\": \"INVALID_REQUEST\",\n    \"message\": \"Invalid query parameters.\",\n    \"details\": [\n      {\n        \"path\": \"rarity\",\n        \"message\": \"Too big: expected number to be <=3\"\n      }\n    ]\n  }\n}\n```",
+        "description": "Lists playable students in the default roster order. With `q`, every\nstudent matching the other filters is ranked by a fuzzy match on the name\nand search tags, best first, and each result gets a `matchScore`.\n\nFilters take the values used in responses, for example `school=Abydos`\nor `combatRole=Tanker`.\n\n**Skill effects**\n\n`skillEffects` finds students by the buffs, debuffs, crowd control, healing\nand damage on their skills, with the ids from\n`GET /api/v1/skill-effects`.\n\n- Conditions are separated by `,`, and students have to meet all of them.\n- A condition's alternatives are separated by `|`, and any of them will do.\n- An alternative is `effects.slots.targets`. `effects` are effect ids\n  joined by `~`, any of which will do; a category (`Buff`, `Debuff`,\n  `CrowdControl` or `Heal`) stands for all of its effects, and `Damage` is\n  damage dealing. `slots` are the skills the effect has to be on: `EX`,\n  `Basic`, `BasicPlus` (the bond gear upgrade), `Enhanced`, `EnhancedPlus`\n  (the Exclusive Weapon ★2 upgrade) or `Sub`. `targets` are who it has to\n  reach: `Self`, `Single`, `Area`, `Special` or `Striker` students. Only\n  buffs and heals take `Self`, `Special` and `Striker`. Join slots or\n  targets with `-`, and leave a part empty (or out) for any.\n\nFor example, `CrowdControl.EX,Buff_StatChange_AttackPower..Special|Heal.Sub.Striker`\nfinds students with crowd control on their EX skill that also buff Special\nstudents' ATK or heal Strikers from their passive skill.\n\nTargets are read from the skill descriptions. Effects whose targets\ncouldn't be worked out only match when no target is given. Unknown effects,\nslots or targets, and targets the effects can't have, are a `400`.\n\n**Parameters**\n\n- `q`: Fuzzy search on the name and search tags.\n- `school`: `Abydos`, `Arius`, `Gehenna`, `Hyakkiyako`, `Millennium`, `RedWinter`, `Shanhaijing`, `SRT`, `Trinity`, `Valkyrie`, `Highlander`, `WildHunt`, `Odyssey`, `Tokiwadai`, `Sakugawa` or `ETC`.\n- `club`: Club, e.g. `Countermeasure`.\n- `attackType`: `Explosion`, `Pierce`, `Mystic`, `Sonic`, `Chemical`, `Normal` or `Mixed`, or a color: `red` (Explosion), `yellow` (Pierce), `blue` (Mystic), `purple` (Sonic) or `green` (Chemical).\n- `defenseType`: `LightArmor`, `HeavyArmor`, `Unarmed`, `ElasticArmor`, `CompositeArmor`, `Normal` or `Mixed`, or a color: `red` (LightArmor), `yellow` (HeavyArmor), `blue` (Unarmed), `purple` (ElasticArmor) or `green` (CompositeArmor).\n- `combatClass`: `Main` (striker) or `Support` (special).\n- `combatRole`: `DamageDealer`, `Tanker`, `Healer`, `Supporter` or `Vehicle`.\n- `weaponType`: `SR`, `SG`, `AR`, `MG`, `SMG`, `RG`, `HG`, `GL`, `RL`, `FT` or `MT`.\n- `rarity`: Initial star rarity, 1–3.\n- `skillEffects`: What the students' skills do. See below.\n- `limit`: Maximum number of results, 1–500. Defaults to 500.\n\n```response:200\n{\n  \"data\": [\n    {\n      \"id\": \"hoshino\",\n      \"name\": \"Hoshino\",\n      \"devName\": \"Hoshino\",\n      \"school\": \"Abydos\",\n      \"club\": \"Countermeasure\",\n      \"combatClass\": \"Main\",\n      \"combatRole\": \"Tanker\",\n      \"combatPosition\": \"Front\",\n      \"attackType\": \"Pierce\",\n      \"defenseType\": \"HeavyArmor\",\n      \"weaponType\": \"SG\",\n      \"rarity\": 3,\n      \"searchTags\": [\n        \"ホシノ\",\n        \"おじさん\",\n        \"호시노\",\n        \"星野\"\n      ],\n      \"iconUrl\": \"https://ba.cdn.nimblebun.works/v2/images/students/icons/hoshino.png\",\n      \"portraitUrl\": \"https://ba.cdn.nimblebun.works/v2/images/students/portraits/hoshino.png\",\n      \"matchScore\": 0.989901\n    }\n  ]\n}\n```\n\n```response:400\n{\n  \"error\": {\n    \"code\": \"INVALID_REQUEST\",\n    \"message\": \"Invalid query parameters.\",\n    \"details\": [\n      {\n        \"path\": \"rarity\",\n        \"message\": \"Too big: expected number to be <=3\"\n      }\n    ]\n  }\n}\n```",
         "headers": [],
         "method": "GET",
         "name": "List students",
@@ -932,6 +932,12 @@
             "name": "rarity",
             "value": "",
             "id": "up_560fd555c7"
+          },
+          {
+            "enabled": false,
+            "name": "skillEffects",
+            "value": "CrowdControl.EX",
+            "id": "up_sk1lleffx1"
           },
           {
             "enabled": true,
@@ -1150,6 +1156,62 @@
             "name": ":id",
             "value": "5105",
             "id": "up_cd0d0ac85c"
+          }
+        ],
+        "settingSendCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingStoreCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingValidateCertificates": {
+          "enabled": false,
+          "value": true
+        },
+        "settingFollowRedirects": {
+          "enabled": false,
+          "value": true
+        },
+        "settingRequestTimeout": {
+          "enabled": false,
+          "value": 0
+        },
+        "settingHttpVersion": {
+          "enabled": false,
+          "value": "auto"
+        }
+      },
+      {
+        "model": "http_request",
+        "id": "rq_SkEffList01",
+        "createdAt": "2026-12-09T00:00:00",
+        "updatedAt": "2026-12-09T00:00:00",
+        "workspaceId": "wk_z9Ek68UZue",
+        "folderId": "fl_tB23aHmDLW",
+        "authentication": {},
+        "authenticationType": null,
+        "body": {},
+        "bodyType": null,
+        "description": "Lists the skill effects students can be found by with the `skillEffects`\nfilter of `GET /api/v1/students`: the effects the game's own\nskill filter offers, plus `Damage` for damage dealing. Most used first;\n`studentCount` is how many students have the effect.\n\n**Parameters**\n\n- `locale`: `en` (default) or `ja`, for `name`.\n- `category`: `Damage`, `Buff`, `Debuff`, `CrowdControl` or `Heal`.\n\n```response:200\n{\n  \"data\": [\n    {\n      \"id\": \"CrowdControl_StatusAdd_Stunned\",\n      \"category\": \"CrowdControl\",\n      \"name\": \"Stun\",\n      \"iconUrl\": \"https://ba.cdn.nimblebun.works/v2/images/effect-icons/CC_Stunned.png\",\n      \"studentCount\": 18\n    }\n  ]\n}\n```",
+        "headers": [],
+        "method": "GET",
+        "name": "List skill effects",
+        "sortPriority": 2.5,
+        "url": "${[ base_url ]}/api/v1/skill-effects",
+        "urlParameters": [
+          {
+            "enabled": false,
+            "name": "locale",
+            "value": "en",
+            "id": "up_sk1lleffl0"
+          },
+          {
+            "enabled": false,
+            "name": "category",
+            "value": "",
+            "id": "up_sk1lleffc4"
           }
         ],
         "settingSendCookies": {

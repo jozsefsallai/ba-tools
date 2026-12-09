@@ -25,7 +25,7 @@ The MCP server always acts on your account, so you sign in when you connect. You
 
 There's one tool for each API operation, named after it:
 
-- **Game data:** `search_students`, `get_student`, `get_student_skills`, `search_gifts`, `get_gift`, `list_bond_ranks`, `list_missions`, `get_mission`, `list_banners`, `get_roadmap`.
+- **Game data:** `search_students`, `list_skill_effects`, `get_student`, `get_student_skills`, `search_gifts`, `get_gift`, `list_bond_ranks`, `list_missions`, `get_mission`, `list_banners`, `get_roadmap`.
 - **Calculators:** `calculate_raid_score`, `calculate_student_exp`.
 - **Shared content:** `get_public_roster`, `get_public_timeline`, `get_public_timeline_group`.
 - **PvP statistics:** `get_pvp_stats_status`, `get_pvp_stats_summary`, `list_pvp_teams`, `search_pvp_stats`.

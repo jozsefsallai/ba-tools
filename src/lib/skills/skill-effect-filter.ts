@@ -1,3 +1,4 @@
+import type { Messages } from "@/i18n/types";
 import type { SkillEffectCategory, SkillType } from "@/lib/db/client";
 import { SKILL_TARGETS, type SkillTarget } from "@/lib/skills/skill-targets";
 
@@ -211,6 +212,36 @@ export function formatSkillEffectConditions(
     .join(",");
 }
 
+function expandEffectToken(
+  token: string,
+  options: Map<string, SkillEffectFilterOption>,
+): string[] {
+  if ((FILTERABLE_EFFECT_CATEGORIES as readonly string[]).includes(token)) {
+    return [
+      ...options.values(),
+    ]
+      .filter((option) => option.category === token)
+      .map((option) => option.id);
+  }
+
+  return options.has(token)
+    ? [
+        token,
+      ]
+    : [];
+}
+
+function splitAlternative(part: string) {
+  const [effects = "", slots = "", targets = "", ...rest] = part.split(".");
+
+  return {
+    effects: effects.split("~"),
+    slots: slots.split("-").filter(Boolean),
+    targets: targets.split("-").filter(Boolean),
+    extra: rest.length > 0,
+  };
+}
+
 export function parseSkillEffectConditions(
   value: string | null,
   options: Map<string, SkillEffectFilterOption>,
@@ -221,10 +252,12 @@ export function parseSkillEffectConditions(
     const condition: SkillEffectCondition = [];
 
     for (const part of conditionPart.split("|")) {
-      const [effects = "", slots = "", targets = ""] = part.split(".");
+      const { effects, slots, targets } = splitAlternative(part);
       const known = [
-        ...new Set(effects.split("~")),
-      ].filter((id) => options.has(id));
+        ...new Set(
+          effects.flatMap((token) => expandEffectToken(token, options)),
+        ),
+      ];
 
       if (known.length === 0) {
         continue;
@@ -236,10 +269,8 @@ export function parseSkillEffectConditions(
 
       condition.push({
         effects: known,
-        slots: SKILL_SLOTS.filter((slot) => slots.split("-").includes(slot)),
-        targets: applicable.filter((target) =>
-          targets.split("-").includes(target),
-        ),
+        slots: SKILL_SLOTS.filter((slot) => slots.includes(slot)),
+        targets: applicable.filter((target) => targets.includes(target)),
       });
     }
 
@@ -249,4 +280,64 @@ export function parseSkillEffectConditions(
   }
 
   return conditions;
+}
+
+export function findSkillEffectConditionProblems(
+  value: string,
+  options: Map<string, SkillEffectFilterOption>,
+): string[] {
+  const problems: string[] = [];
+
+  for (const part of value.split(/[,|]/)) {
+    const { effects, slots, targets, extra } = splitAlternative(part);
+
+    if (extra) {
+      problems.push(`"${part}" has more than three "."-separated parts.`);
+    }
+
+    const ids = effects.flatMap((token) => {
+      const expanded = expandEffectToken(token, options);
+      if (expanded.length === 0) {
+        problems.push(`Unknown skill effect "${token}".`);
+      }
+
+      return expanded;
+    });
+
+    for (const slot of slots) {
+      if (!(SKILL_SLOTS as readonly string[]).includes(slot)) {
+        problems.push(`Unknown skill slot "${slot}".`);
+      }
+    }
+
+    const applicable: readonly string[] = getAlternativeTargets(
+      ids.map((id) => options.get(id)),
+    );
+
+    for (const target of targets) {
+      if (!(SKILL_TARGETS as readonly string[]).includes(target)) {
+        problems.push(`Unknown target "${target}".`);
+      } else if (ids.length > 0 && !applicable.includes(target)) {
+        problems.push(`"${part}": no effect in it can target ${target}.`);
+      }
+    }
+  }
+
+  return problems;
+}
+
+export type SkillEffectFallbackNameKey =
+  `tools.students.skillEffects.fallbackNames.${keyof Messages["tools"]["students"]["skillEffects"]["fallbackNames"]}`;
+
+export function getSkillEffectName(
+  option: SkillEffectFilterOption,
+  translateFallback: (key: SkillEffectFallbackNameKey) => string | null,
+): string {
+  const translated = option.iconName
+    ? translateFallback(
+        `tools.students.skillEffects.fallbackNames.${option.iconName}` as SkillEffectFallbackNameKey,
+      )
+    : null;
+
+  return option.name ?? translated ?? option.fallbackName ?? option.id;
 }

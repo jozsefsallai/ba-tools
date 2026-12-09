@@ -63,6 +63,11 @@ export const CHANGELOG: ChangelogItemData[] = [
         description:
           "Added a button to copy the summary of a recruitment session as an image.",
       },
+      {
+        scope: CHANGELOG_SCOPES.students,
+        description:
+          "Added filters for student skill effects in the student list. These filters are also available in the API and MCP.",
+      },
     ],
     fixes: [
       {
