@@ -791,6 +791,7 @@ export function RecruitmentSessionEditor({
           spark={spark}
           sparkWithTickets={sparkWithTickets}
           threeStarCount={input?.threeStarCount ?? 0}
+          name={name}
         />
       </div>
 

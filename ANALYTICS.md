@@ -157,13 +157,14 @@ Screenshots and recordings are read in your browser and never uploaded. Only the
 
 ### Recruitment tracker
 
-| Event                          | When                                | Properties                                                                                                        | Used for                  |
-| ------------------------------ | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| `recruitment_account_saved`    | You create or edit an account       | `is_new`; `game_server`                                                                                           | Which servers are tracked |
-| `recruitment_account_deleted`  | You delete an account               | none                                                                                                              | Usage over time           |
-| `recruitment_account_archived` | You archive or unarchive an account | `archived`                                                                                                        | Whether archiving is used |
-| `recruitment_session_saved`    | You save a recruitment session      | `is_new`; `fest_banner`; `permanent_pulls`; `limited_pulls`; `free_pulls`; `three_star_count`; `pickups_obtained` | How recruitment is logged |
-| `recruitment_session_deleted`  | You delete a session                | none                                                                                                              | Usage over time           |
+| Event                          | When                                     | Properties                                                                                                        | Used for                           |
+| ------------------------------ | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `recruitment_account_saved`    | You create or edit an account            | `is_new`; `game_server`                                                                                           | Which servers are tracked          |
+| `recruitment_account_deleted`  | You delete an account                    | none                                                                                                              | Usage over time                    |
+| `recruitment_account_archived` | You archive or unarchive an account      | `archived`                                                                                                        | Whether archiving is used          |
+| `recruitment_session_saved`    | You save a recruitment session           | `is_new`; `fest_banner`; `permanent_pulls`; `limited_pulls`; `free_pulls`; `three_star_count`; `pickups_obtained` | How recruitment is logged          |
+| `recruitment_session_deleted`  | You delete a session                     | none                                                                                                              | Usage over time                    |
+| `recruitment_summary_copied`   | You copy a session's summary as an image | `pickups_obtained`                                                                                                | Whether people share their results |
 
 ### Scenario image generator
 

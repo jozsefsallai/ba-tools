@@ -1,6 +1,10 @@
 "use client";
 
+import html2canvas from "html2canvas-pro";
+import { CheckIcon, ImageIcon, LoaderCircleIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { type RefObject, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import {
   Acquisitions,
   PullComposition,
@@ -10,10 +14,19 @@ import {
   Readout,
 } from "@/app/[locale]/recruitment-tracker/_components/shared";
 import { SparkComparison } from "@/app/[locale]/recruitment-tracker/_components/spark-comparison";
+import { Button } from "@/components/ui/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { track } from "@/lib/analytics/posthog.client";
 import type {
   RecruitmentStats,
   SparkSystemComparison,
 } from "@/lib/recruitment";
+import { prepareCdnImagesForScreenshot } from "@/lib/screenshot";
 
 type SparkWithTickets = {
   /** Rebate tickets the session could have used but didn't. */
@@ -33,6 +46,8 @@ type SessionSummaryProps = {
   /** The same comparison with every usable rebate ticket used. */
   sparkWithTickets?: SparkWithTickets | null;
   threeStarCount: number;
+  /** The session's name, shown above the results in a copied image. */
+  name?: string;
 };
 
 /** The live results of the session being edited. */
@@ -42,12 +57,39 @@ export function SessionSummary({
   spark,
   sparkWithTickets,
   threeStarCount,
+  name,
 }: SessionSummaryProps) {
   const t = useTranslations();
+  const cardRef = useRef<HTMLElement>(null);
+  const trimmedName = name?.trim();
 
   return (
-    <aside className="flex flex-col gap-5 rounded-md border p-4 xl:sticky xl:top-16">
-      <h2 className="font-semibold">{t("tools.recruitment.summary")}</h2>
+    <aside
+      ref={cardRef}
+      className="flex flex-col gap-5 rounded-md border bg-background p-4 xl:sticky xl:top-16"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="font-semibold">{t("tools.recruitment.summary")}</h2>
+
+          {trimmedName && (
+            <p
+              hidden
+              data-screenshot-only
+              className="truncate text-sm text-muted-foreground"
+            >
+              {trimmedName}
+            </p>
+          )}
+        </div>
+
+        {stats && (
+          <CopySummaryButton
+            cardRef={cardRef}
+            pickupCount={stats.pickupCount}
+          />
+        )}
+      </div>
 
       {stats ? (
         <>
@@ -145,4 +187,133 @@ export function SessionSummary({
       )}
     </aside>
   );
+}
+
+type CopySummaryButtonProps = {
+  cardRef: RefObject<HTMLElement | null>;
+  pickupCount: number;
+};
+
+function CopySummaryButton({ cardRef, pickupCount }: CopySummaryButtonProps) {
+  const t = useTranslations();
+
+  const [copying, setCopying] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) {
+      return;
+    }
+
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [
+    copied,
+  ]);
+
+  const copy = async () => {
+    const card = cardRef.current;
+
+    if (!card || copying) {
+      return;
+    }
+
+    setCopying(true);
+
+    try {
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          "image/png": renderCard(card),
+        }),
+      ]);
+    } catch (err) {
+      console.error("Failed to copy the session summary", err);
+      toast.error(t("tools.recruitment.copySummaryFailed"));
+      return;
+    } finally {
+      setCopying(false);
+    }
+
+    toast.success(t("tools.recruitment.summaryCopied"));
+    track("recruitment_summary_copied", {
+      pickups_obtained: pickupCount,
+    });
+    setCopied(true);
+  };
+
+  return (
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant="outline"
+            size="icon"
+            className="size-7 shrink-0"
+            onClick={copy}
+            disabled={copying}
+            aria-label={t("tools.recruitment.copySummary")}
+          >
+            {copying ? (
+              <LoaderCircleIcon className="animate-spin" />
+            ) : copied ? (
+              <CheckIcon />
+            ) : (
+              <ImageIcon />
+            )}
+          </Button>
+        </TooltipTrigger>
+
+        <TooltipContent>{t("tools.recruitment.copySummary")}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
+
+const SCREENSHOT_MARKER = "data-summary-screenshot";
+
+async function renderCard(card: HTMLElement) {
+  card.setAttribute(SCREENSHOT_MARKER, "");
+
+  try {
+    const canvas = await html2canvas(card, {
+      backgroundColor: getComputedStyle(card).backgroundColor,
+      scale: Math.max(2, window.devicePixelRatio),
+      useCORS: true,
+      onclone: (document) => {
+        prepareCdnImagesForScreenshot(document);
+
+        const clone = document.querySelector<HTMLElement>(
+          `[${SCREENSHOT_MARKER}]`,
+        );
+
+        if (!clone) {
+          return;
+        }
+
+        clone.style.position = "static";
+
+        const style = document.createElement("style");
+        style.textContent = `[${SCREENSHOT_MARKER}], [${SCREENSHOT_MARKER}] * { font-variant-numeric: normal !important; }`;
+        document.head.append(style);
+
+        for (const button of clone.querySelectorAll("button")) {
+          button.remove();
+        }
+
+        for (const element of clone.querySelectorAll<HTMLElement>(
+          "[data-screenshot-only]",
+        )) {
+          element.hidden = false;
+        }
+      },
+    });
+
+    return await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((blob) =>
+        blob ? resolve(blob) : reject(new Error("Canvas export failed")),
+      );
+    });
+  } finally {
+    card.removeAttribute(SCREENSHOT_MARKER);
+  }
 }

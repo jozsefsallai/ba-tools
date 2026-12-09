@@ -56,6 +56,23 @@ export type ChangelogItemData = {
 
 export const CHANGELOG: ChangelogItemData[] = [
   {
+    date: "December 9, 2026",
+    features: [
+      {
+        scope: CHANGELOG_SCOPES.recruitment,
+        description:
+          "Added a button to copy the summary of a recruitment session as an image.",
+      },
+    ],
+    fixes: [
+      {
+        scope: CHANGELOG_SCOPES.recruitment,
+        description: "Fixed a used rebate ticket counter increment bug.",
+      },
+    ],
+    changes: [],
+  },
+  {
     date: "December 8, 2026",
     features: [
       {

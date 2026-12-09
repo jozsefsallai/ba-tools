@@ -396,6 +396,10 @@ export interface AnalyticsEvents {
 
   recruitment_session_deleted: undefined;
 
+  recruitment_summary_copied: {
+    pickups_obtained: number;
+  };
+
   // Scenario image generator
   scenario_image_exported: {
     method: "copy" | "download";
