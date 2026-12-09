@@ -9,6 +9,7 @@ import {
 import { useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
+import { SkillEffectFilter } from "@/app/[locale]/students/_components/skill-effect-filter";
 import { StudentGridCard } from "@/app/[locale]/students/_components/student-grid-card";
 import {
   ACQUISITION_KINDS,
@@ -71,6 +72,12 @@ import {
 } from "@/components/ui/select";
 import { useDebounce } from "@/hooks/use-debounce";
 import { useStudents } from "@/hooks/use-students";
+import {
+  createSkillEffectMatcher,
+  formatSkillEffectConditions,
+  parseSkillEffectConditions,
+  type SkillEffectFilterOption,
+} from "@/lib/skills/skill-effect-filter";
 import { orderStudentsByFuzzyNameQuery } from "@/lib/student-search-query";
 import {
   getTerrainGrade,
@@ -226,6 +233,8 @@ function parseFilters(searchParams: URLSearchParams): Filters {
   return filters;
 }
 
+const SKILL_EFFECT_PARAM = "fx";
+
 function parseServer(value: string | null): GameServerKey | null {
   return GAME_SERVER_KEYS.find((s) => s === value) ?? null;
 }
@@ -243,7 +252,13 @@ function parseSortDirection(
     : getDefaultSortDirection(sort);
 }
 
-export function StudentsDirectoryView() {
+type StudentsDirectoryViewProps = {
+  skillEffectOptions: SkillEffectFilterOption[];
+};
+
+export function StudentsDirectoryView({
+  skillEffectOptions,
+}: StudentsDirectoryViewProps) {
   const t = useTranslations();
   const locale = useLocale();
   const searchParams = useSearchParams();
@@ -251,6 +266,17 @@ export function StudentsDirectoryView() {
 
   const [search, setSearch] = useState(() => searchParams.get("q") ?? "");
   const [filters, setFilters] = useState(() => parseFilters(searchParams));
+  const [skillEffects, setSkillEffects] = useState(() =>
+    parseSkillEffectConditions(
+      searchParams.get(SKILL_EFFECT_PARAM),
+      new Map(
+        skillEffectOptions.map((option) => [
+          option.id,
+          option,
+        ]),
+      ),
+    ),
+  );
   const [server, setServer] = useState(() =>
     parseServer(searchParams.get("server")),
   );
@@ -276,6 +302,10 @@ export function StudentsDirectoryView() {
       }
     }
 
+    if (skillEffects.length > 0) {
+      params.set(SKILL_EFFECT_PARAM, formatSkillEffectConditions(skillEffects));
+    }
+
     if (server) {
       params.set("server", server);
     }
@@ -295,6 +325,7 @@ export function StudentsDirectoryView() {
   }, [
     debouncedSearch,
     filters,
+    skillEffects,
     server,
     sort,
     sortDirection,
@@ -315,18 +346,33 @@ export function StudentsDirectoryView() {
   const hasActiveFilters =
     search.trim().length > 0 ||
     server !== null ||
+    skillEffects.length > 0 ||
     Object.values(filters).some((values) => values.length > 0);
 
   function clearAll() {
     setSearch("");
     setFilters(EMPTY_FILTERS);
+    setSkillEffects([]);
     setServer(null);
   }
 
-  const results = useMemo(() => {
+  const skillEffectOptionsById = useMemo(
+    () =>
+      new Map(
+        skillEffectOptions.map((option) => [
+          option.id,
+          option,
+        ]),
+      ),
+    [
+      skillEffectOptions,
+    ],
+  );
+
+  const baseStudents = useMemo(() => {
     const acquisitionServer = server ?? "jp";
 
-    const filtered = students.filter((student) => {
+    return students.filter((student) => {
       if (server && !isReleasedOn(student, server)) {
         return false;
       }
@@ -410,6 +456,28 @@ export function StudentsDirectoryView() {
           selected.length === 0 || selected.includes(value),
       );
     });
+  }, [
+    students,
+    filters,
+    server,
+  ]);
+
+  const baseStudentIds = useMemo(
+    () => baseStudents.map((student) => student.id),
+    [
+      baseStudents,
+    ],
+  );
+
+  const results = useMemo(() => {
+    const hasEffects = createSkillEffectMatcher(
+      skillEffects,
+      skillEffectOptionsById,
+    );
+
+    const filtered = hasEffects
+      ? baseStudents.filter((student) => hasEffects(student.id))
+      : baseStudents;
 
     if (debouncedSearch.trim()) {
       return orderStudentsByFuzzyNameQuery(filtered, debouncedSearch).ordered;
@@ -417,9 +485,9 @@ export function StudentsDirectoryView() {
 
     return sortStudents(filtered, sort, sortDirection);
   }, [
-    students,
-    filters,
-    server,
+    baseStudents,
+    skillEffects,
+    skillEffectOptionsById,
     sort,
     sortDirection,
     debouncedSearch,
@@ -784,6 +852,15 @@ export function StudentsDirectoryView() {
             selected={filters.range}
             onChange={(v) => setFilter("range", v)}
           />
+
+          {skillEffectOptions.length > 0 && (
+            <SkillEffectFilter
+              options={skillEffectOptions}
+              conditions={skillEffects}
+              onChange={setSkillEffects}
+              studentIds={baseStudentIds}
+            />
+          )}
 
           {hasActiveFilters && (
             <Button variant="ghost" size="sm" onClick={clearAll}>

@@ -20,7 +20,7 @@ import {
   buildSkillIconUrl,
 } from "@/lib/url";
 
-const TEXT_LOCALES: Record<string, SkillLocale[]> = {
+export const TEXT_LOCALES: Record<string, SkillLocale[]> = {
   en: [
     "en",
     "jp",

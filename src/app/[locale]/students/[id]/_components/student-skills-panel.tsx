@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { type ReactNode, useId, useMemo, useState } from "react";
+import { SkillEffectIcon } from "@/components/common/skill-effect-icon";
 import {
   Popover,
   PopoverContent,
@@ -18,6 +19,10 @@ import type {
 } from "@/lib/data/student-skills.server";
 import type { AttackType, SkillEffectCategory } from "@/lib/db/client";
 import {
+  SKILL_EFFECT_CATEGORY_CHIP,
+  SKILL_EFFECT_CATEGORY_TEXT,
+} from "@/lib/skills/effect-category-styles";
+import {
   parseSkillMarkup,
   type SkillMarkupNode,
 } from "@/lib/skills/skill-markup";
@@ -33,25 +38,6 @@ const CATEGORY_ORDER: SkillEffectCategory[] = [
   "Heal",
   "Special",
 ];
-
-const CATEGORY_TEXT: Record<SkillEffectCategory, string> = {
-  Buff: "text-[#fd4e30]",
-  Debuff: "text-[#409eed]",
-  CrowdControl: "text-[#b069f6]",
-  Heal: "text-emerald-600 dark:text-emerald-400",
-  // #ffc631 is too light to read on the light theme.
-  Special: "text-[#b88600] dark:text-[#ffc631]",
-  Glossary: "text-foreground",
-};
-
-const CATEGORY_CHIP: Record<SkillEffectCategory, string> = {
-  Buff: "border-[#fd4e30]/40 bg-[#fd4e30]/10",
-  Debuff: "border-[#409eed]/40 bg-[#409eed]/10",
-  CrowdControl: "border-[#b069f6]/40 bg-[#b069f6]/10",
-  Heal: "border-emerald-500/40 bg-emerald-500/10",
-  Special: "border-[#ffc631]/50 bg-[#ffc631]/10",
-  Glossary: "",
-};
 
 const ICON_BACKGROUNDS: Partial<Record<AttackType, string>> = {
   Explosion: "bg-type-red",
@@ -107,31 +93,6 @@ function visibleSkills(
   return available.filter((s) => !replaced.has(s.id));
 }
 
-function EffectIcon({
-  effect,
-  className,
-}: {
-  effect: SkillEffectView | undefined;
-  className?: string;
-}) {
-  const [failed, setFailed] = useState(false);
-
-  if (!effect?.iconUrl || failed) {
-    return null;
-  }
-
-  return (
-    <img
-      src={effect.iconUrl}
-      alt=""
-      aria-hidden
-      loading="lazy"
-      onError={() => setFailed(true)}
-      className={cn("inline-block shrink-0 object-contain", className)}
-    />
-  );
-}
-
 function EffectLabel({
   resolved,
   children,
@@ -143,12 +104,14 @@ function EffectLabel({
   const text = resolved?.text;
   const className = cn(
     "font-semibold",
-    effect ? CATEGORY_TEXT[effect.category] : "text-sky-600 dark:text-sky-400",
+    effect
+      ? SKILL_EFFECT_CATEGORY_TEXT[effect.category]
+      : "text-sky-600 dark:text-sky-400",
   );
 
   const icon = (
-    <EffectIcon
-      effect={effect}
+    <SkillEffectIcon
+      iconUrl={effect?.iconUrl}
       className="mr-0.5 mb-0.5 size-[1.15em] align-middle"
     />
   );
@@ -179,7 +142,7 @@ function EffectLabel({
 
       <PopoverContent className="w-72 text-sm">
         <p className="mb-1 flex items-center gap-1.5 font-semibold">
-          <EffectIcon effect={effect} className="size-5" />
+          <SkillEffectIcon iconUrl={effect?.iconUrl} className="size-5" />
           {text.name}
         </p>
 
@@ -302,11 +265,11 @@ function EffectChips({
               key={effect.id}
               className={cn(
                 "inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs font-medium",
-                CATEGORY_CHIP[category],
-                CATEGORY_TEXT[category],
+                SKILL_EFFECT_CATEGORY_CHIP[category],
+                SKILL_EFFECT_CATEGORY_TEXT[category],
               )}
             >
-              <EffectIcon effect={effect} className="size-4" />
+              <SkillEffectIcon iconUrl={effect?.iconUrl} className="size-4" />
               {text?.name}
             </span>
           ))}

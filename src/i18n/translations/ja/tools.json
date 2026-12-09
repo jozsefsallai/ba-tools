@@ -1566,6 +1566,7 @@
       "equipmentSlot": "スロット{slot}",
       "bondGear": "絆装備",
       "range": "射程",
+      "skillEffects": "スキル効果",
       "any": "すべて",
       "anyServer": "すべてのサーバー",
       "clear": "フィルターをクリア",
@@ -1607,6 +1608,51 @@
       "welfare": "イベント配布",
       "archive": "アーカイブ",
       "unreleased": "未実装"
+    },
+    "skillEffects": {
+      "search": "効果を検索...",
+      "categories": {
+        "Buff": "強化効果",
+        "Debuff": "弱体効果",
+        "CrowdControl": "状態異常",
+        "Heal": "回復"
+      },
+      "slotsLabel": "スキル",
+      "slots": {
+        "EX": "EX",
+        "Basic": "ノーマル",
+        "BasicPlus": "ノーマル+",
+        "Enhanced": "パッシブ",
+        "EnhancedPlus": "パッシブ+",
+        "Sub": "サブ"
+      },
+      "targetsLabel": "対象",
+      "targets": {
+        "Self": "自身",
+        "Single": "単体",
+        "Area": "範囲",
+        "Special": "スペシャル",
+        "Striker": "ストライカー"
+      },
+      "noMatches": "該当する効果がありません。",
+      "remove": "{name}を削除",
+      "removeAlternative": "削除",
+      "and": "かつ",
+      "or": "または",
+      "anyOf": "いずれか",
+      "addAlternative": "この条件を満たす別の効果を追加",
+      "editingHint": "選んだ効果は、強調表示された条件の別の候補として追加されます。",
+      "done": "完了",
+      "showResults": "{count}人の生徒を表示",
+      "anyCategory": {
+        "Buff": "いずれかの強化効果",
+        "Debuff": "いずれかの弱体効果",
+        "CrowdControl": "いずれかの状態異常",
+        "Heal": "いずれかの回復"
+      },
+      "fallbackNames": {
+        "Damage": "ダメージ"
+      }
     },
     "detail": {
       "availability": "実装状況",

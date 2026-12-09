@@ -1926,6 +1926,7 @@
       "equipmentSlot": "Slot {slot}",
       "bondGear": "Bond Gear",
       "range": "Range",
+      "skillEffects": "Skill Effects",
       "any": "Any",
       "anyServer": "Any server",
       "clear": "Clear filters",
@@ -1967,6 +1968,58 @@
       "welfare": "Event",
       "archive": "Archive",
       "unreleased": "Not released"
+    },
+    "skillEffects": {
+      "search": "Search effects...",
+      "categories": {
+        "Buff": "Buffs",
+        "Debuff": "Debuffs",
+        "CrowdControl": "Crowd Control",
+        "Heal": "Healing"
+      },
+      "slotsLabel": "Skills",
+      "slots": {
+        "EX": "EX",
+        "Basic": "Basic",
+        "BasicPlus": "Basic+",
+        "Enhanced": "Enhanced",
+        "EnhancedPlus": "Enhanced+",
+        "Sub": "Sub"
+      },
+      "targetsLabel": "Targets",
+      "targets": {
+        "Self": "Self",
+        "Single": "Single",
+        "Area": "Area",
+        "Special": "Special",
+        "Striker": "Striker"
+      },
+      "noMatches": "No effects match your search.",
+      "remove": "Remove {name}",
+      "removeAlternative": "Remove",
+      "and": "and",
+      "or": "or",
+      "anyOf": "Any of",
+      "addAlternative": "Add effects that would also meet this condition",
+      "editingHint": "Effects you pick now are added to the highlighted condition as alternatives.",
+      "done": "Done",
+      "showResults": "Show {count, plural, =0 {no students} one {# student} other {# students}}",
+      "anyCategory": {
+        "Buff": "Any buff",
+        "Debuff": "Any debuff",
+        "CrowdControl": "Any crowd control",
+        "Heal": "Any healing"
+      },
+      "fallbackNames": {
+        "Damage": "Damage",
+        "Buff_Heal": "Heal",
+        "Buff_Dispel_Debuff": "Cleanse",
+        "Buff_AddCost": "Cost Gain",
+        "Buff_CostOverload": "Cost Overload",
+        "Buff_EnhanceBasicsDamageRate": "Basic Proficiency",
+        "Buff_TacticalShieldHealByHit_Damaged": "Tactical Barrier Recovery When Hit",
+        "Debuff_ReduceWeakDamagedRate": "Effectiveness DMG Taken"
+      }
     },
     "detail": {
       "availability": "Availability",
