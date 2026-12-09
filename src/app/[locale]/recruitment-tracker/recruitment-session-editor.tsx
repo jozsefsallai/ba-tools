@@ -52,6 +52,7 @@ import {
   resolvePickupCharges,
   totalPullsOf,
   usableRebateTickets,
+  usableRebateTicketsFor,
 } from "@/lib/recruitment";
 import type { ImportedSession } from "@/lib/recruitment-scan/session";
 import { api } from "~convex/api";
@@ -171,8 +172,7 @@ export function RecruitmentSessionEditor({
   const [threeStarCount, setThreeStarCount] = useState<NumericInputValue>(0);
   const [freePulls, setFreePulls] = useState<NumericInputValue>(0);
   const [previousTickets, setPreviousTickets] = useState<NumericInputValue>(0);
-  const [rebateTicketsUsed, setRebateTicketsUsed] =
-    useState<NumericInputValue>();
+  const [unusedTickets, setUnusedTickets] = useState<NumericInputValue>(0);
   const [pickups, setPickups] = useState<PickupDraft[]>([]);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [importDialogOpen, setImportDialogOpen] = useState(false);
@@ -193,7 +193,11 @@ export function RecruitmentSessionEditor({
       setThreeStarCount(sessionResult.threeStarCount);
       setFreePulls(normalized.freePulls);
       setPreviousTickets(sessionResult.rebateTicketsFromPreviousSession);
-      setRebateTicketsUsed(sessionResult.rebateTicketsUsed);
+      setUnusedTickets(
+        sessionResult.rebateTicketsUsed === undefined
+          ? 0
+          : usableRebateTickets(normalized) - sessionResult.rebateTicketsUsed,
+      );
       setPickups(normalized.pickupsObtained);
 
       return;
@@ -205,13 +209,30 @@ export function RecruitmentSessionEditor({
       setPermanentStartCharge(accountResult.account.permanentCharge);
       setLimitedStartCharge(accountResult.account.limitedCharge);
       setPreviousTickets(latestSession?.stats.remainingRebateTickets ?? 0);
-      setRebateTicketsUsed(undefined);
+      setUnusedTickets(0);
     }
   }, [
     sessionResult,
     accountResult,
     sessionId,
   ]);
+
+  const usableTickets =
+    permanentPulls === "" ||
+    limitedPulls === "" ||
+    freePulls === "" ||
+    previousTickets === ""
+      ? undefined
+      : usableRebateTicketsFor({
+          totalPulls: permanentPulls + limitedPulls,
+          freePulls,
+          ticketsFromPreviousSession: previousTickets,
+        });
+
+  const rebateTicketsUsed =
+    unusedTickets === "" || usableTickets === undefined
+      ? ""
+      : Math.max(0, usableTickets - unusedTickets);
 
   const resolvedCharges = useMemo<ResolvedPickupCharge[]>(() => {
     if (
@@ -714,10 +735,14 @@ export function RecruitmentSessionEditor({
                 <NumericInput
                   id="session-tickets-used"
                   min={0}
-                  value={
-                    rebateTicketsUsed ?? stats.value?.rebateTicketsUsed ?? ""
-                  }
-                  onValueChange={setRebateTicketsUsed}
+                  value={rebateTicketsUsed}
+                  onValueChange={(value) => {
+                    if (value === "") {
+                      setUnusedTickets("");
+                    } else if (usableTickets !== undefined) {
+                      setUnusedTickets(usableTickets - value);
+                    }
+                  }}
                 />
               </Field>
             </div>

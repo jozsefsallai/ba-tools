@@ -2618,7 +2618,7 @@
     "remainingLimitedCharge": "Remaining Limited Charge",
     "pickupPoolPending": "Select a student",
     "ticketsUsed": "Rebate Tickets Used",
-    "ticketsUsedHint": "Filled in for you. Lower it if you used fewer tickets, for example because some had expired.",
+    "ticketsUsedHint": "Filled in for you. Lower it if you used fewer tickets, for example because some had expired. Tickets earned from pulls added later are still counted.",
     "ticketsRemaining": "Tickets Remaining",
     "noSessions": "No recruitment sessions yet.",
     "noSessionsHint": "Log one session for each banner cycle to track charges and pity.",

@@ -315,14 +315,27 @@ function calculatePoolStats(
 }
 
 export function usableRebateTickets(input: RecruitmentSessionInput): number {
-  const totalPulls = totalPullsOf(input);
+  return usableRebateTicketsFor({
+    totalPulls: totalPullsOf(input),
+    freePulls: input.freePulls,
+    ticketsFromPreviousSession: input.rebateTicketsFromPreviousSession,
+  });
+}
 
+export function usableRebateTicketsFor({
+  totalPulls,
+  freePulls,
+  ticketsFromPreviousSession,
+}: {
+  totalPulls: number;
+  freePulls: number;
+  ticketsFromPreviousSession: number;
+}): number {
   return Math.max(
     0,
     Math.min(
-      input.rebateTicketsFromPreviousSession +
-        numberOfRebateTickets(totalPulls),
-      Math.floor((totalPulls - input.freePulls) / 10),
+      ticketsFromPreviousSession + numberOfRebateTickets(totalPulls),
+      Math.floor((totalPulls - freePulls) / 10),
     ),
   );
 }
