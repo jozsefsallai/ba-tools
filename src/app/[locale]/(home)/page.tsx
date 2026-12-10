@@ -2,16 +2,11 @@ import checkMobile from "ismobilejs";
 import { headers } from "next/headers";
 import { getLocale, getTranslations } from "next-intl/server";
 
-import { DonationBox } from "@/app/[locale]/(home)/_components/donation-box";
-import { ResetInfo } from "@/app/[locale]/(home)/_components/reset-info";
-import { StudentOfTheDay } from "@/app/[locale]/(home)/_components/student-of-the-day";
-import { ToolsAndResources } from "@/app/[locale]/(home)/_components/tools-and-resources";
-import { CHANGELOG } from "@/changelog";
-import { ChangelogItem } from "@/components/common/changelog-item";
+import { AboutNote } from "@/app/[locale]/(home)/_components/about-note";
+import { LatestUpdate } from "@/app/[locale]/(home)/_components/latest-update";
+import { TodayBoard } from "@/app/[locale]/(home)/_components/today-board";
+import { ToolDirectory } from "@/app/[locale]/(home)/_components/tool-directory";
 import { Plana } from "@/components/plana";
-import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
-import { Link } from "@/i18n/navigation";
 import { getCardMetadata } from "@/lib/og-metadata.server";
 
 export async function generateMetadata() {
@@ -22,77 +17,34 @@ export default async function Home() {
   const headerStore = await headers();
   const userAgent = headerStore.get("user-agent");
 
-  const isMobile = userAgent && checkMobile(userAgent).any;
+  const isMobile = !!userAgent && checkMobile(userAgent).any;
 
   const t = await getTranslations();
 
   return (
-    <article className="flex flex-col gap-4 max-w-4xl mx-auto">
-      <h1 className="text-4xl">{t("static.home.welcome")}</h1>
+    <article className="mx-auto flex w-full max-w-5xl flex-col gap-8 pb-8">
+      <header className="flex flex-col gap-1">
+        <h1 className="text-2xl font-semibold">{t("static.home.greeting")}</h1>
 
-      <p>
-        {t.rich("static.home.intro1", {
-          strong: (children) => <strong>{children}</strong>,
-        })}
-      </p>
+        <p className="text-muted-foreground">
+          {t.rich("static.home.intro", {
+            strong: (children) => (
+              <strong className="text-foreground">{children}</strong>
+            ),
+          })}
+        </p>
+      </header>
 
-      <p>
-        {t.rich("static.home.intro2", {
-          a1: (children) => (
-            <strong>
-              <a
-                href="discord://open/users/245890903133257730"
-                className="underline"
-              >
-                {children}
-              </a>
-            </strong>
-          ),
-          a2: (children) => (
-            <a
-              href="https://github.com/jozsefsallai/ba-tools"
-              target="_blank"
-              rel="noreferrer noopener"
-              className="underline"
-            >
-              {children}
-            </a>
-          ),
-        })}
-      </p>
+      <TodayBoard />
 
-      {!isMobile && <Plana />}
+      <ToolDirectory />
 
-      {isMobile && (
-        <Button variant="outline" asChild>
-          <Link href="/plana">{t("static.home.planaPat")}</Link>
-        </Button>
-      )}
-
-      <ToolsAndResources />
-
-      <Separator />
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <StudentOfTheDay />
-        <ResetInfo />
+      <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
+        <LatestUpdate />
+        <AboutNote showPlanaLink={isMobile} />
       </div>
 
-      <Separator />
-
-      <DonationBox />
-
-      <Separator />
-
-      <section className="flex flex-col gap-4">
-        <h2 className="text-2xl">{t("static.home.changelog.title")}</h2>
-
-        <ChangelogItem data={CHANGELOG[0]} />
-
-        <Button variant="outline" asChild>
-          <Link href="/changelog">{t("static.home.changelog.viewAll")}</Link>
-        </Button>
-      </section>
+      {!isMobile && <Plana />}
     </article>
   );
 }

@@ -1,52 +1,61 @@
-import { ChevronRightIcon } from "lucide-react";
 import type { Change, ChangelogItemData } from "@/changelog";
+import { PlateLabel } from "@/components/common/plate-label";
+import { cn } from "@/lib/utils";
 
-export type ChangelogItem = {
-  data: ChangelogItemData;
-};
-
-function ChangelogGroup({ title, items }: { title: string; items: Change[] }) {
+export function ChangeEntry({
+  change,
+  className,
+}: {
+  change: Change;
+  className?: string;
+}) {
   return (
-    <div>
-      <h3 className="text-lg font-semibold mb-2">{title}</h3>
+    <li className={cn("flex flex-col gap-0.5", className)}>
+      {change.scope && <span className="font-semibold">{change.scope}</span>}
 
-      <div className="flex flex-col gap-2">
-        {items.map((item, idx) => (
-          <div key={idx} className="flex items-start gap-2">
-            <ChevronRightIcon className="shrink-0 text-muted-foreground" />
-
-            <div className="flex flex-col md:flex-row items-start gap-1 md:gap-2">
-              {item.scope && (
-                <div className="self-start shrink-0 mt-0.5 text-xs text-muted-foreground px-2 py-0.5 font-bold border rounded-full">
-                  {item.scope}
-                </div>
-              )}
-
-              <div>{item.description}</div>
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
+      <div className="text-muted-foreground">{change.description}</div>
+    </li>
   );
 }
 
-export function ChangelogItem({ data }: ChangelogItem) {
+export function ChangelogGroup({
+  title,
+  items,
+}: {
+  title: string;
+  items: Change[];
+}) {
+  if (items.length === 0) {
+    return null;
+  }
+
   return (
-    <div className="flex flex-col gap-4">
-      <h2 className="text-xl font-bold">{data.date}</h2>
+    <section className="flex flex-col gap-3">
+      <h3 className="border-b pb-1.5 text-lg font-semibold">{title}</h3>
 
-      {data.features.length > 0 && (
+      <ul className="flex flex-col gap-3">
+        {items.map((item, idx) => (
+          <ChangeEntry key={idx} change={item} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function ChangelogItem({ data }: { data: ChangelogItemData }) {
+  return (
+    <article className="grid grid-cols-1 gap-4 md:col-span-2 md:grid-cols-subgrid md:gap-x-6">
+      <div>
+        <h2 className="md:sticky md:top-4">
+          <PlateLabel>{data.date}</PlateLabel>
+        </h2>
+      </div>
+
+      <div className="flex min-w-0 flex-col gap-6 text-sm">
         <ChangelogGroup title="Features" items={data.features} />
-      )}
-
-      {data.fixes.length > 0 && (
         <ChangelogGroup title="Fixes" items={data.fixes} />
-      )}
-
-      {data.changes.length > 0 && (
         <ChangelogGroup title="Changes" items={data.changes} />
-      )}
-    </div>
+      </div>
+    </article>
   );
 }

@@ -1,8 +1,17 @@
 {
   "home": {
-    "welcome": "Welcome!",
-    "intro1": "This is a collection of tools and utilities that I've created for players of the mobile game <strong>Blue Archive</strong>.",
-    "intro2": "If you have any suggestions or feedback, feel free to reach out to me on Discord: <a1>joexyz</a1>. The website and all the tools on it are open source and the source code is also available on <a2>GitHub</a2>.",
+    "greeting": "Welcome, Sensei!",
+    "intro": "<strong>Joe's Blue Archive Tools</strong> is a collection of gameplay and utility tools for players of Blue Archive.",
+    "today": {
+      "title": "Today",
+      "dailyReset": "Daily reset",
+      "cafeVisitors": "Café visitors",
+      "headpats": "Headpat cooldown",
+      "birthdayToday": "Birthday today",
+      "nextBirthday": "{count, plural, =1 {Birthday tomorrow} other {Birthday in # days}}",
+      "allBirthdays": "All birthdays",
+      "othersCount": "{count, plural, one {# other} other {# others}}"
+    },
     "planaPat": "Ok, I just wanna headpat Plana",
 
     "toollist": {
@@ -77,6 +86,14 @@
       "glRoadmap": {
         "title": "Global Roadmap",
         "description": "See the predicted Global schedule of raids, events, stories, bonus campaigns and banners on an interactive timeline."
+      },
+      "students": {
+        "title": "Students",
+        "description": "Look up any student's skills, stats, favorite gifts and sprites. Filter the list by skill effects, school, role and more."
+      },
+      "missions": {
+        "title": "Missions",
+        "description": "Main story mission maps with their drops and the routes that clear them in the fewest turns."
       }
     },
 
@@ -90,11 +107,14 @@
       }
     },
 
+    "about": {
+      "title": "About this site",
+      "hobby": "I make these tools in my free time because I enjoy the game. They're free to use, and the code is on <github>GitHub</github>.",
+      "feedback": "If something breaks or you have an idea for a tool, message me on Discord at <discord>joexyz</discord>. Bug reports and suggestions help the most.",
+      "coffee": "If you'd like to support the site with money anyway, you can buy me a coffee."
+    },
+
     "donation": {
-      "title": "Donation Box",
-      "p1": "The tools on this site are completely free to use and that will never change. I do this as a hobby and for my love of the game and I want to help the community with my creations. The operation costs of the site are minimal and I am more than willing to pay for the occasional costs out of my own pocket.",
-      "p2": "The best way for you to support the site is to report any issues that may arise while using the tools or suggest new features and tools that you would like to see.",
-      "p3": "I don't expect any monetary compensation for these tools, but if you really want to support what I do, you can buy me a coffee using the link below. Your support is greatly appreciated!",
       "cta": "Buy me a coffee",
       "supportersTitle": "Recent supporters",
       "anonymous": "Anonymous",
@@ -102,7 +122,7 @@
     },
 
     "changelog": {
-      "title": "Last Changelog",
+      "latestUpdate": "Latest update",
       "viewAll": "See Full Changelog"
     }
   },

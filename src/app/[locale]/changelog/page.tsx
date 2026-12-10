@@ -1,8 +1,6 @@
 import { getLocale } from "next-intl/server";
-import { Fragment } from "react";
 import { CHANGELOG } from "@/changelog";
 import { ChangelogItem } from "@/components/common/changelog-item";
-import { Separator } from "@/components/ui/separator";
 import { getCardMetadata } from "@/lib/og-metadata.server";
 
 export async function generateMetadata() {
@@ -11,18 +9,13 @@ export async function generateMetadata() {
 
 export default function ChangelogPage() {
   return (
-    <div className="flex flex-col gap-10">
-      <div className="max-w-4xl mx-auto flex flex-col gap-8">
-        <h1 className="text-3xl font-bold">Changelog</h1>
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 pb-8">
+      <h1 className="border-b pb-2 text-2xl font-semibold">Changelog</h1>
 
-        <div className="flex flex-col gap-12">
-          {CHANGELOG.map((item, idx) => (
-            <Fragment key={idx}>
-              <ChangelogItem data={item} />
-              {idx < CHANGELOG.length - 1 && <Separator />}
-            </Fragment>
-          ))}
-        </div>
+      <div className="flex flex-col gap-10 md:grid md:grid-cols-[max-content_1fr] md:gap-x-6">
+        {CHANGELOG.map((item, idx) => (
+          <ChangelogItem key={idx} data={item} />
+        ))}
       </div>
     </div>
   );

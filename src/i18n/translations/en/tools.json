@@ -1854,12 +1854,6 @@
     }
   },
 
-  "resetInfo": {
-    "title": "Reset Time Information",
-    "nextReset": "Next reset in:",
-    "nextCafeReset": "Next cafe reset in:",
-    "headpatCooldown": "Headpat cooldown ends in:"
-  },
   "birthdays": {
     "title": "Student Birthdays",
     "description": "View the birthdays of all students in the game. Search for specific students and view current and upcoming birthdays.",

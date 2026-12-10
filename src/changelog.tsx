@@ -56,6 +56,17 @@ export type ChangelogItemData = {
 
 export const CHANGELOG: ChangelogItemData[] = [
   {
+    date: "December 10, 2026",
+    features: [],
+    fixes: [],
+    changes: [
+      {
+        scope: CHANGELOG_SCOPES.homePage,
+        description: "Redesigned the home page.",
+      },
+    ],
+  },
+  {
     date: "December 9, 2026",
     features: [
       {

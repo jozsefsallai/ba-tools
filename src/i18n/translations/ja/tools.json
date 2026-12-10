@@ -1494,12 +1494,6 @@
       "noTimelines": "保存されたタイムラインはないよ。"
     }
   },
-  "resetInfo": {
-    "title": "リセット時間情報",
-    "nextReset": "次のリセットまで：",
-    "nextCafeReset": "次のカフェリセットまで：",
-    "headpatCooldown": "なでなで可能になるまで："
-  },
   "birthdays": {
     "title": "生徒の誕生日",
     "description": "ゲーム内の全生徒の誕生日を確認できます。特定の生徒を検索したり、今日や今後の誕生日をチェックしたりすることが可能です。",
