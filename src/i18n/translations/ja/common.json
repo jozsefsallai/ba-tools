@@ -25,8 +25,8 @@
   "description": "説明",
   "gameServer": "ゲームサーバー",
   "friendCode": "フレンドコード",
-  "accountLevel": "アカウントレベル",
-  "studentRep": "代表生徒",
+  "accountLevel": "先生レベル",
+  "studentRep": "当番生徒",
   "optional": "(任意)",
   "supportsMarkdown": "(Markdown対応)",
   "optionalSupportsMarkdown": "(任意、Markdown対応)",
@@ -47,6 +47,10 @@
   "untitledTimelineGroup": "無題のタイムライングループ",
   "clickAgainToConfirm": "もう一度クリックして確定します",
   "signIn": "ログイン",
+  "signedOut": {
+    "prompt": "このツールを使うにはサインインしてください。無料で使えて、保存したデータはアカウントに残ります。",
+    "example": "例"
+  },
   "header": {
     "nav": {
       "gameplay": {
@@ -57,6 +61,7 @@
         "railroadPuzzleSolver": "鉄道パズル解答器",
         "raidScore": "総力戦スコア計算機",
         "studentExp": "生徒EXP計算機",
+        "inventoryScanner": "所持品スキャナー (BETA)",
         "pvp": "戦術対抗戦ツール",
         "pvpSearch": "戦術対抗戦カウンター検索"
       },
@@ -72,10 +77,11 @@
       },
       "resouces": {
         "title": "リソース",
-        "glBanners": "今後のグローバル版ガチャ",
+        "glBanners": "今後のグローバル版ピックアップ募集",
         "glRoadmap": "グローバル版ロードマップ",
         "birthdays": "生徒の誕生日",
-        "students": "生徒名簿"
+        "students": "生徒名簿",
+        "missions": "任務"
       },
       "games": {
         "title": "ゲーム",
@@ -83,8 +89,9 @@
       },
       "admin": {
         "title": "管理",
-        "banners": "ガチャ管理",
-        "roadmap": "ロードマップ管理"
+        "banners": "募集管理",
+        "roadmap": "ロードマップ管理",
+        "invalidateDbCache": "DBキャッシュを無効化"
       }
     }
   },
@@ -93,6 +100,7 @@
     "nav": {
       "terms": "利用規約",
       "privacy": "プライバシー",
+      "analytics": "アナリティクス",
       "credits": "クレジット",
       "api": "API",
       "sourceCode": "ソースコード"
@@ -123,13 +131,13 @@
     },
     "createGiftInventory": {
       "title": "所持データを作成",
-      "description": "新しいギフト所持データの名前を入力してください。",
-      "placeholder": "ギフト所持データ名"
+      "description": "新しい贈り物の所持データの名前を入力してください。",
+      "placeholder": "所持データ名"
     },
     "renameGiftInventory": {
       "title": "所持データの名前を変更",
       "description": "所持データの新しい名前を入力してください。",
-      "placeholder": "ギフト所持データ名",
+      "placeholder": "所持データ名",
       "save": "保存"
     },
     "exportStudentData": {
@@ -145,7 +153,7 @@
       "description": "Justin plannerからコピーしたJSONストリングを入力してください。",
       "toasts": {
         "success": "生徒データの読み込みを成功しました",
-        "invalidData": "不適正な生徒データが入力されました。。",
+        "invalidData": "不適正な生徒データが入力されました。",
         "invalidJustinData": "不適正なJustin plannerのデータが入力されました。"
       }
     },
@@ -327,12 +335,12 @@
   "equipment": {
     "Hat": "帽子",
     "Hairpin": "ヘアピン",
-    "Watch": "時計",
+    "Watch": "腕時計",
     "Shoes": "シューズ",
     "Bag": "バッグ",
     "Charm": "お守り",
     "Necklace": "ネックレス",
-    "Gloves": "手袋",
+    "Gloves": "グローブ",
     "Badge": "バッジ"
   },
   "notFound": {
@@ -349,6 +357,15 @@
     "scenarioImageGenerator": "シナリオ画像メーカー",
     "timelineVisualizer": "TL可視化ツール",
     "railroadPuzzleSolver": "鉄道パズル解答器"
+  },
+  "analytics": {
+    "title": "アナリティクス",
+    "description": "匿名の利用統計は、どのツールが使われているかを把握し、エラーを修正するのに役立ちます。",
+    "bannerText": "Joeのブルアカツールの改善のため、匿名の利用統計とエラーレポートを収集させてください。アカウントとは紐づけられず、入力した内容も収集しません。詳しくは<a>プライバシーポリシー</a>をご覧ください。",
+    "accept": "許可する",
+    "decline": "拒否する",
+    "enable": "匿名の利用統計を送信する",
+    "enableHint": "閲覧したページ、使った機能、エラーを、この端末に保存されるランダムなIDとともに送信します。IDはアカウントとは紐づけられません。このブラウザにすぐ反映されます。<a>プライバシーポリシー</a>"
   },
   "userPreferences": {
     "title": "ユーザー設定",
@@ -384,8 +401,8 @@
     },
     "bond": {
       "title": "絆ランク計算機",
-      "autoPopulateSingleTargetGifts": "単一ターゲット所持ギフトを自動入力",
-      "autoPopulateSingleTargetGiftsHint": "有効にすると、所持ギフトの合計数を変更した時、ターゲットが1人だけの所持ギフトでは、その生徒への贈与数が自動で同じ値に設定されるよ。"
+      "autoPopulateSingleTargetGifts": "目標が1人だけの所持データで贈り物を自動入力",
+      "autoPopulateSingleTargetGiftsHint": "有効にすると、所持データの目標が1人だけの場合、贈り物の所持数を変更したときに、その生徒に贈る数も同じ値に自動で設定されるよ。"
     },
     "pvp": {
       "title": "戦術対抗戦トラッカー",
@@ -416,7 +433,7 @@
   "sharing": {
     "cards": {
       "home": {
-        "title": "ブルーアーカイブ ツール",
+        "title": "Joeのブルアカツール",
         "description": "ブルーアーカイブの計算、編成、タイムライン作成に役立つツール。"
       },
       "bond": {
@@ -438,7 +455,7 @@
         "description": "日本版のスケジュールをもとに、グローバル版の今後の募集と開催予想日を確認。"
       },
       "global-roadmap": {
-        "description": "グローバル版のレイド、イベント、ストーリー、キャンペーン、ガチャの予想スケジュールを確認。"
+        "description": "グローバル版のレイド、イベント、ストーリー、キャンペーン、ピックアップ募集の予想スケジュールを確認。"
       },
       "plana": {
         "title": "プラナのお部屋",
@@ -466,6 +483,10 @@
       "railroad-puzzle-solver": {
         "description": "ハイランダーイベントのミニゲームで、最適な鉄道ルートを探して線路の配置を確認。"
       },
+      "inventory-scanner": {
+        "title": "所持品スキャナー (BETA)",
+        "description": "スクリーンショットからアイテムの所持数を読み取り、育成プランナーに書き出し。"
+      },
       "student-exp-calculator": {
         "title": "生徒経験値計算機",
         "description": "レベルアップに必要なレポートと経験値を計算。"
@@ -483,11 +504,15 @@
       },
       "admin": {
         "title": "管理",
-        "description": "ブルーアーカイブ ツールの管理。"
+        "description": "Joeのブルアカツールの管理。"
       },
       "user": {
         "title": "マイツール",
         "description": "保存した生徒一覧、編成、タイムライン、募集履歴。"
+      },
+      "missions": {
+        "title": "任務",
+        "description": "任務のドロップ、マップ、最少ターンの攻略ルート。"
       }
     },
     "title": "{title} - {appName}",

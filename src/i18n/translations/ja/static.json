@@ -1,5 +1,17 @@
 {
   "home": {
+    "greeting": "ようこそ、先生！",
+    "intro": "<strong>Joeのブルアカツール</strong>は、ブルーアーカイブのプレイヤー向けの攻略ツールや便利ツールを集めたサイトだよ。",
+    "today": {
+      "title": "今日",
+      "dailyReset": "デイリーリセット",
+      "cafeVisitors": "カフェの来訪者",
+      "headpats": "なでなでのクールダウン",
+      "birthdayToday": "今日が誕生日",
+      "nextBirthday": "{count, plural, =1 {明日が誕生日} other {#日後に誕生日}}",
+      "allBirthdays": "すべての誕生日",
+      "othersCount": "{count, plural, other {ほか#人}}"
+    },
     "planaPat": "いいんだ、ただプラナちゃんをなでなでしたいだけなんだ",
     "toollist": {
       "bond": {
@@ -22,6 +34,10 @@
         "title": "総力戦スコア計算機",
         "description": "各ボスや難易度でのクリアタイムとスコアを相互に変換できるよ。複数部隊や（1部隊時の）残り時間入力にも対応してるよ。"
       },
+      "inventoryScanner": {
+        "title": "所持品スキャナー (BETA)",
+        "description": "スクリーンショットからアイテムと装備の所持数を読み取って、育成プランナーに書き出せるよ。"
+      },
       "studentExp": {
         "title": "生徒EXP計算機",
         "description": "持っているレポートで、指定したレベル範囲まで何人の生徒を育成できるか計算できるよ。余るレポートの数もわかるよ。"
@@ -32,7 +48,7 @@
       },
       "pvpSearch": {
         "title": "戦術対抗戦カウンター検索",
-        "description": "選択した防衛編成に有効なカウンター編成を検索できるよ。"
+        "description": "選択した防御編成に有効なカウンター編成を検索できるよ。"
       },
       "formationDisplay": {
         "title": "編成表示",
@@ -63,12 +79,20 @@
         "description": "ゲーム内のストーリー画面風の画像を生成できるよ。背景、テキスト、キャラなどを自由に組み合わせてみてね。"
       },
       "glBanners": {
-        "title": "今後のグローバル版ガチャ",
-        "description": "グローバル版で今後開催予定のピックアップガチャをチェックできるよ。データは日本版に基づいてるから、変更される可能性もあるよ。"
+        "title": "今後のグローバル版ピックアップ募集",
+        "description": "グローバル版で今後開催予定のピックアップ募集をチェックできるよ。データは日本版に基づいてるから、変更される可能性もあるよ。"
       },
       "glRoadmap": {
         "title": "グローバル版ロードマップ",
-        "description": "グローバル版のレイド、イベント、ストーリー、ボーナスキャンペーン、ガチャの予想スケジュールをタイムラインでチェックできるよ。"
+        "description": "グローバル版のレイド、イベント、ストーリー、ボーナスキャンペーン、募集の予想スケジュールをタイムラインでチェックできるよ。"
+      },
+      "students": {
+        "title": "生徒名簿",
+        "description": "生徒のスキル、ステータス、好きな贈り物、立ち絵を確認できるよ。スキル効果、学園、役割などで一覧を絞り込むこともできるよ。"
+      },
+      "missions": {
+        "title": "任務",
+        "description": "メインストーリーの任務マップとドロップ、最少ターンでクリアするルートを確認できるよ。"
       }
     },
     "userCorner": {
@@ -79,6 +103,12 @@
         "timelines": "マイタイムライン"
       }
     },
+    "about": {
+      "title": "このサイトについて",
+      "hobby": "このゲームが好きだから、趣味でこのツールを作ってるよ。無料で使えて、コードは<github>GitHub</github>で公開してるよ。",
+      "feedback": "不具合を見つけたり、ツールのアイデアがあったりしたら、Discordの<discord>joexyz</discord>までメッセージを送ってね。バグ報告や提案が一番助かるよ。",
+      "coffee": "それでもお金で支援したいと思ってくれたら、コーヒーをおごってもらえると嬉しいな。"
+    },
     "donation": {
       "cta": "コーヒーを一杯ご馳走する",
       "supportersTitle": "最近のサポーター",
@@ -86,6 +116,7 @@
       "thankYou": "サイトを支えてくれた皆さん、本当にありがとうございます！"
     },
     "changelog": {
+      "latestUpdate": "最新のアップデート",
       "viewAll": "すべての更新履歴を見る"
     }
   },
@@ -109,12 +140,12 @@
     }
   },
   "banners": {
-    "title": "今後のグローバル版ガチャ",
-    "description": "ここでは、ブルーアーカイブのグローバル版で開催予定のガチャを確認できるよ。スケジュールの予測は日本版に基づいているから、グローバル版では変更される可能性があることを忘れないでね。",
-    "notice": "<strong>重要：</strong>現在、ブルーアーカイブのグローバル版は日本版との差を縮めるためにスケジュールの短縮が行われているよ。その結果、一部のガチャが統合されたり、期間が短くなったり、スキップされたりする場合があるよ。",
+    "title": "今後のグローバル版ピックアップ募集",
+    "description": "ここでは、ブルーアーカイブのグローバル版で開催予定の募集を確認できるよ。スケジュールの予測は日本版に基づいているから、グローバル版では変更される可能性があることを忘れないでね。",
+    "notice": "<strong>重要：</strong>現在、ブルーアーカイブのグローバル版は日本版との差を縮めるためにスケジュールの短縮が行われているよ。その結果、一部の募集が統合されたり、期間が短くなったり、スキップされたりする場合があるよ。",
     "roadmapNotice": {
-      "title": "ガチャ以外の予定も知りたい？",
-      "description": "<link>グローバル版ロードマップ</link>では、今後のガチャ、レイド、イベント、ストーリー、キャンペーンの予想スケジュールをまとめて確認できるよ。"
+      "title": "募集以外の予定も知りたい？",
+      "description": "<link>グローバル版ロードマップ</link>では、今後の募集、レイド、イベント、ストーリー、キャンペーンの予想スケジュールをまとめて確認できるよ。"
     },
     "group": {
       "inDays": "{count}日後",
@@ -122,23 +153,23 @@
       "today": "今日",
       "yesterday": "昨日",
       "daysAgo": "{count}日前",
-      "currentBanner": "開催中のガチャ",
-      "currentBanners": "開催中のガチャ",
-      "bannerLasts": "このガチャの期間は",
-      "bannersLast": "これらのガチャの期間は",
+      "currentBanner": "開催中の募集",
+      "currentBanners": "開催中の募集",
+      "bannerLasts": "この募集の期間は",
+      "bannersLast": "これらの募集の期間は",
       "forDays": "<strong>{count}</strong>日間だよ。"
     },
     "item": {
       "fest": "フェス",
-      "festTooltip": "この生徒は<strong>フェス限定</strong>ユニットだよ。<br></br>このガチャでは★3生徒の排出率が<strong>2倍（6%）</strong>になって、<br></br>他のフェス限定生徒も低確率で排出されるよ。",
-      "festTooltip2": "この生徒は<strong>フェス限定</strong>ユニットだよ。",
+      "festTooltip": "この生徒は<strong>フェス限定</strong>ユニットだよ。<br></br>この募集では★3生徒の排出率が<strong>2倍（6%）</strong>になって、<br></br>他のフェス限定生徒も低確率で排出されるよ。",
+      "festTooltip2": "この生徒は<strong>フェス限定</strong>生徒だよ。",
       "limited": "限定",
-      "limitedTooltip": "この生徒は<strong>期間限定ユニット</strong>だよ。ピックアップ期間外は入手できないから注意してね。",
+      "limitedTooltip": "この生徒は<strong>限定生徒</strong>だよ。ピックアップ期間外は入手できないから注意してね。",
       "freePulls": "無料{count}連",
-      "freePullsTooltip": "このガチャの期間中、<strong>毎日無料ガチャ</strong>が引けて、合計で<strong>{count}連分</strong>になるよ。<br></br>無料分はこのガチャでのみ有効で、<strong>次のガチャへ持ち越すことはできないよ</strong>。",
+      "freePullsTooltip": "この募集の期間中、<strong>毎日無料募集</strong>が引けて、合計で<strong>{count}連分</strong>になるよ。<br></br>無料分はこの募集でのみ有効で、<strong>次の募集へ持ち越すことはできないよ</strong>。",
       "viewOnSchaleDB": "SchaleDBで表示",
       "viewStudentOnSchaleDB": "SchaleDBで <strong>{name}</strong> を表示",
-      "selectablePickup": "このガチャでは、以下のキャラクターからピックアップ生徒を1人選べるよ："
+      "selectablePickup": "この募集では、以下のキャラクターからピックアップ生徒を1人選べるよ："
     }
   },
   "flappyPeroro": {
@@ -147,7 +178,7 @@
   },
   "roadmap": {
     "title": "グローバル版ロードマップ",
-    "description": "ブルーアーカイブ グローバル版で今後開催予定のガチャ、レイド、イベント、ストーリー、キャンペーンの予想スケジュールだよ。日本版の開催スケジュールをもとにしてるから、変更される可能性もあるよ。時間はすべてUTCで表示してるよ。",
+    "description": "ブルーアーカイブ グローバル版で今後開催予定の募集、レイド、イベント、ストーリー、キャンペーンの予想スケジュールだよ。日本版の開催スケジュールをもとにしてるから、変更される可能性もあるよ。時間はすべてUTCで表示してるよ。",
     "view": {
       "label": "表示",
       "timeline": "タイムライン",
@@ -167,7 +198,7 @@
     "empty": "まだ予定はないよ。",
     "categoryFilter": "カテゴリ",
     "categories": {
-      "banner": "ガチャ",
+      "banner": "募集",
       "raid": "レイド",
       "gaTicket": "大決戦チケット",
       "frr": "制約解除決戦",
@@ -176,7 +207,7 @@
       "bonus": "ボーナスキャンペーン",
       "birthday": "誕生日",
       "shopReset": "ショップ更新",
-      "workLog": "業務日誌",
+      "workLog": "業務日報",
       "battlePass": "バトルパス",
       "etc": "その他"
     },
@@ -200,7 +231,7 @@
     },
     "worldRaidBosses": {
       "WakamoSwimsuit": "ワカモ（水着）",
-      "WakamoHovercraft": "ワカモ（グレゴリオ）",
+      "WakamoHovercraft": "ワカモ（ホバークラフト）",
       "BinahColor": "ビナー（色彩）",
       "ChesedColor": "ケセド（色彩）",
       "ShiroKuroColor": "シロ&クロ（色彩）",
@@ -231,15 +262,15 @@
       "SpecialOperation": "Vol.EX"
     },
     "bonusTypes": {
-      "NormalMission": "ノーマルミッション",
-      "HardMission": "ハードミッション",
+      "NormalMission": "任務Normal",
+      "HardMission": "任務Hard",
       "WeekDungeon": "特別依頼",
       "WeekDungeonChaser": "指名手配",
       "SchoolDungeon": "学園交流会",
       "Schedule": "スケジュール",
-      "AccountExperience": "アカウント経験値"
+      "AccountExperience": "先生レベル経験値"
     },
-    "bonusTitle": "{type} 報酬{multiplier}倍",
+    "bonusTitle": "{type}報酬{multiplier}倍",
     "shopReset": "月間ショップ更新",
     "gaTicket": "{boss}チケット",
     "unknownBoss": "未定",
