@@ -1239,7 +1239,7 @@
       "today": "Today",
       "videoUrl": "Video URL",
       "includeInStatistics": "Include this match in public statistics",
-      "includeInStatisticsHint": "Statistics use only the ordered teams and outcome. Updates may take up to six hours.",
+      "includeInStatisticsHint": "Statistics use only the ordered teams and outcome. Updates may take up to 12 hours.",
       "includeInStatisticsPreferenceHint": "Tip: Set the default for new matches in your profile menu → Preferences → PVP.",
       "matchType": "Match type",
       "result": "Result",

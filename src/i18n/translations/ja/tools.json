@@ -957,7 +957,7 @@
       "today": "今日",
       "videoUrl": "動画URL",
       "includeInStatistics": "この対戦を公開統計に含める",
-      "includeInStatisticsHint": "編成の順番と勝敗のみを集計します。反映には最大6時間かかります。",
+      "includeInStatisticsHint": "編成の順番と勝敗のみを集計します。反映には最大12時間かかります。",
       "includeInStatisticsPreferenceHint": "ヒント: プロフィールメニュー → 設定 → 対抗戦で、新しい対戦の初期設定を変更できます。",
       "matchType": "対戦タイプ",
       "result": "結果",

@@ -1679,7 +1679,7 @@
         "authenticationType": null,
         "body": {},
         "bodyType": null,
-        "description": "Reports when the statistics were last rebuilt. They are rebuilt every 6 hours. Times are Unix milliseconds.\n\n```response:200\n{\n  \"data\": {\n    \"isUpdating\": false,\n    \"lastCompletedAt\": 1793536929887,\n    \"nextExpectedAt\": 1793558472113\n  }\n}\n```",
+        "description": "Reports when the statistics were last rebuilt. They are rebuilt every 12 hours. Times are Unix milliseconds.\n\n```response:200\n{\n  \"data\": {\n    \"isUpdating\": false,\n    \"lastCompletedAt\": 1793536929887,\n    \"nextExpectedAt\": 1793580129887\n  }\n}\n```",
         "headers": [],
         "method": "GET",
         "name": "Get statistics status",

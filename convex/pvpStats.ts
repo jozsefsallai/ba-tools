@@ -6,7 +6,13 @@ import { type Infer, v } from "convex/values";
 import { PVP_COUNTER_RANGES, PVP_SEASONS } from "@/lib/types";
 import { internal } from "~convex/api";
 import type { Doc } from "~convex/dataModel";
-import { internalAction, internalMutation, query } from "~convex/server";
+import {
+  internalAction,
+  internalMutation,
+  type MutationCtx,
+  type QueryCtx,
+  query,
+} from "~convex/server";
 import { invalid } from "./lib/errors";
 import { rankingIdentity, wilsonInterval } from "./lib/pvpRankings";
 import { getPvpVideoUrl } from "./lib/pvpVideo";
@@ -747,45 +753,142 @@ async function processRebuild(ctx: any, rebuild: any) {
   return true;
 }
 
+export const PVP_STATS_REFRESH_INTERVAL_HOURS = 12;
+
+const PVP_STATS_REFRESH_INTERVAL_MS =
+  PVP_STATS_REFRESH_INTERVAL_HOURS * 60 * 60 * 1000;
+
+async function getRefreshDoc(
+  ctx: QueryCtx,
+): Promise<Doc<"pvpStatsRefresh"> | null> {
+  return await ctx.db
+    .query("pvpStatsRefresh")
+    .withIndex("by_key", (q) => q.eq("key", "global"))
+    .unique();
+}
+
+async function getStatusDoc(
+  ctx: QueryCtx,
+): Promise<Doc<"pvpStatsStatus"> | null> {
+  return await ctx.db
+    .query("pvpStatsStatus")
+    .withIndex("by_key", (q) => q.eq("key", "global"))
+    .unique();
+}
+
+async function patchStatus(
+  ctx: MutationCtx,
+  value: Partial<Omit<Doc<"pvpStatsStatus">, "_id" | "_creationTime" | "key">>,
+) {
+  const status = await getStatusDoc(ctx);
+  const next = {
+    ...value,
+    refreshRunId: undefined,
+    refreshHeartbeatAt: undefined,
+    refreshPhase: undefined,
+    rankingCursor: undefined,
+  };
+
+  if (status) {
+    await ctx.db.patch(status._id, next);
+  } else {
+    await ctx.db.insert("pvpStatsStatus", {
+      key: "global" as const,
+      isUpdating: false,
+      ...next,
+    });
+  }
+}
+
+function sameTraits(aggregate: any, traits: Record<string, unknown>) {
+  return Object.entries(traits).every(
+    ([field, value]) => aggregate[field] === value,
+  );
+}
+
+async function fetchStudentMetadata(): Promise<StudentMetadata[] | null> {
+  const source =
+    process.env.PVP_STUDENT_DATA_URL ?? "https://ba.joexyz.online/api/students";
+
+  try {
+    const response = await fetch(source);
+    if (!response.ok) {
+      throw new Error(`Student metadata request failed: ${response.status}`);
+    }
+
+    const value = await response.json();
+    if (!Array.isArray(value)) {
+      throw new Error("Invalid student metadata payload");
+    }
+
+    if (!hasValidStudentMetadataRecords(value)) {
+      throw new Error("Invalid student metadata record");
+    }
+
+    if (hasDuplicateStudentApiRecordIds(value)) {
+      throw new Error("Duplicate student metadata record");
+    }
+
+    return value.flatMap((student) =>
+      student.range > 0
+        ? [
+            {
+              studentId: student.id,
+              range: student.range,
+              isTank:
+                student.combatRole === "Tanker" ||
+                student.combatRole === "Tank",
+            },
+          ]
+        : [],
+    );
+  } catch (error) {
+    console.error("[pvpStats] student metadata refresh failed", error);
+    return null;
+  }
+}
+
 export const start = internalMutation({
   args: {},
   handler: async (ctx) => {
+    if (process.env.PVP_STATS_REFRESH_DISABLED === "true") {
+      console.info("[pvpStats] refresh disabled on this deployment");
+      return;
+    }
+
     const now = Date.now();
     console.info("[pvpStats] refresh started", now);
-    const existing = await ctx.db
-      .query("pvpStatsStatus")
-      .withIndex("by_key", (q) => q.eq("key", "global"))
-      .unique();
+
+    const refresh = await getRefreshDoc(ctx);
 
     if (
-      existing?.isUpdating &&
-      existing.refreshRunId &&
-      now - (existing.refreshHeartbeatAt ?? 0) < 20 * 60_000
+      refresh?.refreshPhase &&
+      refresh.refreshRunId &&
+      now - (refresh.refreshHeartbeatAt ?? 0) < 20 * 60_000
     ) {
       return;
     }
 
-    const previousRunAt = Number.parseInt(existing?.refreshRunId ?? "0", 10);
+    const previousRunAt = Number.parseInt(refresh?.refreshRunId ?? "0", 10);
     const refreshRunId = String(Math.max(now, previousRunAt + 1)).padStart(
       16,
       "0",
     );
 
     const value = {
-      key: "global" as const,
       refreshRunId,
       refreshHeartbeatAt: now,
       refreshPhase: "stats" as const,
       rankingCursor: undefined,
-      isUpdating: true,
-      nextExpectedAt: now + 6 * 60 * 60 * 1000,
-      traitsReady: false,
     };
 
-    if (existing) {
-      await ctx.db.patch(existing._id, value);
+    if (refresh) {
+      await ctx.db.patch(refresh._id, value);
     } else {
-      await ctx.db.insert("pvpStatsStatus", value);
+      await ctx.db.insert("pvpStatsRefresh", {
+        key: "global" as const,
+        ...value,
+      });
     }
 
     await ctx.scheduler.runAfter(0, internal.pvpStats.processStats, {
@@ -794,29 +897,103 @@ export const start = internalMutation({
   },
 });
 
+export const prepareRun = internalMutation({
+  args: {
+    refreshRunId: v.string(),
+    students: v.union(v.array(studentMetadataValidator), v.null()),
+  },
+  handler: async (ctx, { refreshRunId, students }) => {
+    const refresh = await getRefreshDoc(ctx);
+    if (
+      !refresh ||
+      refresh.refreshRunId !== refreshRunId ||
+      refresh.refreshPhase !== "stats"
+    ) {
+      return false;
+    }
+
+    const now = Date.now();
+    const status = await getStatusDoc(ctx);
+
+    const sorted = students
+      ? [
+          ...students,
+        ].sort((a, b) => a.studentId.localeCompare(b.studentId))
+      : null;
+
+    const metadataChanged =
+      sorted !== null &&
+      JSON.stringify(sorted) !== JSON.stringify(refresh.students ?? null);
+
+    const hasMetadata = (sorted ?? refresh.students ?? []).length > 0;
+
+    const needsTraits =
+      hasMetadata && (metadataChanged || status?.traitsReady !== true);
+
+    const hasPending = (await ctx.db.query("pvpStatsPending").first()) !== null;
+    const hasRebuild = (await ctx.db.query("pvpStatsRebuild").first()) !== null;
+
+    const rankingsDirty =
+      refresh.rankingsDirty === true ||
+      hasPending ||
+      hasRebuild ||
+      !status?.rankingsSnapshot;
+
+    if (!needsTraits && !rankingsDirty) {
+      console.info("[pvpStats] nothing changed since the last refresh");
+
+      await ctx.db.patch(refresh._id, {
+        refreshPhase: undefined,
+        refreshHeartbeatAt: now,
+      });
+
+      await patchStatus(ctx, {
+        isUpdating: false,
+        lastCompletedAt: now,
+        nextExpectedAt: now + PVP_STATS_REFRESH_INTERVAL_MS,
+      });
+
+      return false;
+    }
+
+    await ctx.db.patch(refresh._id, {
+      refreshHeartbeatAt: now,
+      rankingsDirty,
+      ...(metadataChanged
+        ? {
+            students: sorted ?? undefined,
+            studentsUpdatedAt: now,
+          }
+        : {}),
+    });
+
+    await patchStatus(ctx, {
+      isUpdating: true,
+      nextExpectedAt: now + PVP_STATS_REFRESH_INTERVAL_MS,
+      ...(needsTraits
+        ? {
+            traitsReady: false,
+          }
+        : {}),
+    });
+
+    return true;
+  },
+});
+
 export const processStatsBatch = internalMutation({
   args: {
-    students: v.array(studentMetadataValidator),
     refreshRunId: v.optional(v.string()),
     aggregateCursor: v.optional(v.string()),
   },
-  handler: async (ctx, { students, aggregateCursor, refreshRunId }) => {
-    const metadata = new Map(
-      students.map((student) => [
-        student.studentId,
-        student,
-      ]),
-    );
-
-    const status = await ctx.db
-      .query("pvpStatsStatus")
-      .withIndex("by_key", (q) => q.eq("key", "global"))
-      .unique();
+  handler: async (ctx, { aggregateCursor, refreshRunId }) => {
+    const refresh = await getRefreshDoc(ctx);
 
     if (
+      !refresh ||
       !refreshRunId ||
-      status?.refreshRunId !== refreshRunId ||
-      status.refreshPhase !== "stats"
+      refresh.refreshRunId !== refreshRunId ||
+      refresh.refreshPhase !== "stats"
     ) {
       return {
         hasMore: false,
@@ -824,29 +1001,41 @@ export const processStatsBatch = internalMutation({
       };
     }
 
-    await ctx.db.patch(status._id, {
+    await ctx.db.patch(refresh._id, {
       refreshHeartbeatAt: Date.now(),
     });
 
-    if (students.length > 0 && !status?.traitsReady) {
+    const students = refresh.students ?? [];
+
+    const metadata = new Map(
+      students.map((student) => [
+        student.studentId,
+        student,
+      ]),
+    );
+
+    const status = await getStatusDoc(ctx);
+
+    if (students.length > 0 && status?.traitsReady !== true) {
       const page = await ctx.db.query("pvpStatsAggregate").paginate({
         numItems: 100,
         cursor: aggregateCursor ?? null,
       });
 
       for (const aggregate of page.page) {
-        await ctx.db.patch(
-          aggregate._id,
-          getAggregateTraits(
-            getStoredTeam(aggregate, "attack"),
-            getStoredTeam(aggregate, "defense"),
-            metadata,
-          ),
+        const traits = getAggregateTraits(
+          getStoredTeam(aggregate, "attack"),
+          getStoredTeam(aggregate, "defense"),
+          metadata,
         );
+
+        if (!sameTraits(aggregate, traits)) {
+          await ctx.db.patch(aggregate._id, traits);
+        }
       }
 
-      if (page.isDone && status) {
-        await ctx.db.patch(status._id, {
+      if (page.isDone) {
+        await patchStatus(ctx, {
           traitsReady: true,
           traitsUpdatedAt: Date.now(),
         });
@@ -897,15 +1086,28 @@ export const processStatsBatch = internalMutation({
       };
     }
 
-    await ctx.db.patch(status._id, {
+    if (!refresh.rankingsDirty && status?.rankingsSnapshot) {
+      const now = Date.now();
+
+      await ctx.db.patch(refresh._id, {
+        refreshPhase: undefined,
+        refreshHeartbeatAt: now,
+      });
+
+      await patchStatus(ctx, {
+        isUpdating: false,
+        lastCompletedAt: now,
+      });
+
+      return {
+        hasMore: false,
+        aggregateCursor: undefined,
+      };
+    }
+
+    await ctx.db.patch(refresh._id, {
       refreshPhase: "rankings",
       rankingCursor: undefined,
-      ...(students.length > 0
-        ? {
-            traitsReady: true,
-            traitsUpdatedAt: Date.now(),
-          }
-        : {}),
     });
 
     await ctx.scheduler.runAfter(0, internal.pvpStats.processRankingBatch, {
@@ -921,73 +1123,40 @@ export const processStatsBatch = internalMutation({
 
 export const processStats = internalAction({
   args: {
-    students: v.optional(v.array(studentMetadataValidator)),
     refreshRunId: v.optional(v.string()),
     aggregateCursor: v.optional(v.string()),
+    prepared: v.optional(v.boolean()),
+    // Legacy
+    students: v.optional(v.array(studentMetadataValidator)),
   },
-  handler: async (
-    ctx,
-    { students: providedStudents, aggregateCursor, refreshRunId },
-  ) => {
-    let students = providedStudents;
+  handler: async (ctx, { aggregateCursor, refreshRunId, prepared }) => {
+    if (!refreshRunId) {
+      return;
+    }
 
-    if (!students) {
-      const source =
-        process.env.PVP_STUDENT_DATA_URL ??
-        "https://ba.joexyz.online/api/students";
+    if (!prepared) {
+      const students = await fetchStudentMetadata();
 
-      students = [];
+      const proceed = await ctx.runMutation(internal.pvpStats.prepareRun, {
+        refreshRunId,
+        students,
+      });
 
-      try {
-        const response = await fetch(source);
-        if (!response.ok) {
-          throw new Error(
-            `Student metadata request failed: ${response.status}`,
-          );
-        }
-
-        const value = await response.json();
-        if (!Array.isArray(value)) {
-          throw new Error("Invalid student metadata payload");
-        }
-
-        if (!hasValidStudentMetadataRecords(value)) {
-          throw new Error("Invalid student metadata record");
-        }
-
-        if (hasDuplicateStudentApiRecordIds(value)) {
-          throw new Error("Duplicate student metadata record");
-        }
-
-        students = value.flatMap((student) =>
-          student.range > 0
-            ? [
-                {
-                  studentId: student.id,
-                  range: student.range,
-                  isTank:
-                    student.combatRole === "Tanker" ||
-                    student.combatRole === "Tank",
-                },
-              ]
-            : [],
-        );
-      } catch (error) {
-        console.error("[pvpStats] student metadata refresh failed", error);
+      if (!proceed) {
+        return;
       }
     }
 
     const result = await ctx.runMutation(internal.pvpStats.processStatsBatch, {
-      students,
       aggregateCursor,
       refreshRunId,
     });
 
     if (result.hasMore) {
       await ctx.scheduler.runAfter(0, internal.pvpStats.processStats, {
-        students,
         aggregateCursor: result.aggregateCursor,
         refreshRunId,
+        prepared: true,
       });
     }
   },
@@ -1229,19 +1398,14 @@ export const getMatchVideos = query({
 export const getStatus = query({
   args: {},
   handler: async (ctx) => {
-    const status = await ctx.db
-      .query("pvpStatsStatus")
-      .withIndex("by_key", (q) => q.eq("key", "global"))
-      .unique();
+    const status = await getStatusDoc(ctx);
 
-    return (
-      status ?? {
-        lastCompletedAt: undefined,
-        nextExpectedAt: undefined,
-        isUpdating: false,
-        traitsReady: true,
-      }
-    );
+    return {
+      lastCompletedAt: status?.lastCompletedAt,
+      nextExpectedAt: status?.nextExpectedAt,
+      isUpdating: status?.isUpdating ?? false,
+      traitsReady: status ? status.traitsReady : true,
+    };
   },
 });
 
@@ -1265,16 +1429,13 @@ export const processRankingBatch = internalMutation({
     cursor: v.optional(v.string()),
   },
   handler: async (ctx, { refreshRunId, cursor }) => {
-    const status = await ctx.db
-      .query("pvpStatsStatus")
-      .withIndex("by_key", (q) => q.eq("key", "global"))
-      .unique();
+    const refresh = await getRefreshDoc(ctx);
 
     if (
-      !status ||
-      status.refreshRunId !== refreshRunId ||
-      status.refreshPhase !== "rankings" ||
-      status.rankingCursor !== cursor
+      !refresh ||
+      refresh.refreshRunId !== refreshRunId ||
+      refresh.refreshPhase !== "rankings" ||
+      refresh.rankingCursor !== cursor
     ) {
       return;
     }
@@ -1360,7 +1521,7 @@ export const processRankingBatch = internalMutation({
     }
 
     if (!page.isDone) {
-      await ctx.db.patch(status._id, {
+      await ctx.db.patch(refresh._id, {
         rankingCursor: page.continueCursor,
         refreshHeartbeatAt: Date.now(),
       });
@@ -1373,13 +1534,19 @@ export const processRankingBatch = internalMutation({
       return;
     }
 
-    await ctx.db.patch(status._id, {
-      rankingsSnapshot: refreshRunId,
+    const now = Date.now();
+
+    await ctx.db.patch(refresh._id, {
       rankingCursor: undefined,
       refreshPhase: undefined,
+      rankingsDirty: false,
+      refreshHeartbeatAt: now,
+    });
+
+    await patchStatus(ctx, {
+      rankingsSnapshot: refreshRunId,
       isUpdating: false,
-      lastCompletedAt: Date.now(),
-      refreshHeartbeatAt: Date.now(),
+      lastCompletedAt: now,
     });
 
     await ctx.scheduler.runAfter(
@@ -1393,10 +1560,8 @@ export const processRankingBatch = internalMutation({
 export const cleanupRankingSnapshots = internalMutation({
   args: {},
   handler: async (ctx) => {
-    const status = await ctx.db
-      .query("pvpStatsStatus")
-      .withIndex("by_key", (q) => q.eq("key", "global"))
-      .unique();
+    const status = await getStatusDoc(ctx);
+    const refresh = await getRefreshDoc(ctx);
 
     const publishedSnapshot = status?.rankingsSnapshot;
     if (!publishedSnapshot) {
@@ -1408,7 +1573,7 @@ export const cleanupRankingSnapshots = internalMutation({
       .withIndex("by_snapshot", (q) => q.lt("snapshot", publishedSnapshot))
       .first();
 
-    if (!oldest || oldest.snapshot === status.refreshRunId) {
+    if (!oldest || oldest.snapshot === refresh?.refreshRunId) {
       return;
     }
 

@@ -457,7 +457,7 @@ const pvpMatchDocs = {
   result: "The result from the user's side.",
   videoUrl: "Link to a recording; must be http or https.",
   includeInStatistics:
-    "Add the match to the public statistics. Only the ordered teams and result are used, anonymously; updates can take up to six hours.",
+    "Add the match to the public statistics. Only the ordered teams and result are used, anonymously; updates can take up to 12 hours.",
 };
 
 export const pvpMatchCreateDocs: FieldDocs<typeof pvpMatchCreateArgs> = {

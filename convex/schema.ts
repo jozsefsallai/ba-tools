@@ -887,13 +887,41 @@ export default defineSchema({
     isUpdating: v.boolean(),
     traitsReady: v.optional(v.boolean()),
     traitsUpdatedAt: v.optional(v.number()),
+    rankingsSnapshot: v.optional(v.string()),
+    // Legacy: moved to `pvpStatsRefresh`
     refreshRunId: v.optional(v.string()),
     refreshHeartbeatAt: v.optional(v.number()),
     refreshPhase: v.optional(
       v.union(v.literal("stats"), v.literal("rankings")),
     ),
     rankingCursor: v.optional(v.string()),
-    rankingsSnapshot: v.optional(v.string()),
+  }).index("by_key", [
+    "key",
+  ]),
+
+  // Internal progress of the PvP stats refresh.
+  pvpStatsRefresh: defineTable({
+    key: v.literal("global"),
+    refreshRunId: v.optional(v.string()),
+    refreshHeartbeatAt: v.optional(v.number()),
+    // Set while a refresh runs
+    refreshPhase: v.optional(
+      v.union(v.literal("stats"), v.literal("rankings")),
+    ),
+    rankingCursor: v.optional(v.string()),
+    // Whether this run changed the aggregates, so the rankings needs rebuilding
+    rankingsDirty: v.optional(v.boolean()),
+    // The student metadata the traits were last computed with, sorted by id
+    students: v.optional(
+      v.array(
+        v.object({
+          studentId: v.string(),
+          range: v.number(),
+          isTank: v.boolean(),
+        }),
+      ),
+    ),
+    studentsUpdatedAt: v.optional(v.number()),
   }).index("by_key", [
     "key",
   ]),
