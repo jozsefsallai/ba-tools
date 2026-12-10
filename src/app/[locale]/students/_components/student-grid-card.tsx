@@ -7,13 +7,13 @@ import {
 import { SchoolLogo } from "@/components/common/school-logo";
 import { StudentRoleIcon } from "@/components/common/student-role-icon";
 import { Link } from "@/i18n/navigation";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import { buildStudentPortraitUrl } from "@/lib/url";
 import { cn } from "@/lib/utils";
-import type { Student } from "~prisma";
 
 export type StudentGridCardProps = {
   student: Pick<
-    Student,
+    LayoutStudent,
     | "id"
     | "name"
     | "rarity"

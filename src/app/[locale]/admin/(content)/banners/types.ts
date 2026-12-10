@@ -1,4 +1,4 @@
-import type { Student } from "~prisma";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 
 export type AdminBanner = {
   id: string;
@@ -9,7 +9,7 @@ export type AdminBanner = {
   isSelectablePickup: boolean;
   createdAt: string;
   updatedAt: string;
-  pickupStudents: Student[];
+  pickupStudents: LayoutStudent[];
 };
 
 export type EmptyBannerGroup = {

@@ -1,4 +1,4 @@
-import type { Student } from "~prisma";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 
 export const VARIANT_RE = /\(.+\)/g;
 
@@ -57,7 +57,7 @@ export function getVariantShorthand(variant: string) {
   }
 }
 
-export function getShorthand(student: Student) {
+export function getShorthand(student: LayoutStudent) {
   if (student.id === "shun_small") {
     return "Shunny";
   }

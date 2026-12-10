@@ -25,18 +25,18 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useStudents } from "@/hooks/use-students";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import { orderStudentsByFuzzyNameQuery } from "@/lib/student-search-query";
 import { buildStudentIconUrl } from "@/lib/url";
 import { cn } from "@/lib/utils";
-import type { Student } from "~prisma";
 
 export type StudentPickerHandle = {
   open(): void;
 };
 
 export type StudentPickerProps = PropsWithChildren<{
-  onStudentSelected?: (student: Student) => void | Promise<void>;
-  students?: Student[];
+  onStudentSelected?: (student: LayoutStudent) => void | Promise<void>;
+  students?: LayoutStudent[];
   className?: string;
   placeholder?: string;
   noStudentText?: string;
@@ -50,8 +50,8 @@ function StudentItem({
   student,
   handleStudentSelected,
 }: {
-  student: Student;
-  handleStudentSelected: (student: Student) => void;
+  student: LayoutStudent;
+  handleStudentSelected: (student: LayoutStudent) => void;
 }) {
   const iconUrl = useMemo(() => {
     return buildStudentIconUrl(student);
@@ -133,7 +133,7 @@ export const StudentPicker = React.memo(
     );
 
     const handleStudentSelected = useCallback(
-      (student: Student) => {
+      (student: LayoutStudent) => {
         onStudentSelected?.(student);
         setStudentPopoverOpen(false);
       },

@@ -1,4 +1,4 @@
-import type { Student } from "~prisma";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 
 export const MONTH_NAMES = [
   "January",
@@ -51,7 +51,7 @@ export type ParsedBirthday = {
 };
 
 export type BirthdayStudent = {
-  student: Student;
+  student: LayoutStudent;
   month: number;
   day: number;
   key: string;
@@ -86,7 +86,7 @@ export function birthdayKey(month: number, day: number) {
   return `${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
-export function extractBirthdayStudents(students: Student[]) {
+export function extractBirthdayStudents(students: LayoutStudent[]) {
   const rows: BirthdayStudent[] = [];
   for (const student of students) {
     const parsed = parseBirthday(student.birthday);

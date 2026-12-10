@@ -2,9 +2,14 @@ import "server-only";
 
 import { unstable_cache } from "next/cache";
 import {
+  type DirectoryStats,
+  directoryStatsSelect,
+} from "@/app/[locale]/students/_lib/directory-stats";
+import {
   LAYOUT_GAME_DATA_REVALIDATE,
   STUDENTS_CACHE_TAG,
 } from "@/lib/data/layout-cache";
+import { layoutStudentSelect } from "@/lib/data/layout-students";
 import { db } from "@/lib/db";
 import { resolveStudentIdentifier } from "@/lib/student-resolve.server";
 import { orderStudentsByFuzzyNameQuery } from "@/lib/student-search-query";
@@ -25,12 +30,37 @@ import type {
 export const getCachedStudents = unstable_cache(
   () =>
     db.student.findMany({
+      select: layoutStudentSelect,
       orderBy: {
         defaultOrder: "asc",
       },
     }),
   [
-    "layout-students",
+    "layout-students-v2",
+  ],
+  {
+    revalidate: LAYOUT_GAME_DATA_REVALIDATE,
+    tags: [
+      STUDENTS_CACHE_TAG,
+    ],
+  },
+);
+
+export const getCachedDirectoryStats = unstable_cache(
+  async () => {
+    const rows = await db.student.findMany({
+      select: directoryStatsSelect,
+    });
+
+    const stats: Record<string, DirectoryStats> = {};
+    for (const { id, ...rest } of rows) {
+      stats[id] = rest;
+    }
+
+    return stats;
+  },
+  [
+    "students-directory-stats",
   ],
   {
     revalidate: LAYOUT_GAME_DATA_REVALIDATE,

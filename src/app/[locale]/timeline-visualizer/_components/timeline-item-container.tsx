@@ -24,7 +24,7 @@ import {
 import { WindowVirtualizer, type WindowVirtualizerHandle } from "virtua";
 import { TimelineItem } from "@/app/[locale]/timeline-visualizer/_components/timeline-item";
 import type { TimelineItem as TimelineItemType } from "@/app/[locale]/timeline-visualizer/_components/timeline-preview";
-import type { Student } from "~prisma";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 
 export type TimelineItemContainerProps = {
   virtualListHandlerRef?: RefObject<WindowVirtualizerHandle | null>;
@@ -36,7 +36,7 @@ export type TimelineItemContainerProps = {
     data: Omit<TimelineItemType, "type" | "student" | "id">,
   ): void;
   addItemBelow?: (belowId: string, item: TimelineItemType) => void;
-  uniqueStudents?: Student[];
+  uniqueStudents?: LayoutStudent[];
   highlightedId?: string | null;
   onTriggerKeyDown?: (event: React.KeyboardEvent<HTMLInputElement>) => void;
   autoFocusOnTriggerField?: boolean;

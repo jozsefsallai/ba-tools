@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { DetailSection } from "@/app/[locale]/students/[id]/_components/detail-section";
 import { FallbackImage } from "@/components/common/fallback-image";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import { FAVOR_EMBLEM_RANKS } from "@/lib/emblems";
 import {
   buildSkillPortraitUrl,
@@ -13,7 +14,6 @@ import {
   buildStudentPortraitUrl,
 } from "@/lib/url";
 import { cn } from "@/lib/utils";
-import type { Student } from "~prisma";
 
 type MediaItem = {
   key: string;
@@ -61,7 +61,7 @@ export function StudentMediaSection({
   student,
   name,
 }: {
-  student: Pick<Student, "id" | "devName">;
+  student: Pick<LayoutStudent, "id" | "devName">;
   name: string;
 }) {
   const t = useTranslations();

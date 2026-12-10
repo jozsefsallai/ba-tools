@@ -19,14 +19,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import { preventTouchContextMenu, TOUCH_DRAG_CLASS } from "@/lib/dnd-mobile";
 import { PVP_COUNTER_RANGES } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import type { Student } from "~prisma";
 
 type PVPDefenseTeamStripProps = {
   formation: PVPFormationStudentItem[];
-  students: Student[];
+  students: LayoutStudent[];
   onUpdate(index: number, item: Partial<PVPFormationStudentItem>): void;
   onMove(from: number, to: number): void;
   searchMode?: boolean;
@@ -79,7 +79,7 @@ type PVPDefenseTeamStripItemProps = {
   index: number;
   onUpdate: PVPDefenseTeamStripProps["onUpdate"];
   searchMode: boolean;
-  students: Student[];
+  students: LayoutStudent[];
 };
 
 function PVPDefenseTeamStripItem({

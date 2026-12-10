@@ -29,9 +29,9 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import { buildStudentIconUrl } from "@/lib/url";
 import { cn } from "@/lib/utils";
-import type { Student } from "~prisma";
 
 export type AdminBannerItemProps = {
   banner: AdminBanner;
@@ -39,7 +39,7 @@ export type AdminBannerItemProps = {
   onDeleted: (id: string) => void;
 };
 
-function studentIdsKey(students: Student[]) {
+function studentIdsKey(students: LayoutStudent[]) {
   return students
     .map((student) => student.id)
     .sort()
@@ -66,7 +66,7 @@ export function AdminBannerItem({
   const [isSelectablePickup, setIsSelectablePickup] = useState(
     banner.isSelectablePickup,
   );
-  const [pickupStudents, setPickupStudents] = useState<Student[]>(
+  const [pickupStudents, setPickupStudents] = useState<LayoutStudent[]>(
     banner.pickupStudents,
   );
   const [saving, setSaving] = useState(false);

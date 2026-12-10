@@ -17,6 +17,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { useStudents } from "@/hooks/use-students";
 import { track } from "@/lib/analytics/posthog.client";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import {
   BOSS_EMBLEM_NAMES,
   BOSS_EMBLEM_TERRAINS,
@@ -36,7 +37,7 @@ import {
   VALID_BOSS_EMBLEM_COMBINATIONS,
 } from "@/lib/emblems";
 import { cn } from "@/lib/utils";
-import type { Club, School, Student } from "~prisma";
+import type { Club, School } from "~prisma";
 
 type TitleGeneratorMode =
   | "basic"
@@ -68,15 +69,15 @@ export function TitleGeneratorView() {
   const [basicTextStr, setBasicTextStr] = useState("Hello");
 
   // favor
-  const [favorStudent, setFavorStudent] = useState<Student | FavorEmblemExtra>(
-    students[0],
-  );
+  const [favorStudent, setFavorStudent] = useState<
+    LayoutStudent | FavorEmblemExtra
+  >(students[0]);
   const [favorRank, setFavorRank] = useState<FavorEmblemRank>(20);
   const [favorNameOverride, setFavorNameOverride] = useState("");
   const [favorNameOverrideStr, setFavorNameOverrideStr] = useState("");
 
   // potential
-  const [potentialStudent, setPotentialStudent] = useState<Student>(
+  const [potentialStudent, setPotentialStudent] = useState<LayoutStudent>(
     students[0],
   );
   const [potentialRank, setPotentialRank] = useState<PotentialEmblemRank>(25);

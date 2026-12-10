@@ -46,6 +46,7 @@ import { useStudents } from "@/hooks/use-students";
 import { track } from "@/lib/analytics/posthog.client";
 import { revalidateRosterPublicCache } from "@/lib/cache";
 import { useQueryWithStatus } from "@/lib/convex";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import {
   FRIEND_CODE_LENGTH,
   isValidFriendCode,
@@ -60,14 +61,13 @@ import {
 } from "@/lib/types";
 import { api } from "~convex/api";
 import type { Doc, Id } from "~convex/dataModel";
-import type { Student } from "~prisma";
 
 export type RosterEditorProps = {
   rosterId: Id<"roster">;
 };
 
 function createRosterItem(
-  student: Student,
+  student: LayoutStudent,
   savedItem?: Doc<"roster">["students"][number],
 ): RosterItem {
   return {
@@ -113,7 +113,10 @@ function compareRosterItem(a: RosterItem, b: RosterItem): boolean {
   );
 }
 
-function compareStudentRep(a: Student | null, b: Student | null): boolean {
+function compareStudentRep(
+  a: LayoutStudent | null,
+  b: LayoutStudent | null,
+): boolean {
   return (a?.id ?? null) === (b?.id ?? null);
 }
 
@@ -140,8 +143,8 @@ type RosterEditorDetailsProps = {
   setVisibility: (value: "private" | "public") => void;
   accountLevel: number;
   setAccountLevel: (value: number) => void;
-  studentRep: Student | null;
-  setStudentRep: (value: Student | null) => void;
+  studentRep: LayoutStudent | null;
+  setStudentRep: (value: LayoutStudent | null) => void;
   gameServer: GameServer;
   setGameServer: (value: GameServer) => void;
   friendCode: string;
@@ -150,7 +153,7 @@ type RosterEditorDetailsProps = {
   canCopyShareLink: boolean;
   copiedShareLink: boolean;
   onCopyShareLink: () => void;
-  students: Student[];
+  students: LayoutStudent[];
   rosterItems: RosterItem[];
   onImportFromJustin: (items: RosterItem[]) => void;
 };
@@ -365,8 +368,8 @@ const RosterEditorDetails = memo(function RosterEditorDetails({
 type RosterStudentsPanelProps = {
   rosterItems: RosterItem[];
   gameServer: GameServer;
-  addableStudents: Student[];
-  addStudent: (student: Student) => void;
+  addableStudents: LayoutStudent[];
+  addStudent: (student: LayoutStudent) => void;
   updateRosterItem: (
     studentId: string,
     updatedItem: Partial<RosterItem>,
@@ -509,7 +512,7 @@ export function RosterEditor({ rosterId }: RosterEditorProps) {
   const [accountLevel, setAccountLevel, setAccountLevelUnchecked] =
     useSaveableState<number>(1);
   const [studentRep, setStudentRep, setStudentRepUnchecked] =
-    useSaveableState<Student | null>(null, compareStudentRep);
+    useSaveableState<LayoutStudent | null>(null, compareStudentRep);
   const [gameServer, setGameServer, setGameServerUnchecked] =
     useSaveableState<GameServer>("JP");
   const [friendCode, setFriendCode, setFriendCodeUnchecked] =
@@ -554,7 +557,7 @@ export function RosterEditor({ rosterId }: RosterEditorProps) {
   );
 
   const addStudent = useCallback(
-    (student: Student) => {
+    (student: LayoutStudent) => {
       setRosterItems((items) => {
         if (items.some((item) => item.student.id === student.id)) {
           return items;

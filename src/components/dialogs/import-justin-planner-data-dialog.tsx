@@ -15,14 +15,14 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import {
   importJustinPlannerData,
   type JustinPlannerExportData,
 } from "@/lib/justin";
-import type { Student } from "~prisma";
 
 export type ImportJustinPlannerDataDialogProps = PropsWithChildren & {
-  students: Student[];
+  students: LayoutStudent[];
 };
 
 export function ImportJustinPlannerDataDialog({

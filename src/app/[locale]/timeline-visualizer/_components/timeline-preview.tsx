@@ -50,6 +50,7 @@ import {
 } from "@/components/ui/context-menu";
 import { Popover, PopoverAnchor } from "@/components/ui/popover";
 import { useStudents } from "@/hooks/use-students";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import { preventTouchContextMenu, TOUCH_DRAG_CLASS } from "@/lib/dnd-mobile";
 import {
   getHighlightGlowUrl,
@@ -70,7 +71,6 @@ import {
 import { serializeTimelineToText } from "@/lib/timeline-text-format";
 import { buildSkillPortraitUrl } from "@/lib/url";
 import { cn } from "@/lib/utils";
-import type { Student } from "~prisma";
 
 type BaseItem = {
   type: "student" | "separator" | "text";
@@ -79,10 +79,10 @@ type BaseItem = {
 
 export type StudentItem = BaseItem & {
   type: "student";
-  student: Student;
+  student: LayoutStudent;
   trigger?: string;
-  target?: Student;
-  extraTargets?: Array<Student | undefined>;
+  target?: LayoutStudent;
+  extraTargets?: Array<LayoutStudent | undefined>;
   copy?: boolean;
   variantId?: string;
   notes?: string;
@@ -116,7 +116,7 @@ export type EditableConfig = {
   onWantsToInsertAfter: (itemId: string, kind: TimelineInsertKind) => void;
   onUndo: () => void;
   onRedo: () => void;
-  uniqueStudents: Student[];
+  uniqueStudents: LayoutStudent[];
   onTriggerKeyDown?: (event: React.KeyboardEvent<HTMLInputElement>) => void;
   /** When set, student popover should focus the trigger field once then clear via callback */
   focusTriggerFieldItemId: string | null;
@@ -142,7 +142,7 @@ const TARGET_BOX_WIDTH_PX = 93;
 const TARGET_BOX_HEIGHT_PX = 86;
 const TARGET_BOX_SPACING_PX = 70;
 
-function TargetTile({ student }: { student: Student }) {
+function TargetTile({ student }: { student: LayoutStudent }) {
   return (
     <div
       className={cn(
@@ -165,7 +165,7 @@ function TargetTile({ student }: { student: Student }) {
   );
 }
 
-function TargetBox({ targets }: { targets: Student[] }) {
+function TargetBox({ targets }: { targets: LayoutStudent[] }) {
   const isStack = targets.length <= 3;
 
   return (
@@ -428,7 +428,7 @@ function SortablePreviewItem({
   );
 }
 
-const NO_STUDENTS: Student[] = [];
+const NO_STUDENTS: LayoutStudent[] = [];
 
 const DND_MEASURING = {
   draggable: {
@@ -550,7 +550,7 @@ const TimelineItemContent = memo(function TimelineItemContent({
     const targets = [
       item.target,
       ...(item.extraTargets ?? []),
-    ].filter((target): target is Student => !!target);
+    ].filter((target): target is LayoutStudent => !!target);
 
     const targetGroups =
       targets.length > 4
@@ -566,7 +566,7 @@ const TimelineItemContent = memo(function TimelineItemContent({
 
     const hasCompactTargetBox = targetGroups.some((group) => group.length > 1);
 
-    const renderTargetGroup = (group: Student[], index: number) =>
+    const renderTargetGroup = (group: LayoutStudent[], index: number) =>
       group.length === 1 ? (
         <StudentCard
           key={`target-group-${index}`}
@@ -721,7 +721,7 @@ type EditableTimelineItemProps = {
   busy: boolean;
   horizontalSeparatorSize: number;
   verticalSeparatorSize: number;
-  uniqueStudents: Student[];
+  uniqueStudents: LayoutStudent[];
   lastHighlightColor: string | undefined;
   autoFocusTrigger: boolean;
   autoFocusText: boolean;

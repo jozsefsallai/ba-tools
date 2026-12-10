@@ -4,9 +4,9 @@ import { type Locale, useLocale } from "next-intl";
 import { type PropsWithChildren, useEffect, useMemo, useState } from "react";
 import { studentsContext } from "@/hooks/use-students";
 import type { SkillCardVariantData } from "@/lib/skill-card";
-import type { Student } from "~prisma";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 
-function getStudentName(student: Student, locale: Locale) {
+function getStudentName(student: LayoutStudent, locale: Locale) {
   switch (locale) {
     case "en":
       return student.name;
@@ -22,7 +22,7 @@ export function StudentsProvider({
   skillCardVariants,
   children,
 }: PropsWithChildren<{
-  loadedStudents: Student[];
+  loadedStudents: LayoutStudent[];
   skillCardVariants: Record<string, SkillCardVariantData[]>;
 }>) {
   const locale = useLocale();
@@ -30,7 +30,7 @@ export function StudentsProvider({
   const [students, setStudents] = useState(loadedStudents);
 
   const studentMap = useMemo(() => {
-    const map: Record<string, Student> = {};
+    const map: Record<string, LayoutStudent> = {};
 
     for (const student of students) {
       map[student.id] = student;

@@ -1,8 +1,8 @@
 import { v4 as uuid } from "uuid";
 import type { TimelineItem } from "@/app/[locale]/timeline-visualizer/_components/timeline-preview";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import type { TimelineStorageData } from "@/lib/storage/timeline";
 import { isHighlightColor } from "@/lib/timeline-highlight";
-import type { Student } from "~prisma";
 
 export function serializeTimelineItems(
   items: TimelineItem[],
@@ -41,7 +41,7 @@ export function serializeTimelineItems(
 
 export function deserializeTimelineItems(
   items: TimelineStorageData["items"],
-  allStudents: Student[],
+  allStudents: LayoutStudent[],
 ): TimelineItem[] {
   const output: TimelineItem[] = [];
 

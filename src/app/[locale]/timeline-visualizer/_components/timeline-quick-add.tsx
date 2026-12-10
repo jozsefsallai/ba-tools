@@ -2,13 +2,13 @@
 
 import { useTranslations } from "next-intl";
 import { useCallback, useMemo } from "react";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import { buildStudentIconUrl } from "@/lib/url";
 import { cn } from "@/lib/utils";
-import type { Student } from "~prisma";
 
 export type TimelineQuickAddProps = {
-  students: Student[];
-  onStudentClick: (student: Student) => void;
+  students: LayoutStudent[];
+  onStudentClick: (student: LayoutStudent) => void;
   small?: boolean;
 };
 
@@ -16,7 +16,7 @@ function StudentItem({
   student,
   small,
 }: {
-  student: Student;
+  student: LayoutStudent;
   small?: boolean;
 }) {
   const image = useMemo(() => {
@@ -57,7 +57,7 @@ export function TimelineQuickAdd({
   const t = useTranslations();
 
   const handleStudentClick = useCallback(
-    (student: Student) => {
+    (student: LayoutStudent) => {
       onStudentClick(student);
     },
     [

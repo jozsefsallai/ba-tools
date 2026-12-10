@@ -21,6 +21,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useRouter } from "@/i18n/navigation";
 import { track } from "@/lib/analytics/posthog.client";
 import { revalidateRosterPublicCache } from "@/lib/cache";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import {
   FRIEND_CODE_LENGTH,
   isValidFriendCode,
@@ -28,7 +29,6 @@ import {
 } from "@/lib/friend-code";
 import { GAME_SERVER_NAMES, GAME_SERVERS, type GameServer } from "@/lib/types";
 import { api } from "~convex/api";
-import type { Student } from "~prisma";
 
 export function CreateRoster() {
   const t = useTranslations();
@@ -37,7 +37,7 @@ export function CreateRoster() {
   const [introduction, setIntroduction] = useState("");
   const [visibility, setVisibility] = useState<"private" | "public">("private");
   const [accountLevel, setAccountLevel] = useState<number>(1);
-  const [studentRep, setStudentRep] = useState<Student | null>(null);
+  const [studentRep, setStudentRep] = useState<LayoutStudent | null>(null);
   const [gameServer, setGameServer] = useState<GameServer>("JP");
   const [friendCode, setFriendCode] = useState("");
 

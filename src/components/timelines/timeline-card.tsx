@@ -8,13 +8,13 @@ import { StudentCard } from "@/components/common/student-card";
 import { RaidChips } from "@/components/raid/raid-chips";
 import { RaidThumbnail } from "@/components/raid/raid-thumbnail";
 import { useStudents } from "@/hooks/use-students";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import { getRaidBossLabel } from "@/lib/raid-labels";
 import {
   formationSourceToState,
   hasFormationSlots,
 } from "@/lib/timeline-formation";
 import type { Doc } from "~convex/dataModel";
-import type { Student } from "~prisma";
 
 export type TimelineCardEntry = Pick<
   Doc<"timeline">,
@@ -35,7 +35,7 @@ export function TimelineCardPreview({ entry }: { entry: TimelineCardEntry }) {
     ],
   );
 
-  const uniqueStudents = useMemo<Student[]>(() => {
+  const uniqueStudents = useMemo<LayoutStudent[]>(() => {
     const studentIds = new Set<string>();
 
     for (const item of entry.items) {

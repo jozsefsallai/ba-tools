@@ -60,6 +60,7 @@ import { usePvpMatchDate } from "@/hooks/use-pvp-match-date";
 import { useStudents } from "@/hooks/use-students";
 import { Link, useRouter } from "@/i18n/navigation";
 import { track } from "@/lib/analytics/posthog.client";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import {
   correctPvpImportedItem,
   type PvpBattleInfo,
@@ -68,7 +69,6 @@ import {
 import { saveOpponentNameCache } from "@/lib/pvp/opponent-name-client";
 import { api } from "~convex/api";
 import type { Doc, Id } from "~convex/dataModel";
-import type { Student } from "~prisma";
 
 export type PvpMatchValues = Omit<
   FunctionArgs<typeof api.pvp.recordMatch>,
@@ -106,7 +106,7 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
   const [opponentRank, setOpponentRank] = useState<number | undefined>();
   const [opponentRankStr, setOpponentRankStr] = useState<string>("");
   const [opponentStudentRep, setOpponentStudentRep] = useState<
-    Student | undefined
+    LayoutStudent | undefined
   >();
   const [matchType, setMatchType] = useState<PVPMatchType>("attack");
 

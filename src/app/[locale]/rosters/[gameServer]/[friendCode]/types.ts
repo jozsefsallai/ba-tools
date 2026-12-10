@@ -1,8 +1,8 @@
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import type { Doc } from "~convex/dataModel";
-import type { Student } from "~prisma";
 
 export type RosterStudentData = Doc<"roster">["students"][number] & {
-  student: Student;
+  student: LayoutStudent;
 };
 
 export type RosterStudentsSortOption =

@@ -4,9 +4,9 @@ import type {
   TextItem,
   TimelineItem,
 } from "@/app/[locale]/timeline-visualizer/_components/timeline-preview";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import { getShorthand } from "@/lib/student-utils";
 import { commandScore } from "@/lib/text-score";
-import type { Student } from "~prisma";
 
 type ParsedTimelineItem =
   | Omit<StudentItem, "id">
@@ -18,8 +18,10 @@ type ParseTimelineResult = {
   unresolved: string[];
 };
 
-function buildShorthandIndex(students: Student[]): Map<string, Student> {
-  const index = new Map<string, Student>();
+function buildShorthandIndex(
+  students: LayoutStudent[],
+): Map<string, LayoutStudent> {
+  const index = new Map<string, LayoutStudent>();
 
   for (const student of students) {
     const shorthand = getShorthand(student).trim().toLowerCase();
@@ -34,10 +36,10 @@ function buildShorthandIndex(students: Student[]): Map<string, Student> {
 }
 
 function resolveStudent(
-  shorthandIndex: Map<string, Student>,
-  students: Student[],
+  shorthandIndex: Map<string, LayoutStudent>,
+  students: LayoutStudent[],
   raw: string,
-): Student | null {
+): LayoutStudent | null {
   const normalized = raw.trim().toLowerCase();
   if (!/\p{L}/u.test(normalized)) {
     return null;
@@ -82,16 +84,16 @@ function resolveStudent(
 
 type StudentTokenData =
   | {
-      student: Student;
-      target?: Student;
-      extraTargets?: Student[];
+      student: LayoutStudent;
+      target?: LayoutStudent;
+      extraTargets?: LayoutStudent[];
     }
   | undefined;
 
 function parseStudentToken(
   token: string,
-  shorthandIndex: Map<string, Student>,
-  students: Student[],
+  shorthandIndex: Map<string, LayoutStudent>,
+  students: LayoutStudent[],
 ): StudentTokenData {
   if (token.startsWith("(") && token.endsWith(")")) {
     const inner = token.slice(1, -1).trim();
@@ -117,7 +119,7 @@ function parseStudentToken(
       return undefined;
     }
 
-    const [target, ...extraTargets] = targetStudents as Student[];
+    const [target, ...extraTargets] = targetStudents as LayoutStudent[];
 
     return {
       student: sourceStudent,
@@ -191,7 +193,7 @@ export function serializeTimelineToText(items: TimelineItem[]): string {
         item.target,
         ...(item.extraTargets ?? []),
       ]
-        .filter((target): target is Student => !!target)
+        .filter((target): target is LayoutStudent => !!target)
         .map(getShorthand);
 
       if (targetShorthands.length > 0) {
@@ -218,7 +220,7 @@ export function serializeTimelineToText(items: TimelineItem[]): string {
 
 export function parseTimelineFromText(
   raw: string,
-  students: Student[],
+  students: LayoutStudent[],
 ): ParseTimelineResult {
   const shorthandIndex = buildShorthandIndex(students);
   const unresolved: string[] = [];
@@ -367,7 +369,7 @@ export function parseTimelineFromText(
         continue;
       }
 
-      const [target, ...extraTargets] = targetStudents as Student[];
+      const [target, ...extraTargets] = targetStudents as LayoutStudent[];
 
       items.push({
         type: "student",

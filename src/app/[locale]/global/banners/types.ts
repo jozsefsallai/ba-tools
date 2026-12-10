@@ -1,4 +1,4 @@
-import type { Student } from "~prisma";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 
 export type PublicBannerStudent = {
   id: string;
@@ -7,8 +7,8 @@ export type PublicBannerStudent = {
   name: string;
   lastName: string;
   firstName: string;
-  combatRole: Student["combatRole"];
-  attackType: Student["attackType"];
+  combatRole: LayoutStudent["combatRole"];
+  attackType: LayoutStudent["attackType"];
   rarity: number;
   isFestGlobal: boolean;
   isLimitedGlobal: boolean;

@@ -11,9 +11,9 @@ import { Label } from "@/components/ui/label";
 import { useStudents } from "@/hooks/use-students";
 import { Link, useRouter } from "@/i18n/navigation";
 import { track } from "@/lib/analytics/posthog.client";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import { api } from "~convex/api";
 import type { Doc, Id } from "~convex/dataModel";
-import type { Student } from "~prisma";
 
 export function PVPEnemyPresetForm({
   seasonId,
@@ -30,7 +30,7 @@ export function PVPEnemyPresetForm({
   const update = useMutation(api.pvp.updateEnemyPreset);
 
   const [name, setName] = useState(preset?.name ?? "");
-  const [studentRep, setStudentRep] = useState<Student>();
+  const [studentRep, setStudentRep] = useState<LayoutStudent>();
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {

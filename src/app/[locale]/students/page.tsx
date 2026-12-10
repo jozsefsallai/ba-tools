@@ -2,6 +2,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { StudentsDirectoryView } from "@/app/[locale]/students/_components/students-directory-view";
 import { getSkillEffectFilterOptions } from "@/lib/data/student-skill-effects.server";
+import { getCachedDirectoryStats } from "@/lib/data/students.server";
 import { getCardMetadata } from "@/lib/og-metadata.server";
 
 export async function generateMetadata() {
@@ -11,9 +12,10 @@ export async function generateMetadata() {
 export default async function StudentsPage() {
   const t = await getTranslations();
 
-  const skillEffectOptions = await getSkillEffectFilterOptions(
-    await getLocale(),
-  );
+  const [skillEffectOptions, directoryStats] = await Promise.all([
+    getSkillEffectFilterOptions(await getLocale()),
+    getCachedDirectoryStats(),
+  ]);
 
   return (
     <div className="flex flex-col gap-10">
@@ -25,7 +27,10 @@ export default async function StudentsPage() {
       </div>
 
       <Suspense>
-        <StudentsDirectoryView skillEffectOptions={skillEffectOptions} />
+        <StudentsDirectoryView
+          skillEffectOptions={skillEffectOptions}
+          directoryStats={directoryStats}
+        />
       </Suspense>
     </div>
   );

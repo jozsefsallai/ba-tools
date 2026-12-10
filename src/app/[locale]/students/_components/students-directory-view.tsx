@@ -12,6 +12,10 @@ import { useEffect, useMemo, useState } from "react";
 import { SkillEffectFilter } from "@/app/[locale]/students/_components/skill-effect-filter";
 import { StudentGridCard } from "@/app/[locale]/students/_components/student-grid-card";
 import {
+  type DirectoryStats,
+  withDirectoryStats,
+} from "@/app/[locale]/students/_lib/directory-stats";
+import {
   ACQUISITION_KINDS,
   type AcquisitionKind,
   ATTACK_TYPES,
@@ -254,15 +258,24 @@ function parseSortDirection(
 
 type StudentsDirectoryViewProps = {
   skillEffectOptions: SkillEffectFilterOption[];
+  directoryStats: Record<string, DirectoryStats>;
 };
 
 export function StudentsDirectoryView({
   skillEffectOptions,
+  directoryStats,
 }: StudentsDirectoryViewProps) {
   const t = useTranslations();
   const locale = useLocale();
   const searchParams = useSearchParams();
-  const { students } = useStudents();
+  const { students: layoutStudents } = useStudents();
+  const students = useMemo(
+    () => withDirectoryStats(layoutStudents, directoryStats),
+    [
+      layoutStudents,
+      directoryStats,
+    ],
+  );
 
   const [search, setSearch] = useState(() => searchParams.get("q") ?? "");
   const [filters, setFilters] = useState(() => parseFilters(searchParams));

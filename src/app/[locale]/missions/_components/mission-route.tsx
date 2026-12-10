@@ -42,6 +42,7 @@ import { StudentPicker } from "@/components/common/student-picker";
 import { Button } from "@/components/ui/button";
 import { useStudents } from "@/hooks/use-students";
 import { track } from "@/lib/analytics/posthog.client";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import type { MissionMapData, MissionMapUnit } from "@/lib/game-data/contract";
 import { mainArmor } from "@/lib/missions/armor";
 import { initialBoard } from "@/lib/missions/initial-board";
@@ -56,7 +57,7 @@ import type {
 } from "@/lib/missions/solver";
 import { buildStudentIconUrl } from "@/lib/url";
 import { cn } from "@/lib/utils";
-import type { AttackType, Student } from "~prisma";
+import type { AttackType } from "~prisma";
 
 const MOVE_MS = 1400;
 const PAUSE_MS = 2200;
@@ -268,7 +269,7 @@ function TeamStudentControl({
   onChange,
 }: {
   echelon: number;
-  student: Student | null;
+  student: LayoutStudent | null;
   battles: TeamBattle[];
   onChange: (studentId: string | null) => void;
 }) {

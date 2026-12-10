@@ -1,6 +1,6 @@
+import type { DirectoryStudent } from "@/app/[locale]/students/_lib/directory-stats";
 import { getStudentStatsAtLevel, STUDENT_MAX_LEVEL } from "@/lib/student-stats";
 import { getTerrainGrade, type TerrainGrade } from "@/lib/terrain";
-import type { Student } from "~prisma";
 
 export type SortDirection = "asc" | "desc";
 
@@ -16,7 +16,7 @@ type SortDefinition =
   | {
       kind: "number";
       direction: SortDirection;
-      value: (student: Student) => number;
+      value: (student: DirectoryStudent) => number;
       format?: "rarity" | "percent";
     }
   | {
@@ -31,11 +31,11 @@ type SortDefinition =
 // Base stats are compared at the max level and the student's own star level,
 // like the profile page shows by default.
 const lv90Cache = new WeakMap<
-  Student,
+  DirectoryStudent,
   ReturnType<typeof getStudentStatsAtLevel>
 >();
 
-function getLv90Stats(student: Student) {
+function getLv90Stats(student: DirectoryStudent) {
   let stats = lv90Cache.get(student);
   if (!stats) {
     stats = getStudentStatsAtLevel(
@@ -171,7 +171,10 @@ export function getDefaultSortDirection(key: SortKey): SortDirection {
   return SORT_DEFINITIONS[key].direction;
 }
 
-function getSortValue(student: Student, key: SortKey): number | string {
+function getSortValue(
+  student: DirectoryStudent,
+  key: SortKey,
+): number | string {
   const definition: SortDefinition = SORT_DEFINITIONS[key];
 
   switch (definition.kind) {
@@ -187,7 +190,7 @@ function getSortValue(student: Student, key: SortKey): number | string {
 }
 
 export function sortStudents(
-  students: Student[],
+  students: DirectoryStudent[],
   key: SortKey,
   direction: SortDirection,
 ) {
@@ -217,7 +220,7 @@ export type SortDisplayValue =
     };
 
 export function getSortDisplayValue(
-  student: Student,
+  student: DirectoryStudent,
   key: SortKey,
   numberFormat: Intl.NumberFormat,
 ): SortDisplayValue | null {

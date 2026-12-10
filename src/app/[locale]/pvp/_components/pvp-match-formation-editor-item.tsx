@@ -18,9 +18,9 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import { preventTouchContextMenu, TOUCH_DRAG_CLASS } from "@/lib/dnd-mobile";
 import { cn } from "@/lib/utils";
-import type { Student } from "~prisma";
 
 export type PVPMatchFormationEditorItemProps = {
   id: string;
@@ -30,7 +30,7 @@ export type PVPMatchFormationEditorItemProps = {
   strikerPrefix?: "A" | "D";
   onUpdate(idx: number, item: Partial<PVPFormationStudentItem>): void;
   showDamage?: boolean;
-  students: Student[];
+  students: LayoutStudent[];
 };
 
 export function PVPMatchFormationEditorItem({

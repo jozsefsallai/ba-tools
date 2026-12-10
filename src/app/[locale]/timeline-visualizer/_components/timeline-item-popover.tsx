@@ -47,6 +47,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useSkillCardVariants } from "@/hooks/use-students";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import {
   DEFAULT_SKILL_CARD_VARIANT,
   findSkillCardVariant,
@@ -57,7 +58,6 @@ import {
   rememberHighlightColor,
 } from "@/lib/timeline-highlight";
 import { cn } from "@/lib/utils";
-import type { Student } from "~prisma";
 
 const MAX_TIMELINE_TARGETS = 10;
 
@@ -143,7 +143,7 @@ export type TimelineItemPopoverProps = {
     data: Omit<TimelineItem, "type" | "student" | "id">,
   ): void;
   onWantsToInsertAfter(itemId: string, kind: TimelineInsertKind): void;
-  uniqueStudents?: Student[];
+  uniqueStudents?: LayoutStudent[];
   /** The timeline's last highlight color, a default for newly highlighted cards */
   lastHighlightColor?: string;
   onTriggerKeyDown?: (event: React.KeyboardEvent<HTMLInputElement>) => void;
@@ -205,7 +205,7 @@ export function TimelineItemPopover({
     return [
       item.target,
       ...(item.extraTargets ?? []),
-    ].filter((target): target is Student => !!target);
+    ].filter((target): target is LayoutStudent => !!target);
   }, [
     item,
   ]);
@@ -225,7 +225,7 @@ export function TimelineItemPopover({
   );
 
   const toggleTarget = useCallback(
-    (student: Student) => {
+    (student: LayoutStudent) => {
       const isSelected = selectedTargets.some(
         (target) => target.id === student.id,
       );

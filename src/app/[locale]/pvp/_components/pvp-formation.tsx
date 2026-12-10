@@ -18,10 +18,10 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useStudents } from "@/hooks/use-students";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import { buildStudentPortraitUrl } from "@/lib/url";
 import { cn } from "@/lib/utils";
 import type { Doc } from "~convex/dataModel";
-import type { Student } from "~prisma";
 
 const RANK_THRESHOLDS = {
   PLATINUM: 100,
@@ -57,7 +57,7 @@ export type PVPFormationProps = {
   kind: PVPMatchType;
   result: PVPMatchResult;
   rank?: number;
-  studentRep?: Student | null;
+  studentRep?: LayoutStudent | null;
   damageChartOpen: boolean;
   highestDamage: number;
   showHeader?: boolean;

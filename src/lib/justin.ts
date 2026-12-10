@@ -1,10 +1,10 @@
 import type { RosterItem } from "@/app/[locale]/rosters/(own)/_components/roster-item-editor";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import {
   type StudentStorageItem,
   studentStorage,
 } from "@/lib/storage/students";
 import type { StarLevel, UELevel } from "@/lib/types";
-import type { Student } from "~prisma";
 
 export type JustinPlannerCharacterStats = {
   level: string;
@@ -40,7 +40,7 @@ export type JustinPlannerExportData = {
 };
 
 export function justinToStudentStorageItems(
-  students: Student[],
+  students: LayoutStudent[],
   data: JustinPlannerExportData,
 ): StudentStorageItem[] {
   const items: StudentStorageItem[] = [];
@@ -73,7 +73,7 @@ export function justinToStudentStorageItems(
 }
 
 export function importJustinPlannerData(
-  students: Student[],
+  students: LayoutStudent[],
   data: JustinPlannerExportData,
 ) {
   const items = justinToStudentStorageItems(students, data);
@@ -83,7 +83,7 @@ export function importJustinPlannerData(
   }
 }
 
-function createDefaultRosterItem(student: Student): RosterItem {
+function createDefaultRosterItem(student: LayoutStudent): RosterItem {
   return {
     student,
     starLevel: student.rarity as StarLevel,
@@ -162,7 +162,7 @@ function rosterItemToJustinStats(
 }
 
 export function justinToRosterItems(
-  students: Student[],
+  students: LayoutStudent[],
   data: JustinPlannerExportData,
 ): RosterItem[] {
   const items: RosterItem[] = [];

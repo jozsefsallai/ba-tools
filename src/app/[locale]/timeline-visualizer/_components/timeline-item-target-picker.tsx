@@ -1,21 +1,21 @@
 "use client";
 
 import { useMemo } from "react";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import { buildStudentIconUrl } from "@/lib/url";
 import { cn } from "@/lib/utils";
-import type { Student } from "~prisma";
 
 export type TimelineItemTargetPickerProps = {
-  uniqueStudents: Student[];
+  uniqueStudents: LayoutStudent[];
   selectedIds: string[];
-  onToggle: (student: Student) => void;
+  onToggle: (student: LayoutStudent) => void;
 };
 
 export function StudentTile({
   student,
   className,
 }: {
-  student: Student;
+  student: LayoutStudent;
   className?: string;
 }) {
   const image = useMemo(() => {

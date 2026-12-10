@@ -74,6 +74,7 @@ import {
 } from "@/lib/bond/progress";
 import type { ScannedGifts } from "@/lib/bond/scanned-gifts";
 import { useQueryWithStatus } from "@/lib/convex";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import {
   type FavorTableEntry,
   favorTable,
@@ -84,7 +85,6 @@ import { studentStorage } from "@/lib/storage/students";
 import { buildStudentPortraitUrl } from "@/lib/url";
 import { api } from "~convex/api";
 import type { Id } from "~convex/dataModel";
-import type { Student } from "~prisma";
 
 export type {
   BondViewProps,
@@ -837,7 +837,7 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
     ],
   );
 
-  function updateStudent(baseStudent: Student) {
+  function updateStudent(baseStudent: LayoutStudent) {
     const student = students.find((s) => s.id === baseStudent.id);
     if (!student) {
       return;

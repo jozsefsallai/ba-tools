@@ -20,10 +20,10 @@ import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { useStudents } from "@/hooks/use-students";
 import { track } from "@/lib/analytics/posthog.client";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import { orderStudentsByFuzzyNameQuery } from "@/lib/student-search-query";
 import { api } from "~convex/api";
 import type { Id } from "~convex/dataModel";
-import type { Student } from "~prisma";
 
 const IMPORT_BATCH_SIZE = 100;
 
@@ -43,9 +43,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function resolveStudent(
-  students: Student[],
+  students: LayoutStudent[],
   query: string,
-  combatClass: Student["combatClass"],
+  combatClass: LayoutStudent["combatClass"],
 ) {
   return query
     ? orderStudentsByFuzzyNameQuery(
@@ -124,11 +124,11 @@ export function PVPBulkImportDialog({ seasonId }: PVPBulkImportDialogProps) {
     const unresolved = new Map<string, Set<number>>();
     const resolved: ImportedMatch[] = [];
     const duplicateRows = new Set<number>();
-    const resolutionCache = new Map<string, Student | undefined>();
+    const resolutionCache = new Map<string, LayoutStudent | undefined>();
 
     const resolveImportedStudent = (
       value: string,
-      combatClass: Student["combatClass"],
+      combatClass: LayoutStudent["combatClass"],
     ) => {
       const query = value.trim().split(".").join("");
       const cacheKey = `${combatClass}:${query}`;

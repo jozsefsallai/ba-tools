@@ -63,6 +63,7 @@ import { track } from "@/lib/analytics/posthog.client";
 import { revalidateTimeline } from "@/lib/cache";
 import { compositeCanvasBackground, trimTransparentPixels } from "@/lib/canvas";
 import { useQueryWithStatus } from "@/lib/convex";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import { decodePngItxt, encodePngWithItxt } from "@/lib/png-metadata";
 import { compareRaids, type RaidInfo } from "@/lib/raid-info";
 import type { RoadmapRaidItem } from "@/lib/roadmap/types";
@@ -90,7 +91,6 @@ import {
 import { cn } from "@/lib/utils";
 import { api } from "~convex/api";
 import type { Id } from "~convex/dataModel";
-import type { Student } from "~prisma";
 
 export type TimelineEditorProps = {
   roadmapRaids: RoadmapRaidItem[];
@@ -310,7 +310,7 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
 
   // The formation comes first, then anyone else used on the timeline.
   const uniqueStudents = useMemo(() => {
-    const students = new Map<string, Student>();
+    const students = new Map<string, LayoutStudent>();
 
     for (const student of getFormationStudents(formation)) {
       students.set(student.id, student);
@@ -337,7 +337,7 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
   }, []);
 
   const addStudent = useCallback(
-    (student: Student) => {
+    (student: LayoutStudent) => {
       const id = uuid();
       setItems((prev) => [
         ...prev,

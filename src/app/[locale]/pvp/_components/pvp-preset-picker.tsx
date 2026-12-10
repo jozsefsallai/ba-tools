@@ -17,9 +17,9 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import { buildStudentPortraitUrl } from "@/lib/url";
 import { cn } from "@/lib/utils";
-import type { Student } from "~prisma";
 
 type PresetOption = {
   _id: string;
@@ -48,7 +48,7 @@ export function PVPPresetPicker({
   placeholder: string;
   onSelect: (id: string) => void;
   className?: string;
-  studentMap?: Record<string, Student>;
+  studentMap?: Record<string, LayoutStudent>;
   search: string;
   onSearchChange: (value: string) => void;
   paginationStatus?:

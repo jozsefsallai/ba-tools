@@ -31,12 +31,12 @@ import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useSkillCardVariants } from "@/hooks/use-students";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import {
   DEFAULT_SKILL_CARD_VARIANT,
   findSkillCardVariant,
 } from "@/lib/skill-card";
 import { buildStudentIconUrl } from "@/lib/url";
-import type { Student } from "~prisma";
 
 const MAX_TIMELINE_TARGETS = 10;
 
@@ -49,8 +49,8 @@ export type TimelineItemProps = {
     data: Omit<TimelineItemType, "type" | "student" | "id">,
   ): void;
   onWantsToAddBelow?(belowId: string, item: TimelineItemType): void;
-  allStudents?: Student[];
-  uniqueStudents?: Student[];
+  allStudents?: LayoutStudent[];
+  uniqueStudents?: LayoutStudent[];
   highlighted?: boolean;
   onTriggerKeyDown?: (event: React.KeyboardEvent<HTMLInputElement>) => void;
   autoFocusOnTriggerField?: boolean;
@@ -116,7 +116,7 @@ export function TimelineItem({
   );
 
   const handleTargetUpdate = useCallback(
-    (student: Student | null) => {
+    (student: LayoutStudent | null) => {
       if (item.type !== "student") {
         return;
       }
@@ -143,7 +143,7 @@ export function TimelineItem({
   );
 
   const handleExtraTargetUpdate = useCallback(
-    (index: number, student: Student | null) => {
+    (index: number, student: LayoutStudent | null) => {
       if (item.type !== "student") {
         return;
       }
@@ -263,7 +263,7 @@ export function TimelineItem({
   );
 
   const insertStudentBelow = useCallback(
-    (student: Student) => {
+    (student: LayoutStudent) => {
       return onWantsToAddBelow?.(item.id, {
         type: "student",
         id: uuid(),

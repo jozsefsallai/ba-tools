@@ -17,14 +17,14 @@ import {
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { track } from "@/lib/analytics/posthog.client";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import {
   type JustinPlannerExportData,
   justinToRosterItems,
 } from "@/lib/justin";
-import type { Student } from "~prisma";
 
 export type ImportJustinRosterDialogProps = PropsWithChildren & {
-  students: Student[];
+  students: LayoutStudent[];
   onImport: (items: RosterItem[]) => void;
 };
 

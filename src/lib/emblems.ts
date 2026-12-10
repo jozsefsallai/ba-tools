@@ -1,5 +1,6 @@
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import { buildCDNAbsoluteUrl } from "@/lib/url";
-import type { Club, School, Student } from "~prisma";
+import type { Club, School } from "~prisma";
 
 export const EMBLEM_WIDTH = 558;
 export const EMBLEM_HEIGHT = 106;
@@ -709,14 +710,14 @@ export type BossEmblemParams = {
 
 export type FavorEmblemParams = {
   student:
-    | Pick<Student, "id" | "devName" | "firstName" | "lastName">
+    | Pick<LayoutStudent, "id" | "devName" | "firstName" | "lastName">
     | FavorEmblemExtra;
   rank: FavorEmblemRank;
   nameOverride?: string;
 };
 
 export type PotentialEmblemParams = {
-  student: Pick<Student, "id" | "devName" | "firstName" | "lastName">;
+  student: Pick<LayoutStudent, "id" | "devName" | "firstName" | "lastName">;
   rank: PotentialEmblemRank;
   nameOverride?: string;
 };

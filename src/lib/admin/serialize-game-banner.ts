@@ -1,8 +1,9 @@
-import type { GameBanner, Student } from "~prisma";
+import type { LayoutStudent } from "@/lib/data/layout-students";
+import type { GameBanner } from "~prisma";
 
 export function serializeGameBanner(
   banner: GameBanner & {
-    pickupStudents: Student[];
+    pickupStudents: LayoutStudent[];
   },
 ) {
   return {

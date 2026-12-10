@@ -1,9 +1,9 @@
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import { commandScore } from "@/lib/text-score";
 import type { StarLevel, UELevel } from "@/lib/types";
-import type { Student } from "~prisma";
 
 export type EchelonStudentItem = {
-  student: Student;
+  student: LayoutStudent;
   level?: number;
   starLevel?: StarLevel;
   ueLevel?: UELevel;
@@ -19,7 +19,10 @@ export type EchelonData = {
   specials: EchelonItem[];
 };
 
-function findStudent(students: Student[], input: string): Student | null {
+function findStudent(
+  students: LayoutStudent[],
+  input: string,
+): LayoutStudent | null {
   const scores = new Map<string, number>();
 
   const normalizedInput = input.toLowerCase().trim().replaceAll(".", "");
@@ -53,7 +56,10 @@ function findStudent(students: Student[], input: string): Student | null {
   );
 }
 
-export function parseEchelon(students: Student[], raw: string): EchelonData {
+export function parseEchelon(
+  students: LayoutStudent[],
+  raw: string,
+): EchelonData {
   const data: EchelonData = {
     strikers: [],
     specials: [],

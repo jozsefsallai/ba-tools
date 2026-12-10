@@ -30,7 +30,7 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { bannerGroupKey } from "@/lib/admin/game-banner-dates";
-import type { Student } from "~prisma";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 
 export type BannerGroupOption = {
   key: string;
@@ -55,7 +55,7 @@ export function NewBannerDialog({
   const [name, setName] = useState("");
   const [freePulls, setFreePulls] = useState(0);
   const [isSelectablePickup, setIsSelectablePickup] = useState(false);
-  const [pickupStudents, setPickupStudents] = useState<Student[]>([]);
+  const [pickupStudents, setPickupStudents] = useState<LayoutStudent[]>([]);
   const [saving, setSaving] = useState(false);
 
   const selectedGroup = useMemo(

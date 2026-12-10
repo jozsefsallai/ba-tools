@@ -33,6 +33,7 @@ import { Link } from "@/i18n/navigation";
 import { track } from "@/lib/analytics/posthog.client";
 import { compositeCanvasBackground, trimTransparentPixels } from "@/lib/canvas";
 import { useQueryWithStatus } from "@/lib/convex";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import { encodePngWithItxt } from "@/lib/png-metadata";
 import { prepareCdnImagesForScreenshot } from "@/lib/screenshot";
 import { sleep } from "@/lib/sleep";
@@ -47,7 +48,6 @@ import {
 } from "@/lib/timeline-formation";
 import { api } from "~convex/api";
 import type { Id } from "~convex/dataModel";
-import type { Student } from "~prisma";
 
 export type TimelineViewProps = {
   id: string;
@@ -124,7 +124,7 @@ export function TimelineView({ id }: TimelineViewProps) {
           continue;
         }
 
-        let target: Student | undefined;
+        let target: LayoutStudent | undefined;
         if (item.targetId) {
           target = allStudents.find((s) => s.id === item.targetId);
         }

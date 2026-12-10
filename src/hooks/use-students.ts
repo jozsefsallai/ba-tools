@@ -1,10 +1,10 @@
 import { createContext, useContext } from "react";
 import type { SkillCardVariantData } from "@/lib/skill-card";
-import type { Student } from "~prisma";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 
 export type StudentsContext = {
-  students: Student[];
-  studentMap: Record<string, Student>;
+  students: LayoutStudent[];
+  studentMap: Record<string, LayoutStudent>;
   skillCardVariants: Record<string, SkillCardVariantData[]>;
 };
 

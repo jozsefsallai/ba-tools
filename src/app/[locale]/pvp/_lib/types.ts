@@ -1,3 +1,4 @@
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import type { PvpUnitImport } from "@/lib/pvp";
 import type {
   PVPCounterRange,
@@ -5,7 +6,6 @@ import type {
   StarLevel,
   UELevel,
 } from "@/lib/types";
-import type { Student } from "~prisma";
 
 export type {
   PVPFormationPresetType,
@@ -14,7 +14,7 @@ export type {
 
 export type PVPFormationStudentItem = {
   report?: PvpUnitImport;
-  student?: Student;
+  student?: LayoutStudent;
   level?: number;
   starLevel?: StarLevel;
   ueLevel?: UELevel;

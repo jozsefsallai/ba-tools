@@ -1,4 +1,4 @@
-import type { Student } from "~prisma";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 
 export const STAR_LEVELS = [
   1,
@@ -141,4 +141,4 @@ export const BORROW_SLOT_GAMEMODE_SHORT_NAMES: Record<
   tower: "Final Restriction Release",
 };
 
-export type { Student };
+export type Student = LayoutStudent;

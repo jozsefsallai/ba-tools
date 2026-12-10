@@ -13,6 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import {
   BORROW_SLOT_GAMEMODE_NAMES,
   BORROW_SLOT_GAMEMODES,
@@ -22,10 +23,9 @@ import {
   type UELevel,
 } from "@/lib/types";
 import { buildStudentPortraitUrl } from "@/lib/url";
-import type { Student } from "~prisma";
 
 export type RosterItem = {
-  student: Student;
+  student: LayoutStudent;
   starLevel: StarLevel;
   ueLevel: UELevel | null;
   level: number;
