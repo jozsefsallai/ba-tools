@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
-import type { SkillCardVariantData } from "@/lib/skill-card";
 import type { LayoutStudent } from "@/lib/data/layout-students";
+import type { SkillCardVariantData } from "@/lib/skill-card";
 
 export type StudentsContext = {
   students: LayoutStudent[];

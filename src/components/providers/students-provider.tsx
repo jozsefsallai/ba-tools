@@ -3,8 +3,8 @@
 import { type Locale, useLocale } from "next-intl";
 import { type PropsWithChildren, useEffect, useMemo, useState } from "react";
 import { studentsContext } from "@/hooks/use-students";
-import type { SkillCardVariantData } from "@/lib/skill-card";
 import type { LayoutStudent } from "@/lib/data/layout-students";
+import type { SkillCardVariantData } from "@/lib/skill-card";
 
 function getStudentName(student: LayoutStudent, locale: Locale) {
   switch (locale) {
