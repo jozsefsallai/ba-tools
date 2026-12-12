@@ -56,6 +56,17 @@ export type ChangelogItemData = {
 
 export const CHANGELOG: ChangelogItemData[] = [
   {
+    date: "December 12, 2026",
+    features: [],
+    fixes: [
+      {
+        scope: CHANGELOG_SCOPES.inventoryManagement,
+        description: "Fixed anchoring of ghost block after rotation.",
+      },
+    ],
+    changes: [],
+  },
+  {
     date: "December 10, 2026",
     features: [],
     fixes: [],

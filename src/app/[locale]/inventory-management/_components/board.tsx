@@ -71,14 +71,14 @@ export function Board({
   const gridRef = useRef<HTMLDivElement>(null);
   const strokeRef = useRef<Stroke | null>(null);
 
-  const [ghostAnchor, setGhostAnchor] = useState<CellCoords | null>(null);
+  const [ghostCell, setGhostCell] = useState<CellCoords | null>(null);
   const [stroke, setStroke] = useState<Stroke | null>(null);
 
   const size = held ? heldSize(board, held) : null;
 
   useEffect(() => {
     if (!held) {
-      setGhostAnchor(null);
+      setGhostCell(null);
     }
   }, [
     held,
@@ -148,8 +148,8 @@ export function Board({
     };
   }
 
-  function anchorAround(cell: CellCoords): CellCoords | null {
-    if (!size) {
+  function anchorAround(cell: CellCoords | null): CellCoords | null {
+    if (!size || !cell) {
       return null;
     }
 
@@ -227,7 +227,7 @@ export function Board({
         return;
       }
 
-      const candidate = candidateAt(ghostAnchor);
+      const candidate = candidateAt(anchorAround(ghostCell));
 
       const insideGhost =
         candidate &&
@@ -237,9 +237,9 @@ export function Board({
         cell.y < candidate.y + candidate.height;
 
       if (insideGhost) {
-        tryPlace(ghostAnchor);
+        tryPlace(anchorAround(ghostCell));
       } else {
-        setGhostAnchor(anchorAround(cell));
+        setGhostCell(cell);
       }
 
       return;
@@ -267,7 +267,7 @@ export function Board({
 
     if (held) {
       if (event.pointerType === "mouse") {
-        setGhostAnchor(cell ? anchorAround(cell) : null);
+        setGhostCell(cell);
       }
 
       return;
@@ -306,7 +306,7 @@ export function Board({
 
   function handlePointerLeave(event: PointerEvent<HTMLDivElement>) {
     if (held && event.pointerType === "mouse") {
-      setGhostAnchor(null);
+      setGhostCell(null);
     }
   }
 
@@ -333,7 +333,7 @@ export function Board({
     );
   }
 
-  const ghost = candidateAt(ghostAnchor);
+  const ghost = candidateAt(anchorAround(ghostCell));
   const ghostValid = ghost ? canPlace(board, ghost) : false;
 
   const cells = [];
