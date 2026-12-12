@@ -1,37 +1,12 @@
 import "server-only";
 
-import { getLoreCollections } from "./chroma";
 import { type LoreContext, searchStories } from "./story-search.server";
-
-function flattenDocuments(documents: (string | null)[][]) {
-  return documents.flat().filter((document) => document !== null);
-}
-
-async function queryChroma(queries: string[]): Promise<LoreContext> {
-  const { summaries, dialogues } = await getLoreCollections();
-
-  const [summaryContext, dialogueContext] = await Promise.all([
-    summaries.query({
-      queryTexts: queries,
-    }),
-    dialogues.query({
-      queryTexts: queries,
-    }),
-  ]);
-
-  return {
-    summaries: flattenDocuments(summaryContext.documents),
-    passages: flattenDocuments(dialogueContext.documents),
-  };
-}
 
 export async function queryLore(
   queries: string[],
 ): Promise<LoreContext | null> {
   try {
-    return process.env.UPSTASH_VECTOR_REST_URL
-      ? await searchStories(queries)
-      : await queryChroma(queries);
+    return await searchStories(queries);
   } catch (err) {
     console.error("Story lookup failed", err);
     return null;

@@ -67,7 +67,7 @@ All must be present in `.env.local`. See `.env.example` for the full list.
 - `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` — REST credentials of the Upstash database behind `REDIS_URL`; `@upstash/ratelimit` uses them to rate-limit `/api/v1`. When unset (or Upstash is down), requests aren't limited.
 - `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST` — optional; PostHog analytics and error tracking (see Analytics below). Unset means no analytics.
 - `POSTHOG_PERSONAL_API_KEY`, `POSTHOG_PROJECT_ID` — optional, build time only; production builds upload the source maps to PostHog error tracking with them (see Analytics below). Unset means no upload.
-- `NEXT_PUBLIC_PLANA_AI_ENABLED`, `OPENAI_API_KEY`, `CHROMA_API_KEY`, `CHROMA_TENANT_ID`, `CHROMA_DATABASE_NAME` — Plana AI feature. Chat provider keys are supplied through Plana's BYOK settings UI.
+- `NEXT_PUBLIC_PLANA_AI_ENABLED`, `UPSTASH_VECTOR_REST_URL`, `UPSTASH_VECTOR_REST_TOKEN` — Plana AI feature; the vector index holds the stories `search_story` and Plana look up. Chat provider keys are supplied through Plana's BYOK settings UI.
 
 ## Key Quirks
 

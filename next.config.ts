@@ -316,7 +316,6 @@ const nextConfig: NextConfig = {
   serverExternalPackages: [
     "@resvg/resvg-js",
     "@napi-rs/image",
-    "chromadb",
   ],
 
   async redirects() {
