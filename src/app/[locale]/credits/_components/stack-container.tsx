@@ -8,10 +8,10 @@ import PixiJSLogo from "@/app/[locale]/credits/_components/stack/pixi";
 import PlanetScaleLogo from "@/app/[locale]/credits/_components/stack/planetscale";
 import PostgreSQLLogo from "@/app/[locale]/credits/_components/stack/postgres";
 import PrismaLogo from "@/app/[locale]/credits/_components/stack/prisma";
+import RailwayLogo from "@/app/[locale]/credits/_components/stack/railway";
 import ShadcnUILogo from "@/app/[locale]/credits/_components/stack/shadcn";
 import SpineLogo from "@/app/[locale]/credits/_components/stack/spine";
 import TailwindCSSLogo from "@/app/[locale]/credits/_components/stack/tailwind";
-import VercelLogo from "@/app/[locale]/credits/_components/stack/vercel";
 
 type StackItem = {
   role: string;
@@ -44,9 +44,9 @@ export async function StackContainer() {
     },
     {
       role: t("static.credits.stack.hosting"),
-      name: "Vercel",
-      component: VercelLogo,
-      url: "https://vercel.com/",
+      name: "Railway",
+      component: RailwayLogo,
+      url: "https://railway.com?referralCode=joe",
     },
     {
       role: t("static.credits.stack.databaseProviderGameData"),
