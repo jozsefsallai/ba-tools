@@ -60,7 +60,7 @@ Always use these aliases. Never import from the raw generated paths.
 All must be present in `.env.local`. See `.env.example` for the full list.
 
 - `IMAGE_CDN_URL` — **required at startup/build**; Next.js config throws if missing. Use `https://aronabot.cdn.nimblebun.works` locally.
-- `DATABASE_URL` — PlanetScale Postgres connection string (used by both Next.js and Prisma config)
+- `DATABASE_URL` — PlanetScale Postgres connection string (used by both Next.js and Prisma config). Deployments use PgBouncer's port, `6432`: the database takes only 25 connections, about 10 of them PlanetScale's own, and the build's prerender workers open more than that on the direct port `5432`.
 - `NEXT_PUBLIC_CONVEX_URL`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `CLERK_JWT_ISSUER_DOMAIN`
 - `API_BRIDGE_SECRET` — must match the same variable on the Convex deployment; the public API (`/api/v1/me/*`) uses it to act for API key owners.
 - `TRIGGER_SECRET_KEY` — optional; lets the roadmap admin page start the `sync-upcoming-content` task ("Read game files"). A manual run cancels the task's pending maintenance checks.
@@ -132,14 +132,13 @@ Chat page in `src/app/[locale]/plana-ai/`, with its route at `POST /api/plana-ai
 
 ## Production Deployment
 
-`vercel-deploy.sh` runs `convex deploy --cmd 'pnpm run build'` (only when `VERCEL_ENV=production`). Convex deploy is bundled with the Next.js build on Vercel.
+The build command is `bash deploy.sh`, on Vercel and Railway alike: production builds (`VERCEL_ENV` or `RAILWAY_ENVIRONMENT_NAME` is `production`) run `convex deploy --cmd 'pnpm run build'`, so the Convex functions deploy with the site (needs `CONVEX_DEPLOY_KEY`); previews just build.
 
-Railway is being tried as a replacement: a Website service built by Railpack (`pnpm run build`, then `pnpm start`; Node from `engines`), behind Railway's CDN. Code reads the host's environment and commit through `src/lib/deployment.ts`, never `VERCEL_*`/`RAILWAY_*` directly; Railway's `production` environment counts as production (so its build uploads the OCR assets and needs the `R2_*` variables), any other as a preview. On Railway, `deploymentId` is the commit, for version skew protection. The service's settings that matter:
+Railway is being tried as a replacement: a Website service built by Railpack (`bash deploy.sh`, then `pnpm start`; Node from `engines`), behind Railway's CDN. Code reads the host's environment and commit through `src/lib/deployment.ts`, never `VERCEL_*`/`RAILWAY_*` directly; Railway's `production` environment counts as production (so its build uploads the OCR assets and needs the `R2_*` variables), any other as a preview. On Railway, `deploymentId` is the commit, for version skew protection. The service's settings that matter:
 
 - **HTML caching: Never.** The CDN's cache key is just the URL, so a cached English page would skip the locale cookie's redirect to `/ja/...`. Static assets and API responses with `Cache-Control` still cache.
 - **Healthcheck path** `/api/health`, and a draining time of about 60 seconds, so streaming Plana replies and their `after()` saves finish before the old deployment stops.
 - **`MALLOC_ARENA_MAX=2`**, which keeps glibc's allocator (sharp's image optimization, the native image libraries) from growing the memory, and Railway bills memory.
-- The build doesn't deploy Convex; while Vercel serves production, Vercel's build does. Moving over means building with `pnpm dlx convex deploy --cmd 'pnpm run build'` and a `CONVEX_DEPLOY_KEY`.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
