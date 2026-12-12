@@ -9,6 +9,7 @@ import {
   PHASE_PRODUCTION_BUILD,
 } from "next/constants";
 import createNextIntlPlugin from "next-intl/plugin";
+import { deploymentCommitSha } from "@/lib/deployment";
 import { ITEM_ICON_CATALOG_FORMAT } from "@/lib/inventory-scan/catalog-format";
 import { PVP_ICON_CATALOG_FORMAT } from "@/lib/pvp/icon-catalog-format";
 
@@ -25,7 +26,7 @@ const withSerwist = withSerwistInit({
   additionalPrecacheEntries: [
     {
       url: "/manifest.webmanifest",
-      revision: process.env.VERCEL_GIT_COMMIT_SHA ?? Date.now().toString(),
+      revision: deploymentCommitSha() ?? Date.now().toString(),
     },
   ],
   disable: process.env.NODE_ENV === "development",
@@ -98,7 +99,7 @@ function posthogSourceMaps() {
     host: process.env.NEXT_PUBLIC_POSTHOG_HOST,
     sourcemaps: {
       releaseName: "ba-tools",
-      releaseVersion: process.env.VERCEL_GIT_COMMIT_SHA,
+      releaseVersion: deploymentCommitSha(),
       deleteAfterUpload: true,
     },
   });
@@ -293,6 +294,8 @@ const nextConfig: NextConfig = {
   },
   // strict mode messes with the Spine renderer
   reactStrictMode: false,
+
+  deploymentId: process.env.RAILWAY_GIT_COMMIT_SHA,
 
   pageExtensions: [
     "js",

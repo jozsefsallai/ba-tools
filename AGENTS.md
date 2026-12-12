@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Joe's Blue Archive Tools (never "BA Tools" or "Blue Archive Tools" in user-facing text) — Next.js 16 (App Router) web app with Convex backend, Prisma read-only DB, Clerk auth, and Biome for linting/formatting. Deployed to Vercel.
+Joe's Blue Archive Tools (never "BA Tools" or "Blue Archive Tools" in user-facing text) — Next.js 16 (App Router) web app with Convex backend, Prisma read-only DB, Clerk auth, and Biome for linting/formatting. Deployed to Vercel (Railway is being tried; see Production Deployment).
 
 ## Commands
 
@@ -81,7 +81,7 @@ All must be present in `.env.local`. See `.env.example` for the full list.
 
 ## Analytics (PostHog)
 
-Started in `src/instrumentation-client.ts`, configured in `src/lib/analytics/posthog.client.ts` to match the privacy policy (https://nimblebun.works/en/privacy, section 12): events are never tied to the account (no `identify`, `person_profiles: "never"`), no session recordings, surveys or feature flags, no Plana AI autocapture, and Clerk/OAuth tokens are stripped from URLs. Exceptions are autocaptured for error tracking. Production builds with `POSTHOG_PERSONAL_API_KEY` and `POSTHOG_PROJECT_ID` upload the browser bundles' source maps there (`posthogSourceMaps` in `next.config.ts`; the release version is the Vercel commit) and then delete them, so they're never served. Server bundles get no source maps: only the browser reports errors, and mapping them too ran Vercel's build out of memory. Analytics are opt-in everywhere: every visitor gets a consent banner, and nothing is captured or stored until they allow it (no region checks, on purpose). Anyone can turn analytics off from the footer's "Analytics" link or the Preferences page (per browser). In development without `NEXT_PUBLIC_POSTHOG_KEY`, analytics are simulated: the banner and switch work against localStorage (`ba-analytics-simulated-consent`), `track()` logs `[analytics] …` to the console, and nothing is sent. Use a separate PostHog project if you need real events locally. Don't route PostHog through a first-party proxy: the policy says content blockers may block analytics. Product events go through `track()` (`posthog.client.ts`), typed by the catalog in `src/lib/analytics/events.ts`; fire them after the action succeeds, and never put user-written text or ids of the user's own items in properties. Every event is documented for users in `ANALYTICS.md`: update it with the catalog. If you change what's collected, check the policy still covers it.
+Started in `src/instrumentation-client.ts`, configured in `src/lib/analytics/posthog.client.ts` to match the privacy policy (https://nimblebun.works/en/privacy, section 12): events are never tied to the account (no `identify`, `person_profiles: "never"`), no session recordings, surveys or feature flags, no Plana AI autocapture, and Clerk/OAuth tokens are stripped from URLs. Exceptions are autocaptured for error tracking. Production builds with `POSTHOG_PERSONAL_API_KEY` and `POSTHOG_PROJECT_ID` upload the browser bundles' source maps there (`posthogSourceMaps` in `next.config.ts`; the release version is the deployed commit, `deploymentCommitSha()`) and then delete them, so they're never served. Server bundles get no source maps: only the browser reports errors, and mapping them too ran Vercel's build out of memory. Analytics are opt-in everywhere: every visitor gets a consent banner, and nothing is captured or stored until they allow it (no region checks, on purpose). Anyone can turn analytics off from the footer's "Analytics" link or the Preferences page (per browser). In development without `NEXT_PUBLIC_POSTHOG_KEY`, analytics are simulated: the banner and switch work against localStorage (`ba-analytics-simulated-consent`), `track()` logs `[analytics] …` to the console, and nothing is sent. Use a separate PostHog project if you need real events locally. Don't route PostHog through a first-party proxy: the policy says content blockers may block analytics. Product events go through `track()` (`posthog.client.ts`), typed by the catalog in `src/lib/analytics/events.ts`; fire them after the action succeeds, and never put user-written text or ids of the user's own items in properties. Every event is documented for users in `ANALYTICS.md`: update it with the catalog. If you change what's collected, check the policy still covers it.
 
 ## Translations (Crowdin)
 
@@ -133,6 +133,13 @@ Chat page in `src/app/[locale]/plana-ai/`, with its route at `POST /api/plana-ai
 ## Production Deployment
 
 `vercel-deploy.sh` runs `convex deploy --cmd 'pnpm run build'` (only when `VERCEL_ENV=production`). Convex deploy is bundled with the Next.js build on Vercel.
+
+Railway is being tried as a replacement: a Website service built by Railpack (`pnpm run build`, then `pnpm start`; Node from `engines`), behind Railway's CDN. Code reads the host's environment and commit through `src/lib/deployment.ts`, never `VERCEL_*`/`RAILWAY_*` directly; Railway's `production` environment counts as production (so its build uploads the OCR assets and needs the `R2_*` variables), any other as a preview. On Railway, `deploymentId` is the commit, for version skew protection. The service's settings that matter:
+
+- **HTML caching: Never.** The CDN's cache key is just the URL, so a cached English page would skip the locale cookie's redirect to `/ja/...`. Static assets and API responses with `Cache-Control` still cache.
+- **Healthcheck path** `/api/health`, and a draining time of about 60 seconds, so streaming Plana replies and their `after()` saves finish before the old deployment stops.
+- **`MALLOC_ARENA_MAX=2`**, which keeps glibc's allocator (sharp's image optimization, the native image libraries) from growing the memory, and Railway bills memory.
+- The build doesn't deploy Convex; while Vercel serves production, Vercel's build does. Moving over means building with `pnpm dlx convex deploy --cmd 'pnpm run build'` and a `CONVEX_DEPLOY_KEY`.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

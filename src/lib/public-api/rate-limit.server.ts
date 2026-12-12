@@ -3,6 +3,7 @@ import "server-only";
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 import type { NextRequest } from "next/server";
+import { deploymentEnvironment } from "@/lib/deployment";
 
 export const RATE_LIMITS = {
   /** Public endpoints, and requests with a missing or invalid key, per IP. */
@@ -25,7 +26,7 @@ export type RateLimitState = {
   reset: number;
 };
 
-const environment = process.env.VERCEL_ENV ?? "development";
+const environment = deploymentEnvironment() ?? "development";
 
 const limiters: Partial<Record<RateLimitTier, Ratelimit>> = {};
 

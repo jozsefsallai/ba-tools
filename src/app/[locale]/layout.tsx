@@ -19,6 +19,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { routing } from "@/i18n/routing";
 import { getSkillCardVariants } from "@/lib/data/student-skills.server";
 import { getCachedStudents } from "@/lib/data/students.server";
+import { deploymentCommitSha } from "@/lib/deployment";
 import { getCardMetadata, SITE_ORIGIN } from "@/lib/og-metadata.server";
 
 import "../globals.css";
@@ -107,9 +108,7 @@ export default async function LocaleLayout({
                   >
                     <UserPreferencesProvider>
                       <AppShell
-                        commitHash={
-                          process.env.VERCEL_GIT_COMMIT_SHA ?? "development"
-                        }
+                        commitHash={deploymentCommitSha() ?? "development"}
                       >
                         {children}
                       </AppShell>

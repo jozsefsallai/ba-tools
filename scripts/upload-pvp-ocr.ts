@@ -11,6 +11,7 @@ import {
   S3Client,
   S3ServiceException,
 } from "@aws-sdk/client-s3";
+import { deploymentEnvironment } from "@/lib/deployment";
 import {
   ITEM_ICON_CATALOG_FORMAT,
   type ItemIconCatalog,
@@ -29,8 +30,9 @@ import config from "@/lib/pvp/ocr-assets.json";
 
 // Only production deployments publish to the bucket; previews have no R2
 // credentials and reuse the assets production already uploaded
-if (process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "production") {
-  console.log(`Skipping OCR asset upload for ${process.env.VERCEL_ENV} build`);
+const environment = deploymentEnvironment();
+if (environment && environment !== "production") {
+  console.log(`Skipping OCR asset upload for ${environment} build`);
   process.exit(0);
 }
 
