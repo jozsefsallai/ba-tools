@@ -3,9 +3,12 @@
 import { format } from "date-fns";
 import { XIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { type PropsWithChildren, useMemo, useRef, useState } from "react";
+import { type PropsWithChildren, useId, useState } from "react";
 import { toast } from "sonner";
-import { createAdminBanner } from "@/app/[locale]/admin/(content)/banners/_lib/api";
+import {
+  createAdminBanner,
+  updateAdminBanner,
+} from "@/app/[locale]/admin/(content)/banners/_lib/api";
 import type { AdminBanner } from "@/app/[locale]/admin/(content)/banners/types";
 import { StudentPicker } from "@/components/common/student-picker";
 import { Button } from "@/components/ui/button";
@@ -21,85 +24,96 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { bannerGroupKey } from "@/lib/admin/game-banner-dates";
+import { calendarDateFromBannerTimestamp } from "@/lib/admin/game-banner-dates";
 import type { LayoutStudent } from "@/lib/data/layout-students";
 
-export type BannerGroupOption = {
-  key: string;
+type BannerDialogProps = PropsWithChildren<{
   startDate: string;
   endDate: string;
-};
-
-export type NewBannerDialogProps = PropsWithChildren<{
-  groups: BannerGroupOption[];
-  onCreated: (banner: AdminBanner) => void;
+  banner?: AdminBanner;
+  onSaved: (banner: AdminBanner) => void;
 }>;
 
-export function NewBannerDialog({
-  groups,
-  onCreated,
+export function BannerDialog({
+  startDate,
+  endDate,
+  banner,
+  onSaved,
   children,
-}: NewBannerDialogProps) {
+}: BannerDialogProps) {
   const t = useTranslations();
-  const closeRef = useRef<HTMLButtonElement>(null);
 
-  const [groupKey, setGroupKey] = useState(groups[0]?.key ?? "");
+  const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [freePulls, setFreePulls] = useState(0);
   const [isSelectablePickup, setIsSelectablePickup] = useState(false);
   const [pickupStudents, setPickupStudents] = useState<LayoutStudent[]>([]);
   const [saving, setSaving] = useState(false);
 
-  const selectedGroup = useMemo(
-    () => groups.find((group) => group.key === groupKey) ?? groups[0],
-    [
-      groupKey,
-      groups,
-    ],
-  );
+  const id = useId();
 
-  async function handleCreate() {
-    if (!selectedGroup) {
-      toast.error(t("tools.admin.banners.toasts.noGroup"));
+  function handleOpenChange(next: boolean) {
+    if (saving) {
       return;
     }
 
+    if (next) {
+      setName(banner?.name ?? "");
+      setFreePulls(banner?.freePulls ?? 0);
+      setIsSelectablePickup(banner?.isSelectablePickup ?? false);
+      setPickupStudents(banner?.pickupStudents ?? []);
+    }
+
+    setOpen(next);
+  }
+
+  async function handleSave() {
     if (pickupStudents.length === 0) {
       toast.error(t("tools.admin.banners.toasts.needStudents"));
       return;
     }
 
     setSaving(true);
+
     try {
-      const banner = await createAdminBanner({
+      const fields = {
         name: name.trim() || null,
-        startDate: selectedGroup.startDate,
-        endDate: selectedGroup.endDate,
         freePulls,
         isSelectablePickup,
         pickupStudentIds: pickupStudents.map((student) => student.id),
-      });
-      onCreated(banner);
-      setName("");
-      setFreePulls(0);
-      setIsSelectablePickup(false);
-      setPickupStudents([]);
-      closeRef.current?.click();
-      toast.success(t("tools.admin.banners.toasts.createSuccess"));
+      };
+
+      const saved = banner
+        ? await updateAdminBanner(banner.id, fields)
+        : await createAdminBanner({
+            ...fields,
+            startDate,
+            endDate,
+          });
+
+      onSaved(saved);
+
+      setOpen(false);
+
+      toast.success(
+        t(
+          banner
+            ? "tools.admin.banners.toasts.saveSuccess"
+            : "tools.admin.banners.toasts.createSuccess",
+        ),
+      );
     } catch (err) {
       console.error(err);
+
       toast.error(
         err instanceof Error
           ? err.message
-          : t("tools.admin.banners.toasts.createFail"),
+          : t(
+              banner
+                ? "tools.admin.banners.toasts.saveFail"
+                : "tools.admin.banners.toasts.createFail",
+            ),
       );
     } finally {
       setSaving(false);
@@ -107,46 +121,33 @@ export function NewBannerDialog({
   }
 
   return (
-    <Dialog>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>{children}</DialogTrigger>
 
       <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{t("tools.admin.banners.newBanner.title")}</DialogTitle>
+          <DialogTitle>
+            {t(
+              banner
+                ? "tools.admin.banners.editBanner"
+                : "tools.admin.banners.newBanner.title",
+            )}
+          </DialogTitle>
+
           <DialogDescription>
-            {t("tools.admin.banners.newBanner.description")}
+            {format(calendarDateFromBannerTimestamp(startDate), "MMM d, yyyy")}{" "}
+            – {format(calendarDateFromBannerTimestamp(endDate), "MMM d, yyyy")}
           </DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-1">
-            <Label>{t("tools.admin.banners.fields.dateRange")}</Label>
-            <Select
-              value={selectedGroup?.key ?? ""}
-              onValueChange={setGroupKey}
-              disabled={groups.length === 0}
-            >
-              <SelectTrigger>
-                <SelectValue
-                  placeholder={t(
-                    "tools.admin.banners.fields.dateRangePlaceholder",
-                  )}
-                />
-              </SelectTrigger>
-              <SelectContent>
-                {groups.map((group) => (
-                  <SelectItem key={group.key} value={group.key}>
-                    {format(new Date(group.startDate), "MMM d, yyyy")} -{" "}
-                    {format(new Date(group.endDate), "MMM d, yyyy")}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+            <Label htmlFor={`${id}-name`}>
+              {t("tools.admin.banners.fields.name")}
+            </Label>
 
-          <div className="flex flex-col gap-1">
-            <Label>{t("tools.admin.banners.fields.name")}</Label>
             <Input
+              id={`${id}-name`}
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={t("tools.admin.banners.fields.namePlaceholder")}
@@ -154,8 +155,12 @@ export function NewBannerDialog({
           </div>
 
           <div className="flex flex-col gap-1">
-            <Label>{t("tools.admin.banners.fields.freePulls")}</Label>
+            <Label htmlFor={`${id}-freePulls`}>
+              {t("tools.admin.banners.fields.freePulls")}
+            </Label>
+
             <Input
+              id={`${id}-freePulls`}
               type="number"
               min={0}
               value={freePulls}
@@ -166,11 +171,12 @@ export function NewBannerDialog({
           </div>
 
           <div className="flex items-center justify-between gap-4">
-            <Label htmlFor="new-selectable-pickup">
+            <Label htmlFor={id}>
               {t("tools.admin.banners.fields.selectablePickup")}
             </Label>
+
             <Switch
-              id="new-selectable-pickup"
+              id={id}
               checked={isSelectablePickup}
               onCheckedChange={setIsSelectablePickup}
             />
@@ -204,6 +210,7 @@ export function NewBannerDialog({
                   if (prev.some((s) => s.id === student.id)) {
                     return prev;
                   }
+
                   return [
                     ...prev,
                     student,
@@ -219,10 +226,18 @@ export function NewBannerDialog({
         </div>
 
         <DialogFooter>
-          <DialogClose ref={closeRef} />
-          <Button type="button" onClick={handleCreate} disabled={saving}>
-            {t("tools.admin.banners.newBanner.create")}
+          <Button
+            type="button"
+            onClick={handleSave}
+            disabled={saving || !pickupStudents.length}
+          >
+            {t(
+              banner
+                ? "tools.admin.banners.save"
+                : "tools.admin.banners.newBanner.create",
+            )}
           </Button>
+
           <DialogClose asChild>
             <Button type="button" variant="outline" disabled={saving}>
               {t("common.dialogs.confirm.cancel")}
@@ -232,29 +247,4 @@ export function NewBannerDialog({
       </DialogContent>
     </Dialog>
   );
-}
-
-export function groupOptionsFromEntries(
-  entries: Array<{
-    startDate: string;
-    endDate: string;
-  }>,
-): BannerGroupOption[] {
-  const seen = new Set<string>();
-  const options: BannerGroupOption[] = [];
-
-  for (const entry of entries) {
-    const key = bannerGroupKey(entry.startDate, entry.endDate);
-    if (seen.has(key)) {
-      continue;
-    }
-    seen.add(key);
-    options.push({
-      key,
-      startDate: entry.startDate,
-      endDate: entry.endDate,
-    });
-  }
-
-  return options;
 }

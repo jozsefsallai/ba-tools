@@ -15,6 +15,8 @@ export type DatePickerButtonProps = {
   value: Date;
   onChange: (date: Date) => void;
   disabled?: boolean;
+  after?: Date;
+  label?: string;
   id?: string;
   className?: string;
 };
@@ -23,6 +25,8 @@ export function DatePickerButton({
   value,
   onChange,
   disabled,
+  after,
+  label,
   id,
   className,
 }: DatePickerButtonProps) {
@@ -34,7 +38,9 @@ export function DatePickerButton({
         <Button
           variant="outline"
           size="sm"
+          type="button"
           id={id}
+          aria-label={label && `${label}, ${format(value, "MMM d, yyyy")}`}
           disabled={disabled}
           className={className}
         >
@@ -46,7 +52,15 @@ export function DatePickerButton({
       <PopoverContent className="w-auto overflow-hidden p-0" align="start">
         <Calendar
           mode="single"
+          defaultMonth={value}
           selected={value}
+          disabled={
+            after
+              ? {
+                  before: after,
+                }
+              : undefined
+          }
           captionLayout="dropdown"
           onSelect={(date) => {
             if (date) {

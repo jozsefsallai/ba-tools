@@ -14,10 +14,6 @@ import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { AdminBannerGroup } from "@/app/[locale]/admin/(content)/banners/_components/admin-banner-group";
-import {
-  groupOptionsFromEntries,
-  NewBannerDialog,
-} from "@/app/[locale]/admin/(content)/banners/_components/new-banner-dialog";
 import { NewDateRangeDialog } from "@/app/[locale]/admin/(content)/banners/_components/new-date-range-dialog";
 import { OffsetBannersDialog } from "@/app/[locale]/admin/(content)/banners/_components/offset-banners-dialog";
 import { updateAdminBanner } from "@/app/[locale]/admin/(content)/banners/_lib/api";
@@ -97,19 +93,10 @@ export function AdminBannersView({ initialBanners }: AdminBannersViewProps) {
     emptyGroups,
   ]);
 
-  const groupOptions = useMemo(
-    () =>
-      groupOptionsFromEntries([
-        ...banners,
-        ...emptyGroups.map((g) => ({
-          startDate: g.startDate,
-          endDate: g.endDate,
-        })),
-      ]),
-    [
-      banners,
-      emptyGroups,
-    ],
+  const latestEnd = groups.reduce<string | undefined>(
+    (latest, group) =>
+      !latest || group.endDate > latest ? group.endDate : latest,
+    undefined,
   );
 
   function handleBannerUpdated(updated: AdminBanner) {
@@ -143,11 +130,7 @@ export function AdminBannersView({ initialBanners }: AdminBannersViewProps) {
 
   function handleAddDateRange(startDate: string, endDate: string) {
     const key = bannerGroupKey(startDate, endDate);
-    const exists =
-      groups.some((group) => group.key === key) ||
-      emptyGroups.some((group) => group.key === key);
-
-    if (exists) {
+    if (groups.some((group) => group.key === key)) {
       toast.error(t("tools.admin.banners.toasts.groupExists"));
       return;
     }
@@ -161,6 +144,7 @@ export function AdminBannersView({ initialBanners }: AdminBannersViewProps) {
       },
     ]);
     toast.success(t("tools.admin.banners.toasts.groupCreateSuccess"));
+    return key;
   }
 
   function handleGroupDatesUpdated(
@@ -330,7 +314,6 @@ export function AdminBannersView({ initialBanners }: AdminBannersViewProps) {
     setBanners((prev) =>
       prev.map((item) => (item.id === banner.id ? optimistic : item)),
     );
-    setEmptyGroups((prev) => prev.filter((group) => group.key !== targetKey));
 
     try {
       const updated = await updateAdminBanner(banner.id, {
@@ -353,9 +336,9 @@ export function AdminBannersView({ initialBanners }: AdminBannersViewProps) {
   }
 
   return (
-    <div className="flex flex-col gap-10">
+    <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex flex-col gap-2">
             <h1 className="text-xl font-bold">
               {t("tools.admin.banners.title")}
@@ -365,7 +348,7 @@ export function AdminBannersView({ initialBanners }: AdminBannersViewProps) {
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex shrink-0 flex-wrap gap-2">
             <OffsetBannersDialog onOffset={handleOffset}>
               <Button type="button" variant="outline">
                 <CalendarClockIcon className="size-4" />
@@ -373,22 +356,15 @@ export function AdminBannersView({ initialBanners }: AdminBannersViewProps) {
               </Button>
             </OffsetBannersDialog>
 
-            <NewDateRangeDialog onCreate={handleAddDateRange}>
-              <Button type="button" variant="outline">
+            <NewDateRangeDialog
+              latestEnd={latestEnd}
+              onCreate={handleAddDateRange}
+            >
+              <Button type="button">
                 <PlusIcon className="size-4" />
                 {t("tools.admin.banners.addDateRange")}
               </Button>
             </NewDateRangeDialog>
-
-            <NewBannerDialog
-              groups={groupOptions}
-              onCreated={handleBannerCreated}
-            >
-              <Button type="button" disabled={groupOptions.length === 0}>
-                <PlusIcon className="size-4" />
-                {t("tools.admin.banners.addBanner")}
-              </Button>
-            </NewBannerDialog>
           </div>
         </div>
       </div>
@@ -399,6 +375,7 @@ export function AdminBannersView({ initialBanners }: AdminBannersViewProps) {
         sensors={sensors}
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
+        onDragCancel={() => setActiveBanner(null)}
       >
         <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-6">
           {groups.map((group) => (
@@ -408,7 +385,7 @@ export function AdminBannersView({ initialBanners }: AdminBannersViewProps) {
               startDate={group.startDate}
               endDate={group.endDate}
               banners={group.banners}
-              isEmptyLocal={emptyGroups.some((item) => item.key === group.key)}
+              onBannerCreated={handleBannerCreated}
               onBannerUpdated={handleBannerUpdated}
               onBannerDeleted={handleBannerDeleted}
               onGroupDatesUpdated={handleGroupDatesUpdated}

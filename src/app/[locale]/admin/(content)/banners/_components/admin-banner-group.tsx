@@ -1,22 +1,18 @@
 "use client";
 
 import { useDroppable } from "@dnd-kit/core";
-import { Trash2Icon } from "lucide-react";
+import { addDays } from "date-fns";
+import { PlusIcon, Trash2Icon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
 import { AdminBannerItem } from "@/app/[locale]/admin/(content)/banners/_components/admin-banner-item";
+import { BannerDialog } from "@/app/[locale]/admin/(content)/banners/_components/banner-dialog";
 import { DatePickerButton } from "@/app/[locale]/admin/(content)/banners/_components/date-picker-button";
 import { updateAdminBannerGroup } from "@/app/[locale]/admin/(content)/banners/_lib/api";
 import type { AdminBanner } from "@/app/[locale]/admin/(content)/banners/types";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   calendarDateFromBannerTimestamp,
   toBannerEndFromCalendar,
@@ -29,7 +25,7 @@ export type AdminBannerGroupProps = {
   startDate: string;
   endDate: string;
   banners: AdminBanner[];
-  isEmptyLocal?: boolean;
+  onBannerCreated: (banner: AdminBanner) => void;
   onBannerUpdated: (banner: AdminBanner) => void;
   onBannerDeleted: (id: string) => void;
   onGroupDatesUpdated: (
@@ -45,7 +41,7 @@ export function AdminBannerGroup({
   startDate,
   endDate,
   banners,
-  isEmptyLocal,
+  onBannerCreated,
   onBannerUpdated,
   onBannerDeleted,
   onGroupDatesUpdated,
@@ -111,7 +107,7 @@ export function AdminBannerGroup({
       return;
     }
 
-    if (isEmptyLocal || banners.length === 0) {
+    if (banners.length === 0) {
       onGroupDatesUpdated(
         groupKey,
         newStart.toISOString(),
@@ -145,103 +141,117 @@ export function AdminBannerGroup({
   return (
     <div ref={setNodeRef} className="h-full">
       <Card
-        className={cn("bg-card/60 transition-shadow h-full", {
-          "ring-4 ring-yellow-400/40": isCurrent,
-          "ring-4 ring-primary/40": isOver,
+        className={cn("bg-card/60 transition-shadow h-full gap-4 py-4", {
+          "ring-4 ring-yellow-400/40": isCurrent && !isOver,
+          "ring-4 ring-primary/60 bg-primary/5": isOver,
         })}
       >
-        <CardHeader>
-          <CardTitle className="flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <div className="flex items-center gap-2 flex-wrap">
-                <DatePickerButton
-                  value={calendarDateFromBannerTimestamp(startDate)}
-                  disabled={savingDates}
-                  onChange={(date) =>
-                    applyDateChange(
-                      date,
-                      calendarDateFromBannerTimestamp(endDate),
-                    )
-                  }
-                />
-                <span className="text-muted-foreground">-</span>
-                <DatePickerButton
-                  value={calendarDateFromBannerTimestamp(endDate)}
-                  disabled={savingDates}
-                  onChange={(date) =>
-                    applyDateChange(
-                      calendarDateFromBannerTimestamp(startDate),
-                      date,
-                    )
-                  }
-                />
-              </div>
+        <CardHeader className="px-4">
+          <CardTitle className="flex flex-col gap-2">
+            <div className="flex items-center gap-1 text-sm">
+              <DatePickerButton
+                className="flex-1 has-[>svg]:px-1 gap-1 text-xs @[18rem]/card-header:text-sm"
+                label={t("tools.admin.banners.fields.startDate")}
+                value={calendarDateFromBannerTimestamp(startDate)}
+                disabled={savingDates}
+                onChange={(date) =>
+                  applyDateChange(date, addDays(date, durationDays))
+                }
+              />
 
-              <div className="text-sm text-muted-foreground">
-                {distanceDays}
-              </div>
+              <span className="text-muted-foreground">–</span>
+
+              <DatePickerButton
+                className="flex-1 has-[>svg]:px-1 gap-1 text-xs @[18rem]/card-header:text-sm"
+                label={t("tools.admin.banners.fields.endDate")}
+                after={addDays(calendarDateFromBannerTimestamp(startDate), 1)}
+                value={calendarDateFromBannerTimestamp(endDate)}
+                disabled={savingDates}
+                onChange={(date) =>
+                  applyDateChange(
+                    calendarDateFromBannerTimestamp(startDate),
+                    date,
+                  )
+                }
+              />
             </div>
 
-            {(isEmptyLocal || banners.length === 0) && (
-              <div className="flex justify-end">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => onRemoveEmptyGroup(groupKey)}
-                >
-                  <Trash2Icon className="size-4" />
-                  {t("tools.admin.banners.removeEmptyGroup")}
-                </Button>
-              </div>
-            )}
+            <div className="flex flex-wrap justify-between gap-1 text-xs font-normal text-muted-foreground">
+              {isCurrent ? (
+                <span className="font-bold text-yellow-700 dark:text-yellow-400">
+                  {t(
+                    banners.length === 1
+                      ? "static.banners.group.currentBanner"
+                      : "static.banners.group.currentBanners",
+                  )}
+                </span>
+              ) : (
+                <span>{distanceDays}</span>
+              )}
+
+              <span>
+                {t(
+                  banners.length === 1
+                    ? "static.banners.group.bannerLasts"
+                    : "static.banners.group.bannersLast",
+                )}{" "}
+                {forDaysRich}
+              </span>
+            </div>
           </CardTitle>
         </CardHeader>
 
-        <CardContent className="flex-1">
-          <div className="flex flex-col gap-2 min-h-16">
-            {banners.length === 0 && (
-              <div className="text-sm text-muted-foreground text-center py-4 border border-dashed rounded-md">
-                {t("tools.admin.banners.emptyGroup")}
-              </div>
-            )}
+        <CardContent className="flex flex-col gap-3 px-4">
+          {[
+            ...banners,
+          ]
+            .sort(
+              (a, b) =>
+                new Date(a.createdAt).getTime() -
+                new Date(b.createdAt).getTime(),
+            )
+            .map((banner) => (
+              <AdminBannerItem
+                key={banner.id}
+                banner={banner}
+                onUpdated={onBannerUpdated}
+                onDeleted={onBannerDeleted}
+              />
+            ))}
 
-            {[
-              ...banners,
-            ]
-              .sort(
-                (a, b) =>
-                  new Date(a.createdAt).getTime() -
-                  new Date(b.createdAt).getTime(),
-              )
-              .map((banner) => (
-                <AdminBannerItem
-                  key={banner.id}
-                  banner={banner}
-                  onUpdated={onBannerUpdated}
-                  onDeleted={onBannerDeleted}
-                />
-              ))}
-          </div>
-        </CardContent>
+          <BannerDialog
+            startDate={startDate}
+            endDate={endDate}
+            onSaved={onBannerCreated}
+          >
+            <Button
+              type="button"
+              id={`add-banner-${groupKey}`}
+              disabled={savingDates}
+              variant="outline"
+              className="w-full border-dashed text-foreground hover:border-foreground/50 focus:ring-2 focus:ring-foreground/60"
+            >
+              <PlusIcon />
+              {t("tools.admin.banners.addBanner")}
+            </Button>
+          </BannerDialog>
 
-        <CardFooter className="flex-col md:flex-row text-sm text-muted-foreground justify-between">
-          {isCurrent && (
-            <div className="text-yellow-400 font-bold">
-              {banners.length === 1
-                ? t("static.banners.group.currentBanner")
-                : t("static.banners.group.currentBanners")}
+          {banners.length === 0 && (
+            <div className="flex flex-col gap-2 items-center text-center text-sm text-muted-foreground">
+              {t("tools.admin.banners.emptyGroup")}
+
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => onRemoveEmptyGroup(groupKey)}
+              >
+                <Trash2Icon />
+                {t("tools.admin.banners.removeEmptyGroup")}
+              </Button>
             </div>
           )}
-          {!isCurrent && <div />}
-
-          <div>
-            {banners.length === 1
-              ? t("static.banners.group.bannerLasts")
-              : t("static.banners.group.bannersLast")}{" "}
-            {forDaysRich}
-          </div>
-        </CardFooter>
+        </CardContent>
       </Card>
     </div>
   );

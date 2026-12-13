@@ -2766,7 +2766,7 @@
       },
       "dragHandle": "Drag banner",
       "empty": "No upcoming banners. Add a date range, then create a banner.",
-      "emptyGroup": "Drop a banner here, or create one for this date range.",
+      "emptyGroup": "Or drop a banner here. Empty ranges disappear when you leave this page.",
       "removeEmptyGroup": "Remove",
       "fields": {
         "name": "Name",
@@ -2785,9 +2785,12 @@
       },
       "newDateRange": {
         "title": "Add date range",
-        "description": "Create an empty date range box. You can drag banners into it or create a new banner for it.",
+        "description": "Moving the start date keeps the same duration. Add or drag a banner into the range to save it.",
         "create": "Create"
       },
+      "showAllStudents": "Show all {count} students",
+      "showFewerStudents": "Show fewer students",
+      "editBanner": "Edit banner",
       "newBanner": {
         "title": "Add banner",
         "description": "Create a new banner in an existing date range.",
