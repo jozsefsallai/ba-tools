@@ -49,6 +49,7 @@ export type StudentItem = {
 
 export type EditableConfig = {
   selectedItemId: string | null;
+  rowStudentIds: ReadonlySet<string>;
   onItemSelected: (itemId: string | null) => void;
   setStrikers: React.Dispatch<SetStateAction<StudentItem[]>>;
   setSpecials: React.Dispatch<SetStateAction<StudentItem[]>>;
@@ -58,6 +59,7 @@ export type EditableConfig = {
     itemId: string,
     data: Partial<Omit<StudentItem, "student" | "id">>,
   ) => void;
+  onWantsToSwapStudent: (itemId: string, student: Student) => void;
 };
 
 export type FormationPreviewProps = {
@@ -229,8 +231,14 @@ function SortableGroup({
     setActiveDragId(null);
   }, []);
 
-  const { selectedItemId, onItemSelected, onWantsToRemove, onWantsToUpdate } =
-    editableConfig;
+  const {
+    selectedItemId,
+    rowStudentIds,
+    onItemSelected,
+    onWantsToRemove,
+    onWantsToUpdate,
+    onWantsToSwapStudent,
+  } = editableConfig;
 
   return (
     <DndContext
@@ -259,6 +267,8 @@ function SortableGroup({
                   item={entry}
                   onWantsToRemove={onWantsToRemove}
                   onWantsToUpdate={onWantsToUpdate}
+                  onWantsToSwapStudent={onWantsToSwapStudent}
+                  rowStudentIds={rowStudentIds}
                   disableStarter={disableStarter}
                 />
               }

@@ -19,57 +19,94 @@ export type EchelonData = {
   specials: EchelonItem[];
 };
 
-function findStudent(
-  students: LayoutStudent[],
-  input: string,
-): LayoutStudent | null {
-  const scores = new Map<string, number>();
+const TIE_EPSILON = 0.001;
 
-  const normalizedInput = input.toLowerCase().trim().replaceAll(".", "");
-
-  return (
-    students
-      .filter((student) => {
-        const score = commandScore(
-          student.name,
-          normalizedInput,
-          student.searchTags,
-        );
-
-        if (score > 0.15) {
-          scores.set(student.id, score);
-          return true;
-        }
-
-        return false;
-      })
-      .sort((a, b) => {
-        const scoreA = scores.get(a.id) ?? 0;
-        const scoreB = scores.get(b.id) ?? 0;
-
-        if (scoreA === scoreB) {
-          return a.name.localeCompare(b.name);
-        }
-
-        return scoreB - scoreA;
-      })[0] || null
-  );
+function normalizeName(value: string) {
+  return value.toLowerCase().trim().replaceAll(".", "");
 }
 
-export function parseEchelon(
+function findStudentCandidates(
+  students: LayoutStudent[],
+  input: string,
+): LayoutStudent[] {
+  const scores = new Map<string, number>();
+
+  const normalizedInput = normalizeName(input);
+
+  const matches = students
+    .filter((student) => {
+      const score = commandScore(
+        student.name,
+        normalizedInput,
+        student.searchTags,
+      );
+
+      if (score > 0.15) {
+        scores.set(student.id, score);
+        return true;
+      }
+
+      return false;
+    })
+    .sort((a, b) => {
+      const scoreA = scores.get(a.id) ?? 0;
+      const scoreB = scores.get(b.id) ?? 0;
+
+      if (scoreA === scoreB) {
+        return a.name.localeCompare(b.name);
+      }
+
+      return scoreB - scoreA;
+    });
+
+  if (matches.length === 0) {
+    return [];
+  }
+
+  const topScore = scores.get(matches[0].id) ?? 0;
+  const tied = matches.filter(
+    (student) => topScore - (scores.get(student.id) ?? 0) < TIE_EPSILON,
+  );
+
+  if (tied.length === 1) {
+    return tied;
+  }
+
+  const exact = tied.filter(
+    (student) =>
+      normalizeName(student.name) === normalizedInput ||
+      student.searchTags.some((tag) => normalizeName(tag) === normalizedInput),
+  );
+
+  if (exact.length === 1) {
+    return exact;
+  }
+
+  return tied;
+}
+
+export type EchelonBlock = "strikers" | "specials";
+
+export type ParsedEchelonLine = {
+  block: EchelonBlock;
+  input: string;
+  item: EchelonItem;
+  candidates: LayoutStudent[];
+};
+
+export function parseEchelonLines(
   students: LayoutStudent[],
   raw: string,
-): EchelonData {
-  const data: EchelonData = {
-    strikers: [],
-    specials: [],
-  };
+): ParsedEchelonLine[] {
+  const lines: ParsedEchelonLine[] = [];
 
   const [strikerBlock, specialBlock] = raw.split(/\n-{2,}\n/);
 
-  function parseStudentLine(l: string): EchelonItem {
+  function parseStudentLine(
+    l: string,
+  ): Omit<ParsedEchelonLine, "block"> | null {
     let line = l.trim();
-    if (!l) {
+    if (!line) {
       return null;
     }
 
@@ -102,18 +139,21 @@ export function parseEchelon(
     }
 
     // Student
-    const student = findStudent(students, namePart);
-    if (!student) {
-      return null;
+    const candidates = findStudentCandidates(students, namePart);
+    if (candidates.length === 0) {
+      return {
+        input: namePart,
+        item: null,
+        candidates,
+      };
     }
 
     const studentItem: EchelonStudentItem = {
-      student,
+      student: candidates[0],
       starter,
       starterOrder,
       borrowed,
     };
-
     // Level
     const levelMatch = line.match(/^(?:lv|LV)\s*\.?\s*(\d+)/i);
     if (levelMatch) {
@@ -161,30 +201,83 @@ export function parseEchelon(
       line = line.substring(ueMatch[0].length).trim();
     }
 
-    return studentItem;
+    return {
+      input: namePart,
+      item: studentItem,
+      candidates,
+    };
   }
 
-  for (const line of strikerBlock.split("\n")) {
-    const echelonItem = parseStudentLine(line);
+  const blocks: [
+    EchelonBlock,
+    string | undefined,
+  ][] = [
+    [
+      "strikers",
+      strikerBlock,
+    ],
+    [
+      "specials",
+      specialBlock,
+    ],
+  ];
 
-    if (echelonItem?.student.combatClass === "Support") {
-      data.specials.push(echelonItem);
-    } else {
-      data.strikers.push(echelonItem);
+  for (const [block, text] of blocks) {
+    if (!text) {
+      continue;
+    }
+
+    for (const line of text.split("\n")) {
+      const parsed = parseStudentLine(line);
+      lines.push({
+        block,
+        input: parsed?.input ?? "",
+        item: parsed?.item ?? null,
+        candidates: parsed?.candidates ?? [],
+      });
     }
   }
 
-  if (specialBlock) {
-    for (const line of specialBlock.split("\n")) {
-      const echelonItem = parseStudentLine(line);
+  return lines;
+}
 
-      if (echelonItem?.student.combatClass === "Main") {
-        data.strikers.push(echelonItem);
-      } else {
-        data.specials.push(echelonItem);
-      }
-    }
-  }
+export function assembleEchelon(
+  lines: ParsedEchelonLine[],
+  choices: ReadonlyMap<number, LayoutStudent> = new Map(),
+): EchelonData {
+  const data: EchelonData = {
+    strikers: [],
+    specials: [],
+  };
+
+  lines.forEach((line, index) => {
+    const chosen = choices.get(index);
+    const item: EchelonItem =
+      line.item && chosen
+        ? {
+            ...line.item,
+            student: chosen,
+          }
+        : line.item;
+
+    const block: EchelonBlock =
+      line.block === "strikers"
+        ? item?.student.combatClass === "Support"
+          ? "specials"
+          : "strikers"
+        : item?.student.combatClass === "Main"
+          ? "strikers"
+          : "specials";
+
+    data[block].push(item);
+  });
 
   return data;
+}
+
+export function parseEchelon(
+  students: LayoutStudent[],
+  raw: string,
+): EchelonData {
+  return assembleEchelon(parseEchelonLines(students, raw));
 }

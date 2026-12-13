@@ -678,6 +678,7 @@
     "emptySpecial": "空のスペシャル",
     "bulkImport": "一括インポート",
     "starter": "開始スキル",
+    "mode": "モード",
     "formationType": "編成タイプ",
     "formationTypeAuto": "自動 ({detected})",
     "formationType_normal": "通常",
@@ -735,7 +736,10 @@
     },
     "parseDialog": {
       "title": "編成データを読み込む (BETA)",
-      "description": "以下に編成データを入力してね。"
+      "description": "以下に編成データを入力してね。",
+      "pickTitle": "どの生徒のこと？",
+      "pickDescription": "この名前に当てはまる生徒が複数いるよ。それぞれ、どの生徒のことか選んでね。",
+      "back": "戻る"
     },
     "myFormations": {
       "title": "マイ編成",

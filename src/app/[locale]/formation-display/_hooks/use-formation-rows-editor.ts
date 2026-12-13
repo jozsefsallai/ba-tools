@@ -146,6 +146,45 @@ export function useFormationRowsEditor({
     ],
   );
 
+  const swapStudent = useCallback(
+    (itemId: string, student: Student) => {
+      setRows((prev) =>
+        prev.map((row) => {
+          const items = [
+            ...row.strikers,
+            ...row.specials,
+            ...row.tcs,
+          ];
+
+          if (
+            !items.some((item) => item.id === itemId) ||
+            items.some((item) => item.student?.id === student.id)
+          ) {
+            return row;
+          }
+
+          const swap = (item: StudentItem): StudentItem =>
+            item.id === itemId
+              ? {
+                  ...item,
+                  student,
+                }
+              : item;
+
+          return {
+            ...row,
+            strikers: row.strikers.map(swap),
+            specials: row.specials.map(swap),
+            tcs: row.tcs.map(swap),
+          };
+        }),
+      );
+    },
+    [
+      setRows,
+    ],
+  );
+
   const updateItem = useCallback(
     (itemId: string, newData: Partial<Omit<StudentItem, "student" | "id">>) => {
       setRows((prev) =>
@@ -316,8 +355,21 @@ export function useFormationRowsEditor({
   }
 
   const editableConfigByRow = useMemo((): EditableConfig[] => {
-    return rows.map((_, rowIndex) => ({
+    return rows.map((row, rowIndex) => ({
       selectedItemId,
+      rowStudentIds: new Set(
+        [
+          ...row.strikers,
+          ...row.specials,
+          ...row.tcs,
+        ].flatMap((item) =>
+          item.student
+            ? [
+                item.student.id,
+              ]
+            : [],
+        ),
+      ),
       onItemSelected: setSelectedItemId,
       setStrikers: (action: SetStateAction<StudentItem[]>) => {
         setRows((prev) => {
@@ -381,12 +433,14 @@ export function useFormationRowsEditor({
       },
       onWantsToRemove: removeItem,
       onWantsToUpdate: updateItem,
+      onWantsToSwapStudent: swapStudent,
     }));
   }, [
     rows,
     selectedItemId,
     removeItem,
     updateItem,
+    swapStudent,
     setRows,
   ]);
 

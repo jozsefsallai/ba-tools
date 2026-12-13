@@ -775,6 +775,7 @@
     "emptySpecial": "Empty Special",
     "bulkImport": "Bulk Import",
     "starter": "Starter",
+    "mode": "Mode",
     "formationType": "Formation type",
     "formationTypeAuto": "Auto ({detected})",
     "formationType_normal": "Normal",
@@ -841,7 +842,10 @@
 
     "parseDialog": {
       "title": "Read Formation Data (BETA)",
-      "description": "Enter the formation data below."
+      "description": "Enter the formation data below.",
+      "pickTitle": "Which student did you mean?",
+      "pickDescription": "These names match more than one student. Pick the one you meant for each.",
+      "back": "Back"
     },
 
     "myFormations": {

@@ -56,6 +56,23 @@ export type ChangelogItemData = {
 
 export const CHANGELOG: ChangelogItemData[] = [
   {
+    date: "December 13, 2026",
+    features: [
+      {
+        scope: CHANGELOG_SCOPES.formationDisplay,
+        description:
+          "When bulk importing formations from text, if the formation text contains ambiguous students with multiple modes, such as Hoshino (Armed) and Shun (Swimsuit), you will be asked to specify which one you meant.",
+      },
+      {
+        scope: CHANGELOG_SCOPES.formationDisplay,
+        description:
+          "Students with multiple modes, such as Hoshino (Armed) and Shun (Swimsuit), now have a mode toggle in the item settings popover.",
+      },
+    ],
+    fixes: [],
+    changes: [],
+  },
+  {
     date: "December 12, 2026",
     features: [],
     fixes: [

@@ -99,3 +99,42 @@ export function getShorthand(student: LayoutStudent) {
   const shorthand = getVariantShorthand(variant);
   return `${shorthand}.${student.name.replace(VARIANT_RE, "").trim()}`;
 }
+
+const MODE_DEV_NAME_RE = /^(CH\d+)_\d+$/;
+
+export function getStudentModes<T extends Pick<LayoutStudent, "devName">>(
+  student: T,
+  students: T[],
+): T[] {
+  const character = student.devName.match(MODE_DEV_NAME_RE)?.[1];
+  if (!character) {
+    return [];
+  }
+
+  const modes = students
+    .filter(
+      (candidate) =>
+        candidate.devName.match(MODE_DEV_NAME_RE)?.[1] === character,
+    )
+    .sort((a, b) => a.devName.localeCompare(b.devName));
+
+  return modes.length > 1 ? modes : [];
+}
+
+export function getStudentModeLabels(
+  modes: Pick<LayoutStudent, "name">[],
+): string[] {
+  const words = modes.map((mode) => mode.name.split(" "));
+  let shared = 0;
+
+  while (
+    words.every(
+      (modeWords) =>
+        shared < modeWords.length - 1 && modeWords[shared] === words[0][shared],
+    )
+  ) {
+    shared++;
+  }
+
+  return words.map((modeWords) => modeWords.slice(shared).join(" "));
+}

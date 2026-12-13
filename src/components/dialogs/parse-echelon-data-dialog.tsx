@@ -1,11 +1,11 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { type PropsWithChildren, useCallback, useRef, useState } from "react";
+import { type PropsWithChildren, useState } from "react";
+import { StudentCard } from "@/components/common/student-card";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -15,7 +15,14 @@ import {
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { useStudents } from "@/hooks/use-students";
-import { type EchelonData, parseEchelon } from "@/lib/echelon-parser";
+import type { LayoutStudent } from "@/lib/data/layout-students";
+import {
+  assembleEchelon,
+  type EchelonData,
+  type ParsedEchelonLine,
+  parseEchelonLines,
+} from "@/lib/echelon-parser";
+import { cn } from "@/lib/utils";
 
 const EXAMPLE = `Hikari: lv.90 UE40
 Seia [S]: lv.90 4*
@@ -29,6 +36,11 @@ export type ParseEchelonDataDialogProps = PropsWithChildren<{
   onParse(data: EchelonData): any;
 }>;
 
+type AmbiguousLine = {
+  index: number;
+  line: ParsedEchelonLine;
+};
+
 export function ParseEchelonDataDialog({
   children,
   onParse,
@@ -36,49 +48,163 @@ export function ParseEchelonDataDialog({
   const t = useTranslations();
   const { students } = useStudents();
 
+  const [open, setOpen] = useState(false);
   const [raw, setRaw] = useState("");
 
-  const closeRef = useRef<HTMLButtonElement>(null);
+  const [lines, setLines] = useState<ParsedEchelonLine[] | null>(null);
+  const [choices, setChoices] = useState<Map<number, LayoutStudent>>(
+    () => new Map(),
+  );
 
-  const onWantsToParseEchelonData = useCallback(() => {
-    const data = parseEchelon(students, raw);
-    onParse(data);
-    closeRef.current?.click();
-  }, [
-    onParse,
-    raw,
-    students,
-  ]);
+  const ambiguousLines: AmbiguousLine[] = (lines ?? []).flatMap(
+    (line, index) =>
+      line.item && line.candidates.length > 1
+        ? [
+            {
+              index,
+              line,
+            },
+          ]
+        : [],
+  );
+
+  const allChosen = ambiguousLines.every(({ index }) => choices.has(index));
+
+  function handleOpenChange(nextOpen: boolean) {
+    setOpen(nextOpen);
+
+    if (!nextOpen) {
+      setLines(null);
+      setChoices(new Map());
+    }
+  }
+
+  function finish(
+    parsedLines: ParsedEchelonLine[],
+    chosen: Map<number, LayoutStudent>,
+  ) {
+    onParse(assembleEchelon(parsedLines, chosen));
+    handleOpenChange(false);
+  }
+
+  function handleParse() {
+    const parsedLines = parseEchelonLines(students, raw);
+
+    if (parsedLines.some((line) => line.item && line.candidates.length > 1)) {
+      setLines(parsedLines);
+      setChoices(new Map());
+      return;
+    }
+
+    finish(parsedLines, new Map());
+  }
+
+  function handleChoose(index: number, student: LayoutStudent) {
+    setChoices((prev) => {
+      const next = new Map(prev);
+      next.set(index, student);
+      return next;
+    });
+  }
 
   return (
-    <Dialog>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>{children}</DialogTrigger>
 
       <DialogContent>
-        <DialogHeader>
-          <DialogTitle>
-            {t("tools.formationDisplay.parseDialog.title")}
-          </DialogTitle>
-          <DialogDescription>
-            {t("tools.formationDisplay.parseDialog.description")}
-          </DialogDescription>
-        </DialogHeader>
+        {lines ? (
+          <>
+            <DialogHeader>
+              <DialogTitle>
+                {t("tools.formationDisplay.parseDialog.pickTitle")}
+              </DialogTitle>
+              <DialogDescription>
+                {t("tools.formationDisplay.parseDialog.pickDescription")}
+              </DialogDescription>
+            </DialogHeader>
 
-        <Textarea
-          autoFocus
-          className="h-[200px] resize-none"
-          value={raw}
-          onChange={(e) => setRaw(e.target.value)}
-          placeholder={EXAMPLE}
-        />
+            <div className="flex flex-col gap-4 max-h-[60vh] overflow-y-auto">
+              {ambiguousLines.map(({ index, line }) => (
+                <div key={index} className="flex flex-col gap-2">
+                  <div className="text-sm font-medium">{line.input}</div>
 
-        <DialogFooter>
-          <Button type="submit" onClick={onWantsToParseEchelonData}>
-            {t("common.parse")}
-          </Button>
-        </DialogFooter>
+                  <div className="flex flex-wrap gap-2">
+                    {line.candidates.map((student) => {
+                      const selected = choices.get(index)?.id === student.id;
 
-        <DialogClose ref={closeRef} />
+                      return (
+                        <button
+                          key={student.id}
+                          type="button"
+                          aria-pressed={selected}
+                          className={cn(
+                            "flex w-28 flex-col items-center gap-2 rounded-md border p-2 text-center text-xs font-medium leading-tight transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                            {
+                              "border-primary bg-primary/15 ring-1 ring-primary hover:bg-primary/20":
+                                selected,
+                            },
+                          )}
+                          onClick={() => handleChoose(index, student)}
+                        >
+                          <div
+                            style={{
+                              zoom: 0.6,
+                            }}
+                          >
+                            <StudentCard student={student} />
+                          </div>
+                          {student.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setLines(null)}
+              >
+                {t("tools.formationDisplay.parseDialog.back")}
+              </Button>
+              <Button
+                type="submit"
+                disabled={!allChosen}
+                onClick={() => finish(lines, choices)}
+              >
+                {t("common.import")}
+              </Button>
+            </DialogFooter>
+          </>
+        ) : (
+          <>
+            <DialogHeader>
+              <DialogTitle>
+                {t("tools.formationDisplay.parseDialog.title")}
+              </DialogTitle>
+              <DialogDescription>
+                {t("tools.formationDisplay.parseDialog.description")}
+              </DialogDescription>
+            </DialogHeader>
+
+            <Textarea
+              autoFocus
+              className="h-[200px] resize-none"
+              value={raw}
+              onChange={(e) => setRaw(e.target.value)}
+              placeholder={EXAMPLE}
+            />
+
+            <DialogFooter>
+              <Button type="submit" onClick={handleParse}>
+                {t("common.parse")}
+              </Button>
+            </DialogFooter>
+          </>
+        )}
       </DialogContent>
     </Dialog>
   );

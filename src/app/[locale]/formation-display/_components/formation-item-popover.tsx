@@ -2,7 +2,7 @@
 
 import { Trash2Icon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import type { StudentItem } from "@/app/[locale]/formation-display/_components/formation-preview";
 import {
   StarLevelInput,
@@ -14,6 +14,10 @@ import { Label } from "@/components/ui/label";
 import { PopoverContent } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useStudents } from "@/hooks/use-students";
+import { getStudentModeLabels, getStudentModes } from "@/lib/student-utils";
+import type { Student } from "@/lib/types";
 
 function isFormationPreviewAnchorTarget(target: EventTarget | null) {
   return (
@@ -29,6 +33,8 @@ export type FormationItemPopoverProps = {
     itemId: string,
     data: Partial<Omit<StudentItem, "student" | "id">>,
   ) => void;
+  onWantsToSwapStudent: (itemId: string, student: Student) => void;
+  rowStudentIds: ReadonlySet<string>;
   disableStarter?: boolean;
 };
 
@@ -36,9 +42,43 @@ export function FormationItemPopover({
   item,
   onWantsToRemove,
   onWantsToUpdate,
+  onWantsToSwapStudent,
+  rowStudentIds,
   disableStarter,
 }: FormationItemPopoverProps) {
   const t = useTranslations();
+  const { students } = useStudents();
+
+  const modes = useMemo(
+    () => (item.student ? getStudentModes(item.student, students) : []),
+    [
+      item.student,
+      students,
+    ],
+  );
+
+  const modeLabels = useMemo(
+    () => getStudentModeLabels(modes),
+    [
+      modes,
+    ],
+  );
+
+  const handleModeChange = useCallback(
+    (studentId: string) => {
+      const student = modes.find((mode) => mode.id === studentId);
+
+      if (student && student.id !== item.student?.id) {
+        onWantsToSwapStudent(item.id, student);
+      }
+    },
+    [
+      modes,
+      onWantsToSwapStudent,
+      item.id,
+      item.student?.id,
+    ],
+  );
 
   const handleRemove = useCallback(() => {
     onWantsToRemove(item.id);
@@ -131,6 +171,36 @@ export function FormationItemPopover({
 
       {item.student && (
         <>
+          {modes.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <Label className="shrink-0">
+                {t("tools.formationDisplay.mode")}
+              </Label>
+
+              <ToggleGroup
+                type="single"
+                variant="outline"
+                size="sm"
+                className="flex-wrap"
+                value={item.student.id}
+                onValueChange={handleModeChange}
+              >
+                {modes.map((mode, index) => (
+                  <ToggleGroupItem
+                    key={mode.id}
+                    value={mode.id}
+                    title={mode.name}
+                    disabled={
+                      mode.id !== item.student?.id && rowStudentIds.has(mode.id)
+                    }
+                  >
+                    {modeLabels[index]}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            </div>
+          )}
+
           <div className="flex items-center gap-2">
             <Label className="shrink-0" htmlFor={`pop-level-${item.id}`}>
               Level
