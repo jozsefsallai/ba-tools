@@ -556,5 +556,6 @@
     },
     "timelineDescription": "View this shared EX skill rotation timeline.",
     "timelineGroupDescription": "View this shared collection of EX skill rotation timelines."
-  }
+  },
+  "notAvailable": "N/A"
 }

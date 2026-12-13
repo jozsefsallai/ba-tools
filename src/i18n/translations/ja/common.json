@@ -524,5 +524,6 @@
     },
     "timelineDescription": "共有されたEXスキルのローテーションを確認。",
     "timelineGroupDescription": "共有されたEXスキルのタイムライン一覧を確認。"
-  }
+  },
+  "notAvailable": "なし"
 }

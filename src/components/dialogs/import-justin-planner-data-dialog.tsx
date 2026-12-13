@@ -43,6 +43,8 @@ export function ImportJustinPlannerDataDialog({
         toast.error(
           t("common.dialogs.importJustinPlannerData.toasts.invalidJustinData"),
         );
+
+        return;
       }
 
       importJustinPlannerData(students, data);

@@ -1,9 +1,8 @@
 import type { PaginationStatus } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { format } from "date-fns";
 import { LoaderCircleIcon } from "lucide-react";
-import { useTranslations } from "next-intl";
-import { useEffect, useMemo, useState } from "react";
+import { useFormatter, useTranslations } from "next-intl";
+import { useEffect, useState } from "react";
 import { PVPMatch } from "@/app/[locale]/pvp/_components/pvp-match";
 import { Button } from "@/components/ui/button";
 import type { api } from "~convex/api";
@@ -60,6 +59,8 @@ export function PVPMatchGroup({
 }: PVPMatchGroupProps) {
   const t = useTranslations();
 
+  const format = useFormatter();
+
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_MATCHES);
   const [pendingLoadStart, setPendingLoadStart] = useState<number | null>(null);
 
@@ -83,11 +84,9 @@ export function PVPMatchGroup({
     pendingLoadStart,
   ]);
 
-  const formattedDate = useMemo(() => {
-    return format(new Date(group.dayTimestamp), "MMMM d, yyyy");
-  }, [
-    group.dayTimestamp,
-  ]);
+  const formattedDate = format.dateTime(new Date(group.dayTimestamp), {
+    dateStyle: "long",
+  });
 
   const attackWins = stats?.attack.wins ?? 0;
   const attackLoses = stats?.attack.losses ?? 0;

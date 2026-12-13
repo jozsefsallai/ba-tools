@@ -611,7 +611,7 @@ export function ItemFormDialog({
     }
 
     if (new Date(input.endDate) <= new Date(input.startDate)) {
-      toast.error("endDate must be after startDate");
+      toast.error(t("tools.admin.roadmap.toasts.endBeforeStart"));
       return;
     }
 

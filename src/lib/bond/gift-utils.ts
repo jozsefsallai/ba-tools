@@ -1,6 +1,13 @@
 import type { Doc, Id } from "~convex/dataModel";
 import type { Gift } from "~prisma";
 
+const GIFT_BOX_EXP: Record<GiftAffinity, number> = {
+  adored: 80,
+  loved: 60,
+  liked: 40,
+  normal: 20,
+};
+
 const AFFINITY_ORDER: Record<GiftAffinity, number> = {
   adored: 4,
   loved: 3,
@@ -328,16 +335,21 @@ export function targetAllocationsEqual(
   return true;
 }
 
-export function getGiftBoxExpPerUnit(student: BondStudent): number {
+// The Gift Choice Box gives the SR gift the student likes most
+export function getGiftBoxAffinity(student: BondStudent): GiftAffinity {
   if (student.giftsAdored.some((gift) => gift.rarity === "SR")) {
-    return 80;
+    return "adored";
   }
 
   if (student.giftsLoved.some((gift) => gift.rarity === "SR")) {
-    return 60;
+    return "loved";
   }
 
-  return 40;
+  return "liked";
+}
+
+export function getGiftBoxExpPerUnit(student: BondStudent): number {
+  return GIFT_BOX_EXP[getGiftBoxAffinity(student)];
 }
 
 export function computeTargetProjectedExp(

@@ -98,7 +98,6 @@ const DEFAULT_SCALE = 1;
 const DEFAULT_ITEM_SPACING = 10;
 const DEFAULT_VERTICAL_SEPARATOR_SIZE = 70;
 const DEFAULT_HORIZONTAL_SEPARATOR_SIZE = 50;
-const NEW_TEXT_ITEM_TEXT = "Enter text";
 
 const EXPORT_SCALES = [
   1,
@@ -184,12 +183,13 @@ function timelineItemListsEqual(a: TimelineItem[], b: TimelineItem[]) {
 function createInsertedItem(
   id: string,
   kind: TimelineInsertKind,
+  text: string,
 ): TimelineItem {
   if (kind === "text") {
     return {
       type: "text",
       id,
-      text: NEW_TEXT_ITEM_TEXT,
+      text,
     };
   }
 
@@ -445,7 +445,7 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
   const addSeparator = useCallback((orientation: "horizontal" | "vertical") => {
     setItems((prev) => [
       ...prev,
-      createInsertedItem(uuid(), orientation),
+      createInsertedItem(uuid(), orientation, ""),
     ]);
   }, []);
 
@@ -454,17 +454,19 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
 
     setItems((prev) => [
       ...prev,
-      createInsertedItem(id, "text"),
+      createInsertedItem(id, "text", t("tools.timeline.newText")),
     ]);
 
     setSelectedItemId(id);
     setFocusTextFieldItemId(id);
-  }, []);
+  }, [
+    t,
+  ]);
 
   const insertItemAfter = useCallback(
     (itemId: string, kind: TimelineInsertKind) => {
       const id = uuid();
-      const newItem = createInsertedItem(id, kind);
+      const newItem = createInsertedItem(id, kind, t("tools.timeline.newText"));
 
       setItems((prev) => {
         const index = prev.findIndex((item) => item.id === itemId);
@@ -484,6 +486,7 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
     },
     [
       setItems,
+      t,
     ],
   );
 
@@ -684,7 +687,7 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
 
   async function createOrUpdateCloudTimeline() {
     if (items.length === 0) {
-      toast.error("Cannot create empty timeline.");
+      toast.error(t("tools.timeline.toasts.emptyTimeline"));
       return;
     }
 
@@ -737,7 +740,7 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
           query.data.visibility !== visibility,
       });
 
-      toast.success("Timeline saved successfully.");
+      toast.success(t("tools.timeline.toasts.saved"));
     } else {
       const newTimeline = await createMutation(data);
 
@@ -750,7 +753,7 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
           visibility_changed: false,
         });
 
-        toast.success("Timeline created successfully.");
+        toast.success(t("tools.timeline.toasts.created"));
 
         if (!navigationGuard.active) {
           router.push(`/timeline-visualizer?id=${newTimeline._id}`);
@@ -758,7 +761,7 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
           navigationGuard.accept();
         }
       } else {
-        toast.error("Failed to create timeline.");
+        toast.error(t("tools.timeline.toasts.createFailed"));
       }
     }
 
@@ -805,7 +808,7 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
     const storedData = timelineStorage.get();
 
     if (!storedData) {
-      toast.warning("Nothing to load.");
+      toast.warning(t("tools.timeline.toasts.nothingToLoad"));
       return;
     }
 
@@ -867,7 +870,7 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
         item_count: items.length,
       });
 
-      toast.success("Timeline saved successfully.");
+      toast.success(t("tools.timeline.toasts.saved"));
     }
 
     markAsSaved();
@@ -883,7 +886,7 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
     const url = new URL(`/timelines/${timelineId}`, window.location.origin);
     await navigator.clipboard.writeText(url.toString());
     track("timeline_link_copied");
-    toast.success("Link copied to clipboard.");
+    toast.success(t("tools.timeline.toasts.linkCopied"));
   }
 
   async function save() {
@@ -958,7 +961,7 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
     }
 
     if (query.status === "error") {
-      toast.error("Failed to load timeline data.");
+      toast.error(t("tools.timeline.toasts.loadFailed"));
       router.push("/timeline-visualizer");
     }
   }, [

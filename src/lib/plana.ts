@@ -32,6 +32,8 @@ export class Plana {
   private heartHaloTimeoutId: NodeJS.Timeout | number | null = null;
   private embarrassedFaceTimeoutId: NodeJS.Timeout | number | null = null;
 
+  private listeners: AbortController | null = null;
+
   static CANVAS_WIDTH = 500;
   static CANVAS_HEIGHT = 850;
 
@@ -122,20 +124,55 @@ export class Plana {
       this.originalY = this.touchPoint.y;
     }
 
-    this.canvas.addEventListener("mousedown", this.handleMouseDown.bind(this));
-    this.canvas.addEventListener("mousemove", this.handleMouseMove.bind(this));
-    document.addEventListener("mouseup", this.handleMouseUp.bind(this));
+    this.listeners = new AbortController();
+
+    const options = {
+      signal: this.listeners.signal,
+    };
+
+    this.canvas.addEventListener(
+      "mousedown",
+      this.handleMouseDown.bind(this),
+      options,
+    );
+
+    this.canvas.addEventListener(
+      "mousemove",
+      this.handleMouseMove.bind(this),
+      options,
+    );
+
+    document.addEventListener(
+      "mouseup",
+      this.handleMouseUp.bind(this),
+      options,
+    );
 
     this.canvas.addEventListener(
       "touchstart",
       this.handleTouchStart.bind(this),
+      options,
     );
 
-    this.canvas.addEventListener("touchmove", this.handleTouchMove.bind(this));
-    document.addEventListener("touchend", this.handleTouchEnd.bind(this));
-    document.addEventListener("touchcancel", this.handleTouchEnd.bind(this));
+    this.canvas.addEventListener(
+      "touchmove",
+      this.handleTouchMove.bind(this),
+      options,
+    );
 
-    window.addEventListener("resize", this.handleResize.bind(this));
+    document.addEventListener(
+      "touchend",
+      this.handleTouchEnd.bind(this),
+      options,
+    );
+
+    document.addEventListener(
+      "touchcancel",
+      this.handleTouchEnd.bind(this),
+      options,
+    );
+
+    window.addEventListener("resize", this.handleResize.bind(this), options);
 
     this.refreshExpression();
 
@@ -145,39 +182,23 @@ export class Plana {
   deinit() {
     this.renderer.destroy();
 
-    this.canvas.removeEventListener(
-      "mousedown",
-      this.handleMouseDown.bind(this),
-    );
+    this.listeners?.abort();
+    this.listeners = null;
 
-    this.canvas.removeEventListener(
-      "mousemove",
-      this.handleMouseMove.bind(this),
-    );
+    this.stopBlinking();
 
-    document.removeEventListener("mouseup", this.handleMouseUp.bind(this));
+    if (this.heartHaloTimeoutId) {
+      clearTimeout(this.heartHaloTimeoutId);
+    }
 
-    this.canvas.removeEventListener(
-      "touchstart",
-      this.handleTouchStart.bind(this),
-    );
-
-    this.canvas.removeEventListener(
-      "touchmove",
-      this.handleTouchMove.bind(this),
-    );
-
-    document.removeEventListener("touchend", this.handleTouchEnd.bind(this));
-    document.removeEventListener("touchcancel", this.handleTouchEnd.bind(this));
-
-    window.removeEventListener("resize", this.handleResize.bind(this));
-
-    if (this.blinkIntervalId) {
-      clearInterval(this.blinkIntervalId);
+    if (this.embarrassedFaceTimeoutId) {
+      clearTimeout(this.embarrassedFaceTimeoutId);
     }
   }
 
   async refreshExpression() {
+    this.stopBlinking();
+
     if (this.expression === "idle") {
       this.renderer.stopAnimation(1);
 
@@ -190,11 +211,6 @@ export class Plana {
     }
 
     this.renderer.playAnimation(1, this.expressionAnim, true);
-
-    if (this.blinkIntervalId) {
-      clearInterval(this.blinkIntervalId);
-      this.blinkIntervalId = null;
-    }
   }
 
   async setExpression(expression: PlanaExpression, shouldUnpat = true) {
@@ -409,6 +425,13 @@ export class Plana {
         this.touchPoint.y -= Plana.HEADPAT_INCREMENT;
       }
     }, 10);
+  }
+
+  private stopBlinking() {
+    if (this.blinkIntervalId) {
+      clearInterval(this.blinkIntervalId);
+      this.blinkIntervalId = null;
+    }
   }
 
   private blink() {

@@ -6,6 +6,8 @@ import type { PvpOcrReading, PvpPixelImage } from "@/lib/pvp";
 import { drawPvpPixels } from "@/lib/pvp/canvas";
 
 export function PvpCropPreview({ image }: { image: PvpPixelImage }) {
+  const t = useTranslations();
+
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -22,7 +24,7 @@ export function PvpCropPreview({ image }: { image: PvpPixelImage }) {
     <canvas
       ref={ref}
       role="img"
-      aria-label="Screenshot crop"
+      aria-label={t("tools.pvp.reportImport.screenshotCrop")}
       className="h-auto max-w-full self-start rounded border"
     />
   );

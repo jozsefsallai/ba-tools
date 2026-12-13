@@ -43,7 +43,7 @@ export async function GET(
   const rank = Number.parseInt(rawRankWithoutPng, 10) as PotentialEmblemRank;
 
   if (!POTENTIAL_RANKS.includes(rank)) {
-    return emblemError("Invalid favor emblem rank.", 400);
+    return emblemError("Invalid potential emblem rank.", 400);
   }
 
   const output = await makeEmblem(

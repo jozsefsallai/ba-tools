@@ -245,7 +245,11 @@ export const RosterItemEditor = memo(function RosterItemEditor({
                 }
               >
                 <SelectTrigger className="w-full py-1 px-2 h-auto">
-                  {rosterItem.starLevel ? <SelectValue /> : "N/A"}
+                  {rosterItem.starLevel ? (
+                    <SelectValue />
+                  ) : (
+                    t("common.notAvailable")
+                  )}
                 </SelectTrigger>
 
                 <SelectContent>
@@ -275,7 +279,11 @@ export const RosterItemEditor = memo(function RosterItemEditor({
                 }
               >
                 <SelectTrigger className="w-full py-1 px-2 h-auto">
-                  {rosterItem.ueLevel ? <SelectValue /> : "N/A"}
+                  {rosterItem.ueLevel ? (
+                    <SelectValue />
+                  ) : (
+                    t("common.notAvailable")
+                  )}
                 </SelectTrigger>
 
                 <SelectContent>

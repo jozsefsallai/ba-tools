@@ -130,10 +130,6 @@ function rankEntryAtExp(exp: number) {
   return favorTableMap[nextEntry.level - 1];
 }
 
-function bondRankAtExp(exp: number) {
-  return favorTable.findLast((entry) => entry.totalExp <= exp)?.level ?? 1;
-}
-
 export function BondView({ students, gifts, scanItems }: BondViewProps) {
   const t = useTranslations();
 
@@ -1065,10 +1061,10 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
 
       track("gift_target_created", {
         student_id: targetStudentId,
-        current_rank: bondRankAtExp(currentBondExp),
+        current_rank: getBondLevelFromTotalExp(currentBondExp),
         target_rank:
           targetBondExp === null
-            ? bondRankAtExp(currentBondExp)
+            ? getBondLevelFromTotalExp(currentBondExp)
             : getTargetBondRank(targetBondExp),
       });
     } catch (err) {

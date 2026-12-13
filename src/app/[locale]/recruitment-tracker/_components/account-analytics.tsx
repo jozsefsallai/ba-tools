@@ -173,14 +173,14 @@ function aggregateSessions(sessions: SessionWithStats[]): AccountAggregates {
   );
 }
 
-function rate(numerator: number, denominator: number) {
+function rate(numerator: number, denominator: number, empty: string) {
   return denominator === 0
-    ? "N/A"
+    ? empty
     : `${((numerator / denominator) * 100).toFixed(2)}%`;
 }
 
-function average(numerator: number, denominator: number) {
-  return denominator === 0 ? "N/A" : (numerator / denominator).toFixed(2);
+function average(numerator: number, denominator: number, empty: string) {
+  return denominator === 0 ? empty : (numerator / denominator).toFixed(2);
 }
 
 export function AccountAnalytics({
@@ -188,6 +188,8 @@ export function AccountAnalytics({
   aggregates,
 }: AccountAnalyticsProps) {
   const t = useTranslations();
+
+  const empty = t("common.notAvailable");
 
   const [filter, setFilter] = useState<Filter>("all");
 
@@ -230,19 +232,19 @@ export function AccountAnalytics({
         items={[
           {
             label: t("tools.recruitment.regularThreeStarRate"),
-            value: rate(regular.totalThreeStars, regular.totalPulls),
+            value: rate(regular.totalThreeStars, regular.totalPulls, empty),
           },
           {
             label: t("tools.recruitment.festThreeStarRate"),
-            value: rate(fest.totalThreeStars, fest.totalPulls),
+            value: rate(fest.totalThreeStars, fest.totalPulls, empty),
           },
           {
             label: t("tools.recruitment.accountPURate"),
-            value: rate(bucket.totalPickups, bucket.totalPulls),
+            value: rate(bucket.totalPickups, bucket.totalPulls, empty),
           },
           {
             label: t("tools.recruitment.averagePullsPerPU"),
-            value: average(bucket.totalPulls, bucket.totalPickups),
+            value: average(bucket.totalPulls, bucket.totalPickups, empty),
           },
           {
             label: t("tools.recruitment.totalRebatePulls"),
@@ -265,6 +267,7 @@ export function AccountAnalytics({
             value: rate(
               bucket.softPityWins,
               bucket.softPityWins + bucket.softPityLosses,
+              empty,
             ),
           },
           {
@@ -273,7 +276,7 @@ export function AccountAnalytics({
           },
           {
             label: t("tools.recruitment.hardPityPUPercent"),
-            value: rate(bucket.hardPityPickups, bucket.totalPickups),
+            value: rate(bucket.hardPityPickups, bucket.totalPickups, empty),
           },
         ]}
       />

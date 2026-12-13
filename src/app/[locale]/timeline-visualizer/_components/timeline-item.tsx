@@ -278,10 +278,11 @@ export function TimelineItem({
     return onWantsToAddBelow?.(item.id, {
       type: "text",
       id: uuid(),
-      text: "Enter text",
+      text: t("tools.timeline.newText"),
     });
   }, [
     onWantsToAddBelow,
+    t,
   ]);
 
   const duplicate = useCallback(() => {

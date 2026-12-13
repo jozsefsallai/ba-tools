@@ -197,7 +197,7 @@ export function TimelineGroupView({
               id="name"
               value={name}
               onChange={(e) => onNameChange(e.target.value)}
-              placeholder="My Timeline Group"
+              placeholder={t("tools.myTimelines.editGroup.namePlaceholder")}
             />
           </div>
 
@@ -214,7 +214,9 @@ export function TimelineGroupView({
               id="description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="A description of this timeline group (optional)"
+              placeholder={t(
+                "tools.myTimelines.editGroup.descriptionPlaceholder",
+              )}
               className="resize-none min-h-24"
             />
 

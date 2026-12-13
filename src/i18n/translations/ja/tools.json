@@ -204,7 +204,18 @@
       }
     },
     "loading": "タイムラインを読み込み中...",
-    "empty": "タイムラインにアイテムがないよ。"
+    "empty": "タイムラインにアイテムがないよ。",
+    "newText": "テキストを入力",
+    "noText": "（テキストなし）",
+    "toasts": {
+      "emptyTimeline": "空のタイムラインは作成できないよ。",
+      "saved": "タイムラインを保存したよ。",
+      "created": "タイムラインを作成したよ。",
+      "createFailed": "タイムラインの作成に失敗したよ。",
+      "nothingToLoad": "読み込むデータがないよ。",
+      "linkCopied": "リンクをクリップボードにコピーしたよ。",
+      "loadFailed": "タイムラインのデータを読み込めなかったよ。"
+    }
   },
   "bond": {
     "title": "絆ランク計算機",
@@ -1061,7 +1072,8 @@
       "success": "戦闘履歴を読み込みました。保存前に内容を確認してね。",
       "nameUncertain": "相手の名前を確認するか、手動で入力してね。",
       "cacheSaveFailed": "対戦は保存されましたが、相手の名前のキャッシュを更新できませんでした。",
-      "cancel": "キャンセル"
+      "cancel": "キャンセル",
+      "screenshotCrop": "スクリーンショットの切り抜き"
     },
     "seasons": {
       "createNew": "新しいシーズンを作成",
@@ -1098,7 +1110,10 @@
       "selectSeasonNumber": "選択",
       "assignSeasonNumber": "公開統計に対戦を含める前に、ゲーム内シーズンを選択してください。",
       "notConfiguredTitle": "シーズンが設定されていません",
-      "notConfiguredDescription": "このシーズンの対戦を記録するには、ゲーム内シーズン番号を指定する必要があります。下のボタンから設定してください。"
+      "notConfiguredDescription": "このシーズンの対戦を記録するには、ゲーム内シーズン番号を指定する必要があります。下のボタンから設定してください。",
+      "previousDays": "前の7日間",
+      "today": "今日",
+      "nextDays": "次の7日間"
     },
     "seasonEdit": {
       "edit": "シーズンを編集",
@@ -1140,7 +1155,9 @@
       "deleteTitle": "対戦記録を削除する？",
       "deleteDescription": "この対戦記録を削除しても大丈夫？この操作は取り消せないよ。",
       "deleteSuccess": "対戦記録を削除したよ。",
-      "deleteFail": "対戦記録の削除に失敗したよ。"
+      "deleteFail": "対戦記録の削除に失敗したよ。",
+      "saveAsPreset": "プリセットとして保存",
+      "rankInline": "（順位：<rank></rank>）"
     },
     "newSeason": {
       "title": "新しい対抗戦シーズン",
@@ -1321,7 +1338,8 @@
       "aobaDerailed": "アオバが脱線しちゃった！ :(",
       "noSolutionForAoba": "解決策がある時だけ、この機能を使えるよ。",
       "startTileNotFound": "出発地が見つからないよ。"
-    }
+    },
+    "sticker": "ハイランダー記念ステッカー"
   },
   "inventoryManagement": {
     "title": "在庫管理",
@@ -1399,6 +1417,20 @@
       "noValidLayouts": "残りのアイテムが開いたマスの周りに収まらないよ。アイテムのサイズ、個数、開いたマスを確認してね。",
       "invalidInput": "アイテムのサイズは1～4、個数は0～7にしてね。",
       "simulationFailed": "確率を計算できなかったよ。"
+    },
+    "initError": "<strong>エラー：</strong>{error}",
+    "howTo": {
+      "title": "使い方",
+      "steps": {
+        "preset": "プリセットからイベントとラウンドを選んでね。",
+        "board": "盤面には、各マスにアイテムの一部が隠れている確率が表示されて、一番可能性の高いマスが枠で囲まれるよ。",
+        "uncover": "ゲーム内で一番確率の高いマスを開けてね。もっと開けてもいいけど、ハズレで通貨を無駄にしないように、1マスだけにするのがおすすめだよ。",
+        "surroundings": "アイテムの一部が見えたら、その周りのマスも慎重に開けてね。",
+        "copy": "見つけたものを盤面に写してね：空だったマスをクリック（またはドラッグでまとめて選択）して、見つけたアイテムは盤面の下から選んでその場所をクリックして置いてね。ツールの盤面は常にゲーム内の盤面と同じにしておいてね。間違えたら元に戻せるよ。",
+        "repeat": "このラウンドのアイテムをすべて見つけるまで繰り返してね。",
+        "nextRound": "ラウンドが終わったら、盤面の上の<strong>次のラウンドへ</strong>をクリックして、同じ手順を繰り返してね。"
+      },
+      "videoTitle": "文章が長すぎる・よくわからない人は、こっちの動画を見てね"
     }
   },
   "roster": {
@@ -1487,7 +1519,8 @@
       "imageCardCopied": "コピーしたよ！",
       "toasts": {
         "imageCardCopied": "画像カードをクリップボードにコピーしたよ！",
-        "imageCardCopyFailed": "画像カードのコピーに失敗したよ。"
+        "imageCardCopyFailed": "画像カードのコピーに失敗したよ。",
+        "friendCodeCopyFailed": "フレンドコードのコピーに失敗したよ。"
       },
       "lastUpdated": "最終更新：",
       "filters": "フィルター",
@@ -1575,7 +1608,9 @@
       "enh": "パッシブ",
       "atk": "攻撃",
       "heal": "治癒"
-    }
+    },
+    "unnamed": "名前なし",
+    "studentCount": "<strong>名簿の生徒数：</strong>{count}"
   },
   "timelineView": {
     "loadingTimeline": "タイムラインを読み込み中...",
@@ -1684,7 +1719,9 @@
         "success": "TLグループを更新したよ",
         "fail": "TLグループの更新に失敗したよ",
         "linkCopied": "リンクをクリップボードにコピーしたよ。"
-      }
+      },
+      "namePlaceholder": "マイTLグループ",
+      "descriptionPlaceholder": "このTLグループの説明（任意）"
     },
     "ownTimelineBrowser": {
       "failedToLoad": "タイムラインの読み込みに失敗したよ。",
@@ -2750,7 +2787,8 @@
         "revalidateFail": "公開ロードマップのキャッシュのクリアに失敗しました：{error}",
         "loadFail": "以前の項目を読み込めませんでした：{error}",
         "refreshSuggestionsSuccess": "候補を更新しています。数分お待ちください。",
-        "refreshSuggestionsFail": "候補を更新できませんでした：{error}"
+        "refreshSuggestionsFail": "候補を更新できませんでした：{error}",
+        "endBeforeStart": "終了日は開始日より後にしてください。"
       }
     }
   },

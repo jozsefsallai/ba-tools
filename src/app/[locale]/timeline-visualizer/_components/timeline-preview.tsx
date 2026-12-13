@@ -608,6 +608,8 @@ const TimelineItemContent = memo(function TimelineItemContent({
   editable,
   horizontalSeparatorSize,
 }: TimelineItemContentProps) {
+  const t = useTranslations();
+
   if (item.type === "student") {
     const targets = [
       item.target,
@@ -687,7 +689,11 @@ const TimelineItemContent = memo(function TimelineItemContent({
   }
 
   if (item.type === "text") {
-    return <>{item.text.trim().length > 0 ? item.text : "(No Text)"}</>;
+    return (
+      <>
+        {item.text.trim().length > 0 ? item.text : t("tools.timeline.noText")}
+      </>
+    );
   }
 
   // Separators are sized by their wrapper; only the editor draws a handle in the horizontal ones.

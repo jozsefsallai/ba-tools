@@ -11,7 +11,6 @@ import type {
   GiftWithStudents,
   StudentWithGifts,
 } from "@/app/[locale]/bond/_lib/types";
-import giftLovedImage from "@/assets/images/gift_loved.png";
 import { ItemCard } from "@/components/common/item-card";
 import { Button } from "@/components/ui/button";
 import {
@@ -36,6 +35,8 @@ import {
 import {
   type GiftCounts,
   getGiftAffinity,
+  getGiftBoxAffinity,
+  getGiftBoxExpPerUnit,
   getGiftExpValue,
 } from "@/lib/bond/gift-utils";
 
@@ -106,6 +107,9 @@ export function GiftBreakdown({
 }: GiftBreakdownProps) {
   const t = useTranslations();
 
+  const boxAffinity = getGiftBoxAffinity(selectedStudent);
+  const boxExp = getGiftBoxExpPerUnit(selectedStudent);
+
   const giftsWithCounts = useMemo(
     () => gifts.filter((gift) => (allocatedCounts[gift.id] ?? 0) > 0),
     [
@@ -165,17 +169,18 @@ export function GiftBreakdown({
                 <TableCell>
                   <div className="flex items-center gap-1">
                     <Image
-                      src={giftLovedImage}
-                      alt="Loved"
+                      src={GIFT_AFFINITY_IMAGES[boxAffinity]}
+                      alt={t(GIFT_AFFINITY_LABEL_KEYS[boxAffinity])}
                       className="size-6"
                     />
-                    60
+
+                    {boxExp}
                   </div>
                 </TableCell>
 
                 <TableCell>{allocatedBoxCount}</TableCell>
 
-                <TableCell>{allocatedBoxCount * 60}</TableCell>
+                <TableCell>{allocatedBoxCount * boxExp}</TableCell>
               </TableRow>
             )}
           </TableBody>

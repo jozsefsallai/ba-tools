@@ -474,7 +474,7 @@ export function RailroadPuzzleView() {
                   <div className="flex items-center">
                     <Image
                       src={minigameCurrencyIcon}
-                      alt="Highlander Commemorative Sticker"
+                      alt={t("tools.railroad.sticker")}
                       className="w-12"
                     />
 
@@ -484,9 +484,7 @@ export function RailroadPuzzleView() {
                   </div>
                 </TooltipTrigger>
 
-                <TooltipContent>
-                  Highlander Commemorative Sticker
-                </TooltipContent>
+                <TooltipContent>{t("tools.railroad.sticker")}</TooltipContent>
               </Tooltip>
             </TooltipProvider>
           )}

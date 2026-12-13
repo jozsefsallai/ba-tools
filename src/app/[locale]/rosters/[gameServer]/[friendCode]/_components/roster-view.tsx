@@ -431,30 +431,32 @@ export function RosterView({ gameServer, friendCode }: RosterViewProps) {
     students,
   ]);
 
+  const roster = query.data;
+
   const studentRep = useMemo(() => {
-    if (query.status !== "success" || !query.data || !query.data.studentRepId) {
+    if (!roster?.studentRepId) {
       return undefined;
     }
 
-    return studentMap[query.data.studentRepId];
+    return studentMap[roster.studentRepId];
   }, [
-    query.status,
+    roster,
     studentMap,
   ]);
 
   const rosterStudents = useMemo<RosterStudentData[]>(() => {
-    if (query.status !== "success" || !query.data) {
+    if (!roster) {
       return [];
     }
 
-    return query.data.students
+    return roster.students
       .map((rs) => ({
         ...rs,
         student: studentMap[rs.studentId],
       }))
       .filter((rs) => rs.student !== undefined);
   }, [
-    query.status,
+    roster,
     studentMap,
   ]);
 
@@ -503,7 +505,7 @@ export function RosterView({ gameServer, friendCode }: RosterViewProps) {
       }, COPIED_RESET_MS);
     } catch (err) {
       console.error(err);
-      toast.error("Failed to copy friend code to clipboard");
+      toast.error(t("tools.roster.view.toasts.friendCodeCopyFailed"));
     }
   }
 

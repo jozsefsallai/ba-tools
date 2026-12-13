@@ -33,8 +33,8 @@ const EMPTY_NAME: NameOverride = {
   lastName: "",
 };
 
-// Names SchaleDB gets wrong or leaves ambiguous, by locale. TH reuses the
-// Japanese ones.
+// Names SchaleDB gets wrong or leaves ambiguous, by locale. The Thai client
+// names roles in English.
 const NAME_FIXES: Record<
   StudentLocale,
   {
@@ -64,9 +64,9 @@ const NAME_FIXES: Record<
     shunlingSwimsuit: "小旬（泳裝）",
   },
   th: {
-    dealer: "アタッカー",
-    tank: "タンク",
-    shunlingSwimsuit: "シュエリン（水着）",
+    dealer: "Dealer",
+    tank: "Tanker",
+    shunlingSwimsuit: "ชุนหลิง (ชุดว่ายน้ำ)",
   },
 };
 

@@ -71,8 +71,12 @@ function rankColor(rank?: number) {
 }
 
 function PVPRank({ rank }: { rank?: number }) {
+  const t = useTranslations();
+
   return (
-    <span className={cn("font-bold", rankColor(rank))}>{rank ?? "N/A"}</span>
+    <span className={cn("font-bold", rankColor(rank))}>
+      {rank ?? t("common.notAvailable")}
+    </span>
   );
 }
 
@@ -177,7 +181,9 @@ export function PVPFormation({
 
             {rank !== undefined && (
               <div className="text-sm text-muted-foreground">
-                (rank: <PVPRank rank={rank} />)
+                {t.rich("tools.pvp.match.rankInline", {
+                  rank: () => <PVPRank rank={rank} />,
+                })}
               </div>
             )}
           </div>

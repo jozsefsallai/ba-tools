@@ -7,6 +7,16 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { getCardMetadata } from "@/lib/og-metadata.server";
 
+const HOW_TO_STEPS = [
+  "preset",
+  "board",
+  "uncover",
+  "surroundings",
+  "copy",
+  "repeat",
+  "nextRound",
+] as const;
+
 function recommendedPresetIds() {
   return (process.env.INVENTORY_MANAGEMENT_RECOMMENDED_PRESET_ID ?? "")
     .split(",")
@@ -55,53 +65,26 @@ export default async function InventoryManagementPage() {
 
       <div className="flex flex-col xl:flex-row gap-4 max-w-350 mx-auto">
         <div className="flex-1 flex flex-col gap-4">
-          <h2 className="text-lg font-bold">How To Use</h2>
+          <h2 className="text-lg font-bold">
+            {t("tools.inventoryManagement.howTo.title")}
+          </h2>
 
           <div className="prose dark:prose-invert max-w-full">
             <ol>
-              <li>Select the event and round from the preset.</li>
-
-              <li>
-                The board shows each cell's chance of hiding part of an item,
-                and outlines the most likely one.
-              </li>
-
-              <li>
-                Go into the game and uncover the tile with the highest
-                probability. You can uncover more, but I recommend you only do
-                one to minimize the risk of using currency on false positives.
-              </li>
-
-              <li>
-                If you see part of an item, carefully uncover the tiles around
-                it too.
-              </li>
-
-              <li>
-                Copy what you found onto the board: click the tiles that were
-                empty (or drag across several), and place any item you uncovered
-                by picking it below the board and clicking where it is. Your
-                board on the tool should always match the in-game board. Made a
-                mistake? Undo it.
-              </li>
-
-              <li>
-                Rinse and repeat until you uncover all the items from this
-                round.
-              </li>
-
-              <li>
-                When you're done with the round, click{" "}
-                <strong>Next Round</strong> above the board and repeat the
-                process.
-              </li>
+              {HOW_TO_STEPS.map((step) => (
+                <li key={step}>
+                  {t.rich(`tools.inventoryManagement.howTo.steps.${step}`, {
+                    strong: (children) => <strong>{children}</strong>,
+                  })}
+                </li>
+              ))}
             </ol>
           </div>
         </div>
 
         <div className="flex-1 flex flex-col gap-4">
           <h2 className="text-lg font-bold">
-            Too many words/don't get it, just show me what to do
+            {t("tools.inventoryManagement.howTo.videoTitle")}
           </h2>
 
           <div className="aspect-[16/10]">

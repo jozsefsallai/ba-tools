@@ -10,19 +10,20 @@ type CreatorBylineProps = {
 export function CreatorByline({ user }: CreatorBylineProps) {
   const t = useTranslations();
 
+  const displayName =
+    user.name?.trim() || user.username.trim() || t("common.unknownUser");
+
   return (
     <div className="flex items-center gap-1 text-sm text-muted-foreground">
       <span>{t("common.createdBy")}</span>
 
       <Avatar className="size-6">
-        <AvatarFallback>{(user.name ?? user.username)[0]}</AvatarFallback>
+        <AvatarFallback>{displayName[0]}</AvatarFallback>
 
         <AvatarImage src={user.avatar} />
       </Avatar>
 
-      <span className="font-bold">
-        {user.name ?? user.username ?? t("common.unknownUser")}
-      </span>
+      <span className="font-bold">{displayName}</span>
     </div>
   );
 }

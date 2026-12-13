@@ -713,7 +713,10 @@ export function InventoryManagementSimulatorView({
   if (initError) {
     return (
       <MessageBox className="border-destructive bg-destructive/10 text-xl text-foreground">
-        <strong>Error:</strong> {initError}
+        {t.rich("tools.inventoryManagement.initError", {
+          error: initError,
+          strong: (children) => <strong>{children}</strong>,
+        })}
       </MessageBox>
     );
   }

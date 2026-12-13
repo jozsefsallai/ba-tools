@@ -289,8 +289,7 @@ export function parseTimelineFromText(
 
       items.push({
         type: "student",
-        student: nextStudentToken.student,
-        target: nextStudentToken.target,
+        ...nextStudentToken,
         trigger,
       });
 

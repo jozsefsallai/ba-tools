@@ -1,6 +1,7 @@
 "use client";
 
 import { GlobeIcon, LockIcon } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { useMemo } from "react";
 import { EmptyCard } from "@/components/common/empty-card";
 import { StudentCard } from "@/components/common/student-card";
@@ -13,6 +14,8 @@ export type OwnRostersBrowserItemProps = {
 };
 
 export function OwnRostersBrowserItem({ roster }: OwnRostersBrowserItemProps) {
+  const t = useTranslations();
+
   const { students } = useStudents();
 
   const studentRep = useMemo(() => {
@@ -39,7 +42,7 @@ export function OwnRostersBrowserItem({ roster }: OwnRostersBrowserItemProps) {
 
         <div className="flex-1 flex flex-col gap-2 max-md:min-w-0 max-md:gap-1">
           <div className="md:text-2xl font-bold max-md:text-lg max-md:leading-tight">
-            {roster.name ?? "Unnamed"}
+            {roster.name ?? t("tools.roster.unnamed")}
           </div>
 
           <div className="text-lg max-md:text-base">
@@ -48,7 +51,10 @@ export function OwnRostersBrowserItem({ roster }: OwnRostersBrowserItemProps) {
           </div>
 
           <div className="text-sm text-muted-foreground">
-            <strong>Students in roster:</strong> {roster.students.length}
+            {t.rich("tools.roster.studentCount", {
+              count: roster.students.length,
+              strong: (children) => <strong>{children}</strong>,
+            })}
           </div>
         </div>
 

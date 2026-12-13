@@ -958,7 +958,7 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
               variant="outline"
               onClick={() => openSavePresetDialog("own")}
             >
-              Save as Preset
+              {t("tools.pvp.match.saveAsPreset")}
             </Button>
           </CardContent>
         </Card>
@@ -1128,7 +1128,7 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
               variant="outline"
               onClick={() => openSavePresetDialog("enemy")}
             >
-              Save as Preset
+              {t("tools.pvp.match.saveAsPreset")}
             </Button>
           </CardContent>
         </Card>

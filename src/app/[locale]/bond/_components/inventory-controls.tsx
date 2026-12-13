@@ -217,7 +217,7 @@ export function TargetRow({
 }: TargetRowProps) {
   const t = useTranslations();
 
-  const studentName = selectedStudentName ?? "N/A";
+  const studentName = selectedStudentName ?? t("common.notAvailable");
 
   return (
     <div className="flex flex-col gap-2">

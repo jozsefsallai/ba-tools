@@ -14,7 +14,11 @@ import { PvpIconMatcher } from "@/lib/pvp/icon-matcher";
 import type { PvpPreparedReport } from "@/lib/pvp/ocr-image";
 import { getScreenshotROIs } from "@/lib/pvp/screenshot";
 import type { PVPScreenshotROIs } from "@/lib/pvp/screenshot-types";
-import type { PvpWorkerResponse } from "@/lib/pvp/worker-types";
+import { loadPvpStatusTemplates } from "@/lib/pvp/status-templates";
+import type {
+  PvpPrepareRequest,
+  PvpWorkerResponse,
+} from "@/lib/pvp/worker-types";
 import { buildStudentIconUrlFromId } from "@/lib/url";
 
 function loadImage(
@@ -367,7 +371,11 @@ export class PvpIconDebugRunner {
     };
   }
 
-  private segment(rois: PVPScreenshotROIs, signal: AbortSignal) {
+  private async segment(rois: PVPScreenshotROIs, signal: AbortSignal) {
+    const templates = await loadPvpStatusTemplates();
+
+    signal.throwIfAborted();
+
     return new Promise<PvpPreparedReport>((resolve, reject) => {
       const worker = new Worker(
         new URL("../../workers/pvp-ocr-image.ts", import.meta.url),
@@ -407,7 +415,10 @@ export class PvpIconDebugRunner {
         once: true,
       });
 
-      worker.postMessage(rois);
+      worker.postMessage({
+        rois,
+        templates,
+      } satisfies PvpPrepareRequest);
     });
   }
 
