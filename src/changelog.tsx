@@ -56,7 +56,12 @@ export const CHANGELOG: ChangelogItemData[] = [
       },
     ],
     fixes: [],
-    changes: [],
+    changes: [
+      {
+        scope: CHANGELOG_SCOPES.railroadPuzzleSolver,
+        description: "Optimized algorithm of the railroad puzzle solver.",
+      },
+    ],
   },
   {
     date: "December 12, 2026",

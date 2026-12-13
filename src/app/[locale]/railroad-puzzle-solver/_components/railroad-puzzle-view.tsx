@@ -13,7 +13,7 @@ import {
   type RailroadPuzzlePreset,
 } from "@/app/[locale]/railroad-puzzle-solver/_lib/presets";
 import {
-  findShortestRailPaths,
+  findMinimalRailCounts,
   solveRailroadPuzzle,
 } from "@/app/[locale]/railroad-puzzle-solver/_lib/solver";
 import type {
@@ -83,42 +83,6 @@ function railCountProperties(rails: RailPieceCountMap) {
 
 function tileKey(x: number, y: number) {
   return `${y},${x}`;
-}
-
-function countRails(tiles: Tile[]): RailPieceCountMap {
-  const counts = {
-    ...NO_RAILS,
-  };
-
-  for (const tile of tiles) {
-    if (tile.state.type === "RAIL_PIECE") {
-      counts[tile.state.railType]++;
-    }
-  }
-
-  return counts;
-}
-
-function isSameRailCount(a: RailPieceCountMap, b: RailPieceCountMap) {
-  return (
-    a.STRAIGHT === b.STRAIGHT &&
-    a.SLIGHTLY_CURVED === b.SLIGHTLY_CURVED &&
-    a.VERY_CURVED === b.VERY_CURVED
-  );
-}
-
-function distinctRailCounts(solutions: Tile[][]) {
-  const counts: RailPieceCountMap[] = [];
-
-  for (const solution of solutions) {
-    const count = countRails(solution);
-
-    if (!counts.some((other) => isSameRailCount(other, count))) {
-      counts.push(count);
-    }
-  }
-
-  return counts;
 }
 
 function nextAobaCoords(aobaRail: Tile, resultMap: Map<string, Tile>) {
@@ -353,12 +317,10 @@ export function RailroadPuzzleView() {
 
     const startedAt = performance.now();
 
-    const solutions = findShortestRailPaths({
+    const minResults = findMinimalRailCounts({
       grid: selectedPreset.grid,
       availableRails: selectedPreset.defaultAvailableRails,
     });
-
-    const minResults = distinctRailCounts(solutions);
 
     setMinRailConfigs(minResults);
 
