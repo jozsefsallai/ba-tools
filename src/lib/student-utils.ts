@@ -124,6 +124,10 @@ export function getStudentModes<T extends Pick<LayoutStudent, "devName">>(
 export function getStudentModeLabels(
   modes: Pick<LayoutStudent, "name">[],
 ): string[] {
+  if (modes.length === 0) {
+    return [];
+  }
+
   const words = modes.map((mode) => mode.name.split(" "));
   let shared = 0;
 
