@@ -6,12 +6,18 @@ import axios from "axios";
 
 import { db } from "../lib/db";
 import type { ItemRarity } from "../lib/db/client";
-import { fetchStudentsData } from "./lib/common";
+import { fetchStudentsData, type RawStudentData } from "./lib/common";
 import { retryOnLargerMachine } from "./lib/retry";
 import { type SeedGiftsPayload, seedGiftsPayload } from "./schemas";
 
 const ITEMS_TABLE = "https://schaledb.com/data/en/items.min.json";
 const ITEMS_TABLE_JP = "https://schaledb.com/data/jp/items.min.json";
+
+const COMMON_FAVOR_ITEM_TAGS = [
+  "BC",
+  "Bc",
+  "ew",
+];
 
 type RawItemData = {
   Category: string;
@@ -28,26 +34,13 @@ type RawGiftItemData = RawItemData & {
   Icon: string;
 };
 
-const commonFavorItemTags = [
-  "BC",
-  "Bc",
-  "ew",
-];
+type StudentFavorTags = Pick<
+  RawStudentData,
+  "PathName" | "FavorItemTags" | "FavorItemUniqueTags"
+>;
 
-async function fetchGifts() {
-  const { data } = await axios.get<Record<string, RawItemData>>(ITEMS_TABLE);
-
-  for (const key in data) {
-    if (data[key].Category !== "Favor") {
-      delete data[key];
-    }
-  }
-
-  return data as Record<string, RawGiftItemData>;
-}
-
-async function fetchGiftsJP() {
-  const { data } = await axios.get<Record<string, RawItemData>>(ITEMS_TABLE_JP);
+async function fetchGifts(url: string) {
+  const { data } = await axios.get<Record<string, RawItemData>>(url);
 
   for (const key in data) {
     if (data[key].Category !== "Favor") {
@@ -67,6 +60,7 @@ async function fetchGameGiftTags(
     logger.warn(
       "mx-data-sync isn't bundled with this deployment, so gift tags come from SchaleDB only.",
     );
+
     return null;
   }
 
@@ -89,6 +83,7 @@ async function fetchGameGiftTags(
     logger.warn(
       `Couldn't read gift tags from the game data, so they come from SchaleDB only: ${(err as Error).message}`,
     );
+
     return null;
   } finally {
     await rm(workDir, {
@@ -111,6 +106,7 @@ function applyGameGiftTags(
       logger.warn(
         `Gift ${gift.Id} (${gift.Name}) isn't in the game data; keeping SchaleDB's tags.`,
       );
+
       continue;
     }
 
@@ -126,11 +122,61 @@ function applyGameGiftTags(
   }
 }
 
-type StudentFavorTags = {
-  PathName: string;
-  FavorItemTags: string[];
-  FavorItemUniqueTags: string[];
-};
+function sortGiftsByPreference(
+  gifts: RawGiftItemData[],
+  student: StudentFavorTags,
+) {
+  const adored: number[] = [];
+  const loved: number[] = [];
+  const liked: number[] = [];
+
+  const allTags = [
+    ...student.FavorItemTags,
+    ...student.FavorItemUniqueTags,
+    ...COMMON_FAVOR_ITEM_TAGS,
+  ];
+
+  for (const gift of gifts) {
+    const commonTagCount = gift.Tags.filter((tag) =>
+      COMMON_FAVOR_ITEM_TAGS.includes(tag),
+    ).length;
+
+    const matchingTags = gift.Tags.filter((tag) => allTags.includes(tag));
+    const favorGrade = Math.min(matchingTags.length, 3);
+
+    if (favorGrade - commonTagCount <= 0) {
+      continue;
+    }
+
+    switch (favorGrade) {
+      case 1:
+        liked.push(gift.Id);
+        break;
+
+      case 2:
+        loved.push(gift.Id);
+        break;
+
+      case 3:
+        adored.push(gift.Id);
+        break;
+    }
+  }
+
+  return {
+    adored,
+    loved,
+    liked,
+  };
+}
+
+function connectGifts(ids: number[]) {
+  return {
+    set: ids.map((id) => ({
+      id,
+    })),
+  };
+}
 
 async function setFavorGifts(
   allGifts: RawGiftItemData[],
@@ -159,13 +205,14 @@ async function setFavorGifts(
   const giftTags = new Set(allGifts.flatMap((gift) => gift.Tags));
   const incompleteStudents: string[] = [];
 
-  for await (const student of students) {
+  for (const student of students) {
     const item = tagsByStudentId.get(student.id);
 
     if (!item) {
       logger.warn(
         `No favor tags for student ${student.id}. Pass them in the payload to set their gifts.`,
       );
+
       continue;
     }
 
@@ -175,66 +222,22 @@ async function setFavorGifts(
 
     if (unknownTags.length > 0) {
       incompleteStudents.push(student.id);
+
       logger.warn(
         `No gift has ${student.id}'s unique tags ${unknownTags.join(", ")}, so their gifts are incomplete. Run this task again once the game data or SchaleDB's items list them.`,
       );
     }
 
-    const adoredGiftIds: number[] = [];
-    const lovedGiftIds: number[] = [];
-    const likedGiftIds: number[] = [];
-
-    const allTags = [
-      ...item.FavorItemTags,
-      ...item.FavorItemUniqueTags,
-      ...commonFavorItemTags,
-    ];
-
-    for (const gift of sortedGifts) {
-      const commonTagCount = gift.Tags.filter((tag) =>
-        commonFavorItemTags.includes(tag),
-      ).length;
-      const commonTags = gift.Tags.filter((tag) => allTags.includes(tag));
-
-      const favorGrade = Math.min(commonTags.length, 3);
-
-      if (favorGrade - commonTagCount > 0) {
-        switch (favorGrade) {
-          case 1:
-            likedGiftIds.push(gift.Id);
-            break;
-          case 2:
-            lovedGiftIds.push(gift.Id);
-            break;
-          case 3:
-            adoredGiftIds.push(gift.Id);
-            break;
-        }
-      }
-    }
+    const { adored, loved, liked } = sortGiftsByPreference(sortedGifts, item);
 
     await db.student.update({
       where: {
         id: student.id,
       },
       data: {
-        giftsAdored: {
-          set: adoredGiftIds.map((id) => ({
-            id,
-          })),
-        },
-
-        giftsLoved: {
-          set: lovedGiftIds.map((id) => ({
-            id,
-          })),
-        },
-
-        giftsLiked: {
-          set: likedGiftIds.map((id) => ({
-            id,
-          })),
-        },
+        giftsAdored: connectGifts(adored),
+        giftsLoved: connectGifts(loved),
+        giftsLiked: connectGifts(liked),
       },
     });
 
@@ -248,57 +251,54 @@ async function seedGifts(
   providedStudents: StudentFavorTags[] | undefined,
   sqlcipherKey: string | undefined,
 ) {
-  const gifts = await fetchGifts();
-  const giftsJP = await fetchGiftsJP();
+  const gifts = await fetchGifts(ITEMS_TABLE);
+  const giftsJP = await fetchGifts(ITEMS_TABLE_JP);
 
   const allGifts = Object.values(gifts);
 
   const gameTags = await fetchGameGiftTags(sqlcipherKey);
+
   if (gameTags) {
     applyGameGiftTags(allGifts, gameTags);
   }
 
-  for await (const item of allGifts) {
+  for (const item of allGifts) {
     const giftJP = giftsJP[item.Id];
 
-    let gift = await db.gift.findUnique({
+    const data = {
+      name: item.Name,
+      description: item.Desc,
+      nameJP: giftJP?.Name ?? "",
+      descriptionJP: giftJP?.Desc ?? "",
+      iconName: item.Icon,
+      rarity: item.Rarity,
+      expValue: item.ExpValue,
+    };
+
+    const existing = await db.gift.findUnique({
       where: {
         id: item.Id,
       },
     });
 
-    if (!gift) {
-      gift = await db.gift.create({
+    if (existing) {
+      await db.gift.update({
+        where: {
+          id: item.Id,
+        },
+        data,
+      });
+
+      logger.info(`Updated gift: ${item.Name}`);
+    } else {
+      await db.gift.create({
         data: {
           id: item.Id,
-          name: item.Name,
-          description: item.Desc,
-          nameJP: giftJP?.Name ?? "",
-          descriptionJP: giftJP?.Desc ?? "",
-          iconName: item.Icon,
-          rarity: item.Rarity,
-          expValue: item.ExpValue,
+          ...data,
         },
       });
 
       logger.info(`Created gift: ${item.Name}`);
-    } else {
-      gift = await db.gift.update({
-        where: {
-          id: item.Id,
-        },
-        data: {
-          name: item.Name,
-          description: item.Desc,
-          nameJP: giftJP?.Name ?? "",
-          descriptionJP: giftJP?.Desc ?? "",
-          iconName: item.Icon,
-          rarity: item.Rarity,
-          expValue: item.ExpValue,
-        },
-      });
-
-      logger.info(`Updated gift: ${item.Name}`);
     }
   }
 
@@ -317,6 +317,7 @@ export const seedGiftsTask: Task<
   run: async (payload) => {
     const { students, sqlcipherKey } = seedGiftsPayload.parse(payload ?? {});
     const incompleteStudents = await seedGifts(students, sqlcipherKey);
+
     logger.info("Gifts seeded successfully");
 
     return {

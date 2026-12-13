@@ -19,14 +19,12 @@ import {
   useMemo,
 } from "react";
 import { v4 as uuid } from "uuid";
-import {
-  StudentTile,
-  TimelineItemTargetPicker,
-} from "@/app/[locale]/timeline-visualizer/_components/timeline-item-target-picker";
+import { TimelineItemTargetPicker } from "@/app/[locale]/timeline-visualizer/_components/timeline-item-target-picker";
 import type {
   TimelineInsertKind,
   TimelineItem,
 } from "@/app/[locale]/timeline-visualizer/_components/timeline-preview";
+import { StudentIconTile } from "@/components/common/student-icon-tile";
 import { StudentPicker } from "@/components/common/student-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -60,15 +58,113 @@ import {
 import { cn } from "@/lib/utils";
 
 const MAX_TIMELINE_TARGETS = 10;
+const AUTO_FOCUS_TIMEOUT_MS = 100;
 
 const HEADER_TOGGLE_CLASS =
   "size-7 min-w-0 p-0 text-muted-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary/90 aria-pressed:hover:text-primary-foreground";
+
+export type TimelineItemPopoverProps = {
+  item: TimelineItem;
+  setItems: React.Dispatch<SetStateAction<TimelineItem[]>>;
+  onWantsToRemove(itemId: string): void;
+  onWantsToUpdate(
+    itemId: string,
+    data: Omit<TimelineItem, "type" | "student" | "id">,
+  ): void;
+  onWantsToInsertAfter(itemId: string, kind: TimelineInsertKind): void;
+  uniqueStudents?: LayoutStudent[];
+  // The default color for a newly highlighted card.
+  lastHighlightColor?: string;
+  onTriggerKeyDown?: (event: React.KeyboardEvent<HTMLInputElement>) => void;
+  autoFocusTrigger?: boolean;
+  onAutoFocusTriggerConsumed?: () => void;
+  // Focuses and selects the text, for newly added text items.
+  autoFocusText?: boolean;
+  onAutoFocusTextConsumed?: () => void;
+};
+
+type IconActionProps = {
+  label: string;
+  className?: string;
+  onClick: () => void;
+  children: ReactNode;
+};
+
+type FieldProps = {
+  label: string;
+  htmlFor?: string;
+  children: ReactNode;
+};
 
 function isTimelinePreviewAnchorTarget(target: EventTarget | null) {
   return (
     target instanceof Element &&
     target.closest("[data-timeline-preview-anchor]")
   );
+}
+
+// The field may not be mounted yet when the popover opens, so focusing is
+// retried on the next frame and once more after a short timeout.
+function useAutoFocusField(
+  elementId: string,
+  enabled: boolean,
+  select: boolean,
+  onConsumed: (() => void) | undefined,
+) {
+  useLayoutEffect(() => {
+    if (!enabled) {
+      return;
+    }
+
+    let consumed = false;
+
+    function finish() {
+      if (consumed) {
+        return;
+      }
+
+      consumed = true;
+      onConsumed?.();
+    }
+
+    function tryFocus() {
+      const element = document.getElementById(elementId) as
+        | HTMLInputElement
+        | HTMLTextAreaElement
+        | null;
+
+      if (!element) {
+        return;
+      }
+
+      element.focus();
+
+      if (select) {
+        element.select();
+      }
+
+      finish();
+    }
+
+    tryFocus();
+
+    const frame = requestAnimationFrame(tryFocus);
+
+    const timeout = window.setTimeout(() => {
+      tryFocus();
+      finish();
+    }, AUTO_FOCUS_TIMEOUT_MS);
+
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timeout);
+    };
+  }, [
+    elementId,
+    enabled,
+    select,
+    onConsumed,
+  ]);
 }
 
 function WithTooltip({
@@ -86,17 +182,7 @@ function WithTooltip({
   );
 }
 
-function IconAction({
-  label,
-  className,
-  onClick,
-  children,
-}: {
-  label: string;
-  className?: string;
-  onClick: () => void;
-  children: ReactNode;
-}) {
+function IconAction({ label, className, onClick, children }: IconActionProps) {
   return (
     <WithTooltip label={label}>
       <Button
@@ -112,15 +198,7 @@ function IconAction({
   );
 }
 
-function Field({
-  label,
-  htmlFor,
-  children,
-}: {
-  label: string;
-  htmlFor?: string;
-  children: ReactNode;
-}) {
+function Field({ label, htmlFor, children }: FieldProps) {
   return (
     <>
       <Label
@@ -129,31 +207,11 @@ function Field({
       >
         {label}
       </Label>
+
       <div className="min-w-0">{children}</div>
     </>
   );
 }
-
-export type TimelineItemPopoverProps = {
-  item: TimelineItem;
-  setItems: React.Dispatch<SetStateAction<TimelineItem[]>>;
-  onWantsToRemove(itemId: string): void;
-  onWantsToUpdate(
-    itemId: string,
-    data: Omit<TimelineItem, "type" | "student" | "id">,
-  ): void;
-  onWantsToInsertAfter(itemId: string, kind: TimelineInsertKind): void;
-  uniqueStudents?: LayoutStudent[];
-  /** The timeline's last highlight color, a default for newly highlighted cards */
-  lastHighlightColor?: string;
-  onTriggerKeyDown?: (event: React.KeyboardEvent<HTMLInputElement>) => void;
-  /** Focus trigger input after open (e.g. new student with auto-focus preference) */
-  autoFocusTrigger?: boolean;
-  onAutoFocusTriggerConsumed?: () => void;
-  /** Focus and select text input after open (e.g. newly added text) */
-  autoFocusText?: boolean;
-  onAutoFocusTextConsumed?: () => void;
-};
 
 export function TimelineItemPopover({
   item,
@@ -180,15 +238,8 @@ export function TimelineItemPopover({
 
   const handleTriggerUpdate = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
-      if (event.target.value === "") {
-        onWantsToUpdate(item.id, {
-          trigger: undefined,
-        });
-        return;
-      }
-
       onWantsToUpdate(item.id, {
-        trigger: event.target.value,
+        trigger: event.target.value || undefined,
       });
     },
     [
@@ -256,14 +307,9 @@ export function TimelineItemPopover({
 
   const handleVariantUpdate = useCallback(
     (variantId: string) => {
-      if (variantId === DEFAULT_SKILL_CARD_VARIANT) {
-        onWantsToUpdate(item.id, {
-          variantId: undefined,
-        });
-        return;
-      }
       onWantsToUpdate(item.id, {
-        variantId,
+        variantId:
+          variantId === DEFAULT_SKILL_CARD_VARIANT ? undefined : variantId,
       });
     },
     [
@@ -287,6 +333,7 @@ export function TimelineItemPopover({
   const handleHighlightColorUpdate = useCallback(
     (color: string) => {
       rememberHighlightColor(color);
+
       onWantsToUpdate(item.id, {
         highlightColor: color,
       });
@@ -305,6 +352,7 @@ export function TimelineItemPopover({
             lastHighlightColor ??
             DEFAULT_HIGHLIGHT_COLOR,
         );
+
         return;
       }
 
@@ -322,14 +370,8 @@ export function TimelineItemPopover({
 
   const handleNotesUpdate = useCallback(
     (event: React.ChangeEvent<HTMLTextAreaElement>) => {
-      if (event.target.value === "") {
-        onWantsToUpdate(item.id, {
-          notes: undefined,
-        });
-        return;
-      }
       onWantsToUpdate(item.id, {
-        notes: event.target.value,
+        notes: event.target.value || undefined,
       });
     },
     [
@@ -341,6 +383,7 @@ export function TimelineItemPopover({
   const handleSizeUpdate = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
       const value = Number.parseInt(event.target.value, 10);
+
       onWantsToUpdate(item.id, {
         size: Number.isNaN(value) ? undefined : value,
       });
@@ -368,6 +411,7 @@ export function TimelineItemPopover({
       ...item,
       id: uuid(),
     };
+
     setItems((prev) => {
       const index = prev.findIndex((other) => other.id === item.id);
 
@@ -383,100 +427,28 @@ export function TimelineItemPopover({
     setItems,
   ]);
 
-  const studentId = item.type === "student" ? item.student.id : undefined;
-  const skillVariants = useSkillCardVariants(studentId);
+  const skillVariants = useSkillCardVariants(
+    item.type === "student" ? item.student.id : undefined,
+  );
+
   const selectedVariant =
     item.type === "student"
       ? findSkillCardVariant(skillVariants, item.student.id, item.variantId)
       : undefined;
 
-  useLayoutEffect(() => {
-    if (item.type !== "student" || !autoFocusTrigger) {
-      return;
-    }
-    let consumed = false;
-    const finish = () => {
-      if (consumed) {
-        return;
-      }
-      consumed = true;
-      onAutoFocusTriggerConsumed?.();
-    };
-    const tryFocus = () => {
-      const el = document.getElementById(
-        `pop-trigger-${item.id}`,
-      ) as HTMLInputElement | null;
-      if (!el) {
-        return;
-      }
-      el.focus();
-      finish();
-    };
-    tryFocus();
-    const frame = requestAnimationFrame(tryFocus);
-    const timeout = window.setTimeout(() => {
-      tryFocus();
-      finish();
-    }, 100);
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(timeout);
-    };
-  }, [
-    item.id,
-    item.type,
-    autoFocusTrigger,
+  useAutoFocusField(
+    `pop-trigger-${item.id}`,
+    item.type === "student" && autoFocusTrigger,
+    false,
     onAutoFocusTriggerConsumed,
-  ]);
+  );
 
-  useLayoutEffect(() => {
-    if (item.type !== "text" || !autoFocusText) {
-      return;
-    }
-
-    let consumed = false;
-
-    const finish = () => {
-      if (consumed) {
-        return;
-      }
-
-      consumed = true;
-      onAutoFocusTextConsumed?.();
-    };
-
-    const tryFocus = () => {
-      const el = document.getElementById(
-        `pop-text-${item.id}`,
-      ) as HTMLTextAreaElement | null;
-
-      if (!el) {
-        return;
-      }
-
-      el.focus();
-      el.select();
-      finish();
-    };
-
-    tryFocus();
-
-    const frame = requestAnimationFrame(tryFocus);
-    const timeout = window.setTimeout(() => {
-      tryFocus();
-      finish();
-    }, 100);
-
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(timeout);
-    };
-  }, [
-    item.id,
-    item.type,
-    autoFocusText,
+  useAutoFocusField(
+    `pop-text-${item.id}`,
+    item.type === "text" && autoFocusText,
+    true,
     onAutoFocusTextConsumed,
-  ]);
+  );
 
   return (
     <PopoverContent
@@ -500,10 +472,11 @@ export function TimelineItemPopover({
       <TooltipProvider delayDuration={300}>
         <header className="flex shrink-0 items-center gap-2 py-2 pl-3 pr-2">
           {item.type === "student" ? (
-            <StudentTile student={item.student} className="size-6" />
+            <StudentIconTile student={item.student} className="size-6" />
           ) : (
             <span className="flex size-6 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-4">
               {item.type === "text" && <TypeIcon />}
+
               {item.type === "separator" &&
                 (item.orientation === "horizontal" ? (
                   <MoveHorizontalIcon />
@@ -515,8 +488,10 @@ export function TimelineItemPopover({
 
           <h3 className="min-w-0 flex-1 truncate text-sm font-semibold">
             {item.type === "student" && item.student.name}
+
             {item.type === "separator" &&
               t(`tools.timeline.editor.separator.title.${item.orientation}`)}
+
             {item.type === "text" && t("tools.timeline.editor.text.title")}
           </h3>
 
@@ -621,10 +596,12 @@ export function TimelineItemPopover({
                           t("tools.timeline.editor.student.variant.default")}
                       </span>
                     </SelectTrigger>
+
                     <SelectContent>
                       <SelectItem value={DEFAULT_SKILL_CARD_VARIANT}>
                         {t("tools.timeline.editor.student.variant.default")}
                       </SelectItem>
+
                       {skillVariants.map((variant) => (
                         <SelectItem key={variant.id} value={variant.id}>
                           {variant.name}
@@ -723,12 +700,14 @@ export function TimelineItemPopover({
             >
               <MoveHorizontalIcon />
             </IconAction>
+
             <IconAction
               label={t("tools.timeline.editor.actions.insertVS")}
               onClick={() => onWantsToInsertAfter(item.id, "vertical")}
             >
               <CornerRightDownIcon />
             </IconAction>
+
             <IconAction
               label={t("tools.timeline.editor.actions.insertText")}
               onClick={() => onWantsToInsertAfter(item.id, "text")}

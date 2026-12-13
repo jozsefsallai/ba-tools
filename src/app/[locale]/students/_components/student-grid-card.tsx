@@ -11,6 +11,14 @@ import type { LayoutStudent } from "@/lib/data/layout-students";
 import { buildStudentPortraitUrl } from "@/lib/url";
 import { cn } from "@/lib/utils";
 
+const REVEAL_CLASS =
+  "opacity-0 transition duration-200 group-hover:translate-x-0 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:translate-y-0 group-focus-visible:opacity-100 motion-reduce:transition-none";
+
+const DARK_BADGE_CLASS = "bg-black/65 shadow-sm ring-1 ring-black/10";
+
+const BADGE_CLASS =
+  "flex size-6 items-center justify-center rounded-md text-white shadow-sm ring-1 ring-black/10";
+
 export type StudentGridCardProps = {
   student: Pick<
     LayoutStudent,
@@ -27,14 +35,6 @@ export type StudentGridCardProps = {
   /** Shown in place of the name, e.g. the value being sorted by. */
   label?: ReactNode;
 };
-
-const REVEAL_CLASS =
-  "opacity-0 transition duration-200 group-hover:translate-x-0 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:translate-y-0 group-focus-visible:opacity-100 motion-reduce:transition-none";
-
-const DARK_BADGE_CLASS = "bg-black/65 shadow-sm ring-1 ring-black/10";
-
-const BADGE_CLASS =
-  "flex size-6 items-center justify-center rounded-md text-white shadow-sm ring-1 ring-black/10";
 
 export function StudentGridCard({
   student,
@@ -110,6 +110,7 @@ export function StudentGridCard({
         <span className="line-clamp-2 text-sm font-semibold leading-tight">
           {label ?? student.name}
         </span>
+
         {subtitle && (
           <span className="truncate text-xs leading-tight text-white/70">
             {subtitle}

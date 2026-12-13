@@ -20,21 +20,52 @@ import { Switch } from "@/components/ui/switch";
 import { useUserPreferences } from "@/hooks/use-preferences";
 import { Link } from "@/i18n/navigation";
 import { isSuperUser } from "@/lib/auth/roles";
-import type { Id } from "~convex/dataModel";
+import type { Doc, Id } from "~convex/dataModel";
 
 export type PVPSeasonViewProps = {
   seasonId: Id<"pvpSeason">;
 };
 
+function SeasonNotConfigured({ season }: { season: Doc<"pvpSeason"> }) {
+  const t = useTranslations();
+
+  return (
+    <div className="relative isolate overflow-hidden rounded-xl border bg-card/30 px-6 py-12 shadow-sm sm:px-12">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,oklch(var(--primary)/0.12),transparent_65%)]" />
+
+      <div className="relative mx-auto flex max-w-xl flex-col items-center text-center">
+        <div className="mb-5 flex size-14 items-center justify-center rounded-2xl border border-primary/25 bg-primary/10 text-primary shadow-sm">
+          <CalendarDaysIcon className="size-7" aria-hidden="true" />
+        </div>
+
+        <h1 className="text-2xl font-semibold tracking-tight">
+          {t("tools.pvp.season.notConfiguredTitle")}
+        </h1>
+
+        <p className="mt-3 text-sm leading-6 text-muted-foreground sm:text-base">
+          {t("tools.pvp.season.notConfiguredDescription")}
+        </p>
+
+        <div className="mt-7">
+          <PVPSeasonEditDialog season={season} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function PVPSeasonView({ seasonId }: PVPSeasonViewProps) {
   const t = useTranslations();
+
   const { user } = useUser();
+
   const { preferences, savePreferences } = useUserPreferences();
+
   const searchParams = useSearchParams();
 
-  const end = parsePvpAgendaDate(searchParams.get("end"));
-
   const query = usePVPSeasonQuery();
+
+  const end = parsePvpAgendaDate(searchParams.get("end"));
 
   async function setHideEmptyDays(checked: boolean) {
     try {
@@ -55,16 +86,9 @@ export function PVPSeasonView({ seasonId }: PVPSeasonViewProps) {
     return <MessageBox>{t("common.loading")}</MessageBox>;
   }
 
-  if (query.status === "error") {
-    return (
-      <MessageBox className="border-destructive bg-destructive/10 text-xl text-foreground">
-        {t("tools.pvp.season.failedToLoad")}
-      </MessageBox>
-    );
-  }
-
   const season = query.data;
-  if (!season) {
+
+  if (query.status === "error" || !season) {
     return (
       <MessageBox className="border-destructive bg-destructive/10 text-xl text-foreground">
         {t("tools.pvp.season.failedToLoad")}
@@ -73,29 +97,7 @@ export function PVPSeasonView({ seasonId }: PVPSeasonViewProps) {
   }
 
   if (!season.seasonNumber) {
-    return (
-      <div className="relative isolate overflow-hidden rounded-xl border bg-card/30 px-6 py-12 shadow-sm sm:px-12">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,oklch(var(--primary)/0.12),transparent_65%)]" />
-
-        <div className="relative mx-auto flex max-w-xl flex-col items-center text-center">
-          <div className="mb-5 flex size-14 items-center justify-center rounded-2xl border border-primary/25 bg-primary/10 text-primary shadow-sm">
-            <CalendarDaysIcon className="size-7" aria-hidden="true" />
-          </div>
-
-          <h1 className="text-2xl font-semibold tracking-tight">
-            {t("tools.pvp.season.notConfiguredTitle")}
-          </h1>
-
-          <p className="mt-3 text-sm leading-6 text-muted-foreground sm:text-base">
-            {t("tools.pvp.season.notConfiguredDescription")}
-          </p>
-
-          <div className="mt-7">
-            <PVPSeasonEditDialog season={season} />
-          </div>
-        </div>
-      </div>
-    );
+    return <SeasonNotConfigured season={season} />;
   }
 
   return (
@@ -153,6 +155,7 @@ export function PVPSeasonView({ seasonId }: PVPSeasonViewProps) {
             </Button>
           </div>
         </div>
+
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2">
           <span className="text-sm text-muted-foreground">
             {t("tools.pvp.season.displayingDateRange", {

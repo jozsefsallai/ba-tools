@@ -29,6 +29,7 @@ export function ExportStudentDataDialog({
           <DialogTitle>
             {t("common.dialogs.exportStudentData.title")}
           </DialogTitle>
+
           <DialogDescription>
             {t("common.dialogs.exportStudentData.description")}
           </DialogDescription>

@@ -1,25 +1,5 @@
 import type { UIMessage } from "ai";
-
-export type PlanaStatusKey = "recalling";
-
-export type PlanaToolStatus = "done" | "error" | "denied" | "pending";
-
-export type PlanaSavedTool = {
-  toolName: string;
-  status: PlanaToolStatus;
-  summary?: string;
-  students?: string[];
-  link?: string;
-};
-
-export type PlanaDataTypes = {
-  status: {
-    key: PlanaStatusKey;
-  };
-  savedTool: PlanaSavedTool;
-};
-
-export type PlanaChatMessage = UIMessage<unknown, PlanaDataTypes>;
+import type { Doc } from "~convex/dataModel";
 
 export const PLANA_ERROR_CODES = [
   "not_configured",
@@ -31,6 +11,28 @@ export const PLANA_ERROR_CODES = [
   "filtered",
   "generic",
 ] as const;
+
+export type PlanaStatusKey = "recalling";
+
+type StoredToolPart = Extract<
+  Doc<"planaTurn">["assistantVariants"][number]["parts"][number],
+  {
+    type: "tool";
+  }
+>;
+
+export type PlanaToolStatus = StoredToolPart["status"];
+
+export type PlanaSavedTool = Omit<StoredToolPart, "type">;
+
+export type PlanaDataTypes = {
+  status: {
+    key: PlanaStatusKey;
+  };
+  savedTool: PlanaSavedTool;
+};
+
+export type PlanaChatMessage = UIMessage<unknown, PlanaDataTypes>;
 
 export type PlanaErrorCode = (typeof PLANA_ERROR_CODES)[number];
 

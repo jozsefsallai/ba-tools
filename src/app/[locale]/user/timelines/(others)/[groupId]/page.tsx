@@ -11,6 +11,7 @@ export default async function TimelineGroupPage({
   }>;
 }) {
   await auth.protect();
+
   const { groupId } = await params;
 
   const roadmapRaids = await getRoadmapRaids();

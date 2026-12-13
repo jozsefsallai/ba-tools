@@ -1,3 +1,4 @@
+import { throwIfFailed } from "@/lib/admin/api-errors";
 import type { AnyRoadmapInput } from "@/lib/roadmap/schemas";
 import type { RoadmapSuggestions } from "@/lib/roadmap/suggestions.server";
 import type {
@@ -5,17 +6,6 @@ import type {
   EditableRoadmapKind,
   RoadmapItem,
 } from "@/lib/roadmap/types";
-
-async function parseError(res: Response) {
-  try {
-    const data = (await res.json()) as {
-      error?: string;
-    };
-    return data.error ?? res.statusText;
-  } catch {
-    return res.statusText;
-  }
-}
 
 async function request<T>(url: string, init: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -25,9 +15,7 @@ async function request<T>(url: string, init: RequestInit): Promise<T> {
     },
   });
 
-  if (!res.ok) {
-    throw new Error(await parseError(res));
-  }
+  await throwIfFailed(res);
 
   return res.json();
 }

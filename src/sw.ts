@@ -19,11 +19,14 @@ import {
   getPvpOcrAssetBaseUrl,
 } from "@/lib/pvp/ocr-asset-url";
 
+const ICON_TEMPLATE_FILE = /^[a-f0-9]{16}\.bin$/;
+
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
     __SW_MANIFEST: (PrecacheEntry | string)[] | undefined;
   }
 }
+
 declare const self: ServiceWorkerGlobalScope;
 
 const ocrAssetUrl = getPvpOcrAssetBaseUrl();
@@ -46,6 +49,7 @@ function matchesEntry(
 
   if (matcher instanceof RegExp) {
     const match = matcher.exec(options.url.href);
+
     return Boolean(match) && (options.sameOrigin || match?.index === 0);
   }
 
@@ -66,12 +70,9 @@ const serwist = new Serwist({
   navigationPreload: true,
   runtimeCaching: [
     {
-      matcher: ({ url }) => {
-        return (
-          url.origin === ocrAssetUrl.origin &&
-          url.pathname.startsWith(ocrAssetUrl.pathname)
-        );
-      },
+      matcher: ({ url }) =>
+        url.origin === ocrAssetUrl.origin &&
+        url.pathname.startsWith(ocrAssetUrl.pathname),
       handler: new CacheFirst({
         cacheName: "pvp-ocr-assets",
         plugins: [
@@ -85,9 +86,7 @@ const serwist = new Serwist({
       }),
     },
     {
-      matcher: ({ url }) => {
-        return url.href === iconCatalogUrl.href;
-      },
+      matcher: ({ url }) => url.href === iconCatalogUrl.href,
       handler: new CacheFirst({
         cacheName: "pvp-icon-manifest",
         plugins: [
@@ -98,15 +97,12 @@ const serwist = new Serwist({
       }),
     },
     {
-      matcher: ({ url }) => {
-        return (
-          url.origin === iconAssetUrl.origin &&
-          url.pathname.startsWith(iconAssetUrl.pathname) &&
-          /^[a-f0-9]{16}\.bin$/.test(
-            url.pathname.slice(iconAssetUrl.pathname.length),
-          )
-        );
-      },
+      matcher: ({ url }) =>
+        url.origin === iconAssetUrl.origin &&
+        url.pathname.startsWith(iconAssetUrl.pathname) &&
+        ICON_TEMPLATE_FILE.test(
+          url.pathname.slice(iconAssetUrl.pathname.length),
+        ),
       handler: new CacheFirst({
         cacheName: "pvp-icon-templates",
         plugins: [
@@ -119,4 +115,5 @@ const serwist = new Serwist({
     ...ownOriginCache,
   ],
 });
+
 serwist.addEventListeners();

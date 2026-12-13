@@ -48,6 +48,7 @@ if (values.out) {
   await mkdir(dirname(values.out), {
     recursive: true,
   });
+
   await writeFile(values.out, `${JSON.stringify(result, null, 2)}\n`);
   logger.info(`Wrote the upcoming content to ${values.out}`);
 } else {

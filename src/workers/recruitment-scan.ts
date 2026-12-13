@@ -19,10 +19,12 @@ async function scan(file: Blob) {
 
   const scale =
     Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, bitmap.width)) / bitmap.width;
+
   const width = Math.round(bitmap.width * scale);
   const height = Math.round(bitmap.height * scale);
 
   const canvas = new OffscreenCanvas(width, height);
+
   const context = canvas.getContext("2d", {
     willReadFrequently: true,
   });
@@ -48,6 +50,7 @@ async function scan(file: Blob) {
 self.onmessage = async ({ data }: MessageEvent<RecruitmentScanRequest>) => {
   if (data.kind === "init") {
     templates = data.templates;
+
     return;
   }
 

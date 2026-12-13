@@ -51,7 +51,7 @@ Successful responses wrap the result in `data`. Lists that can be long are pagin
   "data": [],
   "pagination": {
     "hasMore": true,
-    "nextCursor": "…"
+    "nextCursor": "..."
   }
 }
 ```

@@ -50,10 +50,12 @@ if (values.out) {
   await mkdir(dirname(values.out), {
     recursive: true,
   });
+
   await writeFile(values.out, `${JSON.stringify(result, null, 2)}\n`);
   logger.info(`Wrote ${result.episodes.length} episodes to ${values.out}`);
 } else {
   const saved = await saveBondStories(result);
+
   console.log(
     JSON.stringify(
       {

@@ -1,22 +1,22 @@
 "use client";
 
-import { useLocale, useTranslations } from "next-intl";
+import { useLocale } from "next-intl";
 import { useMemo } from "react";
 import {
   GiftAffinityIcon,
   GiftInfo,
   GiftItemCard,
+  getGiftName,
 } from "@/app/[locale]/bond/_components/gift-info";
 import {
   buildGiftTargetGridItems,
   GiftTargetAllocationGrid,
 } from "@/app/[locale]/bond/_components/gift-target-allocation-grid";
+import { GiftTotalInput } from "@/app/[locale]/bond/_components/gift-total-input";
 import type {
   GiftWithStudents,
   StudentWithGifts,
 } from "@/app/[locale]/bond/_lib/types";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Popover,
   PopoverContent,
@@ -26,8 +26,8 @@ import {
   type GiftTargetDoc,
   getRemainingAllocatable,
   sortTargetsByGiftAffinity,
+  type TargetAllocations,
 } from "@/lib/bond/gift-utils";
-import { cn } from "@/lib/utils";
 import type { Id } from "~convex/dataModel";
 
 export type GiftAllocationCardProps = {
@@ -35,7 +35,7 @@ export type GiftAllocationCardProps = {
   inventoryTotal: number;
   targets: GiftTargetDoc[];
   studentMap: Map<string, StudentWithGifts>;
-  targetAllocations: Record<Id<"giftTarget">, Record<number, number>>;
+  targetAllocations: TargetAllocations;
   onInventoryTotalChange: (value: number) => void;
   onAllocationChange: (
     targetId: Id<"giftTarget">,
@@ -59,20 +59,9 @@ export function GiftAllocationCard({
   selectedStudent,
   targetProjectedRanks,
 }: GiftAllocationCardProps) {
-  const t = useTranslations();
   const locale = useLocale();
 
-  const giftName = useMemo(() => {
-    switch (locale) {
-      case "en":
-        return gift.name;
-      case "ja":
-        return gift.nameJP || gift.name;
-    }
-  }, [
-    gift,
-    locale,
-  ]);
+  const giftName = getGiftName(gift, locale);
 
   const sortedTargets = useMemo(
     () => sortTargetsByGiftAffinity(gift, targets, studentMap),
@@ -129,6 +118,7 @@ export function GiftAllocationCard({
                 />
               </div>
             )}
+
             <GiftItemCard gift={gift} />
           </PopoverTrigger>
 
@@ -141,27 +131,10 @@ export function GiftAllocationCard({
           {giftName}
         </div>
 
-        <div className="flex flex-col gap-1 items-end shrink-0">
-          <Label className="text-xs">{t("tools.bond.giftCard.total")}</Label>
-          <Input
-            type="number"
-            value={inventoryTotal}
-            min={0}
-            onClick={(e) => {
-              e.currentTarget.select();
-            }}
-            onChange={(e) => {
-              const value = Number(e.target.value);
-              onInventoryTotalChange(
-                Number.isNaN(value) ? 0 : Math.max(0, value),
-              );
-            }}
-            className={cn("w-16 no-arrows", {
-              "border-green-200 shadow-green-200 focus-visible:ring-green-200/50 bg-green-200/10":
-                inventoryTotal > 0,
-            })}
-          />
-        </div>
+        <GiftTotalInput
+          value={inventoryTotal}
+          onChange={onInventoryTotalChange}
+        />
       </div>
 
       <GiftTargetAllocationGrid

@@ -19,9 +19,9 @@ export function registerPvpStatsTools(server: McpServer) {
     server,
     "get_pvp_stats_status",
     {
-      title: "Get PvP stats status",
+      title: "Get PVP stats status",
       description:
-        "Whether the community PvP (Tactical Challenge) statistics are being rebuilt, and when they were last and will next be updated.",
+        "Whether the community PVP (Tactical Challenge) statistics are being rebuilt, and when they were last and will next be updated.",
       kind: "read",
     },
     () => getPvpStatsStatus(),
@@ -31,9 +31,9 @@ export function registerPvpStatsTools(server: McpServer) {
     server,
     "get_pvp_stats_summary",
     {
-      title: "Get PvP stats summary",
+      title: "Get PVP stats summary",
       description:
-        "Overview of a PvP season's community statistics: battle counts and the most used and most successful students.",
+        "Overview of a PVP season's community statistics: battle counts and the most used and most successful students.",
       kind: "read",
       input: pvpStatsSummarySchema.shape,
     },
@@ -44,9 +44,9 @@ export function registerPvpStatsTools(server: McpServer) {
     server,
     "list_pvp_teams",
     {
-      title: "List PvP teams",
+      title: "List PVP teams",
       description:
-        "Ranked attack or defense teams for a PvP season, from community match records. Paginated.",
+        "Ranked attack or defense teams for a PVP season, from community match records. Paginated.",
       kind: "read",
       input: {
         ...pvpTeamsSchema.shape,
@@ -67,9 +67,9 @@ export function registerPvpStatsTools(server: McpServer) {
     server,
     "search_pvp_stats",
     {
-      title: "Search PvP counters",
+      title: "Search PVP counters",
       description:
-        "Find attack teams that beat a given defense team in a PvP season. Send all six `defenseTeam` slots in order (four strikers, then two specials); use `{}` for a slot that can be anyone. Paginated.",
+        "Find attack teams that beat a given defense team in a PVP season. Send all six `defenseTeam` slots in order (four strikers, then two specials); use `{}` for a slot that can be anyone. Paginated.",
       kind: "read",
       rateLimit: "search",
       input: {

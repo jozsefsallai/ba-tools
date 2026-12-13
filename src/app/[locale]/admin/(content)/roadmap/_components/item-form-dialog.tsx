@@ -39,6 +39,7 @@ import {
   DEFENSE_TYPES,
   EVENT_RUN_TYPES,
   isPermanent,
+  MAX_RAID_ROOMS,
   MULTI_FLOOR_RAID_BOSSES,
   PERMANENT_END_DATE,
   RAID_BOSSES,
@@ -56,6 +57,12 @@ import {
 import type { RoadmapSuggestion } from "@/lib/roadmap/suggestions";
 import type { EditableRoadmapKind, RoadmapRaidRoom } from "@/lib/roadmap/types";
 
+const NONE = "__none__";
+
+const MINUTE_MS = 60 * 1000;
+
+const DEFAULT_DURATION_DAYS = 7;
+
 export type ItemFormState = {
   mode: "create" | "edit";
   kind: EditableRoadmapKind;
@@ -70,7 +77,38 @@ export type ItemFormDialogProps = {
   onSubmit: (input: AnyRoadmapInput) => Promise<boolean>;
 };
 
-const NONE = "__none__";
+type FieldProps = {
+  label: string;
+  htmlFor?: string;
+  children: ReactNode;
+};
+
+type EnumSelectProps<T extends string> = {
+  value: T | null;
+  options: readonly T[];
+  onChange: (value: T | null) => void;
+  getLabel: (value: T) => string;
+  nullable?: boolean;
+  noneLabel?: string;
+};
+
+type RaidInput = RoadmapInput<"raid">;
+
+type RaidFieldsProps = {
+  kind: EditableRoadmapKind;
+  raid: RaidInput;
+  id: string;
+  onChange: (patch: Partial<RaidInput>) => void;
+};
+
+type RaidRoomsFieldProps = Omit<RaidFieldsProps, "kind">;
+
+type MultiToggleProps<T extends string> = {
+  value: T[];
+  options: readonly T[];
+  onChange: (value: T[]) => void;
+  getLabel: (value: T) => string;
+};
 
 function toInputValue(iso: string) {
   return iso.slice(0, 19);
@@ -78,10 +116,9 @@ function toInputValue(iso: string) {
 
 function fromInputValue(value: string) {
   const date = new Date(`${value}Z`);
+
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
-
-const MINUTE_MS = 60 * 1000;
 
 function endFromDuration(startDate: string, days: number) {
   return new Date(
@@ -93,18 +130,11 @@ function durationFromDates(startDate: string, endDate: string) {
   const days =
     (new Date(endDate).getTime() + MINUTE_MS - new Date(startDate).getTime()) /
     DAY_MS;
+
   return String(Math.round(days * 100) / 100);
 }
 
-function Field({
-  label,
-  htmlFor,
-  children,
-}: {
-  label: string;
-  htmlFor?: string;
-  children: ReactNode;
-}) {
+function Field({ label, htmlFor, children }: FieldProps) {
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={htmlFor}>{label}</Label>
@@ -120,14 +150,7 @@ function EnumSelect<T extends string>({
   getLabel,
   nullable,
   noneLabel,
-}: {
-  value: T | null;
-  options: readonly T[];
-  onChange: (value: T | null) => void;
-  getLabel: (value: T) => string;
-  nullable?: boolean;
-  noneLabel?: string;
-}) {
+}: EnumSelectProps<T>) {
   return (
     <Select
       value={value ?? NONE}
@@ -155,12 +178,7 @@ function MultiToggle<T extends string>({
   options,
   onChange,
   getLabel,
-}: {
-  value: T[];
-  options: readonly T[];
-  onChange: (value: T[]) => void;
-  getLabel: (value: T) => string;
-}) {
+}: MultiToggleProps<T>) {
   return (
     <ToggleGroup
       type="multiple"
@@ -179,14 +197,310 @@ function MultiToggle<T extends string>({
   );
 }
 
+function RaidFields({ kind, raid, id, onChange }: RaidFieldsProps) {
+  const t = useTranslations();
+
+  const labels = useRoadmapLabels();
+
+  return (
+    <>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {kind === "raid" && (
+          <Field label={t("tools.admin.roadmap.form.type")}>
+            <EnumSelect
+              value={raid.type}
+              options={RAID_TYPES.filter((type) => type !== "MultiFloorRaid")}
+              onChange={(type) =>
+                type &&
+                onChange({
+                  type,
+                })
+              }
+              getLabel={(type) => labels.t(`static.roadmap.raidTypes.${type}`)}
+            />
+          </Field>
+        )}
+
+        {(raid.type === "Raid" || raid.type === "EliminateRaid") && (
+          <Field label={t("tools.admin.roadmap.form.boss")}>
+            <EnumSelect
+              value={raid.raidBoss}
+              options={RAID_BOSSES}
+              nullable
+              noneLabel={t("tools.admin.roadmap.form.none")}
+              onChange={(raidBoss) =>
+                onChange({
+                  raidBoss,
+                })
+              }
+              getLabel={(boss) =>
+                labels.t(
+                  `common.raids.${boss.toLowerCase() as Lowercase<typeof boss>}`,
+                )
+              }
+            />
+          </Field>
+        )}
+
+        {raid.type === "MultiFloorRaid" && (
+          <Field label={t("tools.admin.roadmap.form.boss")}>
+            <EnumSelect
+              value={raid.multiFloorRaidBoss}
+              options={MULTI_FLOOR_RAID_BOSSES}
+              nullable
+              noneLabel={t("tools.admin.roadmap.form.none")}
+              onChange={(multiFloorRaidBoss) =>
+                onChange({
+                  multiFloorRaidBoss,
+                })
+              }
+              getLabel={(boss) =>
+                labels.t(`static.roadmap.multiFloorRaidBosses.${boss}`)
+              }
+            />
+          </Field>
+        )}
+
+        {raid.type === "WorldRaid" && (
+          <Field label={t("tools.admin.roadmap.form.boss")}>
+            <EnumSelect
+              value={raid.worldRaidBoss}
+              options={WORLD_RAID_BOSSES}
+              nullable
+              noneLabel={t("tools.admin.roadmap.form.none")}
+              onChange={(worldRaidBoss) =>
+                onChange({
+                  worldRaidBoss,
+                })
+              }
+              getLabel={(boss) =>
+                labels.t(`static.roadmap.worldRaidBosses.${boss}`)
+              }
+            />
+          </Field>
+        )}
+
+        {raid.type === "TimeAttackDungeon" && (
+          <Field label={t("tools.admin.roadmap.form.drillType")}>
+            <EnumSelect
+              value={raid.timeAttackDungeonType}
+              options={TIME_ATTACK_DUNGEON_TYPES}
+              nullable
+              noneLabel={t("tools.admin.roadmap.form.none")}
+              onChange={(timeAttackDungeonType) =>
+                onChange({
+                  timeAttackDungeonType,
+                })
+              }
+              getLabel={(type) =>
+                labels.t(`static.roadmap.timeAttackDungeonTypes.${type}`)
+              }
+            />
+          </Field>
+        )}
+      </div>
+
+      <Field label={t("tools.admin.roadmap.form.attackTypes")}>
+        <MultiToggle
+          value={raid.attackTypes}
+          options={ATTACK_TYPES}
+          onChange={(attackTypes) =>
+            onChange({
+              attackTypes,
+            })
+          }
+          getLabel={(type) => labels.t(`common.attackType.${type}`)}
+        />
+      </Field>
+
+      <Field label={t("tools.admin.roadmap.form.defenseTypes")}>
+        <MultiToggle
+          value={raid.defenseTypes}
+          options={DEFENSE_TYPES}
+          onChange={(defenseTypes) =>
+            onChange({
+              defenseTypes,
+            })
+          }
+          getLabel={(type) => labels.t(`common.defenseType.${type}`)}
+        />
+      </Field>
+
+      <Field label={t("tools.admin.roadmap.form.terrains")}>
+        <MultiToggle
+          value={raid.terrains}
+          options={TERRAINS}
+          onChange={(terrains) =>
+            onChange({
+              terrains,
+            })
+          }
+          getLabel={(terrain) => labels.t(`common.terrain.${terrain}`)}
+        />
+      </Field>
+
+      {raid.type === "EliminateRaid" && (
+        <RaidRoomsField raid={raid} id={id} onChange={onChange} />
+      )}
+    </>
+  );
+}
+
+function RaidRoomsField({ raid, id, onChange }: RaidRoomsFieldProps) {
+  const t = useTranslations();
+
+  const labels = useRoadmapLabels();
+
+  function setRoom(index: number, patch: Partial<RoadmapRaidRoom>) {
+    onChange({
+      rooms: raid.rooms.map((room, idx) =>
+        idx === index
+          ? {
+              ...room,
+              ...patch,
+            }
+          : room,
+      ),
+    });
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <Label>{t("tools.admin.roadmap.form.rooms")}</Label>
+
+      {raid.rooms.map((room, idx) => (
+        <div key={idx} className="flex flex-col gap-2 rounded-md border p-3">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-semibold">
+              {labels.t("static.roadmap.room", {
+                index: idx + 1,
+              })}
+            </span>
+
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() =>
+                onChange({
+                  rooms: raid.rooms.filter((_, i) => i !== idx),
+                })
+              }
+            >
+              <Trash2Icon />
+              {t("tools.admin.roadmap.form.removeRoom")}
+            </Button>
+          </div>
+
+          <MultiToggle
+            value={room.defenseTypes}
+            options={DEFENSE_TYPES}
+            onChange={(defenseTypes) =>
+              setRoom(idx, {
+                defenseTypes,
+              })
+            }
+            getLabel={(type) => labels.t(`common.defenseType.${type}`)}
+          />
+
+          <MultiToggle
+            value={room.attackTypes}
+            options={ATTACK_TYPES}
+            onChange={(attackTypes) =>
+              setRoom(idx, {
+                attackTypes,
+              })
+            }
+            getLabel={(type) => labels.t(`common.attackType.${type}`)}
+          />
+
+          <MultiToggle
+            value={room.terrains}
+            options={TERRAINS}
+            onChange={(terrains) =>
+              setRoom(idx, {
+                terrains,
+              })
+            }
+            getLabel={(terrain) => labels.t(`common.terrain.${terrain}`)}
+          />
+
+          <div className="flex items-center gap-4">
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id={`${id}-room-${idx}-torment`}
+                checked={room.hasTorment}
+                onCheckedChange={(checked) =>
+                  setRoom(idx, {
+                    hasTorment: !!checked,
+                  })
+                }
+              />
+
+              <Label htmlFor={`${id}-room-${idx}-torment`}>
+                {t("tools.admin.roadmap.form.torment")}
+              </Label>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id={`${id}-room-${idx}-lunatic`}
+                checked={room.hasLunatic}
+                onCheckedChange={(checked) =>
+                  setRoom(idx, {
+                    hasLunatic: !!checked,
+                  })
+                }
+              />
+
+              <Label htmlFor={`${id}-room-${idx}-lunatic`}>
+                {t("tools.admin.roadmap.form.lunatic")}
+              </Label>
+            </div>
+          </div>
+        </div>
+      ))}
+
+      {raid.rooms.length < MAX_RAID_ROOMS && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="self-start"
+          onClick={() =>
+            onChange({
+              rooms: [
+                ...raid.rooms,
+                {
+                  attackTypes: [],
+                  defenseTypes: [],
+                  terrains: raid.terrains,
+                  hasTorment: true,
+                  hasLunatic: false,
+                },
+              ],
+            })
+          }
+        >
+          <PlusIcon />
+          {t("tools.admin.roadmap.form.addRoom")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export function ItemFormDialog({
   state,
   onOpenChange,
   onSubmit,
 }: ItemFormDialogProps) {
   const t = useTranslations();
+
   const labels = useRoadmapLabels();
+
   const { studentMap } = useStudents();
+
   const id = useId();
 
   const [input, setInput] = useState<AnyRoadmapInput | null>(null);
@@ -207,7 +521,29 @@ export function ItemFormDialog({
   }
 
   const { kind } = state;
-  const update = (patch: object) =>
+
+  const permanent = isPermanent(input.startDate, input.endDate);
+  const category = labels.category(kind);
+
+  const raid =
+    kind === "raid" || kind === "frr" ? (input as RoadmapInput<"raid">) : null;
+
+  const event = kind === "event" ? (input as RoadmapInput<"event">) : null;
+  const story = kind === "story" ? (input as RoadmapInput<"story">) : null;
+  const bonus = kind === "bonus" ? (input as RoadmapInput<"bonus">) : null;
+
+  const named =
+    kind === "workLog" || kind === "battlePass"
+      ? (input as RoadmapInput<"workLog">)
+      : null;
+
+  const etc = kind === "etc" ? (input as RoadmapInput<"etc">) : null;
+
+  const eventStudentName = event?.eventStudentId
+    ? (studentMap[event.eventStudentId]?.name ?? state.eventStudentName)
+    : null;
+
+  function update(patch: object) {
     setInput((prev) =>
       prev
         ? ({
@@ -216,26 +552,51 @@ export function ItemFormDialog({
           } as AnyRoadmapInput)
         : prev,
     );
+  }
 
-  const permanent = isPermanent(input.startDate, input.endDate);
-  const category = labels.category(kind);
+  function updateDate(field: "startDate" | "endDate", value: string) {
+    const date = fromInputValue(value);
 
-  const applySuggestion = (suggestion: RoadmapSuggestion) => {
+    if (date) {
+      update({
+        [field]: date,
+      });
+    }
+  }
+
+  function updateDuration(startDate: string, value: string) {
+    setDurationDraft(value);
+
+    const days = Number(value);
+
+    if (value !== "" && days > 0) {
+      update({
+        endDate: endFromDuration(startDate, days),
+      });
+    }
+  }
+
+  function applySuggestion(suggestion: RoadmapSuggestion) {
     setSuggestionId(suggestion.id);
     setDurationDraft(null);
+
     setInput((prev) =>
       prev && suggestion.dateSource === "none"
         ? {
             ...suggestion.input,
-            // the game files have no date for it, so keep the one in the form
+            // The game files have no date for it, so keep the form's.
             startDate: prev.startDate,
           }
         : suggestion.input,
     );
-  };
+  }
 
-  const handleSubmit = async (event: React.FormEvent) => {
+  async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
+
+    if (!input) {
+      return;
+    }
 
     const parsed = roadmapInputSchemas[kind].safeParse(input);
 
@@ -255,45 +616,15 @@ export function ItemFormDialog({
     }
 
     setSubmitting(true);
+
     const ok = await onSubmit(parsed.data as AnyRoadmapInput);
+
     setSubmitting(false);
 
     if (ok) {
       onOpenChange(false);
     }
-  };
-
-  const raid =
-    kind === "raid" || kind === "frr" ? (input as RoadmapInput<"raid">) : null;
-  const event = kind === "event" ? (input as RoadmapInput<"event">) : null;
-  const story = kind === "story" ? (input as RoadmapInput<"story">) : null;
-  const bonus = kind === "bonus" ? (input as RoadmapInput<"bonus">) : null;
-  const named =
-    kind === "workLog" || kind === "battlePass"
-      ? (input as RoadmapInput<"workLog">)
-      : null;
-  const etc = kind === "etc" ? (input as RoadmapInput<"etc">) : null;
-
-  const eventStudentName = event?.eventStudentId
-    ? (studentMap[event.eventStudentId]?.name ?? state.eventStudentName)
-    : null;
-
-  const setRoom = (index: number, patch: Partial<RoadmapRaidRoom>) => {
-    if (!raid) {
-      return;
-    }
-
-    update({
-      rooms: raid.rooms.map((room, idx) =>
-        idx === index
-          ? {
-              ...room,
-              ...patch,
-            }
-          : room,
-      ),
-    });
-  };
+  }
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
@@ -334,14 +665,7 @@ export function ItemFormDialog({
                 type="datetime-local"
                 step={1}
                 value={toInputValue(input.startDate)}
-                onChange={(e) => {
-                  const startDate = fromInputValue(e.target.value);
-                  if (startDate) {
-                    update({
-                      startDate,
-                    });
-                  }
-                }}
+                onChange={(e) => updateDate("startDate", e.target.value)}
               />
             </Field>
 
@@ -355,14 +679,7 @@ export function ItemFormDialog({
                 step={1}
                 disabled={permanent}
                 value={permanent ? "" : toInputValue(input.endDate)}
-                onChange={(e) => {
-                  const endDate = fromInputValue(e.target.value);
-                  if (endDate) {
-                    update({
-                      endDate,
-                    });
-                  }
-                }}
+                onChange={(e) => updateDate("endDate", e.target.value)}
               />
             </Field>
 
@@ -384,15 +701,9 @@ export function ItemFormDialog({
                 }
                 onFocus={(e) => setDurationDraft(e.target.value)}
                 onBlur={() => setDurationDraft(null)}
-                onChange={(e) => {
-                  setDurationDraft(e.target.value);
-                  const days = Number(e.target.value);
-                  if (e.target.value !== "" && days > 0) {
-                    update({
-                      endDate: endFromDuration(input.startDate, days),
-                    });
-                  }
-                }}
+                onChange={(e) =>
+                  updateDuration(input.startDate, e.target.value)
+                }
               />
             </Field>
 
@@ -404,7 +715,7 @@ export function ItemFormDialog({
                   update({
                     endDate: checked
                       ? PERMANENT_END_DATE
-                      : endFromDuration(input.startDate, 7),
+                      : endFromDuration(input.startDate, DEFAULT_DURATION_DAYS),
                   })
                 }
               />
@@ -416,276 +727,7 @@ export function ItemFormDialog({
           </div>
 
           {raid && (
-            <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {kind === "raid" && (
-                  <Field label={t("tools.admin.roadmap.form.type")}>
-                    <EnumSelect
-                      value={raid.type}
-                      options={RAID_TYPES.filter(
-                        (type) => type !== "MultiFloorRaid",
-                      )}
-                      onChange={(type) =>
-                        type &&
-                        update({
-                          type,
-                        })
-                      }
-                      getLabel={(type) =>
-                        labels.t(`static.roadmap.raidTypes.${type}`)
-                      }
-                    />
-                  </Field>
-                )}
-
-                {(raid.type === "Raid" || raid.type === "EliminateRaid") && (
-                  <Field label={t("tools.admin.roadmap.form.boss")}>
-                    <EnumSelect
-                      value={raid.raidBoss}
-                      options={RAID_BOSSES}
-                      nullable
-                      noneLabel={t("tools.admin.roadmap.form.none")}
-                      onChange={(raidBoss) =>
-                        update({
-                          raidBoss,
-                        })
-                      }
-                      getLabel={(boss) =>
-                        labels.t(
-                          `common.raids.${boss.toLowerCase() as Lowercase<typeof boss>}`,
-                        )
-                      }
-                    />
-                  </Field>
-                )}
-
-                {raid.type === "MultiFloorRaid" && (
-                  <Field label={t("tools.admin.roadmap.form.boss")}>
-                    <EnumSelect
-                      value={raid.multiFloorRaidBoss}
-                      options={MULTI_FLOOR_RAID_BOSSES}
-                      nullable
-                      noneLabel={t("tools.admin.roadmap.form.none")}
-                      onChange={(multiFloorRaidBoss) =>
-                        update({
-                          multiFloorRaidBoss,
-                        })
-                      }
-                      getLabel={(boss) =>
-                        labels.t(`static.roadmap.multiFloorRaidBosses.${boss}`)
-                      }
-                    />
-                  </Field>
-                )}
-
-                {raid.type === "WorldRaid" && (
-                  <Field label={t("tools.admin.roadmap.form.boss")}>
-                    <EnumSelect
-                      value={raid.worldRaidBoss}
-                      options={WORLD_RAID_BOSSES}
-                      nullable
-                      noneLabel={t("tools.admin.roadmap.form.none")}
-                      onChange={(worldRaidBoss) =>
-                        update({
-                          worldRaidBoss,
-                        })
-                      }
-                      getLabel={(boss) =>
-                        labels.t(`static.roadmap.worldRaidBosses.${boss}`)
-                      }
-                    />
-                  </Field>
-                )}
-
-                {raid.type === "TimeAttackDungeon" && (
-                  <Field label={t("tools.admin.roadmap.form.drillType")}>
-                    <EnumSelect
-                      value={raid.timeAttackDungeonType}
-                      options={TIME_ATTACK_DUNGEON_TYPES}
-                      nullable
-                      noneLabel={t("tools.admin.roadmap.form.none")}
-                      onChange={(timeAttackDungeonType) =>
-                        update({
-                          timeAttackDungeonType,
-                        })
-                      }
-                      getLabel={(type) =>
-                        labels.t(
-                          `static.roadmap.timeAttackDungeonTypes.${type}`,
-                        )
-                      }
-                    />
-                  </Field>
-                )}
-              </div>
-
-              <Field label={t("tools.admin.roadmap.form.attackTypes")}>
-                <MultiToggle
-                  value={raid.attackTypes}
-                  options={ATTACK_TYPES}
-                  onChange={(attackTypes) =>
-                    update({
-                      attackTypes,
-                    })
-                  }
-                  getLabel={(type) => labels.t(`common.attackType.${type}`)}
-                />
-              </Field>
-
-              <Field label={t("tools.admin.roadmap.form.defenseTypes")}>
-                <MultiToggle
-                  value={raid.defenseTypes}
-                  options={DEFENSE_TYPES}
-                  onChange={(defenseTypes) =>
-                    update({
-                      defenseTypes,
-                    })
-                  }
-                  getLabel={(type) => labels.t(`common.defenseType.${type}`)}
-                />
-              </Field>
-
-              <Field label={t("tools.admin.roadmap.form.terrains")}>
-                <MultiToggle
-                  value={raid.terrains}
-                  options={TERRAINS}
-                  onChange={(terrains) =>
-                    update({
-                      terrains,
-                    })
-                  }
-                  getLabel={(terrain) => labels.t(`common.terrain.${terrain}`)}
-                />
-              </Field>
-
-              {raid.type === "EliminateRaid" && (
-                <div className="flex flex-col gap-2">
-                  <Label>{t("tools.admin.roadmap.form.rooms")}</Label>
-
-                  {raid.rooms.map((room, idx) => (
-                    <div
-                      key={idx}
-                      className="flex flex-col gap-2 rounded-md border p-3"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-semibold">
-                          {labels.t("static.roadmap.room", {
-                            index: idx + 1,
-                          })}
-                        </span>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() =>
-                            update({
-                              rooms: raid.rooms.filter((_, i) => i !== idx),
-                            })
-                          }
-                        >
-                          <Trash2Icon />
-                          {t("tools.admin.roadmap.form.removeRoom")}
-                        </Button>
-                      </div>
-
-                      <MultiToggle
-                        value={room.defenseTypes}
-                        options={DEFENSE_TYPES}
-                        onChange={(defenseTypes) =>
-                          setRoom(idx, {
-                            defenseTypes,
-                          })
-                        }
-                        getLabel={(type) =>
-                          labels.t(`common.defenseType.${type}`)
-                        }
-                      />
-                      <MultiToggle
-                        value={room.attackTypes}
-                        options={ATTACK_TYPES}
-                        onChange={(attackTypes) =>
-                          setRoom(idx, {
-                            attackTypes,
-                          })
-                        }
-                        getLabel={(type) =>
-                          labels.t(`common.attackType.${type}`)
-                        }
-                      />
-                      <MultiToggle
-                        value={room.terrains}
-                        options={TERRAINS}
-                        onChange={(terrains) =>
-                          setRoom(idx, {
-                            terrains,
-                          })
-                        }
-                        getLabel={(terrain) =>
-                          labels.t(`common.terrain.${terrain}`)
-                        }
-                      />
-
-                      <div className="flex items-center gap-4">
-                        <div className="flex items-center gap-2">
-                          <Checkbox
-                            id={`${id}-room-${idx}-torment`}
-                            checked={room.hasTorment}
-                            onCheckedChange={(checked) =>
-                              setRoom(idx, {
-                                hasTorment: !!checked,
-                              })
-                            }
-                          />
-                          <Label htmlFor={`${id}-room-${idx}-torment`}>
-                            {t("tools.admin.roadmap.form.torment")}
-                          </Label>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <Checkbox
-                            id={`${id}-room-${idx}-lunatic`}
-                            checked={room.hasLunatic}
-                            onCheckedChange={(checked) =>
-                              setRoom(idx, {
-                                hasLunatic: !!checked,
-                              })
-                            }
-                          />
-                          <Label htmlFor={`${id}-room-${idx}-lunatic`}>
-                            {t("tools.admin.roadmap.form.lunatic")}
-                          </Label>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-
-                  {raid.rooms.length < 3 && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="self-start"
-                      onClick={() =>
-                        update({
-                          rooms: [
-                            ...raid.rooms,
-                            {
-                              attackTypes: [],
-                              defenseTypes: [],
-                              terrains: raid.terrains,
-                              hasTorment: true,
-                              hasLunatic: false,
-                            },
-                          ],
-                        })
-                      }
-                    >
-                      <PlusIcon />
-                      {t("tools.admin.roadmap.form.addRoom")}
-                    </Button>
-                  )}
-                </div>
-              )}
-            </>
+            <RaidFields kind={kind} raid={raid} id={id} onChange={update} />
           )}
 
           {(event || story) && (
@@ -778,6 +820,7 @@ export function ItemFormDialog({
                           t("tools.admin.roadmap.form.selectStudent")}
                       </Button>
                     </StudentPicker>
+
                     {event.eventStudentId && (
                       <Button
                         type="button"
@@ -853,6 +896,7 @@ export function ItemFormDialog({
                   }
                 />
               </Field>
+
               <Field
                 label={t("tools.admin.roadmap.form.multiplier")}
                 htmlFor={`${id}-multiplier`}
@@ -907,6 +951,7 @@ export function ItemFormDialog({
                   required
                 />
               </Field>
+
               <Field
                 label={t("tools.admin.roadmap.form.description")}
                 htmlFor={`${id}-description`}
@@ -933,6 +978,7 @@ export function ItemFormDialog({
             >
               {t("common.cancel")}
             </Button>
+
             <Button type="submit" disabled={submitting}>
               {state.mode === "create"
                 ? t("tools.admin.roadmap.form.create")

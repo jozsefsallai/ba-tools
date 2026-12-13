@@ -24,8 +24,6 @@ export function LessonsTable({ exp }: LessonsTableProps) {
     ],
   );
 
-  // Area | Level | Exp | Bonus | Count
-
   return (
     <div className="flex flex-col gap-4">
       <div className="font-semibold">{t("tools.bond.lessons.title")}</div>
@@ -71,6 +69,7 @@ export function LessonsTable({ exp }: LessonsTableProps) {
                       })}
                     </span>
                   </div>
+
                   <div className="text-xs text-muted-foreground">
                     {t.rich("tools.bond.lessons.bonusChance", {
                       strong: (children) => <strong>{children}</strong>,
@@ -81,12 +80,14 @@ export function LessonsTable({ exp }: LessonsTableProps) {
 
                 <TableCell className="align-top">
                   <div>{count}</div>
+
                   <div className="text-xs text-muted-foreground">
                     {t.rich("tools.bond.lessons.counts.withBonus", {
                       strong: (children) => <strong>{children}</strong>,
                       countWithBonus,
                     })}
                   </div>
+
                   <div className="text-xs text-muted-foreground">
                     {t.rich("tools.bond.lessons.counts.expected", {
                       strong: (children) => <strong>{children}</strong>,

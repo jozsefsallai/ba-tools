@@ -68,6 +68,23 @@ export function BannerDialog({
     setOpen(next);
   }
 
+  function addPickupStudent(student: LayoutStudent) {
+    setPickupStudents((prev) => {
+      if (prev.some((s) => s.id === student.id)) {
+        return prev;
+      }
+
+      return [
+        ...prev,
+        student,
+      ];
+    });
+  }
+
+  function removePickupStudent(studentId: string) {
+    setPickupStudents((prev) => prev.filter((s) => s.id !== studentId));
+  }
+
   async function handleSave() {
     if (pickupStudents.length === 0) {
       toast.error(t("tools.admin.banners.toasts.needStudents"));
@@ -192,11 +209,7 @@ export function BannerDialog({
                   type="button"
                   variant="secondary"
                   size="sm"
-                  onClick={() =>
-                    setPickupStudents((prev) =>
-                      prev.filter((s) => s.id !== student.id),
-                    )
-                  }
+                  onClick={() => removePickupStudent(student.id)}
                 >
                   {student.name}
                   <XIcon className="size-3" />
@@ -204,20 +217,7 @@ export function BannerDialog({
               ))}
             </div>
 
-            <StudentPicker
-              onStudentSelected={(student) => {
-                setPickupStudents((prev) => {
-                  if (prev.some((s) => s.id === student.id)) {
-                    return prev;
-                  }
-
-                  return [
-                    ...prev,
-                    student,
-                  ];
-                });
-              }}
-            >
+            <StudentPicker onStudentSelected={addPickupStudent}>
               <Button type="button" variant="outline" size="sm">
                 {t("tools.admin.banners.fields.addStudent")}
               </Button>

@@ -16,6 +16,7 @@ export function FallbackImage({
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
 
   const currentSrc = failedSrc === src ? fallbackSrc : src;
+
   if (!currentSrc) {
     return null;
   }

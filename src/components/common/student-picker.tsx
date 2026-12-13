@@ -53,11 +53,12 @@ function StudentItem({
   student: LayoutStudent;
   handleStudentSelected: (student: LayoutStudent) => void;
 }) {
-  const iconUrl = useMemo(() => {
-    return buildStudentIconUrl(student);
-  }, [
-    student,
-  ]);
+  const iconUrl = useMemo(
+    () => buildStudentIconUrl(student),
+    [
+      student,
+    ],
+  );
 
   return (
     <CommandItem
@@ -92,7 +93,9 @@ export const StudentPicker = React.memo(
     const [studentPopoverOpen, setStudentPopoverOpen] = useState(false);
     const [searchInput, setSearchInput] = useState("");
 
-    const hackRef = useRef<HTMLDivElement>(null);
+    // An empty element at the top of the list, scrolled to when the query
+    // changes so the best match is in view.
+    const listTopRef = useRef<HTMLDivElement>(null);
 
     const finalNoStudentText = noStudentText ?? t("common.studentPicker.zds");
 
@@ -110,7 +113,7 @@ export const StudentPicker = React.memo(
 
     const handleInputChange = useCallback((value: string) => {
       setTimeout(() => {
-        hackRef.current?.scrollIntoView();
+        listTopRef.current?.scrollIntoView();
       }, 0);
 
       setSearchInput(value);
@@ -177,10 +180,12 @@ export const StudentPicker = React.memo(
               value={searchInput}
               onValueChange={handleInputChange}
             />
+
             <CommandList>
-              <div ref={hackRef} />
+              <div ref={listTopRef} />
 
               <CommandEmpty>{finalNoStudentText}</CommandEmpty>
+
               <CommandGroup>
                 <VList
                   style={{

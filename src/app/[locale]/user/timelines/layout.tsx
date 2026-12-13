@@ -11,5 +11,6 @@ export default async function MyTimelinesLayout({
   children,
 }: PropsWithChildren) {
   await auth.protect();
+
   return children;
 }

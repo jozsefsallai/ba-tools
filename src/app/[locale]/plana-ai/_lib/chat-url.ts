@@ -20,12 +20,16 @@ export function getPlanaChatPath(chatId?: Id<"planaChat">) {
 
 export function replacePlanaChatPath(chatId?: Id<"planaChat">) {
   const path = getPlanaChatPath(chatId);
+
   window.history.replaceState(window.history.state, "", path);
+
   return path;
 }
 
 export function pushPlanaChatPath(chatId?: Id<"planaChat">) {
   const path = getPlanaChatPath(chatId);
+
   window.history.pushState(window.history.state, "", path);
+
   return path;
 }

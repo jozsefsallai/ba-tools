@@ -16,6 +16,7 @@ export function FilterBar({ search, onSearchChange }: FilterBarProps) {
     <div className="rounded-lg border bg-card p-3">
       <div className="relative">
         <SearchIcon className="text-muted-foreground absolute top-2.5 left-2.5 size-4" />
+
         <Input
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}

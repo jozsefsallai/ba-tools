@@ -3,11 +3,7 @@ import { ARONABOT_BANNER_SYNC_DEBOUNCE } from "../lib/aronabot/banner-sync";
 import { db } from "../lib/db";
 import type { Student } from "../lib/db/client";
 import { syncAronaBotBannersTask } from "./aronabot-sync-banners";
-import {
-  type AddGameBannersPayload,
-  addGameBannersPayload,
-  type RawGameBanner,
-} from "./schemas";
+import { type AddGameBannersPayload, addGameBannersPayload } from "./schemas";
 
 export const addGameBannersTask: Task<
   "add-game-banners",
@@ -16,14 +12,11 @@ export const addGameBannersTask: Task<
 > = task({
   id: "add-game-banners",
   run: async (payload: AddGameBannersPayload) => {
-    let banners: RawGameBanner[];
+    const parsed = addGameBannersPayload.safeParse(payload);
 
-    try {
-      const parsed = addGameBannersPayload.parse(payload);
-      banners = parsed.banners;
-    } catch (err) {
+    if (!parsed.success) {
       logger.error("Invalid payload for addGameBannersTask", {
-        error: err,
+        error: parsed.error,
       });
 
       return;
@@ -31,20 +24,16 @@ export const addGameBannersTask: Task<
 
     const students = await db.student.findMany();
 
-    for (const banner of banners) {
+    for (const banner of parsed.data.banners) {
+      const [startYear, startMonth, startDay] = banner.start;
+      const [endYear, endMonth, endDay] = banner.end;
+
       const startDate = new Date(
-        Date.UTC(
-          banner.start[0],
-          banner.start[1] - 1,
-          banner.start[2],
-          2,
-          0,
-          0,
-        ),
+        Date.UTC(startYear, startMonth - 1, startDay, 2, 0, 0),
       );
 
       const endDate = new Date(
-        Date.UTC(banner.end[0], banner.end[1] - 1, banner.end[2], 1, 59, 59),
+        Date.UTC(endYear, endMonth - 1, endDay, 1, 59, 59),
       );
 
       const studentsToAdd: Student[] = [];
@@ -63,6 +52,7 @@ export const addGameBannersTask: Task<
         logger.warn(
           `No students found for banner ${startDate.toISOString()} to ${endDate.toISOString()}`,
         );
+
         continue;
       }
 

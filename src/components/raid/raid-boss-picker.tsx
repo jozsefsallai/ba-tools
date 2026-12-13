@@ -15,30 +15,53 @@ import { getRaidArt } from "@/lib/roadmap/raid-images";
 import { cn } from "@/lib/utils";
 import type { RaidType } from "~prisma";
 
-function BossArt({ type, boss }: { type: RaidType; boss: string }) {
+const TILE_POPOVER_CLASS = "w-[28rem] max-w-[calc(100vw-2rem)] p-2";
+const TILE_GRID_CLASS = "grid max-h-96 grid-cols-2 gap-1.5 overflow-y-auto";
+
+type RaidBossOption = {
+  type: RaidType;
+  boss: string;
+};
+
+export type RaidBossPickerProps = {
+  type: RaidType;
+  value: string | undefined;
+  hinted?: boolean;
+  badge?: ReactNode;
+  onChange: (boss: string | undefined) => void;
+};
+
+export type RaidBossFilterProps = {
+  label: string;
+  options: RaidBossOption[];
+  selected: string[];
+  onChange: (selected: string[]) => void;
+  modal?: boolean;
+};
+
+type BossTileProps = RaidBossOption & {
+  selected: boolean;
+  onClick: () => void;
+};
+
+function BossArt({ type, boss }: RaidBossOption) {
   const art = getRaidArt(type, boss);
 
-  return art ? (
+  if (!art) {
+    return null;
+  }
+
+  return (
     <img
       src={art.image.src}
       alt=""
       draggable={false}
       className="pointer-events-none absolute inset-y-0 right-0 h-full w-3/5 object-cover opacity-60 transition-opacity [mask-image:linear-gradient(to_right,transparent,black_70%)] group-hover:opacity-90"
     />
-  ) : null;
+  );
 }
 
-function BossTile({
-  type,
-  boss,
-  selected,
-  onClick,
-}: {
-  type: RaidType;
-  boss: string;
-  selected: boolean;
-  onClick: () => void;
-}) {
+function BossTile({ type, boss, selected, onClick }: BossTileProps) {
   const t = useTranslations();
 
   return (
@@ -66,17 +89,6 @@ function BossTile({
   );
 }
 
-const TILE_POPOVER_CLASS = "w-[28rem] max-w-[calc(100vw-2rem)] p-2";
-const TILE_GRID_CLASS = "grid max-h-96 grid-cols-2 gap-1.5 overflow-y-auto";
-
-export type RaidBossPickerProps = {
-  type: RaidType;
-  value: string | undefined;
-  hinted?: boolean;
-  badge?: ReactNode;
-  onChange: (boss: string | undefined) => void;
-};
-
 export function RaidBossPicker({
   type,
   value,
@@ -85,6 +97,7 @@ export function RaidBossPicker({
   onChange,
 }: RaidBossPickerProps) {
   const t = useTranslations();
+
   const [open, setOpen] = useState(false);
 
   function select(boss: string | undefined) {
@@ -148,17 +161,6 @@ export function RaidBossPicker({
   );
 }
 
-export type RaidBossFilterProps = {
-  label: string;
-  options: {
-    boss: string;
-    type: RaidType;
-  }[];
-  selected: string[];
-  onChange: (selected: string[]) => void;
-  modal?: boolean;
-};
-
 export function RaidBossFilter({
   label,
   options,
@@ -169,18 +171,27 @@ export function RaidBossFilter({
   const t = useTranslations();
 
   const isActive = selected.length > 0;
-  const single =
-    selected.length === 1
-      ? options.find((option) => option.boss === selected[0])
-      : undefined;
 
-  const summary = single
-    ? getRaidBossLabel(t, single.type, single.boss)
-    : isActive
-      ? t("common.filters.selected", {
-          count: selected.length,
-        })
-      : null;
+  function getSummary() {
+    const single =
+      selected.length === 1
+        ? options.find((option) => option.boss === selected[0])
+        : undefined;
+
+    if (single) {
+      return getRaidBossLabel(t, single.type, single.boss);
+    }
+
+    if (isActive) {
+      return t("common.filters.selected", {
+        count: selected.length,
+      });
+    }
+
+    return null;
+  }
+
+  const summary = getSummary();
 
   function toggle(boss: string) {
     onChange(

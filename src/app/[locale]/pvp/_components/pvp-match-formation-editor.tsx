@@ -1,9 +1,13 @@
 "use client";
 
 import { PVPFormationEditorStrip } from "@/app/[locale]/pvp/_components/pvp-formation-editor-strip";
-import { PVPMatchFormationEditorItem } from "@/app/[locale]/pvp/_components/pvp-match-formation-editor-item";
+import {
+  CLEARED_FORMATION_SLOT,
+  PVPMatchFormationEditorItem,
+} from "@/app/[locale]/pvp/_components/pvp-match-formation-editor-item";
 import type { PVPFormationStudentItem } from "@/app/[locale]/pvp/_lib/types";
 import { useStudents } from "@/hooks/use-students";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 
 export type PVPMatchFormationEditorProps = {
   formation: PVPFormationStudentItem[];
@@ -13,6 +17,25 @@ export type PVPMatchFormationEditorProps = {
   showDamage?: boolean;
 };
 
+// A slot offers its own student plus the students of its class that aren't in another slot.
+function getSelectableStudents(
+  students: LayoutStudent[],
+  formation: PVPFormationStudentItem[],
+  index: number,
+) {
+  const combatClass = index < 4 ? "Main" : "Support";
+
+  return students.filter(
+    (student) =>
+      student.id === formation[index].student?.id ||
+      (student.combatClass === combatClass &&
+        !formation.some(
+          (other, otherIndex) =>
+            otherIndex !== index && other.student?.id === student.id,
+        )),
+  );
+}
+
 export function PVPMatchFormationEditor({
   formation,
   onUpdate,
@@ -21,21 +44,12 @@ export function PVPMatchFormationEditor({
   showDamage = true,
 }: PVPMatchFormationEditorProps) {
   const { students } = useStudents();
+
   return (
     <PVPFormationEditorStrip
       formation={formation}
       onMove={onMove}
-      onClear={(index) =>
-        onUpdate(index, {
-          student: undefined,
-          level: undefined,
-          starLevel: undefined,
-          ueLevel: undefined,
-          damage: undefined,
-          report: undefined,
-          counter: undefined,
-        })
-      }
+      onClear={(index) => onUpdate(index, CLEARED_FORMATION_SLOT)}
       renderItem={(item, index, id, triggerId) => (
         <PVPMatchFormationEditorItem
           id={id}
@@ -45,15 +59,7 @@ export function PVPMatchFormationEditor({
           strikerPrefix={strikerPrefix}
           onUpdate={onUpdate}
           showDamage={showDamage}
-          students={students.filter(
-            (student) =>
-              student.id === item.student?.id ||
-              (student.combatClass === (index < 4 ? "Main" : "Support") &&
-                !formation.some(
-                  (other, otherIndex) =>
-                    otherIndex !== index && other.student?.id === student.id,
-                )),
-          )}
+          students={getSelectableStudents(students, formation, index)}
         />
       )}
     />

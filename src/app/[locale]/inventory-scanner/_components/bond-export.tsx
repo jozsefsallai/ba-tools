@@ -25,12 +25,15 @@ import {
   scannedGifts,
 } from "@/lib/bond/scanned-gifts";
 import { useQueryWithStatus } from "@/lib/convex";
+import type { ScopedItem } from "@/lib/inventory-scan/scope";
 import { api } from "~convex/api";
 import type { Id } from "~convex/dataModel";
 
 const NEW_INVENTORY = "new";
 
-const bondUrl = (id: string) => `/bond?inventory=${id}`;
+function bondUrl(id: string) {
+  return `/bond?inventory=${id}`;
+}
 
 export function BondExport({
   entries,
@@ -40,8 +43,11 @@ export function BondExport({
   giftIds: ReadonlySet<number>;
 }) {
   const t = useTranslations();
+
   const { isSignedIn } = useUser();
+
   const convex = useConvex();
+
   const router = useRouter();
 
   const inventories = useQueryWithStatus(
@@ -78,13 +84,19 @@ export function BondExport({
   const scanned = scannedGifts(supported, giftIds);
   const included = scanned.gifts.size + (scanned.giftBoxes === null ? 0 : 1);
 
-  const rows = scannedGiftRows(supported, giftIds, (item) =>
-    selected === null
-      ? null
-      : isGiftChoiceBox(item)
-        ? (selected.giftBoxes ?? 0)
-        : (savedCounts.get(item.itemId) ?? 0),
-  );
+  function savedCount(item: ScopedItem) {
+    if (selected === null) {
+      return null;
+    }
+
+    if (isGiftChoiceBox(item)) {
+      return selected.giftBoxes ?? 0;
+    }
+
+    return savedCounts.get(item.itemId) ?? 0;
+  }
+
+  const rows = scannedGiftRows(supported, giftIds, savedCount);
 
   const newName = t("tools.inventoryScanner.bond.newName", {
     date: new Date(),

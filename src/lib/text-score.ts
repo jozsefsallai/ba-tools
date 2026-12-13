@@ -70,10 +70,12 @@ function commandScoreInner(
     if (stringIndex === string.length) {
       return SCORE_CONTINUE_MATCH;
     }
+
     return PENALTY_NOT_COMPLETE;
   }
 
   const memoizeKey = `${stringIndex},${abbreviationIndex}`;
+
   if (memoizedResults[memoizeKey] !== undefined) {
     return memoizedResults[memoizeKey];
   }
@@ -97,27 +99,33 @@ function commandScoreInner(
       abbreviationIndex + 1,
       memoizedResults,
     );
+
     if (score > highScore) {
       if (index === stringIndex) {
         score *= SCORE_CONTINUE_MATCH;
       } else if (IS_GAP_REGEXP.test(string.charAt(index - 1))) {
         score *= SCORE_NON_SPACE_WORD_JUMP;
+
         wordBreaks = string
           .slice(stringIndex, index - 1)
           .match(COUNT_GAPS_REGEXP);
+
         if (wordBreaks && stringIndex > 0) {
           score *= PENALTY_SKIPPED ** wordBreaks.length;
         }
       } else if (IS_SPACE_REGEXP.test(string.charAt(index - 1))) {
         score *= SCORE_SPACE_WORD_JUMP;
+
         spaceBreaks = string
           .slice(stringIndex, index - 1)
           .match(COUNT_SPACE_REGEXP);
+
         if (spaceBreaks && stringIndex > 0) {
           score *= PENALTY_SKIPPED ** spaceBreaks.length;
         }
       } else {
         score *= SCORE_CHARACTER_JUMP;
+
         if (stringIndex > 0) {
           score *= PENALTY_SKIPPED ** (index - stringIndex);
         }
@@ -160,11 +168,12 @@ function commandScoreInner(
   }
 
   memoizedResults[memoizeKey] = highScore;
+
   return highScore;
 }
 
 function formatInput(string: string): string {
-  // convert all valid space characters to space so they match each other
+  // Every kind of space becomes a space, so they match each other.
   return string.toLowerCase().replace(COUNT_SPACE_REGEXP, " ");
 }
 
@@ -173,14 +182,12 @@ export function commandScore(
   abbreviation: string,
   aliases: string[],
 ): number {
-  /* NOTE:
-   * in the original, we used to do the lower-casing on each recursive call, but this meant that toLowerCase()
-   * was the dominating cost in the algorithm, passing both is a little ugly, but considerably faster.
-   */
   const output =
-    aliases && aliases.length > 0
-      ? `${`${string} ${aliases.join(" ")}`}`
-      : string;
+    aliases && aliases.length > 0 ? `${string} ${aliases.join(" ")}` : string;
+
+  // Both cases are passed down because lower-casing on every recursive call
+  // dominated the cost of the algorithm.
+
   return commandScoreInner(
     output,
     abbreviation,

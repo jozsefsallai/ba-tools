@@ -5,17 +5,19 @@ import type { InventoryEntry } from "@/app/[locale]/inventory-scanner/_lib/entri
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
+type CountInputProps = {
+  entry: InventoryEntry;
+  name: string;
+  onChange: (key: string, value: string) => void;
+  className?: string;
+};
+
 export function CountInput({
   entry,
   name,
   onChange,
   className,
-}: {
-  entry: InventoryEntry;
-  name: string;
-  onChange: (key: string, value: string) => void;
-  className?: string;
-}) {
+}: CountInputProps) {
   const t = useTranslations();
 
   return (

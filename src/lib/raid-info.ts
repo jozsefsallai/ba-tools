@@ -10,8 +10,6 @@ import {
 import type { RoadmapRaidItem } from "@/lib/roadmap/types";
 import type { DefenseType, RaidType, Terrain } from "~prisma";
 
-export { DEFENSE_TYPES, RAID_TYPES, TERRAINS };
-
 export const RAID_DIFFICULTIES = [
   "Normal",
   "Hard",
@@ -22,8 +20,6 @@ export const RAID_DIFFICULTIES = [
   "Torment",
   "Lunatic",
 ] as const;
-
-export type RaidInfoDifficulty = (typeof RAID_DIFFICULTIES)[number];
 
 export const ALL_RAID_INFO_BOSSES = Array.from(
   new Set<string>([
@@ -44,6 +40,8 @@ export const COMMON_DEFENSE_TYPES = [
   "ElasticArmor",
   "CompositeArmor",
 ] as const satisfies readonly DefenseType[];
+
+export type RaidInfoDifficulty = (typeof RAID_DIFFICULTIES)[number];
 
 export type RaidSeason = {
   id: string;
@@ -72,6 +70,8 @@ export type RaidFilters = {
   floorMin?: number;
   floorMax?: number;
 };
+
+export { DEFENSE_TYPES, RAID_TYPES, TERRAINS };
 
 export function getBossOptions(type: RaidType): readonly string[] {
   switch (type) {
@@ -149,11 +149,13 @@ export function sanitizeRaid(raid: RaidInfo, scope: RaidInfoScope): RaidInfo {
   }
 
   const defenseTypes = inOrder(raid.defenseTypes, DEFENSE_TYPES);
+
   if (defenseTypes) {
     out.defenseTypes = defenseTypes;
   }
 
   const terrains = inOrder(raid.terrains, TERRAINS);
+
   if (terrains) {
     out.terrains = terrains;
   }

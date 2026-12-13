@@ -1,70 +1,7 @@
 import type { DirectoryStudent } from "@/app/[locale]/students/_lib/directory-stats";
+import type { TERRAINS } from "@/app/[locale]/students/_lib/student-display";
 import { getStudentStatsAtLevel, STUDENT_MAX_LEVEL } from "@/lib/student-stats";
 import { getTerrainGrade, type TerrainGrade } from "@/lib/terrain";
-
-export type SortDirection = "asc" | "desc";
-
-type SortDefinition =
-  | {
-      kind: "order";
-      direction: SortDirection;
-    }
-  | {
-      kind: "name";
-      direction: SortDirection;
-    }
-  | {
-      kind: "number";
-      direction: SortDirection;
-      value: (student: DirectoryStudent) => number;
-      format?: "rarity" | "percent";
-    }
-  | {
-      kind: "terrain";
-      direction: SortDirection;
-      field:
-        | "streetBattleAdaptation"
-        | "outdoorBattleAdaptation"
-        | "indoorBattleAdaptation";
-    };
-
-// Base stats are compared at the max level and the student's own star level,
-// like the profile page shows by default.
-const lv90Cache = new WeakMap<
-  DirectoryStudent,
-  ReturnType<typeof getStudentStatsAtLevel>
->();
-
-function getLv90Stats(student: DirectoryStudent) {
-  let stats = lv90Cache.get(student);
-  if (!stats) {
-    stats = getStudentStatsAtLevel(
-      {
-        maxHP: [
-          student.maxHPLevel1,
-          student.maxHPLevel100,
-        ],
-        atk: [
-          student.atkLevel1,
-          student.atkLevel100,
-        ],
-        def: [
-          student.defLevel1,
-          student.defLevel100,
-        ],
-        heal: [
-          student.healLevel1,
-          student.healLevel100,
-        ],
-      },
-      STUDENT_MAX_LEVEL,
-      student.rarity,
-    );
-    lv90Cache.set(student, stats);
-  }
-
-  return stats;
-}
 
 export const SORT_DEFINITIONS = {
   default: {
@@ -164,8 +101,82 @@ export const SORT_DEFINITIONS = {
   },
 } as const satisfies Record<string, SortDefinition>;
 
-export type SortKey = keyof typeof SORT_DEFINITIONS;
 export const SORT_KEYS = Object.keys(SORT_DEFINITIONS) as SortKey[];
+
+export type SortDirection = "asc" | "desc";
+
+type SortDefinition =
+  | {
+      kind: "order";
+      direction: SortDirection;
+    }
+  | {
+      kind: "name";
+      direction: SortDirection;
+    }
+  | {
+      kind: "number";
+      direction: SortDirection;
+      value: (student: DirectoryStudent) => number;
+      format?: "rarity" | "percent";
+    }
+  | {
+      kind: "terrain";
+      direction: SortDirection;
+      field: (typeof TERRAINS)[number]["field"];
+    };
+
+export type SortKey = keyof typeof SORT_DEFINITIONS;
+
+export type SortDisplayValue =
+  | {
+      kind: "text";
+      text: string;
+    }
+  | {
+      kind: "terrain";
+      grade: TerrainGrade;
+    };
+
+// Base stats are compared at the max level and the student's own star level,
+// like the profile page shows by default.
+const lv90Cache = new WeakMap<
+  DirectoryStudent,
+  ReturnType<typeof getStudentStatsAtLevel>
+>();
+
+function getLv90Stats(student: DirectoryStudent) {
+  let stats = lv90Cache.get(student);
+
+  if (!stats) {
+    stats = getStudentStatsAtLevel(
+      {
+        maxHP: [
+          student.maxHPLevel1,
+          student.maxHPLevel100,
+        ],
+        atk: [
+          student.atkLevel1,
+          student.atkLevel100,
+        ],
+        def: [
+          student.defLevel1,
+          student.defLevel100,
+        ],
+        heal: [
+          student.healLevel1,
+          student.healLevel100,
+        ],
+      },
+      STUDENT_MAX_LEVEL,
+      student.rarity,
+    );
+
+    lv90Cache.set(student, stats);
+  }
+
+  return stats;
+}
 
 export function getDefaultSortDirection(key: SortKey): SortDirection {
   return SORT_DEFINITIONS[key].direction;
@@ -209,16 +220,6 @@ export function sortStudents(
   });
 }
 
-export type SortDisplayValue =
-  | {
-      kind: "text";
-      text: string;
-    }
-  | {
-      kind: "terrain";
-      grade: TerrainGrade;
-    };
-
 export function getSortDisplayValue(
   student: DirectoryStudent,
   key: SortKey,
@@ -230,11 +231,13 @@ export function getSortDisplayValue(
     case "order":
     case "name":
       return null;
+
     case "terrain":
       return {
         kind: "terrain",
         grade: getTerrainGrade(student[definition.field]),
       };
+
     case "number": {
       const value = definition.value(student);
 

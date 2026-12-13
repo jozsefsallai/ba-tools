@@ -19,30 +19,7 @@ import { api } from "~convex/api";
 import type { Id } from "~convex/dataModel";
 
 const DAY_PAGE_SIZE = 30;
-
-export function parsePvpAgendaDate(value: string | null): Date {
-  if (value) {
-    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-
-    if (match) {
-      const date = new Date(
-        Number(match[1]),
-        Number(match[2]) - 1,
-        Number(match[3]),
-      );
-
-      if (
-        date.getFullYear() === Number(match[1]) &&
-        date.getMonth() === Number(match[2]) - 1 &&
-        date.getDate() === Number(match[3])
-      ) {
-        return startOfDay(date);
-      }
-    }
-  }
-
-  return startOfDay(new Date());
-}
+const AGENDA_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 export type PVPMatchesListProps = {
   seasonId: Id<"pvpSeason">;
@@ -57,6 +34,30 @@ type PVPMatchDayProps = {
   onStateChange: (dayTimestamp: number, hasMatches: boolean | null) => void;
   seasonNumber?: number;
 };
+
+export function parsePvpAgendaDate(value: string | null): Date {
+  const match = value ? AGENDA_DATE_PATTERN.exec(value) : null;
+
+  if (!match) {
+    return startOfDay(new Date());
+  }
+
+  const year = Number(match[1]);
+  const month = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  const date = new Date(year, month, day);
+
+  // Dates past the end of a month roll over into the next one.
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month ||
+    date.getDate() !== day
+  ) {
+    return startOfDay(new Date());
+  }
+
+  return startOfDay(date);
+}
 
 function PVPMatchDay({
   seasonId,
@@ -127,17 +128,19 @@ export function PVPMatchesList({
   seasonNumber,
 }: PVPMatchesListProps) {
   const t = useTranslations();
+
   const router = useRouter();
+
   const searchParams = useSearchParams();
 
-  const selectedEnd = parsePvpAgendaDate(searchParams.get("end"));
   const [calendarOpen, setCalendarOpen] = useState(false);
 
-  const setEnd = (date: Date) => {
-    const params = new URLSearchParams(searchParams.toString());
-    params.set("end", format(date, "yyyy-MM-dd"));
-    router.push(`?${params.toString()}`);
-  };
+  const [dayStates, setDayStates] = useState<Record<number, boolean | null>>(
+    {},
+  );
+
+  const selectedEnd = parsePvpAgendaDate(searchParams.get("end"));
+  const rangeKey = selectedEnd.getTime();
 
   const days = useMemo(
     () =>
@@ -151,12 +154,6 @@ export function PVPMatchesList({
       selectedEnd,
     ],
   );
-
-  const [dayStates, setDayStates] = useState<Record<number, boolean | null>>(
-    {},
-  );
-
-  const rangeKey = selectedEnd.getTime();
 
   useEffect(() => {
     setDayStates({});
@@ -180,9 +177,17 @@ export function PVPMatchesList({
     [],
   );
 
+  function setEnd(date: Date) {
+    const params = new URLSearchParams(searchParams.toString());
+
+    params.set("end", format(date, "yyyy-MM-dd"));
+    router.push(`?${params.toString()}`);
+  }
+
   const hasLoadingDay = days.some(
     (day) => dayStates[startOfDay(day).getTime()] == null,
   );
+
   const hasMatches = Object.values(dayStates).some((value) => value === true);
 
   return (
@@ -233,6 +238,7 @@ export function PVPMatchesList({
           Next 7 days <ChevronRightIcon />
         </Button>
       </div>
+
       {days.map((day) => (
         <PVPMatchDay
           key={startOfDay(day).getTime()}
@@ -243,6 +249,7 @@ export function PVPMatchesList({
           onStateChange={handleDayStateChange}
         />
       ))}
+
       {hideEmptyDays && !hasLoadingDay && !hasMatches && (
         <p className="rounded border border-dashed p-4 text-sm text-muted-foreground">
           {t("tools.pvp.season.noMatchesInRange")}

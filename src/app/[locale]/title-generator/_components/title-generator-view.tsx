@@ -20,11 +20,14 @@ import { track } from "@/lib/analytics/posthog.client";
 import type { LayoutStudent } from "@/lib/data/layout-students";
 import {
   BOSS_EMBLEM_NAMES,
+  BOSS_EMBLEM_RARITIES,
   BOSS_EMBLEM_TERRAINS,
   type BossEmblemRarity,
   DEFAULT_BASIC_EMBLEM_TEXTS,
+  type EmblemConfigItem,
   FAVOR_EMBLEM_EXTRA_ARONA,
   FAVOR_EMBLEM_EXTRA_PLANA,
+  FAVOR_EMBLEM_RANKS,
   type FavorEmblemExtra,
   type FavorEmblemRank,
   GROUP_EMBLEM_CLUBS,
@@ -39,6 +42,20 @@ import {
 import { cn } from "@/lib/utils";
 import type { Club, School } from "~prisma";
 
+const POTENTIAL_RANKS: PotentialEmblemRank[] = [
+  25,
+  50,
+];
+
+const TOWER_FLOORS: TowerFloor[] = [
+  50,
+  100,
+];
+
+const BOSS_NAMES = namesById(BOSS_EMBLEM_NAMES);
+const TERRAIN_NAMES = namesById(BOSS_EMBLEM_TERRAINS);
+const SCHOOL_NAMES = namesById(GROUP_EMBLEM_SCHOOLS);
+
 type TitleGeneratorMode =
   | "basic"
   | "favor"
@@ -47,8 +64,146 @@ type TitleGeneratorMode =
   | "group"
   | "tower";
 
+type TowerFloor = 50 | 100;
+
+type EmblemStudent = Pick<LayoutStudent, "schaleDbId" | "devName">;
+
+type UpdatableTextFieldProps = {
+  label: string;
+  value: string;
+  onValueChange: (value: string) => void;
+  onUpdate: () => void;
+};
+
+function namesById(items: EmblemConfigItem<string>[]): Record<string, string> {
+  return Object.fromEntries(
+    items.map((item) => [
+      item.id,
+      item.name,
+    ]),
+  );
+}
+
+function validClubsFor(school: School): Club[] {
+  return GROUP_EMBLEM_VALID_COMBINATIONS.filter(
+    (combination) => combination.school === school,
+  ).map((combination) => combination.club);
+}
+
+function withNameParam(url: string, name: string): string {
+  const trimmed = name.trim();
+
+  if (trimmed.length === 0) {
+    return url;
+  }
+
+  return `${url}?name=${encodeURIComponent(trimmed)}`;
+}
+
+function basicEmblemUrl(text: string) {
+  return `/api/emblem/basic/${encodeURIComponent(text)}.png`;
+}
+
+function favorEmblemUrl(studentKey: string | number, rank: FavorEmblemRank) {
+  return `/api/emblem/favor/${studentKey}/${rank}.png`;
+}
+
+function potentialEmblemUrl(student: EmblemStudent, rank: PotentialEmblemRank) {
+  return `/api/emblem/potential/${student.schaleDbId ?? student.devName}/${rank}.png`;
+}
+
+function bossEmblemUrl(
+  combination: (typeof VALID_BOSS_EMBLEM_COMBINATIONS)[number],
+  rarity: BossEmblemRarity,
+) {
+  return `/api/emblem/boss/${combination.name}/${combination.terrain}/${rarity}.png`;
+}
+
+function towerEmblemUrl(
+  bossName: string,
+  defenseType: TowerEmblemDefenseType,
+  floor: TowerFloor,
+) {
+  return `/api/emblem/tower/${bossName}/${defenseType}/${floor}.png`;
+}
+
+function defaultEmblemUrls(
+  mode: TitleGeneratorMode,
+  students: LayoutStudent[],
+): string[] {
+  switch (mode) {
+    case "basic":
+      return DEFAULT_BASIC_EMBLEM_TEXTS.map(basicEmblemUrl);
+
+    case "favor": {
+      const studentKeys = [
+        ...students.map((student) => student.schaleDbId ?? student.devName),
+        FAVOR_EMBLEM_EXTRA_ARONA.id,
+        FAVOR_EMBLEM_EXTRA_PLANA.id,
+      ];
+
+      return studentKeys.flatMap((key) =>
+        FAVOR_EMBLEM_RANKS.map((rank) => favorEmblemUrl(key, rank.id)),
+      );
+    }
+
+    case "potential":
+      return students.flatMap((student) =>
+        POTENTIAL_RANKS.map((rank) => potentialEmblemUrl(student, rank)),
+      );
+
+    case "boss":
+      return VALID_BOSS_EMBLEM_COMBINATIONS.flatMap((combination) =>
+        BOSS_EMBLEM_RARITIES.map((rarity) =>
+          bossEmblemUrl(combination, rarity.id),
+        ),
+      );
+
+    case "tower":
+      return TOWER_EMBLEM_BOSSES.flatMap((boss) =>
+        TOWER_EMBLEM_DEFENSE_TYPES.flatMap((defenseType) =>
+          TOWER_FLOORS.map((floor) =>
+            towerEmblemUrl(boss.name, defenseType, floor),
+          ),
+        ),
+      );
+
+    case "group":
+      return GROUP_EMBLEM_VALID_COMBINATIONS.map(
+        (combination) =>
+          `/api/emblem/group/${combination.school}/${combination.club}.png`,
+      );
+  }
+}
+
+function UpdatableTextField({
+  label,
+  value,
+  onValueChange,
+  onUpdate,
+}: UpdatableTextFieldProps) {
+  const t = useTranslations();
+
+  return (
+    <div className="flex flex-col gap-1">
+      <Label>{label}</Label>
+
+      <div className="flex items-center gap-2">
+        <Input
+          type="text"
+          value={value}
+          onChange={(e) => onValueChange(e.target.value)}
+        />
+
+        <Button onClick={onUpdate}>{t("tools.emblem.update")}</Button>
+      </div>
+    </div>
+  );
+}
+
 export function TitleGeneratorView() {
   const t = useTranslations();
+
   const locale = useLocale();
 
   const { students } = useStudents();
@@ -56,6 +211,7 @@ export function TitleGeneratorView() {
   const [clientReady, setClientReady] = useState(false);
 
   const [mode, setMode] = useState<TitleGeneratorMode>("basic");
+
   // The emblem shown when the page opens isn't one the user generated.
   const initialImageLoadedRef = useRef(false);
 
@@ -64,96 +220,51 @@ export function TitleGeneratorView() {
 
   const [defaultUrls, setDefaultUrls] = useState<string[]>([]);
 
-  // basic
   const [basicText, setBasicText] = useState("Hello");
   const [basicTextStr, setBasicTextStr] = useState("Hello");
 
-  // favor
   const [favorStudent, setFavorStudent] = useState<
     LayoutStudent | FavorEmblemExtra
   >(students[0]);
+
   const [favorRank, setFavorRank] = useState<FavorEmblemRank>(20);
   const [favorNameOverride, setFavorNameOverride] = useState("");
   const [favorNameOverrideStr, setFavorNameOverrideStr] = useState("");
 
-  // potential
   const [potentialStudent, setPotentialStudent] = useState<LayoutStudent>(
     students[0],
   );
+
   const [potentialRank, setPotentialRank] = useState<PotentialEmblemRank>(25);
   const [potentialNameOverride, setPotentialNameOverride] = useState("");
   const [potentialNameOverrideStr, setPotentialNameOverrideStr] = useState("");
 
-  // boss
   const [bossItem, setBossItem] = useState<
     (typeof VALID_BOSS_EMBLEM_COMBINATIONS)[number]
   >(VALID_BOSS_EMBLEM_COMBINATIONS[0]);
+
   const [bossRarity, setBossRarity] = useState<BossEmblemRarity>("N");
 
-  // tower
   const [towerBossItem, setTowerBossItem] = useState<
     (typeof TOWER_EMBLEM_BOSSES)[number]
   >(TOWER_EMBLEM_BOSSES[0]);
+
   const [towerDefenseType, setTowerDefenseType] =
     useState<TowerEmblemDefenseType>("Light");
-  const [towerFloor, setTowerFloor] = useState<50 | 100>(50);
 
-  // group
+  const [towerFloor, setTowerFloor] = useState<TowerFloor>(50);
+
   const [groupSchool, setGroupSchool] = useState<School>("Abydos");
   const [groupClub, setGroupClub] = useState<Club>("Countermeasure");
   const [groupNameOverride, setGroupNameOverride] = useState("");
   const [groupNameOverrideStr, setGroupNameOverrideStr] = useState("");
 
-  const bossNames = useMemo(() => {
-    const names: Record<string, string> = {};
-
-    for (const boss of BOSS_EMBLEM_NAMES) {
-      names[boss.id] = boss.name;
-    }
-
-    return names;
-  }, []);
-
-  const terrainNames = useMemo(() => {
-    const names: Record<string, string> = {};
-
-    for (const combo of BOSS_EMBLEM_TERRAINS) {
-      names[combo.id] = combo.name;
-    }
-
-    return names;
-  }, []);
-
-  const schoolNames = useMemo(() => {
-    const names: Record<string, string> = {};
-
-    for (const combo of GROUP_EMBLEM_SCHOOLS) {
-      names[combo.id] = combo.name;
-    }
-
-    return names;
-  }, []);
-
   const clubs = useMemo(() => {
-    const validClubs = GROUP_EMBLEM_VALID_COMBINATIONS.filter(
-      (c) => c.school === groupSchool,
-    ).map((c) => c.club);
+    const validClubs = validClubsFor(groupSchool);
 
-    return GROUP_EMBLEM_CLUBS.filter((c) => validClubs.includes(c.id));
+    return GROUP_EMBLEM_CLUBS.filter((club) => validClubs.includes(club.id));
   }, [
     groupSchool,
-  ]);
-
-  const bossItemValue = useMemo(() => {
-    return `${bossItem.name}_${bossItem.terrain}`;
-  }, [
-    bossItem,
-  ]);
-
-  const towerBossItemValue = useMemo(() => {
-    return towerBossItem.name;
-  }, [
-    towerBossItem,
   ]);
 
   const url = useMemo(() => {
@@ -163,36 +274,34 @@ export function TitleGeneratorView() {
 
     switch (mode) {
       case "basic":
-        return `/api/emblem/basic/${encodeURIComponent(basicText)}.png`;
-      case "favor": {
-        let baseUrl = `/api/emblem/favor/${favorStudent.schaleDbId ?? favorStudent.devName}/${favorRank}.png`;
+        return basicEmblemUrl(basicText);
 
-        if (favorNameOverride.trim().length > 0) {
-          baseUrl += `?name=${encodeURIComponent(favorNameOverride.trim())}`;
-        }
+      case "favor":
+        return withNameParam(
+          favorEmblemUrl(
+            favorStudent.schaleDbId ?? favorStudent.devName,
+            favorRank,
+          ),
+          favorNameOverride,
+        );
 
-        return baseUrl;
-      }
-      case "potential": {
-        let baseUrl = `/api/emblem/potential/${potentialStudent.schaleDbId ?? potentialStudent.devName}/${potentialRank}.png`;
+      case "potential":
+        return withNameParam(
+          potentialEmblemUrl(potentialStudent, potentialRank),
+          potentialNameOverride,
+        );
 
-        if (potentialNameOverride.trim().length > 0) {
-          baseUrl += `?name=${encodeURIComponent(
-            potentialNameOverride.trim(),
-          )}`;
-        }
+      case "boss":
+        return bossEmblemUrl(bossItem, bossRarity);
 
-        return baseUrl;
-      }
-      case "boss": {
-        return `/api/emblem/boss/${bossItem.name}/${bossItem.terrain}/${bossRarity}.png`;
-      }
-      case "tower": {
-        return `/api/emblem/tower/${towerBossItem.name}/${towerDefenseType}/${towerFloor}.png`;
-      }
+      case "tower":
+        return towerEmblemUrl(towerBossItem.name, towerDefenseType, towerFloor);
+
       case "group": {
-        return groupNameOverride.trim().length > 0
-          ? `/api/emblem/group/${groupSchool}/${encodeURIComponent(groupNameOverride.trim())}.png`
+        const groupName = groupNameOverride.trim();
+
+        return groupName.length > 0
+          ? `/api/emblem/group/${groupSchool}/${encodeURIComponent(groupName)}.png`
           : `/api/emblem/group/${groupSchool}/${groupClub}.png`;
       }
     }
@@ -264,9 +373,7 @@ export function TitleGeneratorView() {
   function handleSchoolChange(school: School) {
     setGroupSchool(school);
 
-    const validClubs = GROUP_EMBLEM_VALID_COMBINATIONS.filter(
-      (c) => c.school === school,
-    ).map((c) => c.club);
+    const validClubs = validClubsFor(school);
 
     if (!validClubs.includes(groupClub)) {
       setGroupClub(validClubs[0]);
@@ -279,6 +386,7 @@ export function TitleGeneratorView() {
 
     if (!initialImageLoadedRef.current) {
       initialImageLoadedRef.current = true;
+
       return;
     }
 
@@ -293,91 +401,7 @@ export function TitleGeneratorView() {
   }
 
   function handleViewDefaultsClick() {
-    const newDefaults: string[] = [];
-
-    if (mode === "basic") {
-      for (const text of DEFAULT_BASIC_EMBLEM_TEXTS) {
-        newDefaults.push(`/api/emblem/basic/${encodeURIComponent(text)}.png`);
-      }
-    }
-
-    if (mode === "favor") {
-      for (const student of students) {
-        for (const rank of [
-          20,
-          50,
-          100,
-        ] as FavorEmblemRank[]) {
-          newDefaults.push(
-            `/api/emblem/favor/${student.schaleDbId ?? student.devName}/${rank}.png`,
-          );
-        }
-      }
-
-      for (const extraStudent of [
-        FAVOR_EMBLEM_EXTRA_ARONA,
-        FAVOR_EMBLEM_EXTRA_PLANA,
-      ]) {
-        for (const rank of [
-          20,
-          50,
-          100,
-        ] as FavorEmblemRank[]) {
-          newDefaults.push(`/api/emblem/favor/${extraStudent.id}/${rank}.png`);
-        }
-      }
-    }
-
-    if (mode === "potential") {
-      for (const student of students) {
-        for (const rank of [
-          25,
-          50,
-        ] as PotentialEmblemRank[]) {
-          newDefaults.push(
-            `/api/emblem/potential/${student.schaleDbId ?? student.devName}/${rank}.png`,
-          );
-        }
-      }
-    }
-
-    if (mode === "boss") {
-      for (const combo of VALID_BOSS_EMBLEM_COMBINATIONS) {
-        for (const rarity of [
-          "N",
-          "R",
-          "SR",
-          "SSR",
-        ] as BossEmblemRarity[]) {
-          newDefaults.push(
-            `/api/emblem/boss/${combo.name}/${combo.terrain}/${rarity}.png`,
-          );
-        }
-      }
-    }
-
-    if (mode === "tower") {
-      for (const boss of TOWER_EMBLEM_BOSSES) {
-        for (const defenseType of TOWER_EMBLEM_DEFENSE_TYPES) {
-          for (const floorOption of [
-            50,
-            100,
-          ] as (50 | 100)[]) {
-            newDefaults.push(
-              `/api/emblem/tower/${boss.name}/${defenseType}/${floorOption}.png`,
-            );
-          }
-        }
-      }
-    }
-
-    if (mode === "group") {
-      for (const combo of GROUP_EMBLEM_VALID_COMBINATIONS) {
-        newDefaults.push(`/api/emblem/group/${combo.school}/${combo.club}.png`);
-      }
-    }
-
-    setDefaultUrls(newDefaults);
+    setDefaultUrls(defaultEmblemUrls(mode, students));
   }
 
   useEffect(() => {
@@ -470,18 +494,23 @@ export function TitleGeneratorView() {
             <SelectItem value="basic">
               {t("tools.emblem.modes.basic.title")}
             </SelectItem>
+
             <SelectItem value="favor">
               {t("tools.emblem.modes.favor.title")}
             </SelectItem>
+
             <SelectItem value="potential">
               {t("tools.emblem.modes.potential.title")}
             </SelectItem>
+
             <SelectItem value="boss">
               {t("tools.emblem.modes.boss.title")}
             </SelectItem>
+
             <SelectItem value="tower">
               {t("tools.emblem.modes.tower.title")}
             </SelectItem>
+
             <SelectItem value="group">
               {t("tools.emblem.modes.club.title")}
             </SelectItem>
@@ -493,21 +522,12 @@ export function TitleGeneratorView() {
 
       {mode === "basic" && (
         <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1">
-            <Label>{t("tools.emblem.modes.basic.fields.text")}</Label>
-
-            <div className="flex items-center gap-2">
-              <Input
-                type="text"
-                value={basicTextStr}
-                onChange={(e) => setBasicTextStr(e.target.value)}
-              />
-
-              <Button onClick={handleBasicTextUpdate}>
-                {t("tools.emblem.update")}
-              </Button>
-            </div>
-          </div>
+          <UpdatableTextField
+            label={t("tools.emblem.modes.basic.fields.text")}
+            value={basicTextStr}
+            onValueChange={setBasicTextStr}
+            onUpdate={handleBasicTextUpdate}
+          />
         </div>
       )}
 
@@ -515,6 +535,7 @@ export function TitleGeneratorView() {
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-1">
             <Label>{t("tools.emblem.modes.favor.fields.student")}</Label>
+
             <StudentPicker onStudentSelected={setFavorStudent}>
               <Button variant="outline" className="w-full justify-between">
                 <span>{favorStudent.name}</span>
@@ -556,23 +577,12 @@ export function TitleGeneratorView() {
             </Select>
           </div>
 
-          <div className="flex flex-col gap-1">
-            <Label>{t("tools.emblem.modes.favor.fields.nameOverride")}</Label>
-
-            <div className="flex items-center gap-2">
-              <Input
-                type="text"
-                value={favorNameOverrideStr}
-                onChange={(e) => setFavorNameOverrideStr(e.target.value)}
-              />
-
-              <Button
-                onClick={() => setFavorNameOverride(favorNameOverrideStr)}
-              >
-                {t("tools.emblem.update")}
-              </Button>
-            </div>
-          </div>
+          <UpdatableTextField
+            label={t("tools.emblem.modes.favor.fields.nameOverride")}
+            value={favorNameOverrideStr}
+            onValueChange={setFavorNameOverrideStr}
+            onUpdate={() => setFavorNameOverride(favorNameOverrideStr)}
+          />
         </div>
       )}
 
@@ -580,6 +590,7 @@ export function TitleGeneratorView() {
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-1">
             <Label>{t("tools.emblem.modes.potential.fields.student")}</Label>
+
             <StudentPicker onStudentSelected={setPotentialStudent}>
               <Button variant="outline" className="w-full justify-between">
                 <span>{potentialStudent.name}</span>
@@ -608,27 +619,12 @@ export function TitleGeneratorView() {
             </Select>
           </div>
 
-          <div className="flex flex-col gap-1">
-            <Label>
-              {t("tools.emblem.modes.potential.fields.nameOverride")}
-            </Label>
-
-            <div className="flex items-center gap-2">
-              <Input
-                type="text"
-                value={potentialNameOverrideStr}
-                onChange={(e) => setPotentialNameOverrideStr(e.target.value)}
-              />
-
-              <Button
-                onClick={() =>
-                  setPotentialNameOverride(potentialNameOverrideStr)
-                }
-              >
-                {t("tools.emblem.update")}
-              </Button>
-            </div>
-          </div>
+          <UpdatableTextField
+            label={t("tools.emblem.modes.potential.fields.nameOverride")}
+            value={potentialNameOverrideStr}
+            onValueChange={setPotentialNameOverrideStr}
+            onUpdate={() => setPotentialNameOverride(potentialNameOverrideStr)}
+          />
         </div>
       )}
 
@@ -637,7 +633,10 @@ export function TitleGeneratorView() {
           <div className="flex flex-col gap-1">
             <Label>{t("tools.emblem.modes.boss.fields.boss")}</Label>
 
-            <Select value={bossItemValue} onValueChange={handleSetBossItem}>
+            <Select
+              value={`${bossItem.name}_${bossItem.terrain}`}
+              onValueChange={handleSetBossItem}
+            >
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
@@ -645,7 +644,7 @@ export function TitleGeneratorView() {
               <SelectContent>
                 {VALID_BOSS_EMBLEM_COMBINATIONS.map((item, idx) => (
                   <SelectItem key={idx} value={`${item.name}_${item.terrain}`}>
-                    {bossNames[item.name]} - {terrainNames[item.terrain]}
+                    {BOSS_NAMES[item.name]} - {TERRAIN_NAMES[item.terrain]}
                     {t("tools.emblem.bossTerrainSuffix")}
                   </SelectItem>
                 ))}
@@ -668,12 +667,15 @@ export function TitleGeneratorView() {
                 <SelectItem value="N">
                   {t("tools.emblem.bossCompletion.belowHardcore")}
                 </SelectItem>
+
                 <SelectItem value="R">
                   {t("tools.emblem.bossCompletion.hardcorePlus")}
                 </SelectItem>
+
                 <SelectItem value="SR">
                   {t("tools.emblem.bossCompletion.extremePlus")}
                 </SelectItem>
+
                 <SelectItem value="SSR">
                   {t("tools.emblem.bossCompletion.insanePlus")}
                 </SelectItem>
@@ -689,7 +691,7 @@ export function TitleGeneratorView() {
             <Label>{t("tools.emblem.modes.tower.fields.boss")}</Label>
 
             <Select
-              value={towerBossItemValue}
+              value={towerBossItem.name}
               onValueChange={handleSetTowerBossItem}
             >
               <SelectTrigger>
@@ -723,12 +725,15 @@ export function TitleGeneratorView() {
                 <SelectItem value="Light">
                   {t("tools.emblem.towerDefense.light")}
                 </SelectItem>
+
                 <SelectItem value="Heavy">
                   {t("tools.emblem.towerDefense.heavy")}
                 </SelectItem>
+
                 <SelectItem value="Unarmed">
                   {t("tools.emblem.towerDefense.unarmed")}
                 </SelectItem>
+
                 <SelectItem value="Elastic">
                   {t("tools.emblem.towerDefense.elastic")}
                 </SelectItem>
@@ -742,7 +747,7 @@ export function TitleGeneratorView() {
             <Select
               value={String(towerFloor)}
               onValueChange={(v) =>
-                setTowerFloor(Number.parseInt(v, 10) as 50 | 100)
+                setTowerFloor(Number.parseInt(v, 10) as TowerFloor)
               }
             >
               <SelectTrigger>
@@ -774,7 +779,7 @@ export function TitleGeneratorView() {
               <SelectContent>
                 {GROUP_EMBLEM_SCHOOLS.map((school) => (
                   <SelectItem key={school.id} value={school.id}>
-                    {schoolNames[school.id]}
+                    {SCHOOL_NAMES[school.id]}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -802,23 +807,12 @@ export function TitleGeneratorView() {
             </Select>
           </div>
 
-          <div className="flex flex-col gap-1">
-            <Label>{t("tools.emblem.modes.club.fields.nameOverride")}</Label>
-
-            <div className="flex items-center gap-2">
-              <Input
-                type="text"
-                value={groupNameOverrideStr}
-                onChange={(e) => setGroupNameOverrideStr(e.target.value)}
-              />
-
-              <Button
-                onClick={() => setGroupNameOverride(groupNameOverrideStr)}
-              >
-                {t("tools.emblem.update")}
-              </Button>
-            </div>
-          </div>
+          <UpdatableTextField
+            label={t("tools.emblem.modes.club.fields.nameOverride")}
+            value={groupNameOverrideStr}
+            onValueChange={setGroupNameOverrideStr}
+            onUpdate={() => setGroupNameOverride(groupNameOverrideStr)}
+          />
         </div>
       )}
 

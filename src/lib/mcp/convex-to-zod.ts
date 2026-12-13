@@ -5,6 +5,11 @@ import type {
 } from "convex/values";
 import { z } from "zod";
 
+type ScalarOverride = {
+  about: string;
+  schema: z.ZodType;
+};
+
 type NestedFields<V> = V extends {
   kind: "object";
   fields: infer F;
@@ -38,11 +43,6 @@ type FieldDoc<V> = [
       fields: FieldDocs<NestedFields<V>>;
     };
 
-type ScalarOverride = {
-  about: string;
-  schema: z.ZodType;
-};
-
 export type FieldDocs<F> = {
   [K in KeysOfUnion<F>]: FieldDoc<FieldOf<F, K>>;
 };
@@ -58,11 +58,15 @@ type RuntimeDoc =
 type RuntimeDocs = Record<string, RuntimeDoc | undefined>;
 
 function toZod(validator: GenericValidator, doc?: RuntimeDoc): z.ZodType {
-  const about = typeof doc === "string" ? doc : doc?.about;
-  const fields = typeof doc === "string" ? undefined : doc?.fields;
-  const override = typeof doc === "string" ? undefined : doc?.schema;
-  const schema = override ?? toRequiredZod(validator, fields);
-  const described = about ? schema.describe(about) : schema;
+  const options: Exclude<RuntimeDoc, string> | undefined =
+    typeof doc === "string"
+      ? {
+          about: doc,
+        }
+      : doc;
+
+  const schema = options?.schema ?? toRequiredZod(validator, options?.fields);
+  const described = options?.about ? schema.describe(options.about) : schema;
 
   return validator.isOptional === "optional" ? described.optional() : described;
 }
@@ -97,22 +101,26 @@ function toRequiredZod(
       return z.any();
     case "literal":
       return z.literal(validator.value as string | number | boolean);
+
     case "array":
       return z.array(
         toZod(validator.element, {
           fields,
         }),
       );
+
     case "object":
       return z.object(toShape(validator.fields, fields));
     case "record":
       return z.record(z.string(), toZod(validator.value));
+
     case "union": {
       const [first, second, ...rest] = validator.members.map((member) =>
         toZod(member, {
           fields,
         }),
       );
+
       return second
         ? z.union([
             first,
@@ -121,6 +129,7 @@ function toRequiredZod(
           ])
         : first;
     }
+
     default:
       throw new Error(`Unsupported Convex validator: ${validator.kind}`);
   }

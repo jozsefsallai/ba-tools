@@ -30,27 +30,33 @@ export function ImportTimelineDataDialog({
   onComplete,
 }: ImportTimelineDataDialogProps) {
   const t = useTranslations();
+
   const [jsonImport, setJsonImport] = useState("");
 
   const closeRef = useRef<HTMLButtonElement>(null);
 
-  function onWantsToImportTimelineData() {
+  function handleImport() {
     try {
       const data = JSON.parse(jsonImport) as TimelineStorageData;
+
       timelineStorage.set(data);
+
       track("timeline_imported", {
         source: "json",
         item_count: data.items?.length ?? 0,
       });
+
       closeRef.current?.click();
       toast.success(t("common.dialogs.importTimelineData.toasts.success"));
       onComplete?.();
     } catch (err) {
       console.error(err);
+
       track("timeline_import_failed", {
         source: "json",
         reason: "invalid",
       });
+
       toast.error(t("common.dialogs.importTimelineData.toasts.invalidData"));
     }
   }
@@ -64,6 +70,7 @@ export function ImportTimelineDataDialog({
           <DialogTitle>
             {t("common.dialogs.importTimelineData.title")}
           </DialogTitle>
+
           <DialogDescription>
             {t("common.dialogs.importTimelineData.description")}
           </DialogDescription>
@@ -77,7 +84,7 @@ export function ImportTimelineDataDialog({
         />
 
         <DialogFooter>
-          <Button type="submit" onClick={onWantsToImportTimelineData}>
+          <Button type="submit" onClick={handleImport}>
             {t("common.import")}
           </Button>
         </DialogFooter>

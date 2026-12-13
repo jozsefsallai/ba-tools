@@ -48,7 +48,7 @@ export function getPvpIconCatalogUrl() {
   const version = process.env.NEXT_PUBLIC_PVP_ICON_VERSION;
 
   if (!version || !/^[a-f0-9]{16}$/.test(version)) {
-    throw new Error("PvP icon catalog version is missing or invalid");
+    throw new Error("PVP icon catalog version is missing or invalid");
   }
 
   return new URL(`${version}.json`, getPvpIconAssetBaseUrl());

@@ -26,11 +26,13 @@ export function ExportJustinRosterDialog({
   children,
 }: ExportJustinRosterDialogProps) {
   const t = useTranslations();
+
   const [exportJson, setExportJson] = useState("");
 
   function handleOpenChange(open: boolean) {
     if (open) {
       setExportJson(JSON.stringify(rosterItemsToJustinPlanner(rosterItems)));
+
       track("roster_exported", {
         format: "justin",
         student_count: rosterItems.length,
@@ -47,6 +49,7 @@ export function ExportJustinRosterDialog({
           <DialogTitle>
             {t("tools.roster.editor.exportJustinPlanner.title")}
           </DialogTitle>
+
           <DialogDescription>
             {t("tools.roster.editor.exportJustinPlanner.description")}
           </DialogDescription>
@@ -54,6 +57,7 @@ export function ExportJustinRosterDialog({
 
         <Alert className="border-amber-400/70 bg-amber-50/40 text-foreground dark:border-amber-500/50 dark:bg-amber-950/30 [&>svg]:text-amber-600 dark:[&>svg]:text-amber-400 *:data-[slot=alert-description]:text-foreground">
           <TriangleAlertIcon />
+
           <AlertDescription>
             {t("tools.roster.editor.exportJustinPlanner.warning")}
           </AlertDescription>

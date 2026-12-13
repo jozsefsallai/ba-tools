@@ -5,14 +5,16 @@ import { db } from "../db";
 import type { ExtractMissionsResult } from "./contract";
 import { replaceGameItems } from "./game-items.server";
 
-export interface SaveMissionsResult {
+export type SaveMissionsResult = {
   missions: number;
   items: number;
   removed: number;
   unsolved: string[];
-}
+};
 
-const json = (value: unknown) => value as Prisma.InputJsonValue;
+function json(value: unknown) {
+  return value as Prisma.InputJsonValue;
+}
 
 export async function saveMissions(
   result: ExtractMissionsResult,
@@ -29,6 +31,7 @@ export async function saveMissions(
     });
 
     const label = missionLabel(mission);
+
     if (!solutions.fastest) {
       unsolved.push(label);
     }

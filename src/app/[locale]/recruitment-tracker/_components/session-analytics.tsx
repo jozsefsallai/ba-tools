@@ -26,7 +26,10 @@ export function PullComposition({ stats }: StatsProps) {
 
   const freePulls = stats.freePulls ?? 0;
   const total = stats.paidPulls + stats.rebatePulls + freePulls;
-  const share = (pulls: number) => (total === 0 ? 0 : (pulls / total) * 100);
+
+  function share(pulls: number) {
+    return total === 0 ? 0 : (pulls / total) * 100;
+  }
 
   return (
     <div className="grid gap-1.5">
@@ -74,6 +77,7 @@ export function PullComposition({ stats }: StatsProps) {
 
 export function Acquisitions({ stats }: StatsProps) {
   const t = useTranslations();
+
   const { studentMap } = useStudents();
 
   if (stats.pickupClassifications.length === 0) {

@@ -71,6 +71,10 @@ const EXTEND_DAYS = 90;
 const HEADER_HEIGHT = 44;
 const DOT_LABEL_MAX_WIDTH = 220;
 const DRAG_THRESHOLD_PX = 4;
+const NOW_REFRESH_MS = 60_000;
+
+// A caption is set smaller than the title, so its characters count for less.
+const CAPTION_CHARACTER_WIDTH = 0.85;
 
 export type RoadmapDragMode = "move" | "start" | "end";
 
@@ -115,12 +119,61 @@ type MenuTarget =
       date: Date;
     };
 
+type ItemProps = {
+  item: RoadmapItem;
+  labels: RoadmapLabels;
+  top: number;
+  height: number;
+  left: number;
+  editable?: boolean;
+  dragging: boolean;
+  tooltipsDisabled?: boolean;
+  onPointerDown: (event: React.PointerEvent<HTMLElement>) => void;
+  onPointerMove: (event: React.PointerEvent<HTMLElement>) => void;
+  onPointerUp: (event: React.PointerEvent<HTMLElement>) => void;
+  onDoubleClick: () => void;
+  onClickCapture: (event: React.MouseEvent) => void;
+};
+
+type RoadmapBarProps = ItemProps & {
+  width: number;
+  clippedStart: boolean;
+  contentOffset: string;
+};
+
+type PanState = {
+  originX: number;
+  scrollLeft: number;
+  active: boolean;
+};
+
+type DayColumn = {
+  index: number;
+  date: Date;
+};
+
+type MonthSpan = {
+  key: string;
+  left: number;
+  width: number;
+  date: Date;
+};
+
+type BarArt = {
+  src: string;
+  variant: "faded" | "fadedSquare" | "icon";
+};
+
+type ItemTooltipProps = {
+  item: RoadmapItem;
+  labels: RoadmapLabels;
+  disabled: boolean;
+  children: ReactNode;
+};
+
 function stickyOffset(left: number, max: number): string {
   return `clamp(0px, calc(var(--roadmap-scroll, 0px) - ${left}px), ${Math.max(0, max)}px)`;
 }
-
-// A caption is set smaller than the title, so its characters count for less.
-const CAPTION_CHARACTER_WIDTH = 0.85;
 
 function estimateDotWidthPx(
   label: string,
@@ -155,6 +208,7 @@ function clampDelta(
     (new Date(item.endDate).getTime() - new Date(item.startDate).getTime()) /
       DAY_MS,
   );
+
   const limit = Math.max(0, durationDays - 1);
 
   return mode === "start"
@@ -179,11 +233,13 @@ export function applyDragDelta(
           ? end.toISOString()
           : addUTCDays(end, deltaDays).toISOString(),
       };
+
     case "start":
       return {
         startDate: addUTCDays(start, deltaDays).toISOString(),
         endDate: end.toISOString(),
       };
+
     case "end":
       return {
         startDate: start.toISOString(),
@@ -205,28 +261,25 @@ export function RoadmapTimeline({
   renderEmptyMenu,
 }: RoadmapTimelineProps) {
   const labels = useRoadmapLabels();
+
   const birthdaySources = useBirthdaySources();
 
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
   const [measureRef, bounds] = useMeasure();
 
   const [loadedDays, setLoadedDays] = useState(INITIAL_DAYS);
   const [scrollAnchor, setScrollAnchor] = useState(0);
-  const scrollAnchorRef = useRef(0);
-
   const [drag, setDrag] = useState<DragState | null>(null);
+  const [panning, setPanning] = useState(false);
+  const [menuTarget, setMenuTarget] = useState<MenuTarget | null>(null);
+  const [now, setNow] = useState<number | null>(null);
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const scrollAnchorRef = useRef(0);
   const dragRef = useRef<DragState | null>(null);
   const suppressClickRef = useRef(false);
-
-  const panRef = useRef<{
-    originX: number;
-    scrollLeft: number;
-    active: boolean;
-  } | null>(null);
-  const [panning, setPanning] = useState(false);
-
-  const [menuTarget, setMenuTarget] = useState<MenuTarget | null>(null);
+  const panRef = useRef<PanState | null>(null);
+  const prevDayWidth = useRef(dayWidth);
 
   const tz = labels.tz;
 
@@ -238,6 +291,7 @@ export function RoadmapTimeline({
       tz,
     ],
   );
+
   const totalWidth = loadedDays * dayWidth;
   const viewportWidth = bounds.width || 1200;
 
@@ -263,14 +317,17 @@ export function RoadmapTimeline({
   );
 
   const rows = useMemo(() => {
-    const dotWidthMs = (item: RoadmapItem) =>
-      (estimateDotWidthPx(
-        labels.title(item),
-        dotExtraWidth(item),
-        labels.caption(item),
-      ) /
-        dayWidth) *
-      DAY_MS;
+    function dotWidthMs(item: RoadmapItem) {
+      return (
+        (estimateDotWidthPx(
+          labels.title(item),
+          dotExtraWidth(item),
+          labels.caption(item),
+        ) /
+          dayWidth) *
+        DAY_MS
+      );
+    }
 
     return categories
       .map((category) => {
@@ -280,9 +337,11 @@ export function RoadmapTimeline({
             new Date(isDotItem(item) ? item.startDate : item.endDate) >=
               rangeStart,
         );
+
         const { lanes, laneCount } = assignLanes(categoryItems, dotWidthMs, {
           longestFirst: category === "event",
         });
+
         const laneHeight = LANE_HEIGHTS[category];
 
         return {
@@ -305,6 +364,7 @@ export function RoadmapTimeline({
 
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
+
     if (!el) {
       return;
     }
@@ -324,16 +384,16 @@ export function RoadmapTimeline({
     }
   }, []);
 
-  const prevDayWidth = useRef(dayWidth);
-
   useLayoutEffect(() => {
     const el = scrollRef.current;
+
     if (!el || prevDayWidth.current === dayWidth) {
       return;
     }
 
     const centerDays =
       (el.scrollLeft + el.clientWidth / 2) / prevDayWidth.current;
+
     prevDayWidth.current = dayWidth;
     el.scrollLeft = Math.max(0, centerDays * dayWidth - el.clientWidth / 2);
     handleScroll();
@@ -358,10 +418,8 @@ export function RoadmapTimeline({
   const days = useMemo(() => {
     const first = Math.max(0, Math.floor(windowStart / dayWidth));
     const last = Math.min(loadedDays, Math.ceil(windowEnd / dayWidth));
-    const result: {
-      index: number;
-      date: Date;
-    }[] = [];
+
+    const result: DayColumn[] = [];
 
     for (let i = first; i < last; i++) {
       result.push({
@@ -381,12 +439,8 @@ export function RoadmapTimeline({
   ]);
 
   const months = useMemo(() => {
-    const result: {
-      key: string;
-      left: number;
-      width: number;
-      date: Date;
-    }[] = [];
+    const result: MonthSpan[] = [];
+
     const cursor = startOfMonth(rangeStart, tz);
 
     while (cursor < rangeEnd) {
@@ -418,20 +472,20 @@ export function RoadmapTimeline({
     tz,
   ]);
 
-  const [now, setNow] = useState<number | null>(null);
-
   useEffect(() => {
     setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
+
+    const timer = setInterval(() => setNow(Date.now()), NOW_REFRESH_MS);
+
     return () => clearInterval(timer);
   }, []);
 
   const nowX = now === null ? null : dateToX(now, rangeStart, dayWidth);
 
-  const handlePointerDown = (
+  function handlePointerDown(
     event: React.PointerEvent<HTMLElement>,
     item: RoadmapItem,
-  ) => {
+  ) {
     if (!editable || event.button !== 0 || !isEditableKind(item.kind)) {
       return;
     }
@@ -439,10 +493,12 @@ export function RoadmapTimeline({
     const edge = (event.target as HTMLElement)
       .closest("[data-edge]")
       ?.getAttribute("data-edge");
+
     const mode: RoadmapDragMode =
       edge === "start" || edge === "end" ? edge : "move";
 
     event.currentTarget.setPointerCapture(event.pointerId);
+
     const state: DragState = {
       item: item as EditableRoadmapItem,
       mode,
@@ -450,17 +506,20 @@ export function RoadmapTimeline({
       deltaDays: 0,
       active: false,
     };
+
     dragRef.current = state;
     setDrag(state);
-  };
+  }
 
-  const handlePointerMove = (event: React.PointerEvent<HTMLElement>) => {
+  function handlePointerMove(event: React.PointerEvent<HTMLElement>) {
     const state = dragRef.current;
+
     if (!state) {
       return;
     }
 
     const dx = event.clientX - state.originX;
+
     if (!state.active && Math.abs(dx) < DRAG_THRESHOLD_PX) {
       return;
     }
@@ -477,13 +536,15 @@ export function RoadmapTimeline({
         active: true,
         deltaDays,
       };
+
       dragRef.current = next;
       setDrag(next);
     }
-  };
+  }
 
-  const handlePointerUp = () => {
+  function handlePointerUp() {
     const state = dragRef.current;
+
     dragRef.current = null;
     setDrag(null);
 
@@ -492,6 +553,7 @@ export function RoadmapTimeline({
     }
 
     suppressClickRef.current = true;
+
     if (state.deltaDays !== 0) {
       onItemChange?.(
         state.item,
@@ -499,11 +561,11 @@ export function RoadmapTimeline({
         state.mode,
       );
     }
-  };
+  }
 
   const canPan = !editable;
 
-  const handlePanStart = (event: React.PointerEvent<HTMLDivElement>) => {
+  function handlePanStart(event: React.PointerEvent<HTMLDivElement>) {
     if (
       !canPan ||
       event.pointerType !== "mouse" ||
@@ -518,31 +580,36 @@ export function RoadmapTimeline({
       scrollLeft: scrollRef.current.scrollLeft,
       active: false,
     };
-  };
+  }
 
-  const handlePanMove = (event: React.PointerEvent<HTMLDivElement>) => {
+  function handlePanMove(event: React.PointerEvent<HTMLDivElement>) {
     const pan = panRef.current;
     const el = scrollRef.current;
+
     if (!pan || !el) {
       return;
     }
 
     const dx = event.clientX - pan.originX;
+
     if (!pan.active) {
       if (Math.abs(dx) < DRAG_THRESHOLD_PX) {
         return;
       }
+
       pan.active = true;
       el.setPointerCapture(event.pointerId);
       setPanning(true);
     }
 
     el.scrollLeft = pan.scrollLeft - dx;
-  };
+  }
 
-  const handlePanEnd = (event: React.PointerEvent<HTMLDivElement>) => {
+  function handlePanEnd(event: React.PointerEvent<HTMLDivElement>) {
     const pan = panRef.current;
+
     panRef.current = null;
+
     if (!pan?.active) {
       return;
     }
@@ -550,9 +617,9 @@ export function RoadmapTimeline({
     suppressClickRef.current = true;
     scrollRef.current?.releasePointerCapture(event.pointerId);
     setPanning(false);
-  };
+  }
 
-  const handleContextMenu = (event: React.MouseEvent<HTMLDivElement>) => {
+  function handleContextMenu(event: React.MouseEvent<HTMLDivElement>) {
     const target = event.target as HTMLElement;
     const itemEl = target.closest<HTMLElement>("[data-roadmap-item]");
     const rowEl = target.closest<HTMLElement>("[data-roadmap-category]");
@@ -561,34 +628,52 @@ export function RoadmapTimeline({
       const item = allItems.find(
         (candidate) => candidate.id === itemEl.dataset.roadmapItem,
       );
+
       if (item) {
         setMenuTarget({
           type: "item",
           item,
         });
+
         return;
       }
     }
 
     if (rowEl && contentRef.current) {
       const x = event.clientX - contentRef.current.getBoundingClientRect().left;
+
       setMenuTarget({
         type: "empty",
         category: rowEl.dataset.roadmapCategory as RoadmapCategory,
         date: toUTCCalendarDay(xToDate(x, rangeStart, dayWidth), tz),
       });
+
       return;
     }
 
     setMenuTarget(null);
-  };
+  }
 
-  const menuContent =
-    menuTarget?.type === "item"
-      ? renderItemMenu?.(menuTarget.item)
-      : menuTarget?.type === "empty"
-        ? renderEmptyMenu?.(menuTarget.category, menuTarget.date)
-        : null;
+  function handleClickCapture(event: React.MouseEvent) {
+    if (canPan && suppressClickRef.current) {
+      suppressClickRef.current = false;
+      event.stopPropagation();
+    }
+  }
+
+  function renderMenuContent() {
+    if (menuTarget?.type === "item") {
+      return renderItemMenu?.(menuTarget.item);
+    }
+
+    if (menuTarget?.type === "empty") {
+      return renderEmptyMenu?.(menuTarget.category, menuTarget.date);
+    }
+
+    return null;
+  }
+
+  const menuContent = renderMenuContent();
 
   const grid = (
     <div
@@ -627,6 +712,7 @@ export function RoadmapTimeline({
         {days.map(({ index, date }) => {
           const weekday = dayOfWeek(date, tz);
           const isWeekend = weekday === 0 || weekday === 6;
+
           return (
             <div
               key={index}
@@ -644,6 +730,7 @@ export function RoadmapTimeline({
               {dayWidth >= 40 && (
                 <span className="opacity-60">{labels.formatWeekday(date)}</span>
               )}
+
               <span className="font-semibold">
                 {calendarDate(date, tz).day}
               </span>
@@ -668,6 +755,7 @@ export function RoadmapTimeline({
             const lane = row.lanes.get(item.id) ?? 0;
             const top = 4 + lane * row.laneHeight;
             const isDragging = drag?.active && drag.item.id === item.id;
+
             const display = isDragging
               ? {
                   ...item,
@@ -677,6 +765,7 @@ export function RoadmapTimeline({
 
             const dot = isDotItem(item);
             const left = dateToX(display.startDate, rangeStart, dayWidth);
+
             const right = dot
               ? left +
                 estimateDotWidthPx(
@@ -751,6 +840,7 @@ export function RoadmapTimeline({
             />
           ) : null,
         )}
+
         {nowX !== null && (
           <div
             className="absolute inset-y-0 border-l-2 border-red-500/80"
@@ -775,12 +865,7 @@ export function RoadmapTimeline({
         onPointerMove={handlePanMove}
         onPointerUp={handlePanEnd}
         onPointerCancel={handlePanEnd}
-        onClickCapture={(event) => {
-          if (canPan && suppressClickRef.current) {
-            suppressClickRef.current = false;
-            event.stopPropagation();
-          }
-        }}
+        onClickCapture={handleClickCapture}
         className={cn(
           "relative overflow-x-auto overscroll-x-contain rounded-md border bg-card",
           {
@@ -849,34 +934,9 @@ export function RoadmapTimeline({
   );
 }
 
-type ItemProps = {
-  item: RoadmapItem;
-  labels: RoadmapLabels;
-  top: number;
-  height: number;
-  left: number;
-  editable?: boolean;
-  dragging: boolean;
-  tooltipsDisabled?: boolean;
-  onPointerDown: (event: React.PointerEvent<HTMLElement>) => void;
-  onPointerMove: (event: React.PointerEvent<HTMLElement>) => void;
-  onPointerUp: (event: React.PointerEvent<HTMLElement>) => void;
-  onDoubleClick: () => void;
-  onClickCapture: (event: React.MouseEvent) => void;
-};
-
-function ItemTooltip({
-  item,
-  labels,
-  disabled,
-  children,
-}: {
-  item: RoadmapItem;
-  labels: RoadmapLabels;
-  disabled: boolean;
-  children: ReactNode;
-}) {
+function ItemTooltip({ item, labels, disabled, children }: ItemTooltipProps) {
   const [open, setOpen] = useState(false);
+
   const pointerType = useRef("");
 
   return (
@@ -993,17 +1053,14 @@ function BarContent({
   );
 }
 
-type BarArt = {
-  src: string;
-  variant: "faded" | "fadedSquare" | "icon";
-};
-
 export function getBarArt(item: RoadmapItem): BarArt | null {
   if (item.kind === "raid" || item.kind === "frr") {
     const art = getRaidImage(item);
+
     if (!art) {
       return null;
     }
+
     return {
       src: art.image.src,
       variant: art.shape === "square" ? "icon" : "faded",
@@ -1071,11 +1128,7 @@ function RoadmapBar({
   onPointerUp,
   onDoubleClick,
   onClickCapture,
-}: ItemProps & {
-  width: number;
-  clippedStart: boolean;
-  contentOffset: string;
-}) {
+}: RoadmapBarProps) {
   const art = getBarArt(item);
   const swatch = getItemSwatch(item);
 
@@ -1123,7 +1176,7 @@ function RoadmapBar({
           className="relative flex flex-col gap-px min-w-0"
           style={{
             transform: `translateX(${contentOffset})`,
-            // keep text clear of square drill icons
+            // Keeps the text clear of square drill icons.
             paddingRight: art?.variant === "icon" ? height : undefined,
           }}
         >
@@ -1138,6 +1191,7 @@ function RoadmapBar({
                 className="absolute inset-y-0 left-0 w-2 cursor-ew-resize hover:bg-foreground/15"
               />
             )}
+
             <div
               data-edge="end"
               className="absolute inset-y-0 right-0 w-2 cursor-ew-resize hover:bg-foreground/15"
@@ -1214,6 +1268,7 @@ function RoadmapDot({
               {subtitle}
             </div>
           )}
+
           {item.kind === "birthday" ? (
             <div className="flex items-center gap-1 min-w-0">
               <div className="flex shrink-0 -space-x-1.5">

@@ -13,6 +13,7 @@ type PlanaAiViewProps = {
 
 export function PlanaAiView({ chatId }: PlanaAiViewProps) {
   const { isLoaded, isSignedIn } = useUser();
+
   const t = useTranslations();
 
   if (!isLoaded) {
@@ -23,6 +24,7 @@ export function PlanaAiView({ chatId }: PlanaAiViewProps) {
     return (
       <MessageBox className="flex flex-col gap-6">
         <div>{t("tools.plana.needAccount")}</div>
+
         <div>
           <Button asChild>
             <SignInButton mode="modal" oauthFlow="popup" />

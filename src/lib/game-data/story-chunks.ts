@@ -11,6 +11,14 @@ const MAX_LISTED_SPEAKERS = 12;
 
 export const STORY_HEADER_SEPARATOR = "\n\n";
 
+const TYPE_LABELS: Record<StoryType, string> = {
+  main: "Main Story",
+  group: "Group Story",
+  mini: "Mini Story",
+  event: "Event Story",
+  bond: "Bond Story",
+};
+
 export type StoryRecordKind = "scene" | "episodeSummary" | "chapterSummary";
 
 export type StoryRecordMetadata = {
@@ -32,12 +40,9 @@ export type StoryRecord = {
   metadata: StoryRecordMetadata;
 };
 
-const TYPE_LABELS: Record<StoryType, string> = {
-  main: "Main Story",
-  group: "Group Story",
-  mini: "Mini Story",
-  event: "Event Story",
-  bond: "Bond Story",
+type Chunk = {
+  lines: StoryLine[];
+  locations: string[];
 };
 
 function typeLabel(episode: StoryEpisode) {
@@ -117,13 +122,35 @@ function topSpeakers(lines: StoryLine[]) {
     .map(([speaker]) => speaker);
 }
 
-type Chunk = {
-  lines: StoryLine[];
-  locations: string[];
-};
+function textLength(lines: StoryLine[]) {
+  return lines.reduce((sum, line) => sum + formatStoryLine(line).length + 1, 0);
+}
 
-const textLength = (lines: StoryLine[]) =>
-  lines.reduce((sum, line) => sum + formatStoryLine(line).length + 1, 0);
+function addLocation(chunk: Chunk, location: string | null) {
+  if (location && !chunk.locations.includes(location)) {
+    chunk.locations.push(location);
+  }
+}
+
+function mergeShortChunks(chunks: Chunk[]) {
+  const merged: Chunk[] = [];
+
+  for (const chunk of chunks) {
+    const previous = merged.at(-1);
+
+    if (previous && textLength(chunk.lines) < MIN_CHARS) {
+      previous.lines.push(...chunk.lines);
+
+      for (const location of chunk.locations) {
+        addLocation(previous, location);
+      }
+    } else {
+      merged.push(chunk);
+    }
+  }
+
+  return merged;
+}
 
 function chunkEpisode(episode: StoryEpisode): Chunk[] {
   const chunks: Chunk[] = [];
@@ -133,7 +160,7 @@ function chunkEpisode(episode: StoryEpisode): Chunk[] {
     locations: [],
   };
 
-  const flush = () => {
+  function flush() {
     if (current.lines.length > 0) {
       chunks.push(current);
     }
@@ -142,13 +169,7 @@ function chunkEpisode(episode: StoryEpisode): Chunk[] {
       lines: [],
       locations: [],
     };
-  };
-
-  const addLocation = (chunk: Chunk, location: string | null) => {
-    if (location && !chunk.locations.includes(location)) {
-      chunk.locations.push(location);
-    }
-  };
+  }
 
   for (const scene of episode.scenes) {
     const size = textLength(scene.lines);
@@ -177,6 +198,7 @@ function chunkEpisode(episode: StoryEpisode): Chunk[] {
         textLength(current.lines) + lineSize > TARGET_CHARS
       ) {
         const overlap = current.lines.slice(-OVERLAP_LINES);
+
         flush();
         current.lines.push(...overlap);
         addLocation(current, scene.location);
@@ -188,24 +210,8 @@ function chunkEpisode(episode: StoryEpisode): Chunk[] {
 
   flush();
 
-  const merged: Chunk[] = [];
-
-  for (const chunk of chunks) {
-    const previous = merged.at(-1);
-
-    if (previous && textLength(chunk.lines) < MIN_CHARS) {
-      previous.lines.push(...chunk.lines);
-
-      for (const location of chunk.locations) {
-        addLocation(previous, location);
-      }
-    } else {
-      merged.push(chunk);
-    }
-  }
-
   // A chunk of nothing but "..." would only match noise.
-  return merged.filter((chunk) =>
+  return mergeShortChunks(chunks).filter((chunk) =>
     chunk.lines.some((line) => /\p{L}{3}/u.test(line.text)),
   );
 }
@@ -216,6 +222,7 @@ function openAt(episode: StoryEpisode) {
   }
 
   const time = Date.parse(`${episode.openDate.replace(" ", "T")}Z`);
+
   return Number.isNaN(time) ? 0 : time;
 }
 
@@ -248,6 +255,29 @@ function makeRecord(
   };
 }
 
+function episodeDigest(episode: StoryEpisode) {
+  if (!episode.summary) {
+    return null;
+  }
+
+  return episode.title
+    ? `${episode.title}: ${episode.summary}`
+    : episode.summary;
+}
+
+function chunkHeader(path: string, chunk: Chunk, speakers: string[]) {
+  const details = [
+    chunk.locations.length > 0
+      ? `Location: ${chunk.locations.join(", ")}`
+      : null,
+    speakers.length > 0 ? `Speakers: ${speakers.join(", ")}` : null,
+  ]
+    .filter(Boolean)
+    .join(" | ");
+
+  return details ? `${path}\n${details}` : path;
+}
+
 function chapterRecord(episodes: StoryEpisode[]): StoryRecord {
   const sorted = [
     ...episodes,
@@ -265,11 +295,7 @@ function chapterRecord(episodes: StoryEpisode[]): StoryRecord {
   ].join("\n");
 
   const digests = sorted
-    .map((episode) =>
-      episode.summary
-        ? `${episode.title ? `${episode.title}: ` : ""}${episode.summary}`
-        : null,
-    )
+    .map(episodeDigest)
     .filter(Boolean)
     .join("\n")
     .slice(0, MAX_CHAPTER_SUMMARY_CHARS);
@@ -309,19 +335,10 @@ export function buildStoryRecords(episodes: StoryEpisode[]): StoryRecord[] {
     chunkEpisode(episode).forEach((chunk, chunkIndex) => {
       const speakers = topSpeakers(chunk.lines);
 
-      const details = [
-        chunk.locations.length > 0
-          ? `Location: ${chunk.locations.join(", ")}`
-          : null,
-        speakers.length > 0 ? `Speakers: ${speakers.join(", ")}` : null,
-      ]
-        .filter(Boolean)
-        .join(" | ");
-
       records.push(
         makeRecord(
           `${episode.id}:c${chunkIndex}`,
-          details ? `${path}\n${details}` : path,
+          chunkHeader(path, chunk, speakers),
           chunk.lines.map(formatStoryLine).join("\n"),
           {
             ...shared,

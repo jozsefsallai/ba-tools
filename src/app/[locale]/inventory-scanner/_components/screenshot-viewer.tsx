@@ -20,16 +20,18 @@ export type ViewedScreenshot = {
   rect?: Rect;
 };
 
+type ScreenshotViewerProps = {
+  screenshots: ScreenshotState[];
+  viewed: ViewedScreenshot | null;
+  onView: (viewed: ViewedScreenshot | null) => void;
+};
+
 /** Shows a screenshot in full, and lets the user step through all of them. */
 export function ScreenshotViewer({
   screenshots,
   viewed,
   onView,
-}: {
-  screenshots: ScreenshotState[];
-  viewed: ViewedScreenshot | null;
-  onView: (viewed: ViewedScreenshot | null) => void;
-}) {
+}: ScreenshotViewerProps) {
   const t = useTranslations();
 
   const [actualSize, setActualSize] = useState(false);

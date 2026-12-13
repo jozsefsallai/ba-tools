@@ -19,6 +19,7 @@ type ChatInputProps = {
 export const ChatInput = forwardRef<HTMLTextAreaElement, ChatInputProps>(
   function ChatInput({ isBusy, onSend, onStop, onValueChange, value }, ref) {
     const t = useTranslations();
+
     const textareaRef = useRef<HTMLTextAreaElement>(null);
 
     useImperativeHandle(ref, () => textareaRef.current as HTMLTextAreaElement);
@@ -83,6 +84,7 @@ export const ChatInput = forwardRef<HTMLTextAreaElement, ChatInputProps>(
           rows={1}
           value={value}
         />
+
         {isBusy ? (
           <Button
             aria-label={t("tools.plana.input.stop")}

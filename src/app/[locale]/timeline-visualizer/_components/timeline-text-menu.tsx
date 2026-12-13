@@ -28,10 +28,12 @@ export function TimelineTextMenu({ items, onImport }: TimelineTextMenuProps) {
 
   async function copyToClipboard() {
     await navigator.clipboard.writeText(serializeTimelineToText(items));
+
     track("timeline_text_copied", {
       source: "editor",
       item_count: items.length,
     });
+
     toast.success(t("tools.timeline.copy.copiedToast"));
   }
 

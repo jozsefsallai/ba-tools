@@ -33,8 +33,99 @@ export type AdminBannersViewProps = {
   initialBanners: AdminBanner[];
 };
 
+type BannerGroup = EmptyBannerGroup & {
+  banners: AdminBanner[];
+};
+
+type DropData = {
+  type?: string;
+  startDate?: string;
+  endDate?: string;
+  banner?: AdminBanner;
+};
+
+type DateRange = Pick<EmptyBannerGroup, "startDate" | "endDate">;
+
+function groupBanners(
+  banners: AdminBanner[],
+  emptyGroups: EmptyBannerGroup[],
+): BannerGroup[] {
+  const map = new Map<string, BannerGroup>();
+
+  for (const banner of banners) {
+    const key = bannerGroupKey(banner.startDate, banner.endDate);
+
+    if (!map.has(key)) {
+      map.set(key, {
+        key,
+        startDate: banner.startDate,
+        endDate: banner.endDate,
+        banners: [],
+      });
+    }
+
+    map.get(key)?.banners.push(banner);
+  }
+
+  for (const empty of emptyGroups) {
+    if (!map.has(empty.key)) {
+      map.set(empty.key, {
+        ...empty,
+        banners: [],
+      });
+    }
+  }
+
+  return Array.from(map.values()).sort(
+    (a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime(),
+  );
+}
+
+function findDropTarget(
+  over: NonNullable<DragEndEvent["over"]>,
+  banners: AdminBanner[],
+  groups: BannerGroup[],
+): DateRange | undefined {
+  const overData = over.data.current as DropData | undefined;
+
+  if (overData?.type === "banner" && overData.banner) {
+    return overData.banner;
+  }
+
+  if (overData?.startDate && overData.endDate) {
+    return {
+      startDate: overData.startDate,
+      endDate: overData.endDate,
+    };
+  }
+
+  const overBanner = banners.find((item) => item.id === over.id);
+
+  if (overBanner) {
+    return overBanner;
+  }
+
+  const group = groups.find((item) => item.key === over.id);
+
+  if (group) {
+    return group;
+  }
+
+  const [startMs, endMs] = parseBannerGroupKey(String(over.id));
+
+  if (Number.isNaN(startMs) || Number.isNaN(endMs)) {
+    return;
+  }
+
+  return {
+    startDate: new Date(startMs).toISOString(),
+    endDate: new Date(endMs).toISOString(),
+  };
+}
+
 export function AdminBannersView({ initialBanners }: AdminBannersViewProps) {
   const t = useTranslations();
+
   const [banners, setBanners] = useState(initialBanners);
   const [emptyGroups, setEmptyGroups] = useState<EmptyBannerGroup[]>([]);
   const [activeBanner, setActiveBanner] = useState<AdminBanner | null>(null);
@@ -47,51 +138,13 @@ export function AdminBannersView({ initialBanners }: AdminBannersViewProps) {
     }),
   );
 
-  const groups = useMemo(() => {
-    const map = new Map<
-      string,
-      {
-        startDate: string;
-        endDate: string;
-        banners: AdminBanner[];
-      }
-    >();
-
-    for (const banner of banners) {
-      const key = bannerGroupKey(banner.startDate, banner.endDate);
-      if (!map.has(key)) {
-        map.set(key, {
-          startDate: banner.startDate,
-          endDate: banner.endDate,
-          banners: [],
-        });
-      }
-      map.get(key)?.banners.push(banner);
-    }
-
-    for (const empty of emptyGroups) {
-      if (!map.has(empty.key)) {
-        map.set(empty.key, {
-          startDate: empty.startDate,
-          endDate: empty.endDate,
-          banners: [],
-        });
-      }
-    }
-
-    return Array.from(map.entries())
-      .map(([key, value]) => ({
-        key,
-        ...value,
-      }))
-      .sort(
-        (a, b) =>
-          new Date(a.startDate).getTime() - new Date(b.startDate).getTime(),
-      );
-  }, [
-    banners,
-    emptyGroups,
-  ]);
+  const groups = useMemo(
+    () => groupBanners(banners, emptyGroups),
+    [
+      banners,
+      emptyGroups,
+    ],
+  );
 
   const latestEnd = groups.reduce<string | undefined>(
     (latest, group) =>
@@ -103,6 +156,7 @@ export function AdminBannersView({ initialBanners }: AdminBannersViewProps) {
     setBanners((prev) =>
       prev.map((banner) => (banner.id === updated.id ? updated : banner)),
     );
+
     setEmptyGroups((prev) =>
       prev.filter(
         (group) =>
@@ -120,6 +174,7 @@ export function AdminBannersView({ initialBanners }: AdminBannersViewProps) {
       ...prev,
       banner,
     ]);
+
     setEmptyGroups((prev) =>
       prev.filter(
         (group) =>
@@ -130,6 +185,7 @@ export function AdminBannersView({ initialBanners }: AdminBannersViewProps) {
 
   function handleAddDateRange(startDate: string, endDate: string) {
     const key = bannerGroupKey(startDate, endDate);
+
     if (groups.some((group) => group.key === key)) {
       toast.error(t("tools.admin.banners.toasts.groupExists"));
       return;
@@ -143,6 +199,7 @@ export function AdminBannersView({ initialBanners }: AdminBannersViewProps) {
         endDate,
       },
     ]);
+
     toast.success(t("tools.admin.banners.toasts.groupCreateSuccess"));
     return key;
   }
@@ -159,6 +216,7 @@ export function AdminBannersView({ initialBanners }: AdminBannersViewProps) {
         if (bannerGroupKey(banner.startDate, banner.endDate) !== oldKey) {
           return banner;
         }
+
         return {
           ...banner,
           startDate: newStartDate,
@@ -169,6 +227,7 @@ export function AdminBannersView({ initialBanners }: AdminBannersViewProps) {
 
     setEmptyGroups((prev) => {
       const wasEmpty = prev.some((group) => group.key === oldKey);
+
       const without = prev.filter(
         (group) => group.key !== oldKey && group.key !== newKey,
       );
@@ -198,12 +257,14 @@ export function AdminBannersView({ initialBanners }: AdminBannersViewProps) {
     fromStart: string,
   ) {
     const fromMs = new Date(fromStart).getTime();
+
     const updatedById = new Map(
       updatedBanners.map((banner) => [
         banner.id,
         banner,
       ]),
     );
+
     const now = Date.now();
 
     setBanners((prev) =>
@@ -222,6 +283,7 @@ export function AdminBannersView({ initialBanners }: AdminBannersViewProps) {
           new Date(group.startDate),
           offsetDays,
         ).toISOString();
+
         const endDate = offsetBannerDate(
           new Date(group.endDate),
           offsetDays,
@@ -245,66 +307,32 @@ export function AdminBannersView({ initialBanners }: AdminBannersViewProps) {
     setActiveBanner(null);
 
     const { active, over } = event;
+
     if (!over) {
       return;
     }
 
     const banner = banners.find((item) => item.id === active.id);
+
     if (!banner) {
       return;
     }
 
-    const overData = over.data.current as
-      | {
-          type?: string;
-          startDate?: string;
-          endDate?: string;
-          banner?: AdminBanner;
-        }
-      | undefined;
+    const target = findDropTarget(over, banners, groups);
 
-    let targetStart = overData?.startDate;
-    let targetEnd = overData?.endDate;
-
-    if (overData?.type === "banner" && overData.banner) {
-      targetStart = overData.banner.startDate;
-      targetEnd = overData.banner.endDate;
-    }
-
-    if (!targetStart || !targetEnd) {
-      const overBanner = banners.find((item) => item.id === over.id);
-      if (overBanner) {
-        targetStart = overBanner.startDate;
-        targetEnd = overBanner.endDate;
-      }
-    }
-
-    if (!targetStart || !targetEnd) {
-      const group = groups.find((item) => item.key === over.id);
-      if (group) {
-        targetStart = group.startDate;
-        targetEnd = group.endDate;
-      } else {
-        const [startMs, endMs] = parseBannerGroupKey(String(over.id));
-        if (!Number.isNaN(startMs) && !Number.isNaN(endMs)) {
-          targetStart = new Date(startMs).toISOString();
-          targetEnd = new Date(endMs).toISOString();
-        }
-      }
-    }
-
-    if (!targetStart || !targetEnd) {
+    if (!target) {
       return;
     }
 
-    const currentKey = bannerGroupKey(banner.startDate, banner.endDate);
-    const targetKey = bannerGroupKey(targetStart, targetEnd);
+    const { startDate: targetStart, endDate: targetEnd } = target;
 
-    if (currentKey === targetKey) {
+    if (
+      bannerGroupKey(banner.startDate, banner.endDate) ===
+      bannerGroupKey(targetStart, targetEnd)
+    ) {
       return;
     }
 
-    const previous = banner;
     const optimistic: AdminBanner = {
       ...banner,
       startDate: targetStart,
@@ -320,13 +348,16 @@ export function AdminBannersView({ initialBanners }: AdminBannersViewProps) {
         startDate: targetStart,
         endDate: targetEnd,
       });
+
       handleBannerUpdated(updated);
       toast.success(t("tools.admin.banners.toasts.moveSuccess"));
     } catch (err) {
       console.error(err);
+
       setBanners((prev) =>
-        prev.map((item) => (item.id === previous.id ? previous : item)),
+        prev.map((item) => (item.id === banner.id ? banner : item)),
       );
+
       toast.error(
         err instanceof Error
           ? err.message
@@ -343,6 +374,7 @@ export function AdminBannersView({ initialBanners }: AdminBannersViewProps) {
             <h1 className="text-xl font-bold">
               {t("tools.admin.banners.title")}
             </h1>
+
             <p className="text-muted-foreground">
               {t("tools.admin.banners.description")}
             </p>

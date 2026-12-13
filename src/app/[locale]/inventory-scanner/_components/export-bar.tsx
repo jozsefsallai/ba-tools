@@ -33,10 +33,13 @@ function Exporter({
   entries: InventoryEntry[];
 }) {
   const t = useTranslations();
+
   const fileInput = useRef<HTMLInputElement>(null);
+
   const [baseFile, setBaseFile] = useState<BaseFile | null>(null);
 
   const supported = entries.filter(({ item }) => exporter.supports(item));
+
   const exported = supported.flatMap(({ item, count }) =>
     count === null
       ? []
@@ -58,10 +61,10 @@ function Exporter({
     });
   }
 
-  function output(entries: ExportEntry[]) {
+  function output(counts: ExportEntry[]) {
     return baseFile && exporter.update
-      ? exporter.update(baseFile.content, entries)
-      : exporter.export(entries);
+      ? exporter.update(baseFile.content, counts)
+      : exporter.export(counts);
   }
 
   async function pickBaseFile(file: File | undefined) {
@@ -71,8 +74,10 @@ function Exporter({
 
     try {
       const content = await file.text();
+
       // Checks that the file is one the planner exported
       exporter.update(content, []);
+
       setBaseFile({
         name: file.name,
         content,
@@ -105,9 +110,11 @@ function Exporter({
     );
 
     const link = document.createElement("a");
+
     link.href = url;
     link.download = baseFile?.name ?? exporter.filename;
     link.click();
+
     trackExport("download");
 
     setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -142,11 +149,13 @@ function Exporter({
           {baseFile ? (
             <div className="flex items-center gap-2 text-sm">
               <FileJsonIcon className="text-muted-foreground size-4 shrink-0" />
+
               <span className="min-w-0 truncate">
                 {t("tools.inventoryScanner.export.baseFileSelected", {
                   name: baseFile.name,
                 })}
               </span>
+
               <Button
                 variant="ghost"
                 size="icon-xs"

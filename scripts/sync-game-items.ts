@@ -37,10 +37,12 @@ if (values.out) {
   await mkdir(dirname(values.out), {
     recursive: true,
   });
+
   await writeFile(values.out, `${JSON.stringify(result, null, 2)}\n`);
   logger.info(`Wrote ${result.items.length} items to ${values.out}`);
 } else {
   const saved = await saveGameItems(result.items);
+
   console.log(
     JSON.stringify(
       {

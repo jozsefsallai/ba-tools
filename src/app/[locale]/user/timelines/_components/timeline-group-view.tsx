@@ -12,18 +12,15 @@ import {
 } from "@/app/[locale]/user/timelines/_components/timeline-group-items-container";
 import { MarkdownTips } from "@/components/common/markdown-tips";
 import { MessageBox } from "@/components/common/message-box";
+import {
+  ShowCreatorField,
+  VisibilityField,
+} from "@/components/common/visibility-fields";
 import { RaidDetailsForm } from "@/components/raid/raid-details-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { getInitialAutoName, useAutoName } from "@/hooks/use-auto-name";
 import { track } from "@/lib/analytics/posthog.client";
@@ -37,25 +34,37 @@ import type { RoadmapRaidItem } from "@/lib/roadmap/types";
 import { api } from "~convex/api";
 import type { Doc, Id } from "~convex/dataModel";
 
+type GroupVisibility = Doc<"timelineGroup">["visibility"];
+
 export type TimelineGroupViewProps = {
   groupId: Id<"timelineGroup">;
   roadmapRaids: RoadmapRaidItem[];
 };
+
+function toGroupItem(timeline: Doc<"timeline">): TimelineDocWithId {
+  return {
+    ...timeline,
+    id: timeline._id,
+  };
+}
 
 export function TimelineGroupView({
   groupId,
   roadmapRaids,
 }: TimelineGroupViewProps) {
   const t = useTranslations();
+
   const query = useQueryWithStatus(api.timelineGroup.getOwnById, {
     id: groupId,
   });
 
   const allTimelinesQuery = useQueryWithStatus(api.timeline.getOwn, {});
 
+  const updateMutation = useMutation(api.timelineGroup.update);
+
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [visibility, setVisibility] = useState<"public" | "private">("private");
+  const [visibility, setVisibility] = useState<GroupVisibility>("private");
   const [showCreator, setShowCreator] = useState(false);
 
   const [items, setItems] = useState<TimelineDocWithId[]>([]);
@@ -69,6 +78,7 @@ export function TimelineGroupView({
       items,
     ],
   );
+
   const resolvedRaid = useMemo(
     () => resolveGroupRaid(raid, inferredRaid),
     [
@@ -84,19 +94,12 @@ export function TimelineGroupView({
     setAutoName,
   });
 
-  const updateMutation = useMutation(api.timelineGroup.update);
-
   useEffect(() => {
     if (query.status !== "success" || !query.data) {
       return;
     }
 
-    setItems(
-      query.data.timelines.map((t) => ({
-        ...t,
-        id: t._id,
-      })),
-    );
+    setItems(query.data.timelines.map(toGroupItem));
 
     seedAutoName(resolveGroupRaid(query.data.raid, query.data.inferredRaid));
     setRaid(query.data.raid);
@@ -116,29 +119,28 @@ export function TimelineGroupView({
 
       return [
         ...current,
-        ...added
-          .filter((item) => !existing.has(item._id))
-          .map((item) => ({
-            ...item,
-            id: item._id,
-          })),
+        ...added.filter((item) => !existing.has(item._id)).map(toGroupItem),
       ];
     });
   }
 
   function onWantsToRemove(item: TimelineDocWithId) {
-    setItems((current) => current.filter((i) => i._id !== item._id));
+    setItems((current) =>
+      current.filter((timeline) => timeline._id !== item._id),
+    );
   }
 
   async function saveChanges() {
+    const savedShowCreator = visibility === "public" && showCreator;
+
     try {
       await updateMutation({
         id: groupId,
         name,
         description: description.length > 0 ? description : undefined,
         visibility,
-        showCreator: visibility === "public" ? showCreator : false,
-        timelines: items.map((i) => i._id),
+        showCreator: savedShowCreator,
+        timelines: items.map((timeline) => timeline._id),
         raid: raid ?? null,
         autoName: autoName && name.length > 0,
       });
@@ -147,7 +149,7 @@ export function TimelineGroupView({
         is_new: false,
         timeline_count: items.length,
         visibility,
-        show_creator: visibility === "public" ? showCreator : false,
+        show_creator: savedShowCreator,
         raid_type: raid?.type ?? null,
       });
 
@@ -190,6 +192,7 @@ export function TimelineGroupView({
 
           <div className="flex flex-col gap-2">
             <Label htmlFor="name">{t("common.name")}</Label>
+
             <Input
               id="name"
               value={name}
@@ -201,6 +204,7 @@ export function TimelineGroupView({
           <div className="flex flex-col gap-2">
             <Label htmlFor="description">
               {t("common.description")}
+
               <small className="text-muted-foreground text-xs">
                 {t("common.supportsMarkdown")}
               </small>
@@ -218,42 +222,10 @@ export function TimelineGroupView({
           </div>
 
           <div className="flex flex-wrap gap-4">
-            <div className="flex gap-2 items-center">
-              <Label className="shrink-0">{t("common.visibility")}</Label>
-
-              <Select
-                value={visibility}
-                onValueChange={(val) =>
-                  setVisibility(val as "public" | "private")
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="private">{t("common.private")}</SelectItem>
-                  <SelectItem value="public">{t("common.public")}</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+            <VisibilityField value={visibility} onChange={setVisibility} />
 
             {visibility === "public" && (
-              <div className="flex gap-2 items-center">
-                <Label className="shrink-0">{t("common.showCreator")}</Label>
-
-                <Select
-                  value={showCreator ? "yes" : "no"}
-                  onValueChange={(val) => setShowCreator(val === "yes")}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="no">{t("common.no")}</SelectItem>
-                    <SelectItem value="yes">{t("common.yes")}</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+              <ShowCreatorField value={showCreator} onChange={setShowCreator} />
             )}
           </div>
         </CardContent>
@@ -265,6 +237,7 @@ export function TimelineGroupView({
             <h2 className="text-lg font-bold">
               {t("tools.raidDetails.title")}
             </h2>
+
             <p className="text-sm text-muted-foreground">
               {t("tools.raidDetails.autoDescription")}
             </p>

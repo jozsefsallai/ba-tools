@@ -8,12 +8,14 @@ const PNG_SIGNATURE = new Uint8Array([
   26,
   10,
 ]);
+
 const ITXT_TYPE = new Uint8Array([
   105,
   84,
   88,
   116,
 ]); // "iTXt"
+
 const IEND_TYPE = new Uint8Array([
   73,
   69,
@@ -23,13 +25,17 @@ const IEND_TYPE = new Uint8Array([
 
 function makeCrc32Table(): Uint32Array {
   const table = new Uint32Array(256);
+
   for (let n = 0; n < 256; n++) {
     let c = n;
+
     for (let k = 0; k < 8; k++) {
       c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
     }
+
     table[n] = c;
   }
+
   return table;
 }
 
@@ -37,10 +43,26 @@ const crc32Table = makeCrc32Table();
 
 function crc32(data: Uint8Array): number {
   let crc = 0xffffffff;
+
   for (let i = 0; i < data.length; i++) {
     crc = crc32Table[(crc ^ data[i]) & 0xff] ^ (crc >>> 8);
   }
+
   return (crc ^ 0xffffffff) >>> 0;
+}
+
+function isChunkType(data: Uint8Array, typeStart: number, type: Uint8Array) {
+  return type.every((byte, i) => data[typeStart + i] === byte);
+}
+
+function skipPastNull(data: Uint8Array, start: number, end: number) {
+  let pos = start;
+
+  while (pos < end && data[pos] !== 0) {
+    pos++;
+  }
+
+  return pos + 1;
 }
 
 function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
@@ -78,8 +100,10 @@ function buildItxtChunk(keyword: string, text: string): Uint8Array {
   chunk.set(ITXT_TYPE, 4);
 
   let offset = 8;
+
   chunk.set(keywordBytes, offset);
   offset += keywordBytes.length;
+
   chunk[offset++] = 0; // null terminator for keyword
   chunk[offset++] = 0; // compression flag
   chunk[offset++] = 0; // compression method
@@ -87,8 +111,8 @@ function buildItxtChunk(keyword: string, text: string): Uint8Array {
   chunk[offset++] = 0; // translated keyword (empty, null-terminated)
   chunk.set(textBytes, offset);
 
-  const crcData = chunk.slice(4, 4 + 4 + dataLength);
-  const crc = crc32(crcData);
+  const crc = crc32(chunk.slice(4, 4 + 4 + dataLength));
+
   view.setUint32(4 + 4 + dataLength, crc);
 
   return chunk;
@@ -109,6 +133,7 @@ export async function encodePngWithItxt(
   const iendStart = original.length - 12;
 
   const result = new Uint8Array(original.length + itxtChunk.length);
+
   result.set(original.subarray(0, iendStart), 0);
   result.set(itxtChunk, iendStart);
   result.set(original.subarray(iendStart), iendStart + itxtChunk.length);
@@ -143,15 +168,12 @@ export function decodePngItxt(
     const chunkLength = view.getUint32(offset);
     const typeStart = offset + 4;
     const dataStart = offset + 8;
+    const dataEnd = dataStart + chunkLength;
 
-    if (
-      data[typeStart] === ITXT_TYPE[0] &&
-      data[typeStart + 1] === ITXT_TYPE[1] &&
-      data[typeStart + 2] === ITXT_TYPE[2] &&
-      data[typeStart + 3] === ITXT_TYPE[3]
-    ) {
+    if (isChunkType(data, typeStart, ITXT_TYPE)) {
       let keyEnd = dataStart;
-      while (keyEnd < dataStart + chunkLength && data[keyEnd] !== 0) {
+
+      while (keyEnd < dataEnd && data[keyEnd] !== 0) {
         keyEnd++;
       }
 
@@ -161,32 +183,18 @@ export function decodePngItxt(
         chunkKeyword.length === keywordBytes.length &&
         chunkKeyword.every((b, i) => b === keywordBytes[i])
       ) {
-        // Skip: null + compressionFlag + compressionMethod
+        // Past the keyword's null, the compression flag and method, then the
+        // null-terminated language tag and translated keyword
         let pos = keyEnd + 1 + 1 + 1;
 
-        // Skip language tag (null-terminated)
-        while (pos < dataStart + chunkLength && data[pos] !== 0) {
-          pos++;
-        }
-        pos++;
+        pos = skipPastNull(data, pos, dataEnd);
+        pos = skipPastNull(data, pos, dataEnd);
 
-        // Skip translated keyword (null-terminated)
-        while (pos < dataStart + chunkLength && data[pos] !== 0) {
-          pos++;
-        }
-        pos++;
-
-        const textBytes = data.subarray(pos, dataStart + chunkLength);
-        return decodeUtf8(textBytes);
+        return decodeUtf8(data.subarray(pos, dataEnd));
       }
     }
 
-    if (
-      data[typeStart] === IEND_TYPE[0] &&
-      data[typeStart + 1] === IEND_TYPE[1] &&
-      data[typeStart + 2] === IEND_TYPE[2] &&
-      data[typeStart + 3] === IEND_TYPE[3]
-    ) {
+    if (isChunkType(data, typeStart, IEND_TYPE)) {
       break;
     }
 

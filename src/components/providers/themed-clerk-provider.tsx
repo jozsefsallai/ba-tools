@@ -9,6 +9,7 @@ import { type PropsWithChildren, useMemo } from "react";
 
 export function ThemedClerkProvider({ children }: PropsWithChildren) {
   const { resolvedTheme } = useTheme();
+
   const locale = useLocale();
 
   const clerkLocale = useMemo(() => {

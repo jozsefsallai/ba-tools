@@ -1,5 +1,5 @@
+import type { SkillLocale as DbSkillLocale } from "~prisma";
 import { db } from "../db";
-import type { SkillLocale as DbSkillLocale } from "../db/client";
 import type {
   ExtractStudentSkillsResult,
   SkillLocale,
@@ -10,6 +10,12 @@ import {
   resolveImageStudents,
 } from "./existing-students.server";
 
+export type SaveStudentSkillsResult = {
+  effects: number;
+  students: number;
+  skills: number;
+};
+
 export async function resolveSkillStudents(
   devNames?: string[],
 ): Promise<SkillStudent[]> {
@@ -18,16 +24,11 @@ export async function resolveSkillStudents(
     : resolveAllImageStudents();
 }
 
-const entries = <T>(record: Partial<Record<SkillLocale, T>>) =>
-  Object.entries(record) as [
+function entries<T>(record: Partial<Record<SkillLocale, T>>) {
+  return Object.entries(record) as [
     DbSkillLocale,
     T,
   ][];
-
-export interface SaveStudentSkillsResult {
-  effects: number;
-  students: number;
-  skills: number;
 }
 
 export async function saveStudentSkills(
@@ -35,6 +36,7 @@ export async function saveStudentSkills(
 ): Promise<SaveStudentSkillsResult> {
   for (const effect of result.effects) {
     const hash = String(effect.hash);
+
     // An effect's id changes from its hash to its key once a description tags it
     const fields = {
       id: effect.id,

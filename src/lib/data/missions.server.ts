@@ -6,7 +6,21 @@ import type {
   MissionRewardData,
 } from "@/lib/game-data/contract";
 import type { MissionSolutions } from "@/lib/missions/solver";
-import type { MissionDifficulty, Prisma } from "~prisma";
+import type { Prisma } from "~prisma";
+
+export type MissionSummary = Omit<
+  Prisma.CampaignMissionGetPayload<{
+    select: typeof summarySelect;
+  }>,
+  "rewards"
+> & {
+  rewards: MissionRewardData[];
+};
+
+export type MissionDetail = MissionSummary & {
+  map: MissionMapData;
+  solutions: MissionSolutions;
+};
 
 const summarySelect = {
   id: true,
@@ -25,20 +39,6 @@ const summarySelect = {
   rewards: true,
   fastestTurns: true,
 } as const satisfies Prisma.CampaignMissionSelect;
-
-export type MissionSummary = Omit<
-  Prisma.CampaignMissionGetPayload<{
-    select: typeof summarySelect;
-  }>,
-  "rewards"
-> & {
-  rewards: MissionRewardData[];
-};
-
-export type MissionDetail = MissionSummary & {
-  map: MissionMapData;
-  solutions: MissionSolutions;
-};
 
 export async function listMissions(): Promise<MissionSummary[]> {
   const rows = await db.campaignMission.findMany({
@@ -62,11 +62,9 @@ export async function listMissions(): Promise<MissionSummary[]> {
   }));
 }
 
-export async function getMission(where: {
-  chapter: number;
-  stage: number;
-  difficulty: MissionDifficulty;
-}): Promise<MissionDetail | null> {
+export async function getMission(
+  where: Prisma.CampaignMissionChapterDifficultyStageCompoundUniqueInput,
+): Promise<MissionDetail | null> {
   const row = await db.campaignMission.findUnique({
     where: {
       chapter_difficulty_stage: where,
@@ -111,7 +109,7 @@ export async function getMissionNeighbours(id: number) {
     ],
   });
 
-  const index = all.findIndex((m) => m.id === id);
+  const index = all.findIndex((mission) => mission.id === id);
 
   return {
     previous: index > 0 ? all[index - 1] : null,

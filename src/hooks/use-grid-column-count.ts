@@ -28,9 +28,9 @@ export function useGridColumnCount(): number {
     const lgMedia = window.matchMedia(`(min-width: ${LG_BREAKPOINT}px)`);
     const mdMedia = window.matchMedia(`(min-width: ${MD_BREAKPOINT}px)`);
 
-    const onChange = () => {
+    function onChange() {
       setColumnCount(getGridColumnCount());
-    };
+    }
 
     lgMedia.addEventListener("change", onChange);
     mdMedia.addEventListener("change", onChange);

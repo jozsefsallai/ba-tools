@@ -27,10 +27,12 @@ const accountFields = convexToZodShape(
   recruitmentAccountArgs,
   recruitmentAccountDocs,
 );
+
 const sessionFields = convexToZodShape(
   recruitmentSessionArgs,
   recruitmentSessionDocs,
 );
+
 const accountId = idInput("Recruitment account id.");
 const sessionId = idInput("Recruitment session id.");
 

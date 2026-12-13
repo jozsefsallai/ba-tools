@@ -67,6 +67,7 @@ export async function listRecruitmentAccounts(userId: string) {
 
 export async function getRecruitmentAccount(userId: string, accountId: string) {
   const { account, sessions } = await findAccount(userId, accountId);
+
   return toResource({
     ...account,
     sessions,
@@ -124,6 +125,7 @@ export async function listRecruitmentSessions(
   accountId: string,
 ) {
   const { sessions } = await findAccount(userId, accountId);
+
   return toResource(sessions);
 }
 

@@ -88,7 +88,6 @@ export const GAME_SERVER_KEYS = [
   "global",
   "cn",
 ] as const;
-export type GameServerKey = (typeof GAME_SERVER_KEYS)[number];
 
 export const ACQUISITION_KINDS = [
   "permanent",
@@ -97,7 +96,6 @@ export const ACQUISITION_KINDS = [
   "welfare",
   "archive",
 ] as const;
-export type AcquisitionKind = (typeof ACQUISITION_KINDS)[number];
 
 const TYPE_COLOR_CLASSES = {
   red: "bg-type-red",
@@ -107,6 +105,67 @@ const TYPE_COLOR_CLASSES = {
   green: "bg-type-green",
   neutral: "bg-muted-foreground",
 } as const;
+
+export const TERRAINS = [
+  {
+    key: "Street",
+    field: "streetBattleAdaptation",
+  },
+  {
+    key: "Outdoor",
+    field: "outdoorBattleAdaptation",
+  },
+  {
+    key: "Indoor",
+    field: "indoorBattleAdaptation",
+  },
+] as const;
+
+export const EQUIPMENT_KINDS: Student["equipment"][number][] = [
+  "Hat",
+  "Gloves",
+  "Shoes",
+  "Bag",
+  "Badge",
+  "Hairpin",
+  "Charm",
+  "Watch",
+  "Necklace",
+];
+
+const SERVER_SUFFIX = {
+  jp: "JP",
+  global: "Global",
+  cn: "CN",
+} as const satisfies Record<GameServerKey, string>;
+
+export type GameServerKey = (typeof GAME_SERVER_KEYS)[number];
+
+export type AcquisitionKind = (typeof ACQUISITION_KINDS)[number];
+
+type AvailabilityFields = Pick<
+  Student,
+  | "isReleasedJP"
+  | "isReleasedGlobal"
+  | "isReleasedCN"
+  | "isLimitedJP"
+  | "isLimitedGlobal"
+  | "isLimitedCN"
+  | "isFestJP"
+  | "isFestGlobal"
+  | "isFestCN"
+  | "isWelfareJP"
+  | "isWelfareGlobal"
+  | "isWelfareCN"
+  | "isArchiveJP"
+  | "isArchiveGlobal"
+  | "isArchiveCN"
+>;
+
+type LocalizedNameFields = Pick<
+  Student,
+  "name" | "nameJP" | "firstName" | "firstNameJP" | "lastName" | "lastNameJP"
+>;
 
 export function getAttackTypeColorClass(attackType: AttackType) {
   switch (attackType) {
@@ -141,58 +200,6 @@ export function getDefenseTypeColorClass(defenseType: DefenseType) {
       return TYPE_COLOR_CLASSES.neutral;
   }
 }
-
-export const TERRAINS = [
-  {
-    key: "Street",
-    field: "streetBattleAdaptation",
-  },
-  {
-    key: "Outdoor",
-    field: "outdoorBattleAdaptation",
-  },
-  {
-    key: "Indoor",
-    field: "indoorBattleAdaptation",
-  },
-] as const;
-
-export const EQUIPMENT_KINDS: Student["equipment"][number][] = [
-  "Hat",
-  "Gloves",
-  "Shoes",
-  "Bag",
-  "Badge",
-  "Hairpin",
-  "Charm",
-  "Watch",
-  "Necklace",
-];
-
-type AvailabilityFields = Pick<
-  Student,
-  | "isReleasedJP"
-  | "isReleasedGlobal"
-  | "isReleasedCN"
-  | "isLimitedJP"
-  | "isLimitedGlobal"
-  | "isLimitedCN"
-  | "isFestJP"
-  | "isFestGlobal"
-  | "isFestCN"
-  | "isWelfareJP"
-  | "isWelfareGlobal"
-  | "isWelfareCN"
-  | "isArchiveJP"
-  | "isArchiveGlobal"
-  | "isArchiveCN"
->;
-
-const SERVER_SUFFIX = {
-  jp: "JP",
-  global: "Global",
-  cn: "CN",
-} as const satisfies Record<GameServerKey, string>;
 
 export function isReleasedOn(
   student: AvailabilityFields,
@@ -235,11 +242,6 @@ export function getAcquisitionKind(
 
   return "permanent";
 }
-
-type LocalizedNameFields = Pick<
-  Student,
-  "name" | "nameJP" | "firstName" | "firstNameJP" | "lastName" | "lastNameJP"
->;
 
 export function getLocalizedStudentNames(
   student: LocalizedNameFields,

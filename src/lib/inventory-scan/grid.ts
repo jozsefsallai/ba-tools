@@ -11,6 +11,7 @@ const GUTTER = [
   207,
   210,
 ];
+
 const GUTTER_TOLERANCE = 16;
 
 // Row pitch relative to the column pitch
@@ -102,6 +103,7 @@ function findPanel(image: PixelImage): Rect | null {
 
     if (area > bestArea) {
       bestArea = area;
+
       best = {
         x: left * step,
         y: top * step,
@@ -139,7 +141,7 @@ function combScore(
   to: number,
 ) {
   // Total and length of the profile over [a, b], within [from, to)
-  const stretch = (a: number, b: number) => {
+  function stretch(a: number, b: number) {
     const start = Math.max(from, Math.ceil(a));
     const end = Math.min(to - 1, Math.floor(b));
 
@@ -152,7 +154,7 @@ function combScore(
           sums[end + 1] - sums[start],
           end - start + 1,
         ];
-  };
+  }
 
   let inside = 0;
   let insideCount = 0;
@@ -168,7 +170,9 @@ function combScore(
       center - gap / 2,
       center + gap / 2,
     );
+
     const [nearSum, nearLength] = stretch(center - gap, center + gap);
+
     inside += insideSum;
     insideCount += insideLength;
     near += nearSum;
@@ -200,7 +204,7 @@ function fitComb(
     score: Number.NEGATIVE_INFINITY,
   };
 
-  const attempt = (pitch: number, phase: number) => {
+  function attempt(pitch: number, phase: number) {
     const score = combScore(
       sums,
       pitch,
@@ -217,7 +221,7 @@ function fitComb(
         score,
       };
     }
-  };
+  }
 
   const coarse = Math.max(0.5, minPitch / 80);
 
@@ -281,6 +285,7 @@ export function detectInventoryGrid(image: PixelImage): InventoryGrid | null {
   }
 
   const expected = panel.width * PANEL_PITCH;
+
   const rowFit = fitComb(
     rowProfile,
     expected * PITCH_RATIO * (1 - PANEL_PITCH_TOLERANCE),
@@ -349,6 +354,7 @@ export function detectInventoryGrid(image: PixelImage): InventoryGrid | null {
 
   const pitchX = pitchY / PITCH_RATIO;
   const inset = Math.round(pitchX * 0.12);
+
   const columnFit = fitComb(
     columnProfile,
     pitchX * 0.99,

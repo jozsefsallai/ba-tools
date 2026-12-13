@@ -68,17 +68,30 @@ const SPEEDS = [
   3,
 ] as const;
 
-type Speed = (typeof SPEEDS)[number];
-
-const prefersReducedMotion = () =>
-  typeof window !== "undefined" &&
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
 const ROUTE_KINDS = [
   "fastest",
   "withBox",
   "allStars",
 ] as const satisfies (keyof MissionSolutions)[];
+
+/** Elements that use the arrow keys themselves, besides text fields. */
+const ARROW_KEY_ROLES = [
+  "slider",
+  "tab",
+  "radio",
+  "menuitem",
+  "menuitemradio",
+  "menuitemcheckbox",
+  "option",
+  "combobox",
+  "listbox",
+  "spinbutton",
+  "dialog",
+]
+  .map((role) => `[role="${role}"]`)
+  .join(", ");
+
+type Speed = (typeof SPEEDS)[number];
 
 type RouteKind = (typeof ROUTE_KINDS)[number];
 
@@ -86,6 +99,73 @@ type Route = {
   kind: RouteKind;
   solution: MissionSolution;
 };
+
+type Frame = {
+  turnIndex: number;
+  kind: "action" | "enemy" | "idle" | "clear";
+  actionIndex?: number;
+  before: MissionSnapshot;
+  player: MissionAction[];
+  enemy: EnemyAction[];
+};
+
+type TeamStudentInfo = {
+  name: string;
+  icon: string;
+};
+
+type BattleGroup = TeamBattle & {
+  count: number;
+};
+
+type TeamStudentControlProps = {
+  echelon: number;
+  student: LayoutStudent | null;
+  battles: TeamBattle[];
+  onChange: (studentId: string | null) => void;
+};
+
+type MissionRouteProps = {
+  /** The mission's label (`25-3H`), for its map image. */
+  label: string;
+  map: MissionMapData;
+  solutions: MissionSolutions;
+  challengeTurns: number | null;
+  starSRanks: number;
+};
+
+type PositionLabelProps = {
+  frame: Frame;
+  solution: MissionSolution;
+  /** Actions in the frame's turn. */
+  actionCount: number;
+};
+
+type RouteNoteProps = {
+  route: Route;
+  challengeTurns: number | null;
+  starSRanks: number;
+};
+
+type FrameSummaryProps = {
+  frame: Frame;
+  map: MissionMapData;
+};
+
+type FrameLineProps = {
+  frame: Frame;
+  index: number;
+  active: boolean;
+  map: MissionMapData;
+  onSelect: (index: number) => void;
+};
+
+function prefersReducedMotion() {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
 
 function routesOf(solutions: MissionSolutions): Route[] {
   return ROUTE_KINDS.flatMap((kind) => {
@@ -102,12 +182,9 @@ function routesOf(solutions: MissionSolutions): Route[] {
   });
 }
 
-const TeamStudents = createContext<
-  (echelon: number) => {
-    name: string;
-    icon: string;
-  } | null
->(() => null);
+const TeamStudents = createContext<(echelon: number) => TeamStudentInfo | null>(
+  () => null,
+);
 
 const TeamDamage = createContext<(echelon: number) => AttackType | null>(
   () => null,
@@ -115,6 +192,7 @@ const TeamDamage = createContext<(echelon: number) => AttackType | null>(
 
 function CopyBoardButton({ label }: { label: string }) {
   const t = useTranslations();
+
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -123,12 +201,13 @@ function CopyBoardButton({ label }: { label: string }) {
     }
 
     const timer = setTimeout(() => setCopied(false), 2000);
+
     return () => clearTimeout(timer);
   }, [
     copied,
   ]);
 
-  const copy = async () => {
+  async function copy() {
     try {
       // The map image the mission's OG image and AronaBot use. Safari wants
       // the item created during the click, with the data to come.
@@ -148,15 +227,18 @@ function CopyBoardButton({ label }: { label: string }) {
     } catch (err) {
       console.error("Failed to copy the mission map", err);
       toast.error(t("tools.missions.map.copyFailed"));
+
       return;
     }
 
     toast.success(t("tools.missions.map.copied"));
+
     track("mission_map_copied", {
       mission: label,
     });
+
     setCopied(true);
-  };
+  }
 
   return (
     <Button
@@ -205,27 +287,7 @@ function TeamName({ echelon }: { echelon: number }) {
 function TeamBattles({ battles }: { battles: TeamBattle[] }) {
   const t = useTranslations();
 
-  const groups: (TeamBattle & {
-    count: number;
-  })[] = [];
-
-  for (const battle of battles) {
-    const group = groups.find(
-      (g) =>
-        g.armor === battle.armor &&
-        g.boss === battle.boss &&
-        g.withdrawn === battle.withdrawn,
-    );
-
-    if (group) {
-      group.count += 1;
-    } else {
-      groups.push({
-        ...battle,
-        count: 1,
-      });
-    }
-  }
+  const groups = groupBattles(battles);
 
   return (
     <span className="col-span-3 px-1 pb-1 text-xs">
@@ -235,27 +297,18 @@ function TeamBattles({ battles }: { battles: TeamBattle[] }) {
       {groups.map((g, i) => (
         <Fragment key={i}>
           {i > 0 && ", "}
-          {t.rich(
-            g.withdrawn
-              ? "tools.missions.teams.withdrawal"
-              : g.boss
-                ? "tools.missions.teams.boss"
-                : "tools.missions.teams.enemies",
-            {
-              count: g.count,
-              armor: g.armor ? t(`common.defenseType.${g.armor}`) : "?",
-              enemy: (chunks) => (
-                <span
-                  className={cn(
-                    "font-semibold",
-                    defenseTypeStyle(g.armor).text,
-                  )}
-                >
-                  {chunks}
-                </span>
-              ),
-            },
-          )}
+
+          {t.rich(battleGroupMessage(g), {
+            count: g.count,
+            armor: g.armor ? t(`common.defenseType.${g.armor}`) : "?",
+            enemy: (chunks) => (
+              <span
+                className={cn("font-semibold", defenseTypeStyle(g.armor).text)}
+              >
+                {chunks}
+              </span>
+            ),
+          })}
         </Fragment>
       ))}
     </span>
@@ -267,13 +320,9 @@ function TeamStudentControl({
   student,
   battles,
   onChange,
-}: {
-  echelon: number;
-  student: LayoutStudent | null;
-  battles: TeamBattle[];
-  onChange: (studentId: string | null) => void;
-}) {
+}: TeamStudentControlProps) {
   const t = useTranslations();
+
   const locale = useLocale();
 
   const team = echelonName(echelon);
@@ -331,6 +380,7 @@ function TeamStudentControl({
                 alt=""
                 className="size-5 shrink-0 rounded"
               />
+
               <span className="truncate">{name}</span>
             </>
           ) : (
@@ -373,10 +423,7 @@ function PlayerStep({
 
   switch (action.type) {
     case "move": {
-      const target =
-        action.battle === undefined
-          ? null
-          : map.units.find((u) => u.entityId === action.battle);
+      const target = findUnit(map, action.battle);
 
       return (
         <>
@@ -402,6 +449,7 @@ function PlayerStep({
         </>
       );
     }
+
     case "swap":
       return (
         <>
@@ -410,11 +458,9 @@ function PlayerStep({
           <TeamName echelon={action.other} />
         </>
       );
+
     case "teleport": {
-      const target =
-        action.battle === undefined
-          ? null
-          : map.units.find((u) => u.entityId === action.battle);
+      const target = findUnit(map, action.battle);
 
       return (
         <>
@@ -434,6 +480,7 @@ function PlayerStep({
         </>
       );
     }
+
     case "evacuate":
       return (
         <>
@@ -441,8 +488,10 @@ function PlayerStep({
           {t("tools.missions.route.evacuate")}
         </>
       );
+
     case "withdraw": {
-      const target = map.units.find((u) => u.entityId === action.enemy);
+      const target = findUnit(map, action.enemy);
+
       return (
         <>
           <TeamName echelon={action.echelon} />{" "}
@@ -488,10 +537,12 @@ function EnemyStep({
 }) {
   const t = useTranslations();
 
-  const unit = map.units.find((u) => u.entityId === action.entityId);
+  const unit = findUnit(map, action.entityId);
   const boss = unit?.grade === "Boss";
 
   if (action.battle === undefined) {
+    const direction = hexDirection(action.from, action.to);
+
     return (
       <>
         {t.rich(
@@ -499,10 +550,9 @@ function EnemyStep({
             ? "tools.missions.route.bossMoves"
             : "tools.missions.route.enemyMoves",
           {
-            direction: (() => {
-              const d = hexDirection(action.from, action.to);
-              return d ? t(`tools.missions.directions.${d}`) : "";
-            })(),
+            direction: direction
+              ? t(`tools.missions.directions.${direction}`)
+              : "",
             enemy: (chunks) => <EnemyWord unit={unit}>{chunks}</EnemyWord>,
           },
         )}
@@ -533,21 +583,14 @@ export function MissionRoute({
   solutions,
   challengeTurns,
   starSRanks,
-}: {
-  /** The mission's label (`25-3H`), for its map image. */
-  label: string;
-  map: MissionMapData;
-  solutions: MissionSolutions;
-  challengeTurns: number | null;
-  starSRanks: number;
-}) {
+}: MissionRouteProps) {
   const t = useTranslations();
-
-  const routes = routesOf(solutions);
 
   const locale = useLocale();
 
   const { studentMap } = useStudents();
+
+  const { studentId, setStudent } = useTeamStudents();
 
   const [kind, setKind] = useState<RouteKind>("fastest");
   const [position, setPosition] = useState(0);
@@ -555,16 +598,17 @@ export function MissionRoute({
   const [playing, setPlaying] = useState(false);
   const [transition, setTransition] = useState<BoardTransition | null>(null);
   const [moving, setMoving] = useState(false);
+
   const transitionId = useRef(0);
+  const stepsRef = useRef<HTMLOListElement>(null);
 
+  const routes = routesOf(solutions);
   const route = routes.find((r) => r.kind === kind) ?? routes[0];
-
-  const { studentId, setStudent } = useTeamStudents();
 
   const battles = route ? teamBattles(map, route.solution) : [];
   const damages = teamDamageTypes(battles);
 
-  const teamKey = (echelon: number) => {
+  function teamKey(echelon: number) {
     const damage = damages[echelon] ?? "none";
 
     return {
@@ -572,28 +616,31 @@ export function MissionRoute({
       slot: damages.slice(0, echelon).filter((d) => (d ?? "none") === damage)
         .length,
     };
-  };
+  }
 
-  const teamStudent = (echelon: number) => {
+  function teamStudent(echelon: number) {
     const { damage, slot } = teamKey(echelon);
     const id = studentId(damage, slot);
+
     return id ? (studentMap[id] ?? null) : null;
-  };
+  }
 
-  const setTeamStudent = (echelon: number, id: string | null) => {
+  function setTeamStudent(echelon: number, id: string | null) {
     const { damage, slot } = teamKey(echelon);
-    setStudent(damage, slot, id);
-  };
 
-  const teamStudentInfo = (echelon: number) => {
+    setStudent(damage, slot, id);
+  }
+
+  function teamStudentInfo(echelon: number) {
     const student = teamStudent(echelon);
+
     return student
       ? {
           name: getLocalizedStudentNames(student, locale).name,
           icon: buildStudentIconUrl(student),
         }
       : null;
-  };
+  }
 
   const frames = useMemo(
     () => (route ? framesOf(route.solution) : []),
@@ -605,7 +652,7 @@ export function MissionRoute({
   const current = Math.min(position, Math.max(frames.length - 1, 0));
   const atEnd = current >= frames.length - 1;
 
-  const advance = () => {
+  function advance() {
     if (current >= frames.length - 1) {
       return;
     }
@@ -627,19 +674,20 @@ export function MissionRoute({
 
     setPosition(current + 1);
     setMoving(duration > 0);
-  };
+  }
 
-  const go = (index: number) => {
+  function go(index: number) {
     setPlaying(false);
     setMoving(false);
     setTransition(null);
     setPosition(Math.max(0, Math.min(frames.length - 1, index)));
-  };
+  }
 
   const advanceRef = useRef(advance);
   advanceRef.current = advance;
 
   const stepByKeyRef = useRef((_direction: -1 | 1) => {});
+
   stepByKeyRef.current = (direction) => {
     if (direction < 0) {
       if (current > 0) {
@@ -652,7 +700,7 @@ export function MissionRoute({
   };
 
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
+    function onKeyDown(event: KeyboardEvent) {
       if (
         (event.key !== "ArrowLeft" && event.key !== "ArrowRight") ||
         event.defaultPrevented ||
@@ -666,10 +714,12 @@ export function MissionRoute({
       }
 
       event.preventDefault();
+
       stepByKeyRef.current(event.key === "ArrowLeft" ? -1 : 1);
-    };
+    }
 
     window.addEventListener("keydown", onKeyDown);
+
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
@@ -682,6 +732,7 @@ export function MissionRoute({
       () => setMoving(false),
       transitionLength(transition),
     );
+
     return () => clearTimeout(timer);
   }, [
     moving,
@@ -695,10 +746,12 @@ export function MissionRoute({
 
     if (atEnd) {
       setPlaying(false);
+
       return;
     }
 
     const timer = setTimeout(() => advanceRef.current(), PAUSE_MS / speed);
+
     return () => clearTimeout(timer);
   }, [
     playing,
@@ -720,12 +773,11 @@ export function MissionRoute({
     ),
   };
 
-  const stepsRef = useRef<HTMLOListElement>(null);
-
   useEffect(() => {
     const list = stepsRef.current;
 
     const item = list?.querySelector<HTMLElement>(`[data-frame="${current}"]`);
+
     if (!list || !item || list.scrollHeight <= list.clientHeight) {
       return;
     }
@@ -753,10 +805,12 @@ export function MissionRoute({
           snapshot={initialBoard(map, solutions)}
           labels={labels}
         />
+
         <div className="flex items-center justify-between gap-2">
           <p className="text-muted-foreground text-sm">
             {t("tools.missions.route.none")}
           </p>
+
           <CopyBoardButton label={label} />
         </div>
       </div>
@@ -766,9 +820,10 @@ export function MissionRoute({
   const { solution } = route;
   const frame = frames[current];
 
-  const togglePlaying = () => {
+  function togglePlaying() {
     if (playing) {
       setPlaying(false);
+
       return;
     }
 
@@ -779,50 +834,22 @@ export function MissionRoute({
     }
 
     setPlaying(true);
+
     track("mission_route_played", {
       mission: label,
       route: route.kind,
     });
-  };
+  }
 
-  const firstOfTurn = (turnIndex: number) =>
-    frames.findIndex((f) => f.turnIndex === turnIndex);
+  function firstOfTurn(turnIndex: number) {
+    return frames.findIndex((f) => f.turnIndex === turnIndex);
+  }
 
-  const frameCount = (turnIndex: number) =>
-    frames.filter((f) => f.turnIndex === turnIndex && f.kind === "action")
-      .length;
-
-  const shownEnemies = (actions: EnemyAction[]) =>
-    actions.filter(
-      (e) =>
-        e.battle !== undefined ||
-        map.units.find((u) => u.entityId === e.entityId)?.grade === "Boss",
-    );
-
-  const positionLabel =
-    frame.kind === "action"
-      ? t("tools.missions.route.position.action", {
-          turn: solution.steps[frame.turnIndex].turn,
-          step: (frame.actionIndex ?? 0) + 1,
-          count: frameCount(frame.turnIndex),
-        })
-      : frame.kind === "enemy"
-        ? t("tools.missions.route.position.enemy", {
-            turn: solution.steps[frame.turnIndex].turn,
-          })
-        : frame.kind === "idle"
-          ? t("tools.missions.route.position.idle", {
-              turn: solution.steps[frame.turnIndex].turn,
-            })
-          : t("tools.missions.route.clearedIn", {
-              count: solution.turns,
-            });
-
-  const lineClass = (index: number) =>
-    cn(
-      "-mx-1.5 rounded px-1.5 py-0.5 text-left",
-      index === current ? "bg-sky-100 dark:bg-sky-900/50" : "hover:bg-muted",
-    );
+  function frameCount(turnIndex: number) {
+    return frames.filter(
+      (f) => f.turnIndex === turnIndex && f.kind === "action",
+    ).length;
+  }
 
   return (
     <TeamStudents.Provider value={teamStudentInfo}>
@@ -861,18 +888,11 @@ export function MissionRoute({
             </div>
 
             <p className="text-muted-foreground text-sm">
-              {route.kind === "fastest" &&
-                (challengeTurns !== null && solution.turns < challengeTurns
-                  ? t("tools.missions.route.notes.fasterThanChallenge", {
-                      challenge: challengeTurns,
-                    })
-                  : t("tools.missions.route.notes.fastest"))}
-              {route.kind === "withBox" &&
-                t("tools.missions.route.notes.withBox")}
-              {route.kind === "allStars" &&
-                t("tools.missions.route.notes.allStars", {
-                  count: starSRanks,
-                })}{" "}
+              <RouteNote
+                route={route}
+                challengeTurns={challengeTurns}
+                starSRanks={starSRanks}
+              />{" "}
               {t("tools.missions.route.notes.battles", {
                 count: solution.battles,
               })}
@@ -894,7 +914,11 @@ export function MissionRoute({
                         : "text-muted-foreground text-xs",
                     )}
                   >
-                    {positionLabel}
+                    <PositionLabel
+                      frame={frame}
+                      solution={solution}
+                      actionCount={frameCount(frame.turnIndex)}
+                    />
                   </span>
 
                   <span className="grid">
@@ -907,25 +931,7 @@ export function MissionRoute({
                         )}
                         aria-hidden={index !== current}
                       >
-                        {f.kind === "idle" && t("tools.missions.route.wait")}
-
-                        {f.kind === "enemy" &&
-                          shownEnemies(f.enemy).length === 0 &&
-                          f.player.length === 0 &&
-                          t("tools.missions.route.enemiesMove")}
-
-                        {f.kind === "enemy" &&
-                          shownEnemies(f.enemy).map((e, j) => (
-                            <span key={`e${j}`}>
-                              <EnemyStep action={e} map={map} />
-                            </span>
-                          ))}
-
-                        {f.player.map((a, j) => (
-                          <span key={`p${j}`}>
-                            <PlayerStep action={a} map={map} />
-                          </span>
-                        ))}
+                        <FrameSummary frame={f} map={map} />
                       </span>
                     ))}
                   </span>
@@ -1118,78 +1124,16 @@ export function MissionRoute({
                             </span>
                           ))}
 
-                          {turnFrames.map(({ f, index }) => {
-                            if (f.kind === "idle") {
-                              return (
-                                <button
-                                  key={index}
-                                  type="button"
-                                  data-frame={index}
-                                  onClick={() => go(index)}
-                                  className={cn(
-                                    lineClass(index),
-                                    "text-muted-foreground",
-                                  )}
-                                >
-                                  {t("tools.missions.route.wait")}
-                                </button>
-                              );
-                            }
-
-                            if (f.kind === "enemy") {
-                              const enemies = shownEnemies(f.enemy);
-                              if (
-                                enemies.length === 0 &&
-                                f.player.length === 0
-                              ) {
-                                return null;
-                              }
-
-                              return (
-                                <button
-                                  key={index}
-                                  type="button"
-                                  data-frame={index}
-                                  onClick={() => go(index)}
-                                  className={cn(
-                                    lineClass(index),
-                                    "flex flex-col",
-                                  )}
-                                >
-                                  {enemies.map((e, j) => (
-                                    <span key={`e${j}`}>
-                                      <EnemyStep action={e} map={map} />
-                                    </span>
-                                  ))}
-
-                                  {f.player.map((a, j) => (
-                                    <span key={`a${j}`}>
-                                      <PlayerStep action={a} map={map} />
-                                    </span>
-                                  ))}
-                                </button>
-                              );
-                            }
-
-                            return (
-                              <button
-                                key={index}
-                                type="button"
-                                data-frame={index}
-                                onClick={() => go(index)}
-                                className={cn(
-                                  lineClass(index),
-                                  "flex flex-col",
-                                )}
-                              >
-                                {f.player.map((a, j) => (
-                                  <span key={j}>
-                                    <PlayerStep action={a} map={map} />
-                                  </span>
-                                ))}
-                              </button>
-                            );
-                          })}
+                          {turnFrames.map(({ f, index }) => (
+                            <FrameLine
+                              key={index}
+                              frame={f}
+                              index={index}
+                              active={index === current}
+                              map={map}
+                              onSelect={go}
+                            />
+                          ))}
                         </span>
                       </li>
                     );
@@ -1204,6 +1148,7 @@ export function MissionRoute({
                     data-frame={frames.length - 1}
                   >
                     <span className="w-14 shrink-0" />
+
                     {t("tools.missions.route.clearedIn", {
                       count: solution.turns,
                     })}
@@ -1218,16 +1163,7 @@ export function MissionRoute({
   );
 }
 
-type Frame = {
-  turnIndex: number;
-  kind: "action" | "enemy" | "idle" | "clear";
-  actionIndex?: number;
-  before: MissionSnapshot;
-  player: MissionAction[];
-  enemy: EnemyAction[];
-};
-
-/** Whether the focused element uses the arrow keys itself (text fields, sliders, tabs, menus…). */
+/** Whether the focused element uses the arrow keys itself (text fields, sliders, tabs, menus...). */
 function handlesArrowKeys(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) {
     return false;
@@ -1240,11 +1176,7 @@ function handlesArrowKeys(target: EventTarget | null) {
     return true;
   }
 
-  return (
-    target.closest(
-      '[role="slider"], [role="tab"], [role="radio"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], [role="combobox"], [role="listbox"], [role="spinbutton"], [role="dialog"]',
-    ) !== null
-  );
+  return target.closest(ARROW_KEY_ROLES) !== null;
 }
 
 function startEvacuations(step: MissionSolutionTurn) {
@@ -1318,4 +1250,188 @@ function framesOf(solution: MissionSolution): Frame[] {
   });
 
   return frames;
+}
+
+function groupBattles(battles: TeamBattle[]) {
+  const groups: BattleGroup[] = [];
+
+  for (const battle of battles) {
+    const group = groups.find(
+      (g) =>
+        g.armor === battle.armor &&
+        g.boss === battle.boss &&
+        g.withdrawn === battle.withdrawn,
+    );
+
+    if (group) {
+      group.count += 1;
+    } else {
+      groups.push({
+        ...battle,
+        count: 1,
+      });
+    }
+  }
+
+  return groups;
+}
+
+function battleGroupMessage(group: BattleGroup) {
+  if (group.withdrawn) {
+    return "tools.missions.teams.withdrawal";
+  }
+
+  if (group.boss) {
+    return "tools.missions.teams.boss";
+  }
+
+  return "tools.missions.teams.enemies";
+}
+
+function findUnit(map: MissionMapData, entityId: number | undefined) {
+  if (entityId === undefined) {
+    return undefined;
+  }
+
+  return map.units.find((u) => u.entityId === entityId);
+}
+
+/** The enemy moves worth a line: battles, and whatever bosses do. */
+function shownEnemies(actions: EnemyAction[], map: MissionMapData) {
+  return actions.filter(
+    (e) =>
+      e.battle !== undefined || findUnit(map, e.entityId)?.grade === "Boss",
+  );
+}
+
+function frameLineClass(active: boolean) {
+  return cn(
+    "-mx-1.5 rounded px-1.5 py-0.5 text-left",
+    active ? "bg-sky-100 dark:bg-sky-900/50" : "hover:bg-muted",
+  );
+}
+
+function PositionLabel({ frame, solution, actionCount }: PositionLabelProps) {
+  const t = useTranslations();
+
+  if (frame.kind === "clear") {
+    return t("tools.missions.route.clearedIn", {
+      count: solution.turns,
+    });
+  }
+
+  const turn = solution.steps[frame.turnIndex].turn;
+
+  if (frame.kind === "action") {
+    return t("tools.missions.route.position.action", {
+      turn,
+      step: (frame.actionIndex ?? 0) + 1,
+      count: actionCount,
+    });
+  }
+
+  return t(`tools.missions.route.position.${frame.kind}`, {
+    turn,
+  });
+}
+
+/** A frame's line in the list of turns, which jumps to it. */
+function FrameLine({ frame, index, active, map, onSelect }: FrameLineProps) {
+  const t = useTranslations();
+
+  if (frame.kind === "idle") {
+    return (
+      <button
+        type="button"
+        data-frame={index}
+        onClick={() => onSelect(index)}
+        className={cn(frameLineClass(active), "text-muted-foreground")}
+      >
+        {t("tools.missions.route.wait")}
+      </button>
+    );
+  }
+
+  const enemies = frame.kind === "enemy" ? shownEnemies(frame.enemy, map) : [];
+
+  if (
+    frame.kind === "enemy" &&
+    enemies.length === 0 &&
+    frame.player.length === 0
+  ) {
+    return null;
+  }
+
+  return (
+    <button
+      type="button"
+      data-frame={index}
+      onClick={() => onSelect(index)}
+      className={cn(frameLineClass(active), "flex flex-col")}
+    >
+      {enemies.map((e, j) => (
+        <span key={`e${j}`}>
+          <EnemyStep action={e} map={map} />
+        </span>
+      ))}
+
+      {frame.player.map((a, j) => (
+        <span key={`a${j}`}>
+          <PlayerStep action={a} map={map} />
+        </span>
+      ))}
+    </button>
+  );
+}
+
+/** What the route is the best at. */
+function RouteNote({ route, challengeTurns, starSRanks }: RouteNoteProps) {
+  const t = useTranslations();
+
+  switch (route.kind) {
+    case "fastest":
+      return challengeTurns !== null && route.solution.turns < challengeTurns
+        ? t("tools.missions.route.notes.fasterThanChallenge", {
+            challenge: challengeTurns,
+          })
+        : t("tools.missions.route.notes.fastest");
+
+    case "withBox":
+      return t("tools.missions.route.notes.withBox");
+
+    case "allStars":
+      return t("tools.missions.route.notes.allStars", {
+        count: starSRanks,
+      });
+  }
+}
+
+/** Everything that happens in a frame, on one line. */
+function FrameSummary({ frame, map }: FrameSummaryProps) {
+  const t = useTranslations();
+
+  const enemies = frame.kind === "enemy" ? shownEnemies(frame.enemy, map) : [];
+
+  return (
+    <>
+      {frame.kind === "idle" && t("tools.missions.route.wait")}
+
+      {frame.kind === "enemy" &&
+        enemies.length === 0 &&
+        frame.player.length === 0 &&
+        t("tools.missions.route.enemiesMove")}
+
+      {enemies.map((e, j) => (
+        <span key={`e${j}`}>
+          <EnemyStep action={e} map={map} />
+        </span>
+      ))}
+
+      {frame.player.map((a, j) => (
+        <span key={`p${j}`}>
+          <PlayerStep action={a} map={map} />
+        </span>
+      ))}
+    </>
+  );
 }

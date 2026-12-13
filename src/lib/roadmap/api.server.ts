@@ -18,6 +18,7 @@ export async function handleRoadmapRequest(
   handler: Handler,
 ): Promise<Response> {
   const { error } = await requireContentManager();
+
   if (error) {
     return error;
   }
@@ -34,6 +35,7 @@ export async function handleRoadmapRequest(
   }
 
   let body: unknown = null;
+
   if (req.method !== "DELETE") {
     try {
       body = await req.json();
@@ -75,6 +77,7 @@ export function parseBody<T extends z.ZodType>(
   body: unknown,
 ): z.infer<T> {
   const parsed = schema.safeParse(body);
+
   if (!parsed.success) {
     throw new RoadmapError(
       `Invalid payload: ${parsed.error.issues

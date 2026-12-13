@@ -35,6 +35,11 @@ type UpdateBannersResult = {
   messageIds: string[];
 };
 
+type SyncResult = {
+  regions: Record<BannerKind, "unchanged" | "no-banners" | "updated">;
+  update: UpdateBannersResult | null;
+};
+
 // Saves the new banners of the given regions, resets their recruitment points
 // and total pulls, then posts one announcement for all of them. Every step is
 // safe to repeat, so a retry finishes what a failed attempt started without
@@ -70,14 +75,17 @@ export const updateAronaBotBannersTask: Task<
     const saved = await setBanners(kinds, banners, syncDate);
 
     const reset: UpdateBannersResult["reset"] = {};
+
     for (const kind of kinds) {
       reset[kind] = await resetRecruitmentCounters(kind);
+
       logger.info(
         `Reset ${kind} recruitment points (${reset[kind].points} keys) and total pulls (${reset[kind].pulls} keys)`,
       );
     }
 
     const messages = await getAnnouncementMessages(saved, syncDate);
+
     const messageIds = await publishAnnouncement(
       messages,
       `${kinds.join("+")}:${date}:${getBannerSetSignature(saved)}`,
@@ -90,11 +98,6 @@ export const updateAronaBotBannersTask: Task<
     };
   },
 });
-
-type SyncResult = {
-  regions: Record<BannerKind, "unchanged" | "no-banners" | "updated">;
-  update: UpdateBannersResult | null;
-};
 
 export const syncAronaBotBannersTask: Task<
   typeof ARONABOT_SYNC_BANNERS_TASK_ID,

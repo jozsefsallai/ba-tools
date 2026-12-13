@@ -48,6 +48,7 @@ export const syncImageAssetsTask: Task<
     const { extractImageAssets } = await loadMxDataSync();
 
     const workDir = await mkdtemp(join(tmpdir(), "mx-data-sync-"));
+
     const result = await extractImageAssets({
       sqlcipherKey,
       students: await resolveImageStudents(devNames),

@@ -31,13 +31,29 @@ export const DAY_WIDTHS = [
   40,
   64,
 ] as const;
+
 export type RoadmapViewMode = "timeline" | "text";
 
-type StoredPrefs = {
-  view?: RoadmapViewMode;
-  dayWidth?: number;
-  hidden?: RoadmapCategory[];
-  timeZone?: RoadmapTimeZone;
+export type RoadmapControlsState = {
+  view: RoadmapViewMode;
+  dayWidth: number;
+  hidden: RoadmapCategory[];
+  timeZone: RoadmapTimeZone;
+};
+
+type StoredPrefs = Partial<RoadmapControlsState>;
+
+export type RoadmapViewProps = {
+  items: RoadmapItem[];
+  now: number;
+};
+
+type RoadmapControlsProps = {
+  state: RoadmapControlsState;
+  onChange: (patch: Partial<RoadmapControlsState>) => void;
+  categories?: RoadmapCategory[];
+  allowText?: boolean;
+  children?: ReactNode;
 };
 
 function readPrefs(key: string): StoredPrefs {
@@ -52,7 +68,7 @@ function writePrefs(key: string, prefs: StoredPrefs) {
   try {
     localStorage.setItem(key, JSON.stringify(prefs));
   } catch {
-    // ignore
+    // Storage can be full or blocked; the preferences just aren't kept then.
   }
 }
 
@@ -64,6 +80,7 @@ export function useRoadmapRangeStart(
 
   useEffect(() => {
     const today = startOfDay(Date.now(), tz);
+
     if (today.getTime() !== rangeStart.getTime()) {
       setRangeStart(today);
     }
@@ -74,13 +91,6 @@ export function useRoadmapRangeStart(
 
   return rangeStart;
 }
-
-export type RoadmapControlsState = {
-  view: RoadmapViewMode;
-  dayWidth: number;
-  hidden: RoadmapCategory[];
-  timeZone: RoadmapTimeZone;
-};
 
 export function useRoadmapControls(storageKey: string, allowText = true) {
   const [state, setState] = useState<RoadmapControlsState>({
@@ -106,16 +116,18 @@ export function useRoadmapControls(storageKey: string, allowText = true) {
     allowText,
   ]);
 
-  const update = (patch: Partial<RoadmapControlsState>) => {
+  function update(patch: Partial<RoadmapControlsState>) {
     setState((prev) => {
       const next = {
         ...prev,
         ...patch,
       };
+
       writePrefs(storageKey, next);
+
       return next;
     });
-  };
+  }
 
   return [
     state,
@@ -129,14 +141,19 @@ export function RoadmapControls({
   categories = ROADMAP_CATEGORIES,
   allowText = true,
   children,
-}: {
-  state: RoadmapControlsState;
-  onChange: (patch: Partial<RoadmapControlsState>) => void;
-  categories?: RoadmapCategory[];
-  allowText?: boolean;
-  children?: ReactNode;
-}) {
+}: RoadmapControlsProps) {
   const labels = useRoadmapLabels();
+
+  function setCategoryShown(category: RoadmapCategory, shown: boolean) {
+    onChange({
+      hidden: shown
+        ? state.hidden.filter((c) => c !== category)
+        : [
+            ...state.hidden,
+            category,
+          ],
+    });
+  }
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -228,6 +245,7 @@ export function RoadmapControls({
           <Button variant="outline" size="sm">
             <FilterIcon />
             {labels.t("static.roadmap.categoryFilter")}
+
             {state.hidden.length > 0 &&
               ` (${categories.length - state.hidden.length}/${categories.length})`}
           </Button>
@@ -239,16 +257,7 @@ export function RoadmapControls({
               key={category}
               checked={!state.hidden.includes(category)}
               onSelect={(event) => event.preventDefault()}
-              onCheckedChange={(checked) =>
-                onChange({
-                  hidden: checked
-                    ? state.hidden.filter((c) => c !== category)
-                    : [
-                        ...state.hidden,
-                        category,
-                      ],
-                })
-              }
+              onCheckedChange={(checked) => setCategoryShown(category, checked)}
             >
               <span
                 aria-hidden
@@ -257,6 +266,7 @@ export function RoadmapControls({
                   getCategorySwatch(category).dot,
                 )}
               />
+
               {labels.category(category)}
             </DropdownMenuCheckboxItem>
           ))}
@@ -268,13 +278,9 @@ export function RoadmapControls({
   );
 }
 
-export type RoadmapViewProps = {
-  items: RoadmapItem[];
-  now: number;
-};
-
 export function RoadmapView({ items, now }: RoadmapViewProps) {
   const [state, update] = useRoadmapControls("roadmap-view");
+
   const rangeStart = useRoadmapRangeStart(now, state.timeZone);
 
   const categories = ROADMAP_CATEGORIES.filter(

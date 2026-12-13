@@ -31,6 +31,7 @@ export type InsetHeaderProps = {
 
 export function InsetHeader({ sticky = false }: InsetHeaderProps) {
   const t = useTranslations();
+
   const breadcrumbs = useBreadcrumbs();
   const collapsed = breadcrumbs.slice(0, -2);
 
@@ -43,6 +44,7 @@ export function InsetHeader({ sticky = false }: InsetHeaderProps) {
     >
       <SidebarTrigger className="-ml-1" />
       <Separator orientation="vertical" className="mr-2 !h-4" />
+
       <Breadcrumb className="min-w-0">
         <BreadcrumbList className="flex-nowrap">
           {collapsed.length > 0 && (

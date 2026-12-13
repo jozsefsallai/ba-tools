@@ -19,6 +19,7 @@ import {
   getHeldRowBreaks,
   type HeldRowBreak,
   haveSameOrder,
+  type Point,
   placeGroup,
 } from "@/lib/timeline-selection";
 
@@ -37,10 +38,27 @@ export type ActiveDrag = {
   activeId: string;
   groupIds: Set<string>;
   heldBreaks: HeldRowBreak[];
-  grabOffset: {
-    x: number;
-    y: number;
-  };
+  grabOffset: Point;
+};
+
+export type UseTimelineDragOptions = {
+  items: TimelineItem[];
+  groupIds: Set<string>;
+  onCommit: (items: TimelineItem[]) => void;
+  onDragBegin: (activeId: string) => void;
+  rowRef: RefObject<HTMLElement | null>;
+  zoomRef: RefObject<HTMLElement | null>;
+};
+
+type Reorder = {
+  pointer: Point;
+  previousOrder: TimelineItem[];
+  previousSide: BlockSide;
+};
+
+type AnchorRect = {
+  anchor: HTMLElement;
+  rect: DOMRect;
 };
 
 function getAnchors(row: HTMLElement) {
@@ -51,14 +69,108 @@ function getAnchorId(anchor: HTMLElement) {
   return anchor.dataset.timelinePreviewAnchor ?? "";
 }
 
-export type UseTimelineDragOptions = {
-  items: TimelineItem[];
-  groupIds: Set<string>;
-  onCommit: (items: TimelineItem[]) => void;
-  onDragBegin: (activeId: string) => void;
-  rowRef: RefObject<HTMLElement | null>;
-  zoomRef: RefObject<HTMLElement | null>;
-};
+function measureAnchors(row: HTMLElement) {
+  return new Map(
+    getAnchors(row).map((anchor) => [
+      getAnchorId(anchor),
+      anchor.getBoundingClientRect(),
+    ]),
+  );
+}
+
+function cancelReflowAnimations(anchors: HTMLElement[]) {
+  for (const anchor of anchors) {
+    for (const animation of anchor.getAnimations()) {
+      if (animation.id === FLIP_ID) {
+        animation.cancel();
+      }
+    }
+  }
+}
+
+// FLIP: each item starts where it was before the order changed and slides
+// into its new place.
+function playReflowAnimations(
+  rects: AnchorRect[],
+  from: Map<string, DOMRect>,
+  zoom: number,
+) {
+  for (const { anchor, rect } of rects) {
+    const previous = from.get(getAnchorId(anchor));
+
+    if (!previous) {
+      continue;
+    }
+
+    const dx = (previous.left - rect.left) / zoom;
+    const dy = (previous.top - rect.top) / zoom;
+
+    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) {
+      continue;
+    }
+
+    anchor.animate(
+      [
+        {
+          transform: `translate(${dx}px, ${dy}px)`,
+        },
+        {
+          transform: "none",
+        },
+      ],
+      {
+        id: FLIP_ID,
+        duration: FLIP_DURATION_MS,
+        easing: FLIP_EASING,
+      },
+    );
+  }
+}
+
+// Flies the drag overlay to where the lead item landed, settling the lifted
+// pile back into a single card on the way.
+function playDropAnimation(overlay: HTMLElement, landing: DOMRect) {
+  const options = {
+    duration: DROP_DURATION_MS,
+    easing: FLIP_EASING,
+    fill: "forwards",
+  } as const;
+
+  const animation = overlay.animate(
+    [
+      {
+        transform: overlay.style.transform,
+      },
+      {
+        transform: `translate(${landing.left}px, ${landing.top}px)`,
+      },
+    ],
+    options,
+  );
+
+  overlay.querySelector("[data-drag-lift]")?.animate(
+    [
+      {
+        transform: "scale(1)",
+      },
+    ],
+    options,
+  );
+
+  for (const card of overlay.querySelectorAll("[data-drag-pile-card]")) {
+    card.animate(
+      [
+        {
+          transform: "translate(0, 0)",
+          opacity: 0,
+        },
+      ],
+      options,
+    );
+  }
+
+  return animation;
+}
 
 export function useTimelineDrag({
   items,
@@ -73,24 +185,21 @@ export function useTimelineDrag({
   const [blockSide, setBlockSide] = useState<BlockSide>("beforeBreak");
 
   const overlayRef = useRef<HTMLDivElement>(null);
-  const pointerRef = useRef({
+
+  const pointerRef = useRef<Point>({
     x: 0,
     y: 0,
   });
+
   const orderRef = useRef<TimelineItem[] | null>(null);
   const blockSideRef = useRef<BlockSide>("beforeBreak");
   const dropAnimationRef = useRef<Animation | null>(null);
   const awaitingLayoutRef = useRef(false);
   const updateRef = useRef<(() => void) | null>(null);
   const dropTimerRef = useRef<number | undefined>(undefined);
-  const lastReorderRef = useRef<{
-    pointer: {
-      x: number;
-      y: number;
-    };
-    previousOrder: TimelineItem[];
-    previousSide: BlockSide;
-  } | null>(null);
+
+  const lastReorderRef = useRef<Reorder | null>(null);
+
   const flipFromRef = useRef<Map<string, DOMRect> | null>(null);
   const slotsRef = useRef<Map<string, Omit<DragSlot, "isRowBreak">>>(new Map());
 
@@ -100,13 +209,9 @@ export function useTimelineDrag({
   const applyOrder = useCallback(
     (next: TimelineItem[] | null, side: BlockSide = "beforeBreak") => {
       const row = rowRef.current;
+
       if (row) {
-        flipFromRef.current = new Map(
-          getAnchors(row).map((anchor) => [
-            getAnchorId(anchor),
-            anchor.getBoundingClientRect(),
-          ]),
-        );
+        flipFromRef.current = measureAnchors(row);
       }
 
       orderRef.current = next;
@@ -122,6 +227,7 @@ export function useTimelineDrag({
 
   useLayoutEffect(() => {
     const row = rowRef.current;
+
     if (!row) {
       return;
     }
@@ -131,17 +237,12 @@ export function useTimelineDrag({
     flipFromRef.current = null;
 
     if (from) {
-      for (const anchor of anchors) {
-        for (const animation of anchor.getAnimations()) {
-          if (animation.id === FLIP_ID) {
-            animation.cancel();
-          }
-        }
-      }
+      cancelReflowAnimations(anchors);
     }
 
     const rowRect = row.getBoundingClientRect();
-    const rects = anchors.map((anchor) => ({
+
+    const rects: AnchorRect[] = anchors.map((anchor) => ({
       anchor,
       rect: anchor.getBoundingClientRect(),
     }));
@@ -163,6 +264,8 @@ export function useTimelineDrag({
       "(prefers-reduced-motion: reduce)",
     ).matches;
 
+    // Pointer moves wait for a new order to be laid out and measured, then
+    // catch up with where the pointer is now.
     if (awaitingLayoutRef.current) {
       awaitingLayoutRef.current = false;
       window.setTimeout(() => updateRef.current?.(), CATCH_UP_STEP_MS);
@@ -170,6 +273,7 @@ export function useTimelineDrag({
 
     if (drag?.dropping) {
       const overlay = overlayRef.current;
+
       const landing = rects.find(
         ({ anchor }) => getAnchorId(anchor) === drag.activeId,
       )?.rect;
@@ -177,51 +281,12 @@ export function useTimelineDrag({
       if (!overlay || !landing || reducedMotion) {
         setDrag(null);
       } else {
-        const options = {
-          duration: DROP_DURATION_MS,
-          easing: FLIP_EASING,
-          fill: "forwards",
-        } as const;
-
-        const animation = overlay.animate(
-          [
-            {
-              transform: overlay.style.transform,
-            },
-            {
-              transform: `translate(${landing.left}px, ${landing.top}px)`,
-            },
-          ],
-          options,
-        );
-
-        dropAnimationRef.current = animation;
+        dropAnimationRef.current = playDropAnimation(overlay, landing);
 
         dropTimerRef.current = window.setTimeout(
           () => setDrag(null),
           DROP_DURATION_MS,
         );
-
-        overlay.querySelector("[data-drag-lift]")?.animate(
-          [
-            {
-              transform: "scale(1)",
-            },
-          ],
-          options,
-        );
-
-        for (const card of overlay.querySelectorAll("[data-drag-pile-card]")) {
-          card.animate(
-            [
-              {
-                transform: "translate(0, 0)",
-                opacity: 0,
-              },
-            ],
-            options,
-          );
-        }
       }
     }
 
@@ -233,35 +298,7 @@ export function useTimelineDrag({
       ? Number.parseFloat(getComputedStyle(zoomRef.current).zoom) || 1
       : 1;
 
-    for (const { anchor, rect } of rects) {
-      const previous = from.get(getAnchorId(anchor));
-      if (!previous) {
-        continue;
-      }
-
-      const dx = (previous.left - rect.left) / zoom;
-      const dy = (previous.top - rect.top) / zoom;
-
-      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) {
-        continue;
-      }
-
-      anchor.animate(
-        [
-          {
-            transform: `translate(${dx}px, ${dy}px)`,
-          },
-          {
-            transform: "none",
-          },
-        ],
-        {
-          id: FLIP_ID,
-          duration: FLIP_DURATION_MS,
-          easing: FLIP_EASING,
-        },
-      );
-    }
+    playReflowAnimations(rects, from, zoom);
   }, [
     orderKey,
     drag?.activeId,
@@ -273,6 +310,7 @@ export function useTimelineDrag({
   const positionOverlay = useCallback(() => {
     const overlay = overlayRef.current;
     const grab = drag?.grabOffset;
+
     if (overlay && grab) {
       const { x, y } = pointerRef.current;
       overlay.style.transform = `translate(${x - grab.x}px, ${y - grab.y}px)`;
@@ -292,14 +330,15 @@ export function useTimelineDrag({
       return;
     }
 
-    const { groupIds: draggedIds } = drag;
+    const { groupIds: draggedIds, activeId, grabOffset } = drag;
     const hasHeldBreaks = drag.heldBreaks.length > 0;
 
-    const update = () => {
+    function update() {
       positionOverlay();
 
       const row = rowRef.current;
       const order = orderRef.current;
+
       if (!row || !order || awaitingLayoutRef.current) {
         return;
       }
@@ -309,6 +348,7 @@ export function useTimelineDrag({
 
       for (const item of order) {
         const slot = slotsRef.current.get(item.id);
+
         if (slot) {
           slots.push({
             ...slot,
@@ -318,7 +358,8 @@ export function useTimelineDrag({
         }
       }
 
-      const lead = slotsRef.current.get(drag.activeId);
+      const lead = slotsRef.current.get(activeId);
+
       if (!lead) {
         return;
       }
@@ -328,17 +369,17 @@ export function useTimelineDrag({
           x:
             pointerRef.current.x -
             rowRect.left -
-            drag.grabOffset.x +
+            grabOffset.x +
             (lead.right - lead.left) / 2,
           y:
             pointerRef.current.y -
             rowRect.top -
-            drag.grabOffset.y +
+            grabOffset.y +
             (lead.bottom - lead.top) / 2,
         },
         slots,
         draggedIds,
-        drag.activeId,
+        activeId,
       );
 
       if (!target) {
@@ -358,6 +399,9 @@ export function useTimelineDrag({
 
       const pointer = pointerRef.current;
       const last = lastReorderRef.current;
+
+      // Going back to the order before the last change waits until the
+      // pointer has moved REVERT_PX, so items don't flicker on a boundary.
       const isRevert =
         !!last &&
         last.previousSide === side &&
@@ -376,29 +420,33 @@ export function useTimelineDrag({
         previousOrder: order,
         previousSide: blockSideRef.current,
       };
+
       applyOrder(next, side);
-    };
+    }
 
     updateRef.current = update;
 
-    const onMouseMove = (event: MouseEvent) => {
+    function onMouseMove(event: MouseEvent) {
       pointerRef.current = {
         x: event.clientX,
         y: event.clientY,
       };
-      update();
-    };
 
-    const onTouchMove = (event: TouchEvent) => {
+      update();
+    }
+
+    function onTouchMove(event: TouchEvent) {
       const touch = event.touches[0];
+
       if (touch) {
         pointerRef.current = {
           x: touch.clientX,
           y: touch.clientY,
         };
+
         update();
       }
-    };
+    }
 
     const previousCursor = document.body.style.cursor;
     document.body.style.cursor = "grabbing";
@@ -421,6 +469,7 @@ export function useTimelineDrag({
 
       window.removeEventListener("mousemove", onMouseMove);
       window.removeEventListener("touchmove", onTouchMove);
+
       window.removeEventListener("scroll", update, {
         capture: true,
       });
@@ -452,12 +501,14 @@ export function useTimelineDrag({
         x: 0,
         y: 0,
       };
+
       pointerRef.current = pointer;
       lastReorderRef.current = null;
 
       const anchor = rowRef.current?.querySelector(
         `[data-timeline-preview-anchor="${activeId}"]`,
       );
+
       const rect = anchor?.getBoundingClientRect();
 
       setDrag({
@@ -471,6 +522,7 @@ export function useTimelineDrag({
           y: rect ? pointer.y - rect.top : 0,
         },
       });
+
       applyOrder(gatherGroup(items, draggedIds, activeId));
     },
     [
@@ -488,15 +540,11 @@ export function useTimelineDrag({
       const row = rowRef.current;
 
       if (row) {
-        flipFromRef.current = new Map(
-          getAnchors(row).map((anchor) => [
-            getAnchorId(anchor),
-            anchor.getBoundingClientRect(),
-          ]),
-        );
+        flipFromRef.current = measureAnchors(row);
       }
 
       orderRef.current = null;
+
       setDrag((current) =>
         current
           ? {
@@ -505,6 +553,7 @@ export function useTimelineDrag({
             }
           : current,
       );
+
       setDragOrder(null);
 
       if (order && !haveSameOrder(order, items)) {
@@ -527,6 +576,7 @@ export function useTimelineDrag({
           }
         : current,
     );
+
     applyOrder(null);
   }, [
     applyOrder,

@@ -1,9 +1,12 @@
+import type { PaginationStatus } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { format } from "date-fns";
 import { LoaderCircleIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
 import { PVPMatch } from "@/app/[locale]/pvp/_components/pvp-match";
 import { Button } from "@/components/ui/button";
+import type { api } from "~convex/api";
 import type { Doc, Id } from "~convex/dataModel";
 
 const INITIAL_VISIBLE_MATCHES = 3;
@@ -17,24 +20,35 @@ export type PVPMatchGroupItem = {
 export type PVPMatchGroupProps = {
   seasonId: Id<"pvpSeason">;
   group: PVPMatchGroupItem;
-  paginationStatus:
-    | "LoadingFirstPage"
-    | "CanLoadMore"
-    | "LoadingMore"
-    | "Exhausted";
+  paginationStatus: PaginationStatus;
   loadMore: (numItems: number) => void;
   seasonNumber?: number;
-  stats?: {
-    attack: {
-      wins: number;
-      losses: number;
-    };
-    defense: {
-      wins: number;
-      losses: number;
-    };
-  };
+  stats?: FunctionReturnType<typeof api.pvp.getDayStats>;
 };
+
+type LoadMoreLabelProps = {
+  paginationStatus: PaginationStatus;
+  hiddenLoadedMatches: number;
+};
+
+function LoadMoreLabel({
+  paginationStatus,
+  hiddenLoadedMatches,
+}: LoadMoreLabelProps) {
+  const t = useTranslations();
+
+  if (paginationStatus === "LoadingMore") {
+    return t("common.loadingMore");
+  }
+
+  if (paginationStatus === "Exhausted") {
+    return t("tools.pvp.matchGroup.loadMore", {
+      count: hiddenLoadedMatches,
+    });
+  }
+
+  return t("tools.pvp.matchGroup.loadMoreGeneric");
+}
 
 export function PVPMatchGroup({
   seasonId,
@@ -45,6 +59,7 @@ export function PVPMatchGroup({
   stats,
 }: PVPMatchGroupProps) {
   const t = useTranslations();
+
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_MATCHES);
   const [pendingLoadStart, setPendingLoadStart] = useState<number | null>(null);
 
@@ -80,6 +95,7 @@ export function PVPMatchGroup({
   const defenseLoses = stats?.defense.losses ?? 0;
 
   const hiddenLoadedMatches = group.matches.length - visibleCount;
+
   const showLoadMoreButton =
     paginationStatus !== "Exhausted" || hiddenLoadedMatches > 0;
 
@@ -139,13 +155,10 @@ export function PVPMatchGroup({
               <LoaderCircleIcon className="animate-spin" />
             )}
 
-            {paginationStatus === "LoadingMore"
-              ? t("common.loadingMore")
-              : paginationStatus === "Exhausted"
-                ? t("tools.pvp.matchGroup.loadMore", {
-                    count: hiddenLoadedMatches,
-                  })
-                : t("tools.pvp.matchGroup.loadMoreGeneric")}
+            <LoadMoreLabel
+              paginationStatus={paginationStatus}
+              hiddenLoadedMatches={hiddenLoadedMatches}
+            />
           </Button>
         )}
 

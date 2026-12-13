@@ -1,24 +1,30 @@
-import { v } from "convex/values";
+import { type Infer, v } from "convex/values";
 import {
   clampBondExp,
   getRankProgress,
   MAX_BOND_RANK,
 } from "@/lib/bond/progress";
 import { favorTableMap } from "@/lib/favor-table";
+import type { Id } from "~convex/dataModel";
+import type { QueryCtx } from "~convex/server";
 import { authenticatedMutation, authenticatedQuery } from "./lib/auth";
-import { conflict, invalid, notFound } from "./lib/errors";
+import { conflict, invalid } from "./lib/errors";
+import { getOwnDoc } from "./lib/ownership";
 import {
   giftInventoryArgs,
   giftTargetCreateArgs,
   giftTargetUpdateArgs,
 } from "./lib/validators";
+import type { giftCount } from "./schema";
 
-function normalizeTargetGifts(
-  gifts: {
-    id: number;
-    count: number;
-  }[],
-) {
+type CurrentExpInput = {
+  currentExp?: number;
+  currentRank?: number;
+  currentRankExp?: number;
+  addExp?: number;
+};
+
+function normalizeTargetGifts(gifts: Infer<typeof giftCount>[]) {
   return gifts.map(({ id, count }) => ({
     id,
     count,
@@ -33,18 +39,12 @@ function normalizeGiftBoxCount(giftBoxCount: number) {
   };
 }
 
-type CurrentExpInput = {
-  currentExp?: number;
-  currentRank?: number;
-  currentRankExp?: number;
-  addExp?: number;
-};
-
 function resolveCurrentExp(
   { currentExp, currentRank, currentRankExp, addExp }: CurrentExpInput,
   savedExp: number,
 ) {
   const byRank = currentRank !== undefined || currentRankExp !== undefined;
+
   const ways = [
     currentExp !== undefined,
     byRank,
@@ -90,6 +90,24 @@ function resolveCurrentExp(
   return totalExp + rankExp;
 }
 
+async function assertNoTargetForStudent(
+  ctx: QueryCtx,
+  giftInventoryId: Id<"giftInventory">,
+  studentId: string,
+) {
+  const existing = await ctx.db
+    .query("giftTarget")
+    .withIndex("by_giftInventory", (q) =>
+      q.eq("giftInventoryId", giftInventoryId),
+    )
+    .filter((q) => q.eq(q.field("studentId"), studentId))
+    .first();
+
+  if (existing) {
+    throw conflict("Gift Target for this student already exists");
+  }
+}
+
 export const getOwn = authenticatedQuery({
   args: {},
   handler: async (ctx) => {
@@ -115,11 +133,7 @@ export const getOwnById = authenticatedQuery({
     id: v.id("giftInventory"),
   },
   handler: async (ctx, { id }) => {
-    const giftInventory = await ctx.db.get(id);
-
-    if (!giftInventory || giftInventory.userId !== ctx.user._id) {
-      throw notFound("Gift Inventory not found");
-    }
+    const giftInventory = await getOwnDoc(ctx, id, "Gift Inventory not found");
 
     const giftTargets = await ctx.db
       .query("giftTarget")
@@ -136,14 +150,12 @@ export const getOwnById = authenticatedQuery({
 export const createInventory = authenticatedMutation({
   args: giftInventoryArgs,
   handler: async (ctx, { name, gifts, giftBoxes }) => {
-    const giftInventoryId = await ctx.db.insert("giftInventory", {
+    return await ctx.db.insert("giftInventory", {
       userId: ctx.user._id,
       name,
       gifts: gifts ?? [],
       giftBoxes: giftBoxes ?? 0,
     });
-
-    return giftInventoryId;
   },
 });
 
@@ -163,37 +175,18 @@ export const createTarget = authenticatedMutation({
       ...currentExpInput
     },
   ) => {
-    const giftInventory = await ctx.db.get(giftInventoryId);
+    await getOwnDoc(ctx, giftInventoryId, "Gift Inventory not found");
+    await assertNoTargetForStudent(ctx, giftInventoryId, studentId);
 
-    if (!giftInventory || giftInventory.userId !== ctx.user._id) {
-      throw notFound("Gift Inventory not found");
-    }
-
-    const existing = await ctx.db
-      .query("giftTarget")
-      .withIndex("by_giftInventory", (q) =>
-        q.eq("giftInventoryId", giftInventoryId),
-      )
-      .filter((q) => q.eq(q.field("studentId"), studentId))
-      .first();
-
-    if (existing) {
-      throw conflict("Gift Target for this student already exists");
-    }
-
-    const boxCount = giftBoxCount ?? 0;
-
-    const giftTargetId = await ctx.db.insert("giftTarget", {
+    return await ctx.db.insert("giftTarget", {
       userId: ctx.user._id,
       giftInventoryId,
       studentId,
       currentExp: resolveCurrentExp(currentExpInput, 0),
       targetExp,
       gifts: gifts ? normalizeTargetGifts(gifts) : [],
-      ...normalizeGiftBoxCount(boxCount),
+      ...normalizeGiftBoxCount(giftBoxCount ?? 0),
     });
-
-    return giftTargetId;
   },
 });
 
@@ -203,11 +196,7 @@ export const updateInventory = authenticatedMutation({
     ...giftInventoryArgs,
   },
   handler: async (ctx, { id, name, gifts, giftBoxes }) => {
-    const giftInventory = await ctx.db.get(id);
-
-    if (!giftInventory || giftInventory.userId !== ctx.user._id) {
-      throw notFound("Gift Inventory not found");
-    }
+    const giftInventory = await getOwnDoc(ctx, id, "Gift Inventory not found");
 
     await ctx.db.patch(id, {
       name: name ?? giftInventory.name,
@@ -226,38 +215,23 @@ export const updateTarget = authenticatedMutation({
     ctx,
     { id, studentId, targetExp, gifts, giftBoxCount, ...currentExpInput },
   ) => {
-    const giftTarget = await ctx.db.get(id);
-
-    if (!giftTarget || giftTarget.userId !== ctx.user._id) {
-      throw notFound("Gift Target not found");
-    }
+    const giftTarget = await getOwnDoc(ctx, id, "Gift Target not found");
 
     if (studentId !== undefined && studentId !== giftTarget.studentId) {
-      const existing = await ctx.db
-        .query("giftTarget")
-        .withIndex("by_giftInventory", (q) =>
-          q.eq("giftInventoryId", giftTarget.giftInventoryId),
-        )
-        .filter((q) => q.eq(q.field("studentId"), studentId))
-        .first();
-
-      if (existing) {
-        throw conflict("Gift Target for this student already exists");
-      }
+      await assertNoTargetForStudent(
+        ctx,
+        giftTarget.giftInventoryId,
+        studentId,
+      );
     }
 
-    const patch: Record<string, unknown> = {
+    await ctx.db.patch(id, {
       studentId: studentId ?? giftTarget.studentId,
       currentExp: resolveCurrentExp(currentExpInput, giftTarget.currentExp),
       targetExp: targetExp ?? giftTarget.targetExp,
       gifts: gifts ? normalizeTargetGifts(gifts) : giftTarget.gifts,
-    };
-
-    if (typeof giftBoxCount === "number") {
-      Object.assign(patch, normalizeGiftBoxCount(giftBoxCount));
-    }
-
-    await ctx.db.patch(id, patch);
+      ...(giftBoxCount !== undefined && normalizeGiftBoxCount(giftBoxCount)),
+    });
   },
 });
 
@@ -266,11 +240,7 @@ export const destroyInventory = authenticatedMutation({
     id: v.id("giftInventory"),
   },
   handler: async (ctx, { id }) => {
-    const giftInventory = await ctx.db.get(id);
-
-    if (!giftInventory || giftInventory.userId !== ctx.user._id) {
-      throw notFound("Gift Inventory not found");
-    }
+    await getOwnDoc(ctx, id, "Gift Inventory not found");
 
     const giftTargets = await ctx.db
       .query("giftTarget")
@@ -290,12 +260,7 @@ export const destroyTarget = authenticatedMutation({
     id: v.id("giftTarget"),
   },
   handler: async (ctx, { id }) => {
-    const giftTarget = await ctx.db.get(id);
-
-    if (!giftTarget || giftTarget.userId !== ctx.user._id) {
-      throw notFound("Gift Target not found");
-    }
-
+    await getOwnDoc(ctx, id, "Gift Target not found");
     await ctx.db.delete(id);
   },
 });

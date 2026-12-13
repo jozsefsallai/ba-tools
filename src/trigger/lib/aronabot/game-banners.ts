@@ -7,6 +7,10 @@ const REGULAR_BANNER_IDS = [
   "regular_jp",
 ];
 
+type GameBannerRow = Prisma.GameBannerGetPayload<{
+  select: typeof gameBannerSelect;
+}>;
+
 const gameBannerSelect = {
   pickupStudents: {
     select: {
@@ -22,10 +26,6 @@ const gameBannerSelect = {
     },
   },
 } satisfies Prisma.GameBannerSelect;
-
-type GameBannerRow = Prisma.GameBannerGetPayload<{
-  select: typeof gameBannerSelect;
-}>;
 
 // Selectable pickups (Recollection Recruitment) aren't in `/gacha`, and only
 // 3★ pickups get a banner (a 2★ pickup shares the row of a 3★ one).
@@ -110,6 +110,7 @@ export async function getDesiredBanners(
       if (student.rarity !== 3 || seen.has(student.id)) {
         continue;
       }
+
       seen.add(student.id);
 
       banners.push({

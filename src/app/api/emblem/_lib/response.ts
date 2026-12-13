@@ -1,3 +1,5 @@
+import { NextResponse } from "next/server";
+
 const EMBLEM_CACHE_CONTROL =
   "public, max-age=3600, s-maxage=31536000, stale-while-revalidate=86400";
 
@@ -12,6 +14,17 @@ export function createEmblemResponse(
         "Cache-Control": EMBLEM_CACHE_CONTROL,
         "Content-Type": png ? "image/png" : "image/svg+xml",
       },
+    },
+  );
+}
+
+export function emblemError(error: string, status: number) {
+  return NextResponse.json(
+    {
+      error,
+    },
+    {
+      status,
     },
   );
 }

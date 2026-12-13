@@ -1,8 +1,24 @@
+import type { ReactNode } from "react";
 import {
   type OgFeaturedStudent,
   OgStudentCard,
 } from "@/app/[locale]/rosters/[gameServer]/[friendCode]/_components/og-student-card";
 import type { OgAssetUrls } from "@/lib/og-assets.server";
+
+// Dark theme tokens from globals.css (oklch approximated for satori)
+const COLORS = {
+  background: "#2f3038",
+  card: "#383942",
+  foreground: "#f2f2f2",
+  primary: "#8f4fae",
+  primaryForeground: "#ffffff",
+  secondary: "#43444f",
+  secondaryForeground: "#f2f2f2",
+  mutedForeground: "#b3b3b3",
+  border: "#52525c",
+};
+
+const SIDE_COLUMN_WIDTH = 200;
 
 export type FeaturedBorrowCategory = {
   label: string;
@@ -20,17 +36,11 @@ export type RosterOgImageProps = {
   assets: OgAssetUrls;
 };
 
-// Dark theme tokens from globals.css (oklch approximated for satori)
-const colors = {
-  background: "#2f3038",
-  card: "#383942",
-  foreground: "#f2f2f2",
-  primary: "#8f4fae",
-  primaryForeground: "#ffffff",
-  secondary: "#43444f",
-  secondaryForeground: "#f2f2f2",
-  mutedForeground: "#b3b3b3",
-  border: "#52525c",
+type OgPillProps = {
+  color: string;
+  backgroundColor: string;
+  border?: string;
+  children: ReactNode;
 };
 
 function normalizeIntroduction(
@@ -50,6 +60,27 @@ function normalizeIntroduction(
   return joinedLines;
 }
 
+function OgPill({ color, backgroundColor, border, children }: OgPillProps) {
+  return (
+    <div
+      tw="flex items-center justify-center text-center font-semibold rounded-3xl"
+      style={{
+        width: SIDE_COLUMN_WIDTH,
+        fontSize: 26,
+        paddingTop: 8,
+        paddingBottom: 8,
+        color,
+        backgroundColor,
+        ...(border && {
+          border,
+        }),
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
 export function RosterOgImage({
   name,
   introduction,
@@ -66,7 +97,7 @@ export function RosterOgImage({
     <div
       tw="flex w-full h-full items-center justify-center px-8 py-5"
       style={{
-        backgroundColor: colors.background,
+        backgroundColor: COLORS.background,
         fontFamily: "Noto Sans",
       }}
     >
@@ -74,7 +105,7 @@ export function RosterOgImage({
         <div
           tw="flex flex-col shrink-0"
           style={{
-            width: 200,
+            width: SIDE_COLUMN_WIDTH,
             gap: 12,
           }}
         >
@@ -84,7 +115,7 @@ export function RosterOgImage({
               alt=""
               tw="flex shrink-0"
               style={{
-                width: 200,
+                width: SIDE_COLUMN_WIDTH,
                 height: 260,
                 objectFit: "cover",
                 objectPosition: "top",
@@ -94,16 +125,16 @@ export function RosterOgImage({
             <div
               tw="flex shrink-0 items-center justify-center rounded-lg"
               style={{
-                width: 200,
+                width: SIDE_COLUMN_WIDTH,
                 height: 260,
-                backgroundColor: colors.card,
-                border: `1px solid ${colors.border}`,
+                backgroundColor: COLORS.card,
+                border: `1px solid ${COLORS.border}`,
               }}
             >
               <div
                 tw="flex text-6xl"
                 style={{
-                  color: colors.mutedForeground,
+                  color: COLORS.mutedForeground,
                 }}
               >
                 ?
@@ -117,48 +148,27 @@ export function RosterOgImage({
               gap: 8,
             }}
           >
-            <div
-              tw="flex items-center justify-center text-center font-semibold rounded-3xl"
-              style={{
-                width: 200,
-                fontSize: 26,
-                paddingTop: 8,
-                paddingBottom: 8,
-                color: colors.primaryForeground,
-                backgroundColor: colors.primary,
-              }}
+            <OgPill
+              color={COLORS.primaryForeground}
+              backgroundColor={COLORS.primary}
             >
               {friendCode.slice(0, 8)}
-            </div>
+            </OgPill>
 
-            <div
-              tw="flex items-center justify-center text-center font-semibold rounded-3xl"
-              style={{
-                width: 200,
-                fontSize: 26,
-                paddingTop: 8,
-                paddingBottom: 8,
-                color: colors.secondaryForeground,
-                backgroundColor: colors.secondary,
-              }}
+            <OgPill
+              color={COLORS.secondaryForeground}
+              backgroundColor={COLORS.secondary}
             >
               {serverName}
-            </div>
+            </OgPill>
 
-            <div
-              tw="flex items-center justify-center text-center font-semibold rounded-3xl"
-              style={{
-                width: 200,
-                fontSize: 26,
-                paddingTop: 8,
-                paddingBottom: 8,
-                color: colors.foreground,
-                backgroundColor: "transparent",
-                border: `1px solid ${colors.border}`,
-              }}
+            <OgPill
+              color={COLORS.foreground}
+              backgroundColor="transparent"
+              border={`1px solid ${COLORS.border}`}
             >
               Lv.{accountLevel}
-            </div>
+            </OgPill>
           </div>
         </div>
 
@@ -170,7 +180,7 @@ export function RosterOgImage({
               fontSize: 56,
               fontWeight: 700,
               transform: "skewX(-12deg)",
-              color: colors.foreground,
+              color: COLORS.foreground,
               lineHeight: 1.1,
               marginBottom: 6,
             }}
@@ -183,7 +193,7 @@ export function RosterOgImage({
               tw="flex"
               style={{
                 fontSize: 24,
-                color: colors.mutedForeground,
+                color: COLORS.mutedForeground,
                 lineHeight: 1.25,
                 marginBottom: 16,
               }}
@@ -210,8 +220,8 @@ export function RosterOgImage({
                     padding: 14,
                     paddingLeft: 20,
                     borderRadius: 10,
-                    backgroundColor: colors.card,
-                    border: `1px solid ${colors.border}`,
+                    backgroundColor: COLORS.card,
+                    border: `1px solid ${COLORS.border}`,
                   }}
                 >
                   <div
@@ -219,7 +229,7 @@ export function RosterOgImage({
                     style={{
                       fontSize: 22,
                       fontWeight: 700,
-                      color: colors.foreground,
+                      color: COLORS.foreground,
                       lineHeight: 1.25,
                       marginBottom: 6,
                     }}

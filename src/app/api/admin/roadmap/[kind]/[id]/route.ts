@@ -8,14 +8,14 @@ import {
 import { roadmapInputSchemas } from "@/lib/roadmap/schemas";
 import type { EditableRoadmapKind } from "@/lib/roadmap/types";
 
-export const runtime = "nodejs";
-
 type RouteContext = {
   params: Promise<{
     kind: string;
     id: string;
   }>;
 };
+
+export const runtime = "nodejs";
 
 export async function PATCH(req: Request, context: RouteContext) {
   const { kind, id } = await context.params;
@@ -26,6 +26,7 @@ export async function PATCH(req: Request, context: RouteContext) {
     const item = await updateRoadmapItem(roadmapKind, id, input);
 
     invalidateRoadmapCache();
+
     return NextResponse.json(item);
   });
 }
@@ -37,6 +38,7 @@ export async function DELETE(req: Request, context: RouteContext) {
     await deleteRoadmapItem(kind as EditableRoadmapKind, id);
 
     invalidateRoadmapCache();
+
     return NextResponse.json({
       ok: true,
     });

@@ -42,13 +42,17 @@ const ROUTE_KINDS = [
   "allStars",
 ] as const;
 
-const coord = ({ x, y }: HexCoord) => ({
-  x,
-  y,
-});
+type ItemMap = Awaited<ReturnType<typeof itemMap>>;
+
+function coord({ x, y }: HexCoord) {
+  return {
+    x,
+    y,
+  };
+}
 
 function enemyOf(map: MissionMapData, entityId: number) {
-  const unit = map.units.find((u) => u.entityId === entityId);
+  const unit = map.units.find((candidate) => candidate.entityId === entityId);
 
   return {
     entityId,
@@ -75,12 +79,14 @@ function playerAction(map: MissionMapData, action: MissionAction) {
         picksUpBox: action.pickup ?? false,
         togglesSwitch: action.switchId !== undefined,
       };
+
     case "swap":
       return {
         type: "swap" as const,
         ...base,
         otherTeam: echelonName(action.other),
       };
+
     case "teleport":
       return {
         type: "teleport" as const,
@@ -88,11 +94,13 @@ function playerAction(map: MissionMapData, action: MissionAction) {
         attacks:
           action.battle === undefined ? null : enemyOf(map, action.battle),
       };
+
     case "evacuate":
       return {
         type: "evacuate" as const,
         ...base,
       };
+
     case "withdraw":
       return {
         type: "withdraw" as const,
@@ -192,42 +200,40 @@ function enemy(unit: MissionMapUnit) {
 
 async function itemMap(rewards: MissionRewardData[]) {
   return new Map(
-    (await getGameItems(rewards)).map((i) => [
-      gameItemKey(i.parcelType, i.itemId),
-      i,
+    (await getGameItems(rewards)).map((item) => [
+      gameItemKey(item.parcelType, item.itemId),
+      item,
     ]),
   );
 }
 
-type ItemMap = Awaited<ReturnType<typeof itemMap>>;
-
-function drop(items: ItemMap, r: MissionRewardData) {
-  if (r.parcelType === "Currency") {
+function drop(items: ItemMap, reward: MissionRewardData) {
+  if (reward.parcelType === "Currency") {
     return {
-      tag: r.tag,
-      parcelType: r.parcelType,
-      parcelId: r.parcelId,
+      tag: reward.tag,
+      parcelType: reward.parcelType,
+      parcelId: reward.parcelId,
       name: "Pyroxene",
       nameJP: "青輝石",
       rarity: "R" as const,
       iconUrl: buildGameItemIconUrl("Currency_Icon_Gem"),
-      amount: r.amount,
-      probability: r.probability,
+      amount: reward.amount,
+      probability: reward.probability,
     };
   }
 
-  const item = items.get(gameItemKey(r.parcelType, r.parcelId));
+  const item = items.get(gameItemKey(reward.parcelType, reward.parcelId));
 
   return {
-    tag: r.tag,
-    parcelType: r.parcelType,
-    parcelId: r.parcelId,
+    tag: reward.tag,
+    parcelType: reward.parcelType,
+    parcelId: reward.parcelId,
     name: item?.name ?? null,
     nameJP: item?.nameJP ?? null,
     rarity: item?.rarity ?? null,
     iconUrl: item ? buildGameItemIconUrl(item.iconName) : null,
-    amount: r.amount,
-    probability: r.probability,
+    amount: reward.amount,
+    probability: reward.probability,
   };
 }
 
@@ -250,7 +256,7 @@ function summary(mission: MissionSummary, items: ItemMap) {
     isReleasedGlobal: mission.isReleasedGlobal,
     url: `${SITE_ORIGIN}/missions/${label}`,
     mapImageUrl: `${SITE_ORIGIN}/api/missions/${label}/map`,
-    drops: mission.rewards.map((r) => drop(items, r)),
+    drops: mission.rewards.map((reward) => drop(items, reward)),
   };
 }
 
@@ -301,6 +307,7 @@ export async function listMissionSummaries({
 export async function getMissionDetail(identifier: string) {
   const where = parseMissionLabel(identifier.trim());
   const mission = where ? await getMission(where) : null;
+
   if (!mission) {
     throw notFound("Mission not found.");
   }
@@ -314,6 +321,7 @@ export async function getMissionDetail(identifier: string) {
     routeSearchExhausted: solutions.exhausted,
     routes: ROUTE_KINDS.flatMap((kind) => {
       const solution = solutions[kind];
+
       return solution
         ? [
             route(map, kind, solution),

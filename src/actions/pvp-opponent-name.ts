@@ -18,10 +18,9 @@ const cacheInput = z.object({
   seasonId: z.string().min(1).max(100),
 });
 
-export async function recognizePvpOpponentName(input: {
-  image: string;
-  levelEnd?: number;
-}): Promise<PvpOpponentNameRecognition | null> {
+export async function recognizePvpOpponentName(
+  input: z.infer<typeof recognitionInput>,
+): Promise<PvpOpponentNameRecognition | null> {
   const { userId } = await auth();
 
   if (!userId) {
@@ -39,11 +38,9 @@ export async function recognizePvpOpponentName(input: {
   }
 }
 
-export async function cachePvpOpponentName(input: {
-  receipt: string;
-  matchId: string;
-  seasonId: string;
-}): Promise<boolean> {
+export async function cachePvpOpponentName(
+  input: z.infer<typeof cacheInput>,
+): Promise<boolean> {
   const session = await auth();
 
   if (!session.userId) {
@@ -52,6 +49,7 @@ export async function cachePvpOpponentName(input: {
 
   try {
     const parsed = cacheInput.parse(input);
+
     readNameReceipt(parsed.receipt, session.userId);
 
     const token = await session.getToken({

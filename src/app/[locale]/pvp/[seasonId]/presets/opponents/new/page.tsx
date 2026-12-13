@@ -19,6 +19,8 @@ export default async function NewOpponentPresetPage({
   }>;
 }) {
   await auth.protect();
+
   const { seasonId } = await params;
+
   return <PVPEnemyPresetForm seasonId={seasonId as Id<"pvpSeason">} />;
 }

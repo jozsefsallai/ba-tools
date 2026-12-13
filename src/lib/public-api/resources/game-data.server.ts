@@ -40,6 +40,13 @@ import {
   WeaponType,
 } from "~prisma";
 
+const localeInput = z
+  .enum([
+    "en",
+    "ja",
+  ])
+  .default("en");
+
 export const studentSearchSchema = z.object({
   q: z.string().optional().describe("Fuzzy name or search-tag query."),
   school: z.enum(School).optional(),
@@ -84,8 +91,8 @@ async function skillEffectOptionsById(locale: string) {
 
 async function studentsWithSkillEffects(value: string) {
   const options = await skillEffectOptionsById("en");
-
   const problems = findSkillEffectConditionProblems(value, options);
+
   if (problems.length > 0) {
     throw new ApiError(
       "INVALID_REQUEST",
@@ -137,13 +144,7 @@ export async function listStudents({
 }
 
 export const skillEffectListSchema = z.object({
-  locale: z
-    .enum([
-      "en",
-      "ja",
-    ])
-    .default("en")
-    .describe("Language of the effect names."),
+  locale: localeInput.describe("Language of the effect names."),
   category: z
     .enum(SKILL_EFFECT_FILTER_CATEGORIES)
     .optional()
@@ -174,6 +175,7 @@ export async function listSkillEffects({
 
 export async function getStudent(identifier: string) {
   const student = await getStudentDetails(identifier);
+
   if (!student) {
     throw notFound("Student not found.");
   }
@@ -185,13 +187,7 @@ export async function getStudent(identifier: string) {
 }
 
 export const studentSkillsSchema = z.object({
-  locale: z
-    .enum([
-      "en",
-      "ja",
-    ])
-    .default("en")
-    .describe("Language of the skill text."),
+  locale: localeInput.describe("Language of the skill text."),
 });
 
 export async function getStudentSkills(
@@ -199,6 +195,7 @@ export async function getStudentSkills(
   { locale }: z.infer<typeof studentSkillsSchema>,
 ) {
   const resolved = await resolveStudentIdentifier(identifier);
+
   if (!resolved) {
     throw notFound("Student not found.");
   }
@@ -235,6 +232,7 @@ export async function listGifts({
 export async function getGift(id: string | number) {
   const giftId = Number(id);
   const gift = Number.isSafeInteger(giftId) ? await findGift(giftId) : null;
+
   if (!gift) {
     throw notFound("Gift not found.");
   }

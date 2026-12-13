@@ -27,17 +27,29 @@ export type GiftTargetAllocationGridProps = {
   onTargetSelect?: (targetId: Id<"giftTarget">) => void;
 };
 
+export type BuildGiftTargetGridItemsOptions = {
+  targets: GiftTargetDoc[];
+  studentMap: Map<string, StudentWithGifts>;
+  getAllocation: (targetId: Id<"giftTarget">) => number;
+  getMax: (targetId: Id<"giftTarget">) => number;
+  getProjectedRank: (targetId: Id<"giftTarget">) => number;
+  getAffinityIcon: (student: StudentWithGifts) => ReactNode;
+  onAllocationChange: (targetId: Id<"giftTarget">, value: number) => void;
+};
+
+type AllocationInputProps = {
+  value: number;
+  max: number;
+  ariaLabel: string;
+  onChange: (value: number) => void;
+};
+
 function AllocationInput({
   value,
   max,
   ariaLabel,
   onChange,
-}: {
-  value: number;
-  max: number;
-  ariaLabel: string;
-  onChange: (value: number) => void;
-}) {
+}: AllocationInputProps) {
   const [draft, setDraft] = useState<string | null>(null);
 
   const displayValue = draft ?? String(value);
@@ -49,6 +61,7 @@ function AllocationInput({
     }
 
     const parsed = Number(raw);
+
     if (Number.isNaN(parsed)) {
       onChange(value);
       return;
@@ -72,6 +85,7 @@ function AllocationInput({
         if (draft !== null) {
           commit(draft);
         }
+
         setDraft(null);
       }}
       onChange={(e) => {
@@ -83,6 +97,7 @@ function AllocationInput({
         }
 
         const parsed = Number(raw);
+
         if (Number.isNaN(parsed)) {
           return;
         }
@@ -143,6 +158,7 @@ export function GiftTargetAllocationGrid({
               >
                 <StudentCard student={student} noDisplayRole />
               </div>
+
               <div className="absolute -top-2 -left-2 z-10 pointer-events-none [&_img]:size-6">
                 {affinityIcon}
               </div>
@@ -160,6 +176,7 @@ export function GiftTargetAllocationGrid({
                 aria-hidden
                 className="size-4 shrink-0"
               />
+
               {projectedRank}
             </span>
 
@@ -176,16 +193,6 @@ export function GiftTargetAllocationGrid({
   );
 }
 
-export type BuildGiftTargetGridItemsOptions = {
-  targets: GiftTargetDoc[];
-  studentMap: Map<string, StudentWithGifts>;
-  getAllocation: (targetId: Id<"giftTarget">) => number;
-  getMax: (targetId: Id<"giftTarget">) => number;
-  getProjectedRank: (targetId: Id<"giftTarget">) => number;
-  getAffinityIcon: (student: StudentWithGifts) => ReactNode;
-  onAllocationChange: (targetId: Id<"giftTarget">, value: number) => void;
-};
-
 export function buildGiftTargetGridItems({
   targets,
   studentMap,
@@ -197,6 +204,7 @@ export function buildGiftTargetGridItems({
 }: BuildGiftTargetGridItemsOptions): GiftTargetAllocationGridItem[] {
   return targets.flatMap((target) => {
     const student = studentMap.get(target.studentId);
+
     if (!student) {
       return [];
     }

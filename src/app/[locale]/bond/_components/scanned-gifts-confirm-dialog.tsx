@@ -2,7 +2,7 @@
 
 import { ArrowRightIcon } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { DropIcon } from "@/app/[locale]/missions/_components/mission-drops";
+import { GameItemIcon } from "@/components/common/game-item-icon";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -12,13 +12,23 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { ScopedItem } from "@/lib/inventory-scan/scope";
+import { itemName, type ScopedItem } from "@/lib/inventory-scan/scope";
 import { cn } from "@/lib/utils";
 
 export type ScannedGiftRow = {
   item: ScopedItem;
   count: number;
   previous: number | null;
+};
+
+type ScannedGiftsConfirmDialogProps = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  rows: ScannedGiftRow[];
+  description: string;
+  confirmLabel: string;
+  busy?: boolean;
+  onConfirm: () => void;
 };
 
 export function ScannedGiftsConfirmDialog({
@@ -29,16 +39,9 @@ export function ScannedGiftsConfirmDialog({
   confirmLabel,
   busy = false,
   onConfirm,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  rows: ScannedGiftRow[];
-  description: string;
-  confirmLabel: string;
-  busy?: boolean;
-  onConfirm: () => void;
-}) {
+}: ScannedGiftsConfirmDialogProps) {
   const t = useTranslations();
+
   const locale = useLocale();
 
   const changed = rows.filter(
@@ -62,10 +65,8 @@ export function ScannedGiftsConfirmDialog({
 
         <ul className="grid min-h-0 grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-x-4 gap-y-1.5 overflow-y-auto">
           {rows.map(({ item, count, previous }) => {
-            const name =
-              (locale === "ja"
-                ? (item.nameJP ?? item.name)
-                : (item.name ?? item.nameJP)) ?? String(item.itemId);
+            const name = itemName(item, locale);
+
             const isChanged = previous !== null && previous !== count;
 
             return (
@@ -76,7 +77,7 @@ export function ScannedGiftsConfirmDialog({
                   isChanged && "bg-accent",
                 )}
               >
-                <DropIcon
+                <GameItemIcon
                   iconName={item.iconName}
                   rarity={item.rarity}
                   alt=""
@@ -94,6 +95,7 @@ export function ScannedGiftsConfirmDialog({
                       <ArrowRightIcon className="text-muted-foreground size-3" />
                     </>
                   )}
+
                   <span className={cn(isChanged && "font-semibold")}>
                     {count}
                   </span>

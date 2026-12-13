@@ -9,6 +9,7 @@ import { api } from "~convex/api";
 
 export function OwnRostersBrowser() {
   const t = useTranslations();
+
   const query = useQueryWithStatus(api.roster.getOwn, {});
 
   if (query.status === "pending") {

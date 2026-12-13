@@ -15,6 +15,5 @@ export const userPreferencesContext = createContext<UserPreferencesContext>({
 });
 
 export function useUserPreferences() {
-  const context = useContext(userPreferencesContext);
-  return context;
+  return useContext(userPreferencesContext);
 }

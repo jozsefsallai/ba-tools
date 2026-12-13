@@ -13,6 +13,7 @@ export function mergeRosterStudents<T extends RosterStudent>(
       student,
     ]),
   );
+
   const removed = new Set(removeIds);
   const existing = new Set(current.map(({ studentId }) => studentId));
 

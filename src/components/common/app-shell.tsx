@@ -28,6 +28,7 @@ export function AppShell({ children, commitHash }: AppShellProps) {
     <AppBreadcrumbsProvider>
       <SidebarProvider className={cn(isPlanaAi && "h-svh overflow-hidden")}>
         <AppSidebar />
+
         <SidebarInset
           className={cn(
             isPlanaAi && "flex min-h-0 flex-1 flex-col overflow-hidden",

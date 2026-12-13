@@ -21,9 +21,6 @@ import { ogLocale } from "@/lib/og-metadata.server";
 import { buildGameItemIconUrl } from "@/lib/url";
 import type { ItemRarity } from "~prisma";
 
-export const runtime = "nodejs";
-export const revalidate = 86_400;
-
 const DROP_SIZE = 64;
 const MAX_DROPS = 8;
 
@@ -33,6 +30,16 @@ const RARITY_TILES: Record<ItemRarity, string> = {
   SR: "linear-gradient(to bottom, #fffbeb, #fde68a)",
   SSR: "linear-gradient(to bottom, #fae8ff, #d8b4fe)",
 };
+
+type OgImageRouteContext = {
+  params: Promise<{
+    locale: string;
+    mission: string;
+  }>;
+};
+
+export const runtime = "nodejs";
+export const revalidate = 86_400;
 
 async function ogDrops(
   rewards: MissionRewardData[],
@@ -83,23 +90,13 @@ async function ogDrops(
   );
 }
 
-export async function GET(
-  _request: Request,
-  {
-    params,
-  }: {
-    params: Promise<{
-      locale: string;
-      mission: string;
-    }>;
-  },
-) {
+export async function GET(_request: Request, { params }: OgImageRouteContext) {
   const { locale: rawLocale, mission: param } = await params;
   const locale = ogLocale(rawLocale);
 
   const where = parseMissionLabel(decodeURIComponent(param));
-
   const mission = where ? await getMission(where) : null;
+
   if (!mission) {
     notFound();
   }

@@ -4,7 +4,11 @@ import {
   detectInventoryGrid,
   isCellOccupied,
 } from "@/lib/inventory-scan/grid";
-import { type IconTemplates, matchCellIcon } from "@/lib/inventory-scan/icons";
+import {
+  type CellMatches,
+  type IconTemplates,
+  matchCellIcon,
+} from "@/lib/inventory-scan/icons";
 import { resample } from "@/lib/inventory-scan/resample";
 import type {
   GridRow,
@@ -34,6 +38,14 @@ const STRIP_ERROR_RATIO = 0.75;
 
 // How much of an empty row has to be visible to call it the list's end
 const MIN_END_HEIGHT = 0.3;
+
+type OccupiedRow = {
+  row: GridRow;
+  cells: {
+    column: number;
+    matches: CellMatches;
+  }[];
+};
 
 function readRowStrip(
   image: PixelImage,
@@ -78,6 +90,7 @@ export function rowStripError(a: RowStrip, b: RowStrip) {
           a.pixels[y * STRIP_WIDTH * 3 + i] -
             b.pixels[(y + shift) * STRIP_WIDTH * 3 + i],
         );
+
         count++;
       }
     }
@@ -93,6 +106,7 @@ export function findRowStrip(strip: RowStrip, rows: RowStrip[]) {
   const errors = rows.map(
     (row) => rowStripError(strip, row) ?? Number.POSITIVE_INFINITY,
   );
+
   const error = Math.min(...errors);
   const row = errors.indexOf(error);
 
@@ -120,13 +134,7 @@ export function scanInventoryScreenshot(
     return null;
   }
 
-  const found: {
-    row: GridRow;
-    cells: {
-      column: number;
-      matches: ReturnType<typeof matchCellIcon>;
-    }[];
-  }[] = [];
+  const found: OccupiedRow[] = [];
 
   const panelBottom = grid.panel.y + grid.panel.height;
   let votes = 0;

@@ -18,23 +18,20 @@ import {
 } from "@/lib/types";
 import { buildCDNAbsoluteUrl } from "@/lib/url";
 
+const FEATURED_STUDENTS_PER_MODE = 3;
+
+type RouteContext = {
+  params: Promise<{
+    locale: string;
+    gameServer: string;
+    friendCode: string;
+  }>;
+};
+
 export const runtime = "nodejs";
 export const revalidate = 86_400;
 
-type PageParams = {
-  locale: string;
-  gameServer: string;
-  friendCode: string;
-};
-
-export async function GET(
-  _request: Request,
-  {
-    params,
-  }: {
-    params: Promise<PageParams>;
-  },
-) {
+export async function GET(_request: Request, { params }: RouteContext) {
   const { gameServer, friendCode } = await params;
 
   if (
@@ -79,7 +76,7 @@ export async function GET(
     label: BORROW_SLOT_GAMEMODE_SHORT_NAMES[mode],
     students: roster.students
       .filter((student) => student.featuredBorrowSlot === mode)
-      .slice(0, 3)
+      .slice(0, FEATURED_STUDENTS_PER_MODE)
       .flatMap((rosterStudent) => {
         const student = studentMap.get(rosterStudent.studentId);
 

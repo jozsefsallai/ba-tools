@@ -11,7 +11,7 @@ import {
   RecruitmentValidationError,
   toStoredSessionFields,
   validateRecruitmentSession,
-} from "../src/lib/recruitment";
+} from "@/lib/recruitment";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
@@ -21,22 +21,38 @@ import {
 } from "./_generated/server";
 import { authenticatedMutation, authenticatedQuery } from "./lib/auth";
 import { invalid, notFound } from "./lib/errors";
+import { type AuthenticatedCtx, getOwnDoc } from "./lib/ownership";
 import {
   recruitmentAccountArgs,
   recruitmentSessionArgs,
 } from "./lib/validators";
 
-type Account = Doc<"recruitmentAccount">;
-type Session = Doc<"recruitmentSession">;
-
-type UserCtx = QueryCtx & {
-  user: Doc<"users">;
-};
-
 const KINDS: RecruitmentKind[] = [
   "permanent",
   "limited",
 ];
+
+type Account = Doc<"recruitmentAccount">;
+type Session = Doc<"recruitmentSession">;
+
+type PoolCharges = Partial<Record<RecruitmentKind, number>>;
+
+type RebuildOptions = {
+  /**
+   * The session that was just saved. A starting charge on it that differs from
+   * the previous session's ending charge was set by hand, and is kept as an
+   * override from then on.
+   */
+  savedSessionId?: Id<"recruitmentSession">;
+  /**
+   * Treats every session as just saved. Sessions from before overrides were
+   * stored only have a starting charge that differs from the previous ending
+   * charge when it was set by hand, so this turns those into overrides.
+   */
+  adoptStoredStartCharges?: boolean;
+  /** The account's charge on a banner type that no session pulls on any more. */
+  fallbackCharges?: PoolCharges;
+};
 
 /** Runs a recruitment calculation, turning a broken rule into an `invalid` error. */
 function asInvalid<T>(compute: () => T): T {
@@ -124,29 +140,17 @@ function latestSessionIds(sessions: Session[]) {
 }
 
 async function assertAccount(
-  ctx: UserCtx,
+  ctx: AuthenticatedCtx,
   accountId: Id<"recruitmentAccount">,
 ) {
-  const account = await ctx.db.get(accountId);
-
-  if (!account || account.userId !== ctx.user._id) {
-    throw notFound("Recruitment account not found.");
-  }
-
-  return account;
+  return await getOwnDoc(ctx, accountId, "Recruitment account not found.");
 }
 
 async function assertSession(
-  ctx: UserCtx,
+  ctx: AuthenticatedCtx,
   sessionId: Id<"recruitmentSession">,
 ) {
-  const session = await ctx.db.get(sessionId);
-
-  if (!session || session.userId !== ctx.user._id) {
-    throw notFound("Recruitment session not found.");
-  }
-
-  return session;
+  return await getOwnDoc(ctx, sessionId, "Recruitment session not found.");
 }
 
 function assertValidCharges(...charges: number[]) {
@@ -177,8 +181,6 @@ function storedStartCharge(
   );
 }
 
-type PoolCharges = Partial<Record<RecruitmentKind, number>>;
-
 /** The starting charges the session was saved with, for the banner types it pulled on. */
 function savedStartCharges(session: Session): PoolCharges {
   const charges: PoolCharges = {};
@@ -194,22 +196,26 @@ function savedStartCharges(session: Session): PoolCharges {
   return charges;
 }
 
-type RebuildOptions = {
-  /**
-   * The session that was just saved. A starting charge on it that differs from
-   * the previous session's ending charge was set by hand, and is kept as an
-   * override from then on.
-   */
-  savedSessionId?: Id<"recruitmentSession">;
-  /**
-   * Treats every session as just saved. Sessions from before overrides were
-   * stored only have a starting charge that differs from the previous ending
-   * charge when it was set by hand, so this turns those into overrides.
-   */
-  adoptStoredStartCharges?: boolean;
-  /** The account's charge on a banner type that no session pulls on any more. */
-  fallbackCharges?: PoolCharges;
-};
+/**
+ * A just-saved session's starting charge becomes an override when it differs
+ * from the previous session's ending charge; other sessions keep theirs.
+ */
+function startChargeOverride(
+  session: Session,
+  kind: RecruitmentKind,
+  saved: PoolCharges,
+  previousEndCharge: number | undefined,
+  isSaved: boolean,
+) {
+  if (!isSaved) {
+    return session.startChargeOverrides?.[kind];
+  }
+
+  const differsFromPrevious =
+    previousEndCharge !== undefined && saved[kind] !== previousEndCharge;
+
+  return differsFromPrevious ? saved[kind] : undefined;
+}
 
 /**
  * Replays the account's sessions in order, then stores the recalculated
@@ -243,14 +249,13 @@ async function rebuildAccountAnalytics(
     const isSaved = adoptStoredStartCharges || session._id === savedSessionId;
 
     for (const kind of KINDS) {
-      const differsFromPrevious =
-        endCharges[kind] !== undefined && saved[kind] !== endCharges[kind];
-
-      const override = isSaved
-        ? differsFromPrevious
-          ? saved[kind]
-          : undefined
-        : session.startChargeOverrides?.[kind];
+      const override = startChargeOverride(
+        session,
+        kind,
+        saved,
+        endCharges[kind],
+        isSaved,
+      );
 
       // Only a banner type the session pulls on can have an override.
       if (override !== undefined && saved[kind] !== undefined) {
@@ -258,11 +263,14 @@ async function rebuildAccountAnalytics(
       }
     }
 
-    const startChargeOf = (kind: RecruitmentKind) =>
-      overrides[kind] ??
-      endCharges[kind] ??
-      storedStartCharge(session, kind) ??
-      0;
+    function startChargeOf(kind: RecruitmentKind) {
+      return (
+        overrides[kind] ??
+        endCharges[kind] ??
+        storedStartCharge(session, kind) ??
+        0
+      );
+    }
 
     const permanentStartCharge = startChargeOf("permanent");
     const limitedStartCharge = startChargeOf("limited");
@@ -358,7 +366,7 @@ function getAccountSortOrder(
   return account.sortOrder ?? -account._creationTime;
 }
 
-async function getUserAccounts(ctx: UserCtx) {
+async function getUserAccounts(ctx: AuthenticatedCtx) {
   return await ctx.db
     .query("recruitmentAccount")
     .withIndex("by_userId", (q) => q.eq("userId", ctx.user._id))
@@ -528,6 +536,7 @@ export const setAccountArchived = authenticatedMutation({
       await ctx.db.patch(accountId, {
         archived: true,
       });
+
       return;
     }
 
@@ -622,6 +631,7 @@ export const updateSession = authenticatedMutation({
     });
 
     const account = await assertAccount(ctx, session.recruitmentAccountId);
+
     await rebuildAccountAnalytics(ctx, account, {
       savedSessionId: session._id,
       fallbackCharges: savedStartCharges(session),

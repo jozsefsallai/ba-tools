@@ -23,16 +23,19 @@ const STAR_WIDTH = 30;
 // In star widths: how far apart a card's stars are, and where the strip they're
 // on is looked for, which is past the outer stars of a 3★ card
 const STAR_PITCH = 1.21;
+
 const STRIP_REACHES = [
   2.2,
   2.8,
 ];
+
 const MAX_CARDS = 10;
 
 // The rows of cards are this far apart, and sit around the screen's middle:
 // the middle column's stars are at `GRID_X` from it, the rows' at `GRID_ROWS`
 const ROW_PITCH = 338;
 const GRID_X = -31;
+
 const GRID_ROWS = [
   -154,
   184,
@@ -45,17 +48,21 @@ const REWARD_LEFT = -45;
 const REWARD_RIGHT = 115;
 const REWARD_REACH = 32;
 const REWARD_HEIGHT = 34;
+
 // The widths of its "x" and of each digit after it, and how much it leans
 const REWARD_X_WIDTH = 15;
 const REWARD_DIGIT_WIDTH = 34;
 const REWARD_SLANT = 0.2;
+
 // How dark the number is, at most, as a brightness out of 255
 const REWARD_INK = 110;
 const MAX_COLUMNS = 5;
+
 // How far the cards' pitch can be from what a star's width says, and how many
 // pitches are tried on each side of it
 const PITCH_REACH = 0.07;
 const PITCH_STEPS = 14;
+
 // How much of the middle of a star's place a star covers, at least
 const STAR_COVERAGE = 0.55;
 const STAR_SIZE_TOLERANCE = 0.2;
@@ -68,6 +75,7 @@ const PORTRAIT_WIDTH = 245;
 // The "Pick Up!" label, and the "New" line above it
 const LABEL_LEFT = -74;
 const LABEL_RIGHT = 46;
+
 const LABEL_ROWS = [
   {
     top: -198,
@@ -82,7 +90,6 @@ const LABEL_ROWS = [
   },
 ];
 
-// The part of the portrait that's compared between screenshots
 // The card itself around its place on the grid: a parallelogram, of which
 // this is the box at half its height (`CARD_LEAN` in the types is its lean)
 const CARD_CENTER_X = 20;
@@ -90,6 +97,7 @@ const CARD_WIDTH = 203;
 const CARD_TOP = -221;
 const CARD_BOTTOM = 26;
 
+// The part of the portrait that's compared between screenshots
 const SIGNATURE_GRID = 6;
 const SIGNATURE_SPAN = 110;
 const SIGNATURE_Y = -125;
@@ -97,10 +105,12 @@ const SIGNATURE_Y = -125;
 // The charge bar: a gray track that fills up in the banner type's color, with
 // labels at 100 and 200. Its length is from 0 to the middle of the 100 label
 const BAR_HALF_LENGTH = 178;
+
 // The fill's length by charge, as fractions of that length. Measured at
 // charges of 8, 9 and 40, so it's only good for checking a reading
 const FILL_START = 0.021;
 const FILL_PER_CHARGE = 0.0109;
+
 // How far apart the fill and the track can be where they meet, which image
 // compression blurs, as a fraction of the screenshot's width
 const BAR_SEAM = 0.003;
@@ -108,13 +118,7 @@ const TRACK_GRAY = 212;
 const TRACK_TOLERANCE = 8;
 const COLOR_TOLERANCE = 48;
 
-const BAR_COLORS: Record<
-  RecruitmentKind,
-  {
-    fill: number[];
-    bubble: number[];
-  }
-> = {
+const BAR_COLORS: Record<RecruitmentKind, BarColors> = {
   permanent: {
     fill: [
       101,
@@ -148,11 +152,13 @@ const BUBBLE_BOTTOM = -12;
 // The Recruitment Mileage's dark blue box
 const MILEAGE_TOP = -250;
 const MILEAGE_BOTTOM = -140;
+
 const MILEAGE_COLOR = [
   40,
   88,
   126,
 ];
+
 const MILEAGE_MIN_WIDTH = 90;
 
 // The pick-up student's icon above the bar's end, relative to the 200 label
@@ -164,6 +170,7 @@ const BANNER_WIDTH = 106;
 // channel. Cards of 3★ students are tinted and reach 23; others are over 30
 const MAX_PORTRAIT_DISTANCE = 28;
 const MIN_PORTRAIT_MARGIN = 0.08;
+
 // A pick-up's label and shine cover part of its portrait, which reads up to 35
 // then, with the next student at 45 or more
 const MAX_COVERED_DISTANCE = 38;
@@ -171,6 +178,35 @@ const MIN_COVERED_MARGIN = 0.2;
 
 // A card that reads as the banner's student this closely is that student
 const BANNER_PREFERENCE = 5;
+
+const SAMPLE_POINTS = pvpIconSamplePoints().map(({ u, v }) => ({
+  u:
+    (Math.round(u * (PVP_ICON_TEMPLATE_WIDTH - 1)) + 0.5) /
+    PVP_ICON_TEMPLATE_WIDTH,
+  v:
+    (Math.round(v * (PVP_ICON_TEMPLATE_HEIGHT - 1)) + 0.5) /
+    PVP_ICON_TEMPLATE_HEIGHT,
+}));
+
+type BarColors = {
+  fill: number[];
+  bubble: number[];
+};
+
+/** A stretch of columns: of a glyph, or of the charge bar in a row. */
+type Span = {
+  start: number;
+  end: number;
+};
+
+/** The charge bar as one row of the screenshot shows it. */
+type BarRow = {
+  start: number;
+  labelStart: number;
+  labelEnd: number;
+  middle: number;
+  end: number;
+};
 
 type Star = {
   x: number;
@@ -201,6 +237,26 @@ type CardPlace = {
   pickupReward: boolean;
 };
 
+type StudentMatch = {
+  /** Null when no student is clearly the closest */
+  studentId: string | null;
+  /** Each 3★ student's distance, by index into the templates */
+  distances: Float32Array;
+};
+
+type ChargeBar = {
+  /** Where the charge is 0 and 100 */
+  start: number;
+  middle: number;
+  y: number;
+  kind: RecruitmentKind | null;
+  // The lowest and highest charge that fills the bar as far as it's filled
+  chargeRange: [
+    number,
+    number,
+  ];
+};
+
 function colorDistance(
   pixels: PixelImage["pixels"],
   offset: number,
@@ -210,6 +266,12 @@ function colorDistance(
     pixels[offset] - color[0],
     pixels[offset + 1] - color[1],
     pixels[offset + 2] - color[2],
+  );
+}
+
+function brightness(pixels: PixelImage["pixels"], offset: number) {
+  return (
+    pixels[offset] * 0.3 + pixels[offset + 1] * 0.59 + pixels[offset + 2] * 0.11
   );
 }
 
@@ -228,7 +290,9 @@ function findStars({ width, height, pixels }: PixelImage) {
 
   const seen = new Uint8Array(width * height);
 
-  const isStar = (i: number) => isStarColor(pixels, i * 4);
+  function isStar(i: number) {
+    return isStarColor(pixels, i * 4);
+  }
 
   const stars: Star[] = [];
   const stack: number[] = [];
@@ -325,7 +389,7 @@ function isOnStrip(
 
       const o = (Math.round(group.y) * width + x) * 4;
 
-      if (pixels[o] * 0.3 + pixels[o + 1] * 0.59 + pixels[o + 2] * 0.11 < 185) {
+      if (brightness(pixels, o) < 185) {
         dark++;
       }
     }
@@ -373,8 +437,10 @@ function starCoverage(
  */
 function countStars(image: PixelImage, x: number, y: number, size: number) {
   const pitch = size * STAR_PITCH;
-  const has = (offset: number) =>
-    starCoverage(image, x + offset * pitch, y, size) >= STAR_COVERAGE;
+
+  function has(offset: number) {
+    return starCoverage(image, x + offset * pitch, y, size) >= STAR_COVERAGE;
+  }
 
   if (has(-1) && has(1)) {
     return 3;
@@ -415,13 +481,11 @@ function readReward(
   const top = Math.max(0, Math.round(y - REWARD_REACH * scale));
   const bottom = Math.min(height - 1, Math.round(y + REWARD_REACH * scale));
 
-  const isInk = (column: number, row: number) => {
+  function isInk(column: number, row: number) {
     const o = (row * width + column) * 4;
 
-    return (
-      pixels[o] * 0.3 + pixels[o + 1] * 0.59 + pixels[o + 2] * 0.11 < REWARD_INK
-    );
-  };
+    return brightness(pixels, o) < REWARD_INK;
+  }
 
   // The rows of the text have more than the odd dark pixel of the icon above
   const minInk = Math.max(2, Math.round(4 * scale));
@@ -487,19 +551,20 @@ function readReward(
 
   // Upright, the characters have empty columns between them
   const textHeightPixels = textBottom - textTop + 1;
-  const lean = (row: number) => Math.round((textBottom - row) * REWARD_SLANT);
+
+  function lean(row: number) {
+    return Math.round((textBottom - row) * REWARD_SLANT);
+  }
+
   const columns = textRight - textLeft + 1 + lean(textTop);
 
-  const inkAt = (column: number, row: number) => {
+  function inkAt(column: number, row: number) {
     const x = textLeft + column + lean(row) - lean(textTop);
 
     return x >= left && x <= right && isInk(x, row);
-  };
+  }
 
-  const glyphs: {
-    start: number;
-    end: number;
-  }[] = [];
+  const glyphs: Span[] = [];
 
   for (let column = 0; column < columns; column++) {
     let ink = false;
@@ -541,6 +606,7 @@ function readReward(
   // Only a "1" has a line from its top to its bottom: "x1" and "x10" start
   // with one, "x5", "x30" and "x50" don't
   const advance = REWARD_DIGIT_WIDTH * scale;
+
   const first =
     glyphs.length === digits + 1
       ? glyphs[1]
@@ -578,14 +644,13 @@ function readReward(
  * of a star. From the stars that can be made out, since those a shine passes
  * over aren't found by their shape.
  */
-function findGrid(image: PixelImage, barScale: number | null) {
+function findGrid(image: PixelImage, barScale: number) {
   // Yellow specks elsewhere, like in an Eleph's icon, aren't the size the
   // charge bar says the stars are
-  const expected = barScale === null ? null : STAR_WIDTH * barScale;
+  const expected = STAR_WIDTH * barScale;
+
   const found = findStars(image).filter(
-    (star) =>
-      expected === null ||
-      Math.abs(star.width / expected - 1) <= STAR_SIZE_TOLERANCE,
+    (star) => Math.abs(star.width / expected - 1) <= STAR_SIZE_TOLERANCE,
   );
 
   if (found.length === 0) {
@@ -594,6 +659,7 @@ function findGrid(image: PixelImage, barScale: number | null) {
 
   // Other things that look like stars aren't the size that most are
   const size = median(found.map((star) => star.width));
+
   const stars = found.filter(
     (star) => Math.abs(star.width - size) <= size * 0.2,
   );
@@ -647,6 +713,7 @@ function findGrid(image: PixelImage, barScale: number | null) {
 
   // The pitch is more exact than a star's width, when a row has several cards
   const rough = (size / STAR_WIDTH) * CARD_PITCH;
+
   const adjacent = groupRows.flatMap((row) =>
     row
       .slice(1)
@@ -655,15 +722,17 @@ function findGrid(image: PixelImage, barScale: number | null) {
   );
 
   // The grid at a pitch, counted from the card that most others line up with
-  const gridAt = (pitch: number) => {
-    const columnOf = (group: StarGroup, origin: StarGroup) =>
-      (group.x - origin.x) / pitch;
+  function gridAt(pitch: number) {
+    function columnOf(group: StarGroup, origin: StarGroup) {
+      return (group.x - origin.x) / pitch;
+    }
 
-    const aligned = (origin: StarGroup) =>
-      groups.filter((group) => {
+    function aligned(origin: StarGroup) {
+      return groups.filter((group) => {
         const column = columnOf(group, origin);
         return Math.abs(column - Math.round(column)) < 0.12;
       });
+    }
 
     const origin = groups.reduce((best, group) =>
       aligned(group).length > aligned(best).length ? group : best,
@@ -711,7 +780,7 @@ function findGrid(image: PixelImage, barScale: number | null) {
       size,
       scale,
     };
-  };
+  }
 
   if (adjacent.length > 0) {
     return gridAt(median(adjacent));
@@ -743,34 +812,30 @@ function findGrid(image: PixelImage, barScale: number | null) {
   return best;
 }
 
+/** Where the game puts the grid: around the middle of the screen. */
+function centeredGrid(image: PixelImage, scale: number) {
+  return {
+    columns: Array.from(
+      {
+        length: MAX_COLUMNS,
+      },
+      (_, index) =>
+        image.width / 2 +
+        (GRID_X + (index - (MAX_COLUMNS - 1) / 2) * CARD_PITCH) * scale,
+    ),
+    rows: GRID_ROWS.map((y) => image.height / 2 + y * scale),
+    size: STAR_WIDTH * scale,
+    scale,
+  };
+}
+
 /**
  * The cards in the order they were recruited, and the scale they're drawn at.
  * Without a star to go by, the grid is where the game puts it: around the
  * middle of the screen, at the scale of the charge bar.
  */
-function findCards(image: PixelImage, barScale: number | null) {
-  const grid =
-    findGrid(image, barScale) ??
-    (barScale === null
-      ? null
-      : {
-          columns: Array.from(
-            {
-              length: MAX_COLUMNS,
-            },
-            (_, index) =>
-              image.width / 2 +
-              (GRID_X + (index - (MAX_COLUMNS - 1) / 2) * CARD_PITCH) *
-                barScale,
-          ),
-          rows: GRID_ROWS.map((y) => image.height / 2 + y * barScale),
-          size: STAR_WIDTH * barScale,
-          scale: barScale,
-        });
-
-  if (!grid) {
-    return null;
-  }
+function findCards(image: PixelImage, barScale: number) {
+  const grid = findGrid(image, barScale) ?? centeredGrid(image, barScale);
 
   const cards: CardPlace[] = [];
 
@@ -823,14 +888,14 @@ function textDensity(
     Math.max(2, Math.round(4 * scale)),
   ];
 
-  const isCream = (x: number, y: number) => {
+  function isCream(x: number, y: number) {
     if (x < 0 || x >= width) {
       return false;
     }
 
     const o = (y * width + x) * 4;
     return pixels[o] > 238 && pixels[o + 1] > 232 && pixels[o + 2] > 205;
-  };
+  }
 
   let outlined = 0;
   let total = 0;
@@ -909,22 +974,6 @@ function sampleSquare(
 
   return true;
 }
-
-const SAMPLE_POINTS = pvpIconSamplePoints().map(({ u, v }) => ({
-  u:
-    (Math.round(u * (PVP_ICON_TEMPLATE_WIDTH - 1)) + 0.5) /
-    PVP_ICON_TEMPLATE_WIDTH,
-  v:
-    (Math.round(v * (PVP_ICON_TEMPLATE_HEIGHT - 1)) + 0.5) /
-    PVP_ICON_TEMPLATE_HEIGHT,
-}));
-
-type StudentMatch = {
-  /** Null when no student is clearly the closest */
-  studentId: string | null;
-  /** Each 3★ student's distance, by index into the templates */
-  distances: Float32Array;
-};
 
 /**
  * Compares an icon in the screenshot with the 3★ students' icons. The icon's
@@ -1070,18 +1119,16 @@ function cardSignature(image: PixelImage, card: CardPlace, scale: number) {
   return signature;
 }
 
-type ChargeBar = {
-  /** Where the charge is 0 and 100 */
-  start: number;
-  middle: number;
-  y: number;
-  kind: RecruitmentKind | null;
-  // The lowest and highest charge that fills the bar as far as it's filled
-  chargeRange: [
-    number,
-    number,
-  ];
-};
+/** The banner type whose color fills more of the bar. */
+function fillKind(
+  filled: Record<RecruitmentKind, number>,
+): RecruitmentKind | null {
+  if (filled.permanent + filled.limited === 0) {
+    return null;
+  }
+
+  return filled.limited > filled.permanent ? "limited" : "permanent";
+}
 
 /** The charge bar, which is in the screenshot's bottom right corner. */
 function findChargeBar({
@@ -1092,7 +1139,7 @@ function findChargeBar({
   const left = Math.floor(width / 2);
   const top = Math.floor(height / 2);
 
-  const partOf = (x: number, y: number): RecruitmentKind | "track" | null => {
+  function partOf(x: number, y: number): RecruitmentKind | "track" | null {
     const o = (y * width + x) * 4;
 
     if (
@@ -1112,15 +1159,12 @@ function findChargeBar({
     }
 
     return null;
-  };
+  }
 
   // The bar as a row shows it: stretches of the track and the fill, which the
   // labels at 100 and 200 interrupt
-  const barInRow = (y: number) => {
-    const runs: {
-      start: number;
-      end: number;
-    }[] = [];
+  function barInRow(y: number): BarRow | null {
+    const runs: Span[] = [];
 
     for (let x = left; x < width; x++) {
       if (!partOf(x, y)) {
@@ -1140,7 +1184,7 @@ function findChargeBar({
     }
 
     // Other things in the row are far from the bar, like the Confirm button
-    const clusters: (typeof runs)[] = [];
+    const clusters: Span[][] = [];
 
     for (const run of runs) {
       if (run.end - run.start <= width * 0.01) {
@@ -1180,7 +1224,7 @@ function findChargeBar({
       const labelStart = segments[gap - 1].end;
       const labelEnd = segments[gap].start;
       const middle = (labelStart + labelEnd) / 2;
-      const end = (segments.at(-1) as (typeof segments)[number]).end;
+      const end = (segments.at(-1) as Span).end;
       const proportion = (end - start) / (middle - start);
 
       if (
@@ -1199,12 +1243,11 @@ function findChargeBar({
     }
 
     return null;
-  };
+  }
 
   // The bar is several rows thick, and other rows only look like it by chance
-  type Row = NonNullable<ReturnType<typeof barInRow>>;
-  let best: Row[] = [];
-  let rows: Row[] = [];
+  let best: BarRow[] = [];
+  let rows: BarRow[] = [];
   let bestY = 0;
 
   for (let y = top; y <= height; y++) {
@@ -1235,8 +1278,10 @@ function findChargeBar({
   }
 
   const y = bestY + Math.floor(best.length / 2);
+
   const { labelStart, labelEnd, middle, end } =
     best[Math.floor(best.length / 2)];
+
   // The bar's ends are round
   const start = Math.min(...best.map((row) => row.start));
 
@@ -1244,6 +1289,7 @@ function findChargeBar({
     permanent: 0,
     limited: 0,
   };
+
   let fillEnd = start;
 
   for (let x = start; x <= end; x++) {
@@ -1255,13 +1301,14 @@ function findChargeBar({
     }
   }
 
-  const chargeAt = (x: number) =>
-    Math.max(
+  function chargeAt(x: number) {
+    return Math.max(
       0,
       Math.round(
         ((x - start) / (middle - start) - FILL_START) / FILL_PER_CHARGE,
       ),
     );
+  }
 
   // The 100 label hides where the fill ends behind it
   const hidden = fillEnd >= labelStart - 2 && fillEnd <= labelEnd;
@@ -1270,12 +1317,7 @@ function findChargeBar({
     start,
     middle,
     y,
-    kind:
-      filled.permanent + filled.limited === 0
-        ? null
-        : filled.limited > filled.permanent
-          ? "limited"
-          : "permanent",
+    kind: fillKind(filled),
     chargeRange: hidden
       ? [
           chargeAt(labelStart),
@@ -1431,6 +1473,84 @@ function findMileageBox(
   return box;
 }
 
+function regionOf(
+  { width, height }: PixelImage,
+  { left, right, top, bottom }: Box,
+): Region {
+  return {
+    left: left / width,
+    top: top / height,
+    width: (right - left) / width,
+    height: (bottom - top) / height,
+  };
+}
+
+function isColor(pixels: PixelImage["pixels"], color: number[]) {
+  return (offset: number) =>
+    colorDistance(pixels, offset, color) < COLOR_TOLERANCE;
+}
+
+/** The bubble above the bar that says the charge, in the banner type's color. */
+function findChargeBubble(image: PixelImage, bar: ChargeBar, barScale: number) {
+  const end = bar.start + (bar.middle - bar.start) * 2;
+
+  const bubbles = (
+    [
+      "permanent",
+      "limited",
+    ] as const
+  ).map((kind) => {
+    const matches = isColor(image.pixels, BAR_COLORS[kind].bubble);
+
+    const box = boundsOf(
+      image,
+      {
+        left: bar.start - 40 * barScale,
+        right: end + 60 * barScale,
+        top: bar.y + BUBBLE_TOP * barScale,
+        bottom: bar.y + BUBBLE_BOTTOM * barScale,
+      },
+      matches,
+      20 * barScale,
+    );
+
+    return {
+      kind,
+      box,
+      matches,
+      size: box ? (box.right - box.left) * (box.bottom - box.top) : 0,
+    };
+  });
+
+  return bubbles[0].size >= bubbles[1].size ? bubbles[0] : bubbles[1];
+}
+
+/** The Recruitment Mileage's text and where it is. */
+function findMileage(image: PixelImage, bar: ChargeBar, barScale: number) {
+  const isMileage = isColor(image.pixels, MILEAGE_COLOR);
+
+  const box = findMileageBox(
+    image,
+    {
+      left: bar.start,
+      right: image.width - 1,
+      top: bar.y + MILEAGE_TOP * barScale,
+      bottom: bar.y + MILEAGE_BOTTOM * barScale,
+    },
+    isMileage,
+    MILEAGE_MIN_WIDTH * barScale,
+  );
+
+  if (!box) {
+    return null;
+  }
+
+  return {
+    text: cutText(image, box, isMileage),
+    region: regionOf(image, box),
+  };
+}
+
 /**
  * Reads the results of a recruitment: the cards, and the charge bar in the
  * corner. Null when the screenshot shows no recruited students.
@@ -1447,50 +1567,36 @@ export function scanRecruitmentScreenshot(
     return null;
   }
 
-  const found = findCards(
-    image,
-    bar ? (bar.middle - bar.start) / BAR_HALF_LENGTH : null,
-  );
+  const barScale = (bar.middle - bar.start) / BAR_HALF_LENGTH;
+  const found = findCards(image, barScale);
 
   if (!found) {
     return null;
   }
 
   const { scale } = found;
-  const { pixels } = image;
 
   // Top row first, each from left to right
   const places = found.cards.sort((a, b) =>
     Math.abs(a.y - b.y) > CARD_PITCH * scale * 0.3 ? a.y - b.y : a.x - b.x,
   );
 
-  const barScale = bar ? (bar.middle - bar.start) / BAR_HALF_LENGTH : scale;
+  const banner = matchStudent(
+    image,
+    templates,
+    bar.start + (bar.middle - bar.start) * 2 + BANNER_X * barScale,
+    bar.y + BANNER_Y * barScale,
+    BANNER_WIDTH * barScale,
+  );
 
-  const banner = bar
-    ? matchStudent(
-        image,
-        templates,
-        bar.start + (bar.middle - bar.start) * 2 + BANNER_X * barScale,
-        bar.y + BANNER_Y * barScale,
-        BANNER_WIDTH * barScale,
-      )
-    : null;
-
-  const bannerIndex = banner?.studentId
+  const bannerIndex = banner.studentId
     ? templates.ids.indexOf(banner.studentId)
     : -1;
-
-  const regionOf = ({ left, right, top, bottom }: Box): Region => ({
-    left: left / image.width,
-    top: top / image.height,
-    width: (right - left) / image.width,
-    height: (bottom - top) / image.height,
-  });
 
   const cards = places.map((card): ScannedCard => {
     const signature = cardSignature(image, card, scale);
 
-    const region = regionOf({
+    const region = regionOf(image, {
       left: card.x + (CARD_CENTER_X - CARD_WIDTH / 2) * scale,
       right: card.x + (CARD_CENTER_X + CARD_WIDTH / 2) * scale,
       top: card.y + CARD_TOP * scale,
@@ -1512,7 +1618,7 @@ export function scanRecruitmentScreenshot(
       return {
         stars: card.stars,
         pickup: card.pickupReward,
-        studentId: card.pickupReward ? (banner?.studentId ?? null) : null,
+        studentId: card.pickupReward ? banner.studentId : null,
         signature,
         region,
       };
@@ -1535,97 +1641,41 @@ export function scanRecruitmentScreenshot(
       match.distances[bannerIndex] <= best + BANNER_PREFERENCE;
 
     const pickup = isBannerStudent || hasPickupLabel(image, card, scale);
+    const recognized = isBannerStudent ? null : match.studentId;
 
     return {
       stars: card.stars,
       pickup,
       // A pick-up whose portrait can't be made out is the banner's student
-      studentId: isBannerStudent
-        ? (banner?.studentId ?? null)
-        : (match.studentId ?? (pickup ? (banner?.studentId ?? null) : null)),
+      studentId: recognized ?? (pickup ? banner.studentId : null),
       signature,
       region,
     };
   });
 
-  let kind = bar?.kind ?? null;
+  let kind = bar.kind;
   let chargeText: PixelImage | null = null;
-  let mileageText: PixelImage | null = null;
   let chargeRegion: Region | null = null;
-  let mileageRegion: Region | null = null;
 
-  if (bar) {
-    const end = bar.start + (bar.middle - bar.start) * 2;
+  const bubble = findChargeBubble(image, bar, barScale);
 
-    const isBubble = (color: number[]) => (offset: number) =>
-      colorDistance(pixels, offset, color) < COLOR_TOLERANCE;
-
-    const bubbles = (
-      [
-        "permanent",
-        "limited",
-      ] as const
-    ).map((bubbleKind) => {
-      const matches = isBubble(BAR_COLORS[bubbleKind].bubble);
-
-      const box = boundsOf(
-        image,
-        {
-          left: bar.start - 40 * barScale,
-          right: end + 60 * barScale,
-          top: bar.y + BUBBLE_TOP * barScale,
-          bottom: bar.y + BUBBLE_BOTTOM * barScale,
-        },
-        matches,
-        20 * barScale,
-      );
-
-      return {
-        kind: bubbleKind,
-        box,
-        matches,
-        size: box ? (box.right - box.left) * (box.bottom - box.top) : 0,
-      };
-    });
-
-    const bubble = bubbles[0].size >= bubbles[1].size ? bubbles[0] : bubbles[1];
-
-    if (bubble.box) {
-      // An empty bar has no color, but the bubble always does
-      kind ??= bubble.kind;
-      chargeText = cutText(image, bubble.box, bubble.matches);
-      chargeRegion = regionOf(bubble.box);
-    }
-
-    const isMileage = (offset: number) =>
-      colorDistance(pixels, offset, MILEAGE_COLOR) < COLOR_TOLERANCE;
-
-    const mileage = findMileageBox(
-      image,
-      {
-        left: bar.start,
-        right: image.width - 1,
-        top: bar.y + MILEAGE_TOP * barScale,
-        bottom: bar.y + MILEAGE_BOTTOM * barScale,
-      },
-      isMileage,
-      MILEAGE_MIN_WIDTH * barScale,
-    );
-
-    if (mileage) {
-      mileageText = cutText(image, mileage, isMileage);
-      mileageRegion = regionOf(mileage);
-    }
+  if (bubble.box) {
+    // An empty bar has no color, but the bubble always does
+    kind ??= bubble.kind;
+    chargeText = cutText(image, bubble.box, bubble.matches);
+    chargeRegion = regionOf(image, bubble.box);
   }
+
+  const mileage = findMileage(image, bar, barScale);
 
   return {
     cards,
     kind,
-    chargeRange: bar?.chargeRange ?? null,
+    chargeRange: bar.chargeRange,
     chargeText,
-    mileageText,
+    mileageText: mileage?.text ?? null,
     chargeRegion,
-    mileageRegion,
-    bannerStudentId: banner?.studentId ?? null,
+    mileageRegion: mileage?.region ?? null,
+    bannerStudentId: banner.studentId,
   };
 }

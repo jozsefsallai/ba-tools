@@ -1,5 +1,6 @@
 export function prepareCdnImagesForScreenshot(document: Document) {
   const publicCdnUrl = process.env.NEXT_PUBLIC_IMAGE_CDN_URL;
+
   if (!publicCdnUrl) {
     return;
   }
@@ -10,6 +11,7 @@ export function prepareCdnImagesForScreenshot(document: Document) {
 
   for (const image of document.images) {
     const imageUrl = new URL(image.src, document.baseURI);
+
     if (imageUrl.origin !== cdnOrigin) {
       continue;
     }

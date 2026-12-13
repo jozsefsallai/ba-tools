@@ -6,6 +6,10 @@ import type { RaidInfo } from "@/lib/raid-info";
 import { Storage } from "@/lib/storage";
 import type { TimelineFormationData } from "@/lib/timeline-formation";
 
+export const DEFAULT_EXPORT_WITH_TRANSPARENT_BACKGROUND = true;
+export const DEFAULT_EXPORT_BACKGROUND_COLOR = "#000000";
+export const DEFAULT_EXPORT_BACKGROUND_OPACITY = 100;
+
 type RawBaseItem = {
   type: "student" | "separator" | "text";
 };
@@ -40,10 +44,6 @@ export type TimelineStorageData = {
   raid?: RaidInfo;
   autoName?: boolean;
 };
-
-export const DEFAULT_EXPORT_WITH_TRANSPARENT_BACKGROUND = true;
-export const DEFAULT_EXPORT_BACKGROUND_COLOR = "#000000";
-export const DEFAULT_EXPORT_BACKGROUND_OPACITY = 100;
 
 class TimelineStorage extends Storage<TimelineStorageData> {
   constructor() {

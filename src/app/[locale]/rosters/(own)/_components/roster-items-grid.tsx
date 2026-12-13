@@ -1,42 +1,41 @@
 "use client";
 
-import {
-  closestCenter,
-  DndContext,
-  type DragEndEvent,
-  KeyboardSensor,
-  MouseSensor,
-  TouchSensor,
-  useSensor,
-  useSensors,
-} from "@dnd-kit/core";
+import { closestCenter, DndContext, type DragEndEvent } from "@dnd-kit/core";
 import {
   arrayMove,
   rectSortingStrategy,
   SortableContext,
-  sortableKeyboardCoordinates,
   useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { memo, useCallback, useMemo } from "react";
+import { type CSSProperties, memo, useCallback, useMemo } from "react";
 import { WindowVirtualizer } from "virtua";
 import {
   type RosterItem,
   RosterItemEditor,
+  type RosterItemEditorProps,
 } from "@/app/[locale]/rosters/(own)/_components/roster-item-editor";
 import { useGridColumnCount } from "@/hooks/use-grid-column-count";
+import { useSortableSensors } from "@/hooks/use-sortable-sensors";
 import type { GameServer } from "@/lib/types";
 
 export type RosterItemsGridProps = {
   items: RosterItem[];
   gameServer: GameServer;
-  updateRosterItem: (
-    studentId: string,
-    updatedItem: Partial<RosterItem>,
-  ) => void;
-  onRemove: (studentId: string) => void;
+  updateRosterItem: RosterItemEditorProps["updateRosterItem"];
+  onRemove: RosterItemEditorProps["onRemove"];
   onReorder: (items: RosterItem[]) => void;
   reorderEnabled?: boolean;
+};
+
+type SortableRosterItemProps = Pick<
+  RosterItemEditorProps,
+  "rosterItem" | "gameServer" | "updateRosterItem" | "onRemove"
+>;
+
+type RosterItemRowProps = Omit<SortableRosterItemProps, "rosterItem"> & {
+  row: RosterItem[];
+  reorderEnabled: boolean;
 };
 
 function reorderRosterItems(
@@ -64,16 +63,6 @@ function chunkItems<T>(items: T[], size: number): T[][] {
   return rows;
 }
 
-type SortableRosterItemProps = {
-  rosterItem: RosterItem;
-  gameServer: GameServer;
-  updateRosterItem: (
-    studentId: string,
-    updatedItem: Partial<RosterItem>,
-  ) => void;
-  onRemove: (studentId: string) => void;
-};
-
 const SortableRosterItem = memo(function SortableRosterItem({
   rosterItem,
   gameServer,
@@ -92,7 +81,7 @@ const SortableRosterItem = memo(function SortableRosterItem({
     animateLayoutChanges: () => false,
   });
 
-  const style: React.CSSProperties = {
+  const style: CSSProperties = {
     transform: CSS.Transform.toString(transform),
     transition,
     zIndex: isDragging ? 1 : undefined,
@@ -110,17 +99,6 @@ const SortableRosterItem = memo(function SortableRosterItem({
     </div>
   );
 });
-
-type RosterItemRowProps = {
-  row: RosterItem[];
-  gameServer: GameServer;
-  updateRosterItem: (
-    studentId: string,
-    updatedItem: Partial<RosterItem>,
-  ) => void;
-  onRemove: (studentId: string) => void;
-  reorderEnabled: boolean;
-};
 
 const RosterItemRow = memo(function RosterItemRow({
   row,
@@ -164,22 +142,7 @@ export const RosterItemsGrid = memo(function RosterItemsGrid({
 }: RosterItemsGridProps) {
   const columnCount = useGridColumnCount();
 
-  const sensors = useSensors(
-    useSensor(MouseSensor, {
-      activationConstraint: {
-        distance: 8,
-      },
-    }),
-    useSensor(TouchSensor, {
-      activationConstraint: {
-        delay: 200,
-        tolerance: 5,
-      },
-    }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    }),
-  );
+  const sensors = useSortableSensors();
 
   const handleDragEnd = useCallback(
     ({ active, over }: DragEndEvent) => {

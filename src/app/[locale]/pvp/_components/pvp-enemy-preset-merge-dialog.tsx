@@ -20,6 +20,54 @@ import { buildStudentPortraitUrl } from "@/lib/url";
 import { api } from "~convex/api";
 import type { Doc, Id } from "~convex/dataModel";
 
+const PRESETS_PAGE_SIZE = 30;
+
+type MergeCandidate = ReturnType<
+  typeof usePVPEnemyPresetSearch
+>["results"][number];
+
+type MergeCandidateButtonProps = {
+  preset: MergeCandidate;
+  selected: boolean;
+  disabled: boolean;
+  onSelect(): void;
+};
+
+function MergeCandidateButton({
+  preset,
+  selected,
+  disabled,
+  onSelect,
+}: MergeCandidateButtonProps) {
+  const { studentMap } = useStudents();
+
+  const rep = preset.opponentStudentRepId
+    ? studentMap[preset.opponentStudentRepId]
+    : undefined;
+
+  return (
+    <Button
+      variant={selected ? "secondary" : "outline"}
+      className="h-auto shrink-0 justify-start gap-3 py-2"
+      aria-pressed={selected}
+      disabled={disabled}
+      onClick={onSelect}
+    >
+      {rep ? (
+        <img
+          src={buildStudentPortraitUrl(rep)}
+          alt={rep.name}
+          className="size-8 shrink-0 rounded-md object-cover"
+        />
+      ) : (
+        <span className="size-8 shrink-0 rounded-md border border-dashed" />
+      )}
+
+      <span className="truncate">{preset.name}</span>
+    </Button>
+  );
+}
+
 export function PVPEnemyPresetMergeDialog({
   source,
   onClose,
@@ -28,17 +76,18 @@ export function PVPEnemyPresetMergeDialog({
   onClose: () => void;
 }) {
   const t = useTranslations();
-  const { studentMap } = useStudents();
+
+  const merge = useMutation(api.pvp.mergeEnemyPresets);
 
   const [search, setSearch] = useState("");
+
   const [target, setTarget] = useState<{
     id: Id<"pvpEnemyPreset">;
     name: string;
   }>();
+
   const [isSaving, setIsSaving] = useState(false);
   const [failed, setFailed] = useState(false);
-
-  const merge = useMutation(api.pvp.mergeEnemyPresets);
 
   const { results, repResults, status, loadMore } = usePVPEnemyPresetSearch(
     source.seasonId,
@@ -46,6 +95,7 @@ export function PVPEnemyPresetMergeDialog({
   );
 
   const candidates = results.filter((preset) => preset._id !== source._id);
+
   const repCandidates = repResults.filter(
     (preset) => preset._id !== source._id,
   );
@@ -63,6 +113,7 @@ export function PVPEnemyPresetMergeDialog({
         sourcePresetId: source._id,
         targetPresetId: target.id,
       });
+
       track("pvp_enemy_presets_merged");
       onClose();
     } catch {
@@ -71,40 +122,58 @@ export function PVPEnemyPresetMergeDialog({
     }
   }
 
-  const renderCandidate = (preset: (typeof results)[number]) => {
-    const rep = preset.opponentStudentRepId
-      ? studentMap[preset.opponentStudentRepId]
-      : undefined;
-
+  function candidateButton(preset: MergeCandidate) {
     return (
-      <Button
+      <MergeCandidateButton
         key={preset._id}
-        variant={target?.id === preset._id ? "secondary" : "outline"}
-        className="h-auto shrink-0 justify-start gap-3 py-2"
-        aria-pressed={target?.id === preset._id}
+        preset={preset}
+        selected={target?.id === preset._id}
         disabled={isSaving}
-        onClick={() => {
+        onSelect={() => {
           setTarget({
             id: preset._id,
             name: preset.name,
           });
+
           setFailed(false);
         }}
-      >
-        {rep ? (
-          <img
-            src={buildStudentPortraitUrl(rep)}
-            alt={rep.name}
-            className="size-8 shrink-0 rounded-md object-cover"
-          />
-        ) : (
-          <span className="size-8 shrink-0 rounded-md border border-dashed" />
-        )}
-
-        <span className="truncate">{preset.name}</span>
-      </Button>
+      />
     );
-  };
+  }
+
+  function candidateList() {
+    if (status === "LoadingFirstPage") {
+      return (
+        <p className="text-sm text-muted-foreground">
+          {t("tools.pvp.presets.loadingEnemies")}
+        </p>
+      );
+    }
+
+    if (candidates.length === 0 && repCandidates.length === 0) {
+      return (
+        <p className="text-sm text-muted-foreground">
+          {t("tools.pvp.presets.noMergeTargets")}
+        </p>
+      );
+    }
+
+    return (
+      <>
+        {candidates.map(candidateButton)}
+
+        {repCandidates.length > 0 && (
+          <>
+            <p className="pt-1 text-xs font-medium text-muted-foreground">
+              {t("tools.pvp.presetPicker.studentRepMatches")}
+            </p>
+
+            {repCandidates.map(candidateButton)}
+          </>
+        )}
+      </>
+    );
+  }
 
   return (
     <Dialog open onOpenChange={(open) => !open && !isSaving && onClose()}>
@@ -133,35 +202,13 @@ export function PVPEnemyPresetMergeDialog({
           className="flex max-h-64 flex-col gap-2 overflow-y-auto"
           aria-busy={status === "LoadingFirstPage"}
         >
-          {status === "LoadingFirstPage" ? (
-            <p className="text-sm text-muted-foreground">
-              {t("tools.pvp.presets.loadingEnemies")}
-            </p>
-          ) : candidates.length === 0 && repCandidates.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              {t("tools.pvp.presets.noMergeTargets")}
-            </p>
-          ) : (
-            <>
-              {candidates.map(renderCandidate)}
-
-              {repCandidates.length > 0 && (
-                <>
-                  <p className="pt-1 text-xs font-medium text-muted-foreground">
-                    {t("tools.pvp.presetPicker.studentRepMatches")}
-                  </p>
-
-                  {repCandidates.map(renderCandidate)}
-                </>
-              )}
-            </>
-          )}
+          {candidateList()}
 
           {(status === "CanLoadMore" || status === "LoadingMore") && (
             <Button
               variant="outline"
               disabled={isSaving || status === "LoadingMore"}
-              onClick={() => loadMore(30)}
+              onClick={() => loadMore(PRESETS_PAGE_SIZE)}
             >
               {t("tools.pvp.presets.loadMoreEnemies")}
             </Button>
@@ -176,6 +223,7 @@ export function PVPEnemyPresetMergeDialog({
             })}
           </p>
         )}
+
         {failed && (
           <p role="alert" className="text-sm text-destructive">
             {t("tools.pvp.presets.mergeFailed")}

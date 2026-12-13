@@ -48,6 +48,7 @@ export function PickupRow({
   onRemove,
 }: PickupRowProps) {
   const t = useTranslations();
+
   const { studentMap } = useStudents();
 
   const student = studentMap[pickup.studentId];

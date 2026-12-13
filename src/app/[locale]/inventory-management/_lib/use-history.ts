@@ -24,6 +24,7 @@ function reducer<T>(history: History<T>, action: Action<T>): History<T> {
   switch (action.type) {
     case "set": {
       const next = action.update(history.present);
+
       if (next === history.present) {
         return history;
       }
@@ -40,6 +41,7 @@ function reducer<T>(history: History<T>, action: Action<T>): History<T> {
 
     case "undo": {
       const previous = history.past.at(-1);
+
       if (previous === undefined) {
         return history;
       }
@@ -56,6 +58,7 @@ function reducer<T>(history: History<T>, action: Action<T>): History<T> {
 
     case "redo": {
       const [next, ...future] = history.future;
+
       if (next === undefined) {
         return history;
       }

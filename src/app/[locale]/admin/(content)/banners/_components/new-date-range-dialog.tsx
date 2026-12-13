@@ -23,10 +23,16 @@ import {
   toBannerStartFromCalendar,
 } from "@/lib/admin/game-banner-dates";
 
+const DEFAULT_DURATION_DAYS = 14;
+
 export type NewDateRangeDialogProps = PropsWithChildren<{
   onCreate: (startDate: string, endDate: string) => string | undefined;
   latestEnd?: string;
 }>;
+
+function prefersReducedMotion() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
 
 export function NewDateRangeDialog({
   latestEnd,
@@ -36,10 +42,12 @@ export function NewDateRangeDialog({
   const t = useTranslations();
 
   const [open, setOpen] = useState(false);
+
   const [startDate, setStartDate] = useState(() =>
     calendarDateFromBannerTimestamp(latestEnd ?? new Date()),
   );
-  const [duration, setDuration] = useState(14);
+
+  const [duration, setDuration] = useState(DEFAULT_DURATION_DAYS);
 
   const createdKey = useRef<string | undefined>(undefined);
 
@@ -61,51 +69,47 @@ export function NewDateRangeDialog({
     }
   }
 
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (next) {
-          setStartDate(
-            calendarDateFromBannerTimestamp(latestEnd ?? new Date()),
-          );
-          setDuration(14);
-        }
+  function handleOpenChange(next: boolean) {
+    if (next) {
+      setStartDate(calendarDateFromBannerTimestamp(latestEnd ?? new Date()));
+      setDuration(DEFAULT_DURATION_DAYS);
+    }
 
-        setOpen(next);
-      }}
-    >
+    setOpen(next);
+  }
+
+  // Focuses the new group's "Add banner" button, so the next banner can be
+  // added right away.
+  function handleCloseAutoFocus(event: Event) {
+    if (!createdKey.current) {
+      return;
+    }
+
+    const button = document.getElementById(`add-banner-${createdKey.current}`);
+
+    createdKey.current = undefined;
+
+    if (!button) {
+      return;
+    }
+
+    event.preventDefault();
+
+    button.focus({
+      preventScroll: true,
+    });
+
+    button.scrollIntoView({
+      block: "center",
+      behavior: prefersReducedMotion() ? "instant" : "smooth",
+    });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>{children}</DialogTrigger>
 
-      <DialogContent
-        onCloseAutoFocus={(event) => {
-          if (!createdKey.current) {
-            return;
-          }
-
-          const button = document.getElementById(
-            `add-banner-${createdKey.current}`,
-          );
-
-          createdKey.current = undefined;
-
-          if (button) {
-            event.preventDefault();
-
-            button.focus({
-              preventScroll: true,
-            });
-
-            button.scrollIntoView({
-              block: "center",
-              behavior: window.matchMedia("(prefers-reduced-motion: reduce)")
-                .matches
-                ? "instant"
-                : "smooth",
-            });
-          }
-        }}
-      >
+      <DialogContent onCloseAutoFocus={handleCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>
             {t("tools.admin.banners.newDateRange.title")}

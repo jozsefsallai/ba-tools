@@ -37,11 +37,13 @@ export async function loadNotoSansFonts(): Promise<Font[]> {
 }
 
 let ogFonts: Font[] | undefined;
+
 export async function loadOgImageFonts(): Promise<Font[]> {
   if (!ogFonts) {
     const nexon = fontBytes(nexonData);
 
     const japanese = fontBytes(japaneseData);
+
     ogFonts = [
       ...notoSansFonts,
       {

@@ -5,6 +5,58 @@ import type { ScannedCard } from "@/lib/recruitment-scan/types";
 // per color channel. Shines pass over the cards, so they're never the same
 const SAME_PORTRAIT = 16;
 
+/** A pick-up student on a screenshot. */
+export type ScreenshotPickup = {
+  studentId: string;
+  /** How many students were recruited after this one in the same recruitment */
+  pullsAfter?: number;
+};
+
+/** What one screenshot adds to a session, after the user's corrections. */
+export type SessionScreenshot = {
+  kind: RecruitmentKind | null;
+  /** The Recruitment Mileage, which counts the pulls of the banner cycle */
+  mileage: number | null;
+  /** The banner type's charge after the recruitment */
+  charge: number | null;
+  /** The students recruited */
+  pulls: number;
+  threeStars: number;
+  pickups: ScreenshotPickup[];
+};
+
+export type ImportedPickup = {
+  studentId: string;
+  kind: RecruitmentKind;
+  /** The banner type's pulls in the session, up to the pick-up's recruitment */
+  totalPulls?: number;
+  /** The charge after the pick-up, which the rest of its recruitment built up */
+  chargeAfter?: number;
+  /**
+   * The charge the pick-up came at, when the screenshots show it: the charge of
+   * the recruitment before plus the students up to the pick-up, or the students
+   * since the recruitment's pick-up before it. Unlike what the pulls work out
+   * to, this holds when the screenshots leave out part of the session.
+   */
+  charge?: number;
+};
+
+export type ImportedSession = {
+  /** Pulls up to the last screenshot. Null for a banner type without screenshots */
+  pulls: Record<RecruitmentKind, number | null>;
+  threeStars: number;
+  pickups: ImportedPickup[];
+};
+
+type RecruitmentCards = Pick<SessionScreenshot, "mileage"> & {
+  cards: ScannedCard[];
+};
+
+type ShownCharge = {
+  charge: number;
+  mileage: number;
+};
+
 /**
  * Whether two screenshots show the same recruitment. Ten students coming in
  * the same order twice doesn't happen, so the cards alone decide it.
@@ -49,12 +101,7 @@ function detail(cards: ScannedCard[]) {
  * by turns, so two screenshots of one recruitment can look nothing alike, and
  * the one that tells the most is kept: Eligma is the same for any 3★ student.
  */
-export function findDuplicates(
-  screenshots: {
-    cards: ScannedCard[];
-    mileage: number | null;
-  }[],
-) {
+export function findDuplicates(screenshots: RecruitmentCards[]) {
   // The first screenshot of each one's recruitment
   const first = screenshots.map(({ cards, mileage }, index) => {
     const original = screenshots.findIndex(
@@ -87,49 +134,6 @@ export function findDuplicates(
     return kept === index ? null : kept;
   });
 }
-
-/** A pick-up student on a screenshot. */
-export type ScreenshotPickup = {
-  studentId: string;
-  /** How many students were recruited after this one in the same recruitment */
-  pullsAfter?: number;
-};
-
-/** What one screenshot adds to a session, after the user's corrections. */
-export type SessionScreenshot = {
-  kind: RecruitmentKind | null;
-  /** The Recruitment Mileage, which counts the pulls of the banner cycle */
-  mileage: number | null;
-  /** The banner type's charge after the recruitment */
-  charge: number | null;
-  /** The students recruited */
-  pulls: number;
-  threeStars: number;
-  pickups: ScreenshotPickup[];
-};
-
-export type ImportedPickup = {
-  studentId: string;
-  kind: RecruitmentKind;
-  /** The banner type's pulls in the session, up to the pick-up's recruitment */
-  totalPulls?: number;
-  /** The charge after the pick-up, which the rest of its recruitment built up */
-  chargeAfter?: number;
-  /**
-   * The charge the pick-up came at, when the screenshots show it: the charge of
-   * the recruitment before plus the students up to the pick-up, or the students
-   * since the recruitment's pick-up before it. Unlike what the pulls work out
-   * to, this holds when the screenshots leave out part of the session.
-   */
-  charge?: number;
-};
-
-export type ImportedSession = {
-  /** Pulls up to the last screenshot. Null for a banner type without screenshots */
-  pulls: Record<RecruitmentKind, number | null>;
-  threeStars: number;
-  pickups: ImportedPickup[];
-};
 
 /**
  * Works out a session from screenshots of some of its recruitments.
@@ -175,15 +179,7 @@ export function importSession(
   let mileageKnown = true;
 
   // The charge each banner type's last screenshot shows, and the mileage there
-  const shown: Partial<
-    Record<
-      RecruitmentKind,
-      {
-        charge: number;
-        mileage: number;
-      }
-    >
-  > = {};
+  const shown: Partial<Record<RecruitmentKind, ShownCharge>> = {};
 
   // Until a screenshot's mileage can't be read, the pulls before it are known
   const known: Record<RecruitmentKind, boolean> = {
@@ -215,6 +211,7 @@ export function importSession(
     // The charge before this recruitment, when the screenshot before is of the
     // recruitment right before it
     const before = shown[kind];
+
     let charge =
       before &&
       mileageKnown &&
@@ -222,6 +219,7 @@ export function importSession(
       screenshot.mileage - before.mileage === screenshot.pulls
         ? before.charge
         : null;
+
     let counted = 0;
 
     for (const [index, pickup] of screenshot.pickups.entries()) {

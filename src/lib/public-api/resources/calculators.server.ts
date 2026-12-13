@@ -77,23 +77,26 @@ function invalid(message: string) {
   return new ApiError("INVALID_REQUEST", message);
 }
 
-function resolveDuration(boss?: string, duration?: number) {
-  const key = boss?.toLowerCase().replace(/[^a-z0-9]/g, "");
+function bossKey(name: string) {
+  return name.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
 
-  const byBoss =
-    key === undefined
-      ? undefined
-      : RAID_DURATIONS.find(({ raids }) =>
-          raids.some(
-            (raid) =>
-              raid === key ||
-              RAID_NAMES[raid].toLowerCase().replace(/[^a-z0-9]/g, "") === key,
-          ),
-        );
+function findDurationByBoss(boss: string) {
+  const key = bossKey(boss);
 
-  if (key !== undefined && !byBoss) {
+  const byBoss = RAID_DURATIONS.find(({ raids }) =>
+    raids.some((raid) => raid === key || bossKey(RAID_NAMES[raid]) === key),
+  );
+
+  if (!byBoss) {
     throw invalid(`Unknown boss. Known bosses: ${BOSS_DOC}.`);
   }
+
+  return byBoss;
+}
+
+function resolveDuration(boss?: string, duration?: number) {
+  const byBoss = boss === undefined ? undefined : findDurationByBoss(boss);
 
   if (duration === undefined) {
     if (!byBoss) {
@@ -134,7 +137,7 @@ function parseTime(value: string) {
     : Number(total);
 }
 
-/** Drops floating point noise, like the 0.30000000000000004 of 0.1 + 0.2. */
+// Drops floating point noise, like the 0.30000000000000004 of 0.1 + 0.2.
 function roundTime(secs: number) {
   return Math.round(secs * 1e6) / 1e6;
 }
@@ -160,6 +163,7 @@ export function calculateRaidScore({
   }
 
   const duration = resolveDuration(boss, durationInput);
+
   const difficulty = RAID_DIFFICULTY_DATA.find(
     (entry) => entry.difficulty === difficultyInput,
   ) as (typeof RAID_DIFFICULTY_DATA)[number];

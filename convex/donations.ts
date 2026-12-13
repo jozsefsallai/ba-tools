@@ -51,6 +51,7 @@ export const recordDonation = internalMutation({
           q.eq("bmcSupportId", args.bmcSupportId),
         )
         .unique();
+
       if (existingByBmcId) {
         return existingByBmcId._id;
       }
@@ -58,6 +59,7 @@ export const recordDonation = internalMutation({
 
     const lowerBound = args.supportCreatedOn - DUPLICATE_WINDOW_MS;
     const upperBound = args.supportCreatedOn + DUPLICATE_WINDOW_MS;
+
     const recentDonations = await ctx.db
       .query("donation")
       .withIndex("by_supportCreatedOn", (q) =>

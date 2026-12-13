@@ -12,9 +12,10 @@ export type SaveStatusProps = {
 
 export function SaveStatus({ isDirty, isSaving }: SaveStatusProps) {
   const t = useTranslations();
+
   const locale = useLocale();
 
-  const Icon = useMemo(() => {
+  const icon = useMemo(() => {
     if (isSaving) {
       return <LoaderCircleIcon className="size-4 animate-spin" />;
     }
@@ -53,7 +54,7 @@ export function SaveStatus({ isDirty, isSaving }: SaveStatusProps) {
         "text-blue-400": isSaving,
       })}
     >
-      {Icon}
+      {icon}
       <span>{label}</span>
     </div>
   );

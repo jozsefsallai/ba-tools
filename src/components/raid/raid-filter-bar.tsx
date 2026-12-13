@@ -7,6 +7,7 @@ import { useCallback, useMemo } from "react";
 import { SearchBar } from "@/components/common/list-controls";
 import { MultiSelectFilter } from "@/components/common/multi-select-filter";
 import { RaidBossFilter } from "@/components/raid/raid-boss-picker";
+import { DefenseDot, TerrainIcon } from "@/components/raid/raid-chips";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -25,8 +26,6 @@ import {
   supportsFloor,
   TERRAINS,
 } from "@/lib/raid-info";
-import { DEFENSE_COLORS } from "@/lib/raid-labels";
-import { TERRAIN_ICONS } from "@/lib/terrain";
 import { cn } from "@/lib/utils";
 import type { RaidType } from "~prisma";
 
@@ -39,6 +38,22 @@ const FILTER_PARAMS = {
   floorMin: "floorMin",
   floorMax: "floorMax",
 } as const;
+
+export type RaidFilterBarProps = {
+  scope: RaidInfoScope;
+  search: string;
+  onSearchChange: (search: string) => void;
+  filters: RaidFilters;
+  onFiltersChange: (filters: RaidFilters) => void;
+  inDialog?: boolean;
+  className?: string;
+};
+
+type FloorInputProps = {
+  label: string;
+  value: number | undefined;
+  onChange: (floor: number | undefined) => void;
+};
 
 function parseList<T extends string>(
   value: string | null,
@@ -54,11 +69,15 @@ function parseList<T extends string>(
 function parseFloor(value: string | null) {
   const floor = value ? Number(value) : Number.NaN;
 
-  return Number.isInteger(floor) &&
-    floor >= MIN_RAID_FLOOR &&
-    floor <= MAX_RAID_FLOOR
-    ? floor
-    : undefined;
+  if (
+    !Number.isInteger(floor) ||
+    floor < MIN_RAID_FLOOR ||
+    floor > MAX_RAID_FLOOR
+  ) {
+    return undefined;
+  }
+
+  return floor;
 }
 
 export function useRaidFilterParams() {
@@ -130,15 +149,21 @@ function withTypes(
   };
 }
 
-export type RaidFilterBarProps = {
-  scope: RaidInfoScope;
-  search: string;
-  onSearchChange: (search: string) => void;
-  filters: RaidFilters;
-  onFiltersChange: (filters: RaidFilters) => void;
-  inDialog?: boolean;
-  className?: string;
-};
+function FloorInput({ label, value, onChange }: FloorInputProps) {
+  return (
+    <Input
+      type="number"
+      inputMode="numeric"
+      min={MIN_RAID_FLOOR}
+      max={MAX_RAID_FLOOR}
+      aria-label={label}
+      placeholder={label}
+      className="h-8 w-20"
+      value={value ?? ""}
+      onChange={(event) => onChange(parseFloor(event.target.value))}
+    />
+  );
+}
 
 export function RaidFilterBar({
   scope,
@@ -175,6 +200,13 @@ export function RaidFilterBar({
   const showDifficulty = types.some((type) => supportsDifficulty(type, scope));
   const showFloor = types.some((type) => supportsFloor(type, scope));
 
+  function update(patch: Partial<RaidFilters>) {
+    onFiltersChange({
+      ...filters,
+      ...patch,
+    });
+  }
+
   return (
     <div className={cn("flex flex-col gap-2", className)}>
       <SearchBar
@@ -201,8 +233,7 @@ export function RaidFilterBar({
             options={bossOptions}
             selected={filters.bosses ?? []}
             onChange={(bosses) =>
-              onFiltersChange({
-                ...filters,
+              update({
                 bosses,
               })
             }
@@ -214,17 +245,11 @@ export function RaidFilterBar({
           options={COMMON_DEFENSE_TYPES.map((type) => ({
             value: type,
             label: t(`common.defenseType.${type}`),
-            icon: (
-              <span
-                aria-hidden
-                className={cn("size-2.5 rounded-full", DEFENSE_COLORS[type])}
-              />
-            ),
+            icon: <DefenseDot type={type} className="size-2.5" />,
           }))}
           selected={filters.defenseTypes ?? []}
           onChange={(defenseTypes) =>
-            onFiltersChange({
-              ...filters,
+            update({
               defenseTypes,
             })
           }
@@ -235,18 +260,11 @@ export function RaidFilterBar({
           options={TERRAINS.map((terrain) => ({
             value: terrain,
             label: t(`common.terrain.${terrain}`),
-            icon: (
-              <img
-                src={TERRAIN_ICONS[terrain].src}
-                alt=""
-                className="size-4 rounded-[3px]"
-              />
-            ),
+            icon: <TerrainIcon terrain={terrain} className="size-4" />,
           }))}
           selected={filters.terrains ?? []}
           onChange={(terrains) =>
-            onFiltersChange({
-              ...filters,
+            update({
               terrains,
             })
           }
@@ -261,8 +279,7 @@ export function RaidFilterBar({
             }))}
             selected={filters.difficulties ?? []}
             onChange={(difficulties) =>
-              onFiltersChange({
-                ...filters,
+              update({
                 difficulties,
               })
             }
@@ -275,36 +292,22 @@ export function RaidFilterBar({
               {t("tools.raidDetails.filters.floor")}
             </span>
 
-            <Input
-              type="number"
-              inputMode="numeric"
-              min={MIN_RAID_FLOOR}
-              max={MAX_RAID_FLOOR}
-              aria-label={t("tools.raidDetails.filters.floorFrom")}
-              placeholder={t("tools.raidDetails.filters.floorFrom")}
-              className="h-8 w-20"
-              value={filters.floorMin ?? ""}
-              onChange={(event) =>
-                onFiltersChange({
-                  ...filters,
-                  floorMin: parseFloor(event.target.value),
+            <FloorInput
+              label={t("tools.raidDetails.filters.floorFrom")}
+              value={filters.floorMin}
+              onChange={(floorMin) =>
+                update({
+                  floorMin,
                 })
               }
             />
 
-            <Input
-              type="number"
-              inputMode="numeric"
-              min={MIN_RAID_FLOOR}
-              max={MAX_RAID_FLOOR}
-              aria-label={t("tools.raidDetails.filters.floorTo")}
-              placeholder={t("tools.raidDetails.filters.floorTo")}
-              className="h-8 w-20"
-              value={filters.floorMax ?? ""}
-              onChange={(event) =>
-                onFiltersChange({
-                  ...filters,
-                  floorMax: parseFloor(event.target.value),
+            <FloorInput
+              label={t("tools.raidDetails.filters.floorTo")}
+              value={filters.floorMax}
+              onChange={(floorMax) =>
+                update({
+                  floorMax,
                 })
               }
             />

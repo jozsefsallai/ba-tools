@@ -1,3 +1,5 @@
+const DEFAULT_FADE_TIME = 1000;
+
 export type ScenarioScriptCommand =
   | {
       type: "CHARA_CREATE";
@@ -87,6 +89,12 @@ export type ScenarioScriptParseResult = {
   errors: ScenarioScriptParseError[];
 };
 
+type ParsedLine =
+  | ScenarioScriptCommand
+  | {
+      error: string;
+    };
+
 function parseTimeArgument(raw: string | undefined): number | undefined {
   if (!raw) {
     return undefined;
@@ -99,6 +107,216 @@ function parseTimeArgument(raw: string | undefined): number | undefined {
   return Number.isNaN(value) ? undefined : value;
 }
 
+function parseCharaSet(id: string, options: string[]): ScenarioScriptCommand {
+  const command: ScenarioScriptCommand = {
+    type: "CHARA_SET",
+    id,
+  };
+
+  for (const part of options) {
+    if (part.startsWith("x:")) {
+      command.x = Number.parseFloat(part.slice(2));
+    } else if (part.startsWith("y:")) {
+      command.y = Number.parseFloat(part.slice(2));
+    } else if (part.startsWith("scale:")) {
+      command.scale = Number.parseFloat(part.slice(6));
+    } else if (part.startsWith("darken:")) {
+      command.darken = part === "darken:true" || part === "darken:1";
+    } else if (part.startsWith("hologram:")) {
+      command.hologram = part === "hologram:true" || part === "hologram:1";
+    }
+  }
+
+  return command;
+}
+
+function parseCharaMove(id: string, options: string[]): ScenarioScriptCommand {
+  const command: ScenarioScriptCommand = {
+    type: "CHARA_MOVE",
+    id,
+  };
+
+  for (const part of options) {
+    if (part.startsWith("x:")) {
+      command.x = Number.parseFloat(part.slice(2));
+    } else if (part.startsWith("y:")) {
+      command.y = Number.parseFloat(part.slice(2));
+    } else if (part.startsWith("time:")) {
+      command.time = Number.parseInt(part.slice(5), 10);
+    }
+  }
+
+  return command;
+}
+
+function parseLine(line: string): ParsedLine {
+  const parts = line.split(" ");
+  const rawCommand = parts[0];
+
+  switch (rawCommand) {
+    case "CHARA_CREATE": {
+      const id = parts[1];
+
+      if (!id) {
+        return {
+          error: "CHARA_CREATE command requires an ID.",
+        };
+      }
+
+      return {
+        type: "CHARA_CREATE",
+        id,
+      };
+    }
+
+    case "CHARA_SPRITE": {
+      const id = parts[1];
+      const expression = parts[2];
+      const url = parts.slice(3).join(" ");
+
+      if (!id || !expression || !url) {
+        return {
+          error:
+            "CHARA_SPRITE command requires an ID, an expression, and a URL.",
+        };
+      }
+
+      return {
+        type: "CHARA_SPRITE",
+        id,
+        expression,
+        url,
+      };
+    }
+
+    case "FADE_IN":
+    case "FADE_OUT":
+      return {
+        type: rawCommand,
+        time: parseTimeArgument(parts[1]) ?? DEFAULT_FADE_TIME,
+      };
+
+    case "CHARA_SET": {
+      const id = parts[1];
+
+      if (!id) {
+        return {
+          error: "CHARA_SET command requires an ID.",
+        };
+      }
+
+      return parseCharaSet(id, parts.slice(2));
+    }
+
+    case "CHARA_FADE_IN": {
+      const id = parts[1];
+
+      if (!id) {
+        return {
+          error: "CHARA_FADE_IN command requires an ID.",
+        };
+      }
+
+      return {
+        type: "CHARA_FADE_IN",
+        id,
+        time: parseTimeArgument(parts[2]) ?? DEFAULT_FADE_TIME,
+      };
+    }
+
+    case "WAIT": {
+      const time = Number.parseInt(parts[1], 10);
+
+      if (Number.isNaN(time)) {
+        return {
+          error: "WAIT command requires a valid time in milliseconds.",
+        };
+      }
+
+      return {
+        type: "WAIT",
+        time,
+      };
+    }
+
+    case "NAME": {
+      const name = parts.slice(1).join(" ");
+
+      if (!name) {
+        return {
+          error: "NAME command requires a name.",
+        };
+      }
+
+      return {
+        type: "NAME",
+        name,
+      };
+    }
+
+    case "AFFILIATION": {
+      const affiliation = parts.slice(1).join(" ");
+
+      if (!affiliation) {
+        return {
+          error: "AFFILIATION command requires an affiliation.",
+        };
+      }
+
+      return {
+        type: "AFFILIATION",
+        affiliation,
+      };
+    }
+
+    case "CHARA_EXPR": {
+      const id = parts[1];
+      const expression = parts.slice(2).join(" ");
+
+      if (!id || !expression) {
+        return {
+          error: "CHARA_EXPR command requires an ID and an expression.",
+        };
+      }
+
+      return {
+        type: "CHARA_EXPR",
+        id,
+        expression,
+      };
+    }
+
+    case "CHARA_MOVE": {
+      const id = parts[1];
+
+      if (!id) {
+        return {
+          error: "CHARA_MOVE command requires an ID.",
+        };
+      }
+
+      return parseCharaMove(id, parts.slice(2));
+    }
+
+    case "CLEAR_NAME":
+    case "CLEAR_AFFILIATION":
+    case "INPUT":
+    case "CLEAR_MESSAGE":
+      return {
+        type: rawCommand,
+      };
+
+    // Any line that isn't a command is dialogue.
+    default:
+      return {
+        type: "MESSAGE",
+        message: line,
+      };
+  }
+}
+
+// A script is a list of events: each starts with a `#<id>` line and runs
+// until the next one or an empty line.
 export function parseScenarioScript(script: string): ScenarioScriptParseResult {
   const events: ScenarioScriptEvent[] = [];
   const errors: ScenarioScriptParseError[] = [];
@@ -138,259 +356,19 @@ export function parseScenarioScript(script: string): ScenarioScriptParseResult {
         line: lineNumber,
         message: "No event to attach command to. Start one with #<id>.",
       });
+
       continue;
     }
 
-    const parts = trimmedLine.split(" ");
-    const rawCommand = parts[0];
+    const parsed = parseLine(trimmedLine);
 
-    switch (rawCommand) {
-      case "CHARA_CREATE": {
-        const id = parts[1];
-
-        if (!id) {
-          errors.push({
-            line: lineNumber,
-            message: "CHARA_CREATE command requires an ID.",
-          });
-          break;
-        }
-
-        current.commands.push({
-          type: "CHARA_CREATE",
-          id,
-        });
-        break;
-      }
-
-      case "CHARA_SPRITE": {
-        const id = parts[1];
-        const expression = parts[2];
-        const url = parts.slice(3).join(" ");
-
-        if (!id || !expression || !url) {
-          errors.push({
-            line: lineNumber,
-            message:
-              "CHARA_SPRITE command requires an ID, an expression, and a URL.",
-          });
-          break;
-        }
-
-        current.commands.push({
-          type: "CHARA_SPRITE",
-          id,
-          expression,
-          url,
-        });
-        break;
-      }
-
-      case "FADE_IN":
-      case "FADE_OUT": {
-        current.commands.push({
-          type: rawCommand,
-          time: parseTimeArgument(parts[1]) ?? 1000,
-        });
-        break;
-      }
-
-      case "CHARA_SET": {
-        const id = parts[1];
-
-        if (!id) {
-          errors.push({
-            line: lineNumber,
-            message: "CHARA_SET command requires an ID.",
-          });
-          break;
-        }
-
-        const command: ScenarioScriptCommand = {
-          type: "CHARA_SET",
-          id,
-        };
-
-        for (let i = 2; i < parts.length; i++) {
-          const part = parts[i];
-          if (part.startsWith("x:")) {
-            command.x = Number.parseFloat(part.slice(2));
-          } else if (part.startsWith("y:")) {
-            command.y = Number.parseFloat(part.slice(2));
-          } else if (part.startsWith("scale:")) {
-            command.scale = Number.parseFloat(part.slice(6));
-          } else if (part.startsWith("darken:")) {
-            command.darken = part === "darken:true" || part === "darken:1";
-          } else if (part.startsWith("hologram:")) {
-            command.hologram =
-              part === "hologram:true" || part === "hologram:1";
-          }
-        }
-
-        current.commands.push(command);
-        break;
-      }
-
-      case "CHARA_FADE_IN": {
-        const id = parts[1];
-
-        if (!id) {
-          errors.push({
-            line: lineNumber,
-            message: "CHARA_FADE_IN command requires an ID.",
-          });
-          break;
-        }
-
-        current.commands.push({
-          type: "CHARA_FADE_IN",
-          id,
-          time: parseTimeArgument(parts[2]) ?? 1000,
-        });
-        break;
-      }
-
-      case "WAIT": {
-        const time = Number.parseInt(parts[1], 10);
-
-        if (Number.isNaN(time)) {
-          errors.push({
-            line: lineNumber,
-            message: "WAIT command requires a valid time in milliseconds.",
-          });
-          break;
-        }
-
-        current.commands.push({
-          type: "WAIT",
-          time,
-        });
-        break;
-      }
-
-      case "NAME": {
-        const name = parts.slice(1).join(" ");
-
-        if (!name) {
-          errors.push({
-            line: lineNumber,
-            message: "NAME command requires a name.",
-          });
-          break;
-        }
-
-        current.commands.push({
-          type: "NAME",
-          name,
-        });
-        break;
-      }
-
-      case "AFFILIATION": {
-        const affiliation = parts.slice(1).join(" ");
-
-        if (!affiliation) {
-          errors.push({
-            line: lineNumber,
-            message: "AFFILIATION command requires an affiliation.",
-          });
-          break;
-        }
-
-        current.commands.push({
-          type: "AFFILIATION",
-          affiliation,
-        });
-        break;
-      }
-
-      case "CLEAR_NAME": {
-        current.commands.push({
-          type: "CLEAR_NAME",
-        });
-        break;
-      }
-
-      case "CLEAR_AFFILIATION": {
-        current.commands.push({
-          type: "CLEAR_AFFILIATION",
-        });
-        break;
-      }
-
-      case "CHARA_EXPR": {
-        const id = parts[1];
-        const expression = parts.slice(2).join(" ");
-
-        if (!id || !expression) {
-          errors.push({
-            line: lineNumber,
-            message: "CHARA_EXPR command requires an ID and an expression.",
-          });
-          break;
-        }
-
-        current.commands.push({
-          type: "CHARA_EXPR",
-          id,
-          expression,
-        });
-        break;
-      }
-
-      case "CHARA_MOVE": {
-        const id = parts[1];
-
-        if (!id) {
-          errors.push({
-            line: lineNumber,
-            message: "CHARA_MOVE command requires an ID.",
-          });
-          break;
-        }
-
-        const command: ScenarioScriptCommand = {
-          type: "CHARA_MOVE",
-          id,
-        };
-
-        for (let i = 2; i < parts.length; i++) {
-          const part = parts[i];
-          if (part.startsWith("x:")) {
-            command.x = Number.parseFloat(part.slice(2));
-          } else if (part.startsWith("y:")) {
-            command.y = Number.parseFloat(part.slice(2));
-          } else if (part.startsWith("time:")) {
-            command.time = Number.parseInt(part.slice(5), 10);
-          }
-        }
-
-        current.commands.push(command);
-        break;
-      }
-
-      case "INPUT": {
-        current.commands.push({
-          type: "INPUT",
-        });
-        break;
-      }
-
-      case "CLEAR_MESSAGE": {
-        current.commands.push({
-          type: "CLEAR_MESSAGE",
-        });
-        break;
-      }
-
-      default: {
-        // any non-command line is treated as dialogue
-        current.commands.push({
-          type: "MESSAGE",
-          message: trimmedLine,
-        });
-        break;
-      }
+    if ("error" in parsed) {
+      errors.push({
+        line: lineNumber,
+        message: parsed.error,
+      });
+    } else {
+      current.commands.push(parsed);
     }
   }
 

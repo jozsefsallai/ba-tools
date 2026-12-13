@@ -69,8 +69,46 @@ import {
   removeGroup,
 } from "@/lib/timeline-selection";
 import { serializeTimelineToText } from "@/lib/timeline-text-format";
+import { ATTACK_TYPE_COLORS } from "@/lib/type-colors";
 import { buildSkillPortraitUrl } from "@/lib/url";
 import { cn } from "@/lib/utils";
+
+const TARGET_BOX_WIDTH_PX = 93;
+const TARGET_BOX_HEIGHT_PX = 86;
+const TARGET_BOX_SPACING_PX = 70;
+
+const PREVIEW_ZOOM_CLASS = "max-md:[zoom:0.75]";
+const MAX_PILE_CARDS = 4;
+const DRAG_LIFT_SCALE = 1.04;
+const DRAG_LIFT_MS = 120;
+
+const SELECTED_ITEM_CLASS =
+  "[filter:drop-shadow(2px_0_0_var(--color-sky-400))_drop-shadow(-2px_0_0_var(--color-sky-400))_drop-shadow(0_2px_0_var(--color-sky-400))_drop-shadow(0_-2px_0_var(--color-sky-400))_drop-shadow(0_0_6px_var(--color-sky-400))]";
+
+const SELECTED_STUDENT_ITEM_CLASS =
+  "[&_[data-selection-outline]]:[filter:drop-shadow(2px_0_0_var(--color-sky-400))_drop-shadow(-2px_0_0_var(--color-sky-400))_drop-shadow(0_2px_0_var(--color-sky-400))_drop-shadow(0_-2px_0_var(--color-sky-400))_drop-shadow(0_0_6px_var(--color-sky-400))]";
+
+const TIMELINE_CLIPBOARD_TYPE = "web application/x-ba-tools-timeline-items";
+
+const NO_STUDENTS: LayoutStudent[] = [];
+
+const DND_MEASURING = {
+  draggable: {
+    measure: () => ({
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      width: 0,
+      height: 0,
+    }),
+  },
+};
+
+const TEXT_OUTLINE_STYLE: React.CSSProperties = {
+  textShadow:
+    "-1px -1px 0 rgba(0, 0, 0, 0.5), 1px -1px 0 rgba(0, 0, 0, 0.5), -1px 1px 0 rgba(0, 0, 0, 0.5), 1px 1px 0 rgba(0, 0, 0, 0.5)",
+};
 
 type BaseItem = {
   type: "student" | "separator" | "text";
@@ -138,22 +176,76 @@ export type TimelinePreviewProps = {
   editableConfig?: EditableConfig;
 };
 
-const TARGET_BOX_WIDTH_PX = 93;
-const TARGET_BOX_HEIGHT_PX = 86;
-const TARGET_BOX_SPACING_PX = 70;
+type SortablePreviewItemProps = {
+  id: string;
+  children: React.ReactNode;
+  isSelected: boolean;
+  onSelect: (event?: React.MouseEvent) => void;
+  onOpenChange: (open: boolean) => void;
+  popoverContent: React.ReactNode;
+  className?: string;
+  style?: React.CSSProperties;
+  /** Vertical separator in editor: narrow VS handle; gap row is a following sibling */
+  editorVerticalSeparator?: {
+    handleWidthPx: number;
+    gapHeightPx: number;
+    hideDragHandle: boolean;
+  };
+};
+
+type SeparatorHandleProps = React.ComponentProps<"div"> & {
+  size?: SeparatorItem["size"];
+};
+
+type TimelineItemContentProps = {
+  item: TimelineItem;
+  busy: boolean;
+  editable: boolean;
+  horizontalSeparatorSize: number;
+};
+
+type TimelineItemActions = {
+  onSelect: (itemId: string, event?: React.MouseEvent) => void;
+  onOpenChange: (open: boolean) => void;
+  setItems: React.Dispatch<SetStateAction<TimelineItem[]>>;
+  onWantsToRemove: EditableConfig["onWantsToRemove"];
+  onWantsToUpdate: EditableConfig["onWantsToUpdate"];
+  onWantsToInsertAfter: EditableConfig["onWantsToInsertAfter"];
+  onTriggerKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => void;
+  onFocusTriggerFieldConsumed: () => void;
+  onFocusTextFieldConsumed: () => void;
+};
+
+type EditableTimelineItemProps = {
+  item: TimelineItem;
+  marginLeft: number | undefined;
+  isOpen: boolean;
+  isInGroup: boolean;
+  isDragged: boolean;
+  heldBreakHeight: number | undefined;
+  busy: boolean;
+  horizontalSeparatorSize: number;
+  verticalSeparatorSize: number;
+  uniqueStudents: LayoutStudent[];
+  lastHighlightColor: string | undefined;
+  autoFocusTrigger: boolean;
+  autoFocusText: boolean;
+  actions: TimelineItemActions;
+};
+
+type TimelineDragOverlayProps = {
+  drag: ActiveDrag;
+  items: TimelineItem[];
+  overlayRef: RefObject<HTMLDivElement | null>;
+  horizontalSeparatorSize: number;
+};
 
 function TargetTile({ student }: { student: LayoutStudent }) {
   return (
     <div
       className={cn(
         "relative min-h-0 min-w-0 overflow-hidden border border-white/80",
-        {
-          "bg-type-red": student.attackType === "Explosion",
-          "bg-type-yellow": student.attackType === "Pierce",
-          "bg-type-blue": student.attackType === "Mystic",
-          "bg-type-purple": student.attackType === "Sonic",
-          "bg-type-green": student.attackType === "Chemical",
-        },
+        ATTACK_TYPE_COLORS[student.attackType],
       )}
     >
       <img
@@ -194,26 +286,31 @@ function TargetBox({ targets }: { targets: LayoutStudent[] }) {
   );
 }
 
-type SortablePreviewItemProps = {
-  id: string;
-  children: React.ReactNode;
-  isSelected: boolean;
-  onSelect: (event?: React.MouseEvent) => void;
-  onOpenChange: (open: boolean) => void;
-  popoverContent: React.ReactNode;
-  className?: string;
-  style?: React.CSSProperties;
-  /** Vertical separator in editor: narrow VS handle; gap row is a following sibling */
-  editorVerticalSeparator?: {
-    handleWidthPx: number;
-    gapHeightPx: number;
-    hideDragHandle: boolean;
-  };
-};
+// Up to four targets fit in the box under the card; the rest go in a second box beside it.
+function groupTargets(targets: LayoutStudent[]) {
+  if (targets.length > 4) {
+    return [
+      targets.slice(0, 4),
+      targets.slice(4),
+    ];
+  }
 
-type SeparatorHandleProps = React.ComponentProps<"div"> & {
-  size?: SeparatorItem["size"];
-};
+  if (targets.length > 0) {
+    return [
+      targets,
+    ];
+  }
+
+  return [];
+}
+
+function TargetGroup({ targets }: { targets: LayoutStudent[] }) {
+  if (targets.length === 1) {
+    return <StudentCard isSkillCard noDisplayRole student={targets[0]} />;
+  }
+
+  return <TargetBox targets={targets} />;
+}
 
 function useHorizontalOverflow(el: HTMLDivElement | null) {
   const [overflow, setOverflow] = useState({
@@ -226,9 +323,13 @@ function useHorizontalOverflow(el: HTMLDivElement | null) {
       return;
     }
 
-    const update = () => {
-      const left = el.scrollLeft > 1;
-      const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+    const element = el;
+
+    function update() {
+      const left = element.scrollLeft > 1;
+
+      const right =
+        element.scrollLeft + element.clientWidth < element.scrollWidth - 1;
 
       setOverflow((prev) =>
         prev.left === left && prev.right === right
@@ -238,7 +339,7 @@ function useHorizontalOverflow(el: HTMLDivElement | null) {
               right,
             },
       );
-    };
+    }
 
     update();
 
@@ -264,17 +365,14 @@ function useHorizontalOverflow(el: HTMLDivElement | null) {
   return overflow;
 }
 
-const PREVIEW_ZOOM_CLASS = "max-md:[zoom:0.75]";
-const MAX_PILE_CARDS = 4;
-const DRAG_LIFT_SCALE = 1.04;
-const DRAG_LIFT_MS = 120;
-
-const SELECTED_ITEM_CLASS =
-  "[filter:drop-shadow(2px_0_0_var(--color-sky-400))_drop-shadow(-2px_0_0_var(--color-sky-400))_drop-shadow(0_2px_0_var(--color-sky-400))_drop-shadow(0_-2px_0_var(--color-sky-400))_drop-shadow(0_0_6px_var(--color-sky-400))]";
-
-const SELECTED_STUDENT_ITEM_CLASS =
-  "[&_[data-selection-outline]]:[filter:drop-shadow(2px_0_0_var(--color-sky-400))_drop-shadow(-2px_0_0_var(--color-sky-400))_drop-shadow(0_2px_0_var(--color-sky-400))_drop-shadow(0_-2px_0_var(--color-sky-400))_drop-shadow(0_0_6px_var(--color-sky-400))]";
-const TIMELINE_CLIPBOARD_TYPE = "web application/x-ba-tools-timeline-items";
+function isEditingTarget(target: EventTarget | null) {
+  return (
+    target instanceof Element &&
+    !!target.closest(
+      "input, textarea, select, [contenteditable], [role=dialog], [role=menu]",
+    )
+  );
+}
 
 function SeparatorHandle({
   size = 16,
@@ -311,6 +409,18 @@ function SortablePreviewItem({
       id,
     });
 
+  function handleClick(event: React.MouseEvent) {
+    event.stopPropagation();
+    onSelect(event);
+  }
+
+  function handleKeyUp(event: React.KeyboardEvent) {
+    if (event.key === "Enter") {
+      event.stopPropagation();
+      onSelect();
+    }
+  }
+
   if (editorVerticalSeparator) {
     const { handleWidthPx, gapHeightPx, hideDragHandle } =
       editorVerticalSeparator;
@@ -330,16 +440,8 @@ function SortablePreviewItem({
                 minWidth: "100%",
               }}
               className={cn("flex shrink-0 flex-col", className)}
-              onClick={(e) => {
-                e.stopPropagation();
-                onSelect(e);
-              }}
-              onKeyUp={(e) => {
-                if (e.key === "Enter") {
-                  e.stopPropagation();
-                  onSelect();
-                }
-              }}
+              onClick={handleClick}
+              onKeyUp={handleKeyUp}
             >
               <div
                 className="w-full shrink-0"
@@ -350,6 +452,7 @@ function SortablePreviewItem({
               />
             </div>
           </PopoverAnchor>
+
           {popoverContent}
         </Popover>
       );
@@ -369,16 +472,8 @@ function SortablePreviewItem({
               className,
             )}
             onContextMenu={preventTouchContextMenu}
-            onClick={(e) => {
-              e.stopPropagation();
-              onSelect(e);
-            }}
-            onKeyUp={(e) => {
-              if (e.key === "Enter") {
-                e.stopPropagation();
-                onSelect();
-              }
-            }}
+            onClick={handleClick}
+            onKeyUp={handleKeyUp}
           >
             <SeparatorHandle
               ref={setActivatorNodeRef}
@@ -392,6 +487,7 @@ function SortablePreviewItem({
             </SeparatorHandle>
           </div>
         </PopoverAnchor>
+
         {popoverContent}
       </Popover>
     );
@@ -409,44 +505,17 @@ function SortablePreviewItem({
           {...attributes}
           {...listeners}
           onContextMenu={preventTouchContextMenu}
-          onClick={(e) => {
-            e.stopPropagation();
-            onSelect(e);
-          }}
-          onKeyUp={(e) => {
-            if (e.key === "Enter") {
-              e.stopPropagation();
-              onSelect();
-            }
-          }}
+          onClick={handleClick}
+          onKeyUp={handleKeyUp}
         >
           {children}
         </div>
       </PopoverAnchor>
+
       {popoverContent}
     </Popover>
   );
 }
-
-const NO_STUDENTS: LayoutStudent[] = [];
-
-const DND_MEASURING = {
-  draggable: {
-    measure: () => ({
-      top: 0,
-      left: 0,
-      right: 0,
-      bottom: 0,
-      width: 0,
-      height: 0,
-    }),
-  },
-};
-
-const TEXT_ITEM_STYLE: React.CSSProperties = {
-  textShadow:
-    "-1px -1px 0 rgba(0, 0, 0, 0.5), 1px -1px 0 rgba(0, 0, 0, 0.5), -1px 1px 0 rgba(0, 0, 0, 0.5), 1px 1px 0 rgba(0, 0, 0, 0.5)",
-};
 
 function getItemMarginLeft(
   item: TimelineItem,
@@ -479,7 +548,7 @@ function getItemStyle(
   }
 
   if (item.type === "text") {
-    return TEXT_ITEM_STYLE;
+    return TEXT_OUTLINE_STYLE;
   }
 
   if (item.orientation === "vertical" && editable) {
@@ -532,13 +601,6 @@ function HighlightGlow({ color }: { color: string }) {
   );
 }
 
-type TimelineItemContentProps = {
-  item: TimelineItem;
-  busy: boolean;
-  editable: boolean;
-  horizontalSeparatorSize: number;
-};
-
 /** The card art: the expensive part, so it only renders when its item changes. */
 const TimelineItemContent = memo(function TimelineItemContent({
   item,
@@ -552,31 +614,9 @@ const TimelineItemContent = memo(function TimelineItemContent({
       ...(item.extraTargets ?? []),
     ].filter((target): target is LayoutStudent => !!target);
 
-    const targetGroups =
-      targets.length > 4
-        ? [
-            targets.slice(0, 4),
-            targets.slice(4),
-          ]
-        : targets.length > 0
-          ? [
-              targets,
-            ]
-          : [];
-
+    const targetGroups = groupTargets(targets);
     const hasCompactTargetBox = targetGroups.some((group) => group.length > 1);
 
-    const renderTargetGroup = (group: LayoutStudent[], index: number) =>
-      group.length === 1 ? (
-        <StudentCard
-          key={`target-group-${index}`}
-          isSkillCard
-          noDisplayRole
-          student={group[0]}
-        />
-      ) : (
-        <TargetBox key={`target-group-${index}`} targets={group} />
-      );
     return (
       <>
         <div className="relative">
@@ -592,14 +632,14 @@ const TimelineItemContent = memo(function TimelineItemContent({
                   })}
                 >
                   <div className="scale-75">
-                    {renderTargetGroup(targetGroups[0], 0)}
+                    <TargetGroup targets={targetGroups[0]} />
                   </div>
                 </div>
 
                 {targetGroups[1] && (
                   <div className="absolute left-full top-1/2 -translate-y-[32px]">
                     <div className="origin-top-left scale-75">
-                      {renderTargetGroup(targetGroups[1], 1)}
+                      <TargetGroup targets={targetGroups[1]} />
                     </div>
                   </div>
                 )}
@@ -637,10 +677,7 @@ const TimelineItemContent = memo(function TimelineItemContent({
                 "mt-12": targets.length > 0,
               },
             )}
-            style={{
-              textShadow:
-                "-1px -1px 0 rgba(0, 0, 0, 0.5), 1px -1px 0 rgba(0, 0, 0, 0.5), -1px 1px 0 rgba(0, 0, 0, 0.5), 1px 1px 0 rgba(0, 0, 0, 0.5)",
-            }}
+            style={TEXT_OUTLINE_STYLE}
           >
             {item.notes}
           </div>
@@ -649,40 +686,25 @@ const TimelineItemContent = memo(function TimelineItemContent({
     );
   }
 
-  if (item.type === "separator") {
-    if (editable) {
-      if (item.orientation === "vertical") {
-        return null;
-      }
+  if (item.type === "text") {
+    return <>{item.text.trim().length > 0 ? item.text : "(No Text)"}</>;
+  }
 
-      if (busy) {
-        return null;
-      }
-
-      return (
-        <SeparatorHandle
-          size={horizontalSeparatorSize}
-          className="box-border w-full min-w-0"
-        >
-          <span className="skew-x-[11deg] select-none text-[10px]">
-            <MoveHorizontalIcon />
-          </span>
-        </SeparatorHandle>
-      );
-    }
-
+  // Separators are sized by their wrapper; only the editor draws a handle in the horizontal ones.
+  if (!editable || item.orientation === "vertical" || busy) {
     return null;
   }
 
-  if (item.type === "text" && item.text.trim().length > 0) {
-    return <>{item.text}</>;
-  }
-
-  if (item.type === "text") {
-    return <>(No Text)</>;
-  }
-
-  return null;
+  return (
+    <SeparatorHandle
+      size={horizontalSeparatorSize}
+      className="box-border w-full min-w-0"
+    >
+      <span className="skew-x-[11deg] select-none text-[10px]">
+        <MoveHorizontalIcon />
+      </span>
+    </SeparatorHandle>
+  );
 });
 
 function TimelineRowBreak({ height }: { height: number }) {
@@ -698,35 +720,6 @@ function TimelineRowBreak({ height }: { height: number }) {
     />
   );
 }
-
-type TimelineItemActions = {
-  onSelect: (itemId: string, event?: React.MouseEvent) => void;
-  onOpenChange: (open: boolean) => void;
-  setItems: React.Dispatch<SetStateAction<TimelineItem[]>>;
-  onWantsToRemove: EditableConfig["onWantsToRemove"];
-  onWantsToUpdate: EditableConfig["onWantsToUpdate"];
-  onWantsToInsertAfter: EditableConfig["onWantsToInsertAfter"];
-  onTriggerKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => void;
-  onFocusTriggerFieldConsumed: () => void;
-  onFocusTextFieldConsumed: () => void;
-};
-
-type EditableTimelineItemProps = {
-  item: TimelineItem;
-  marginLeft: number | undefined;
-  isOpen: boolean;
-  isInGroup: boolean;
-  isDragged: boolean;
-  heldBreakHeight: number | undefined;
-  busy: boolean;
-  horizontalSeparatorSize: number;
-  verticalSeparatorSize: number;
-  uniqueStudents: LayoutStudent[];
-  lastHighlightColor: string | undefined;
-  autoFocusTrigger: boolean;
-  autoFocusText: boolean;
-  actions: TimelineItemActions;
-};
 
 const EditableTimelineItem = memo(function EditableTimelineItem({
   item,
@@ -746,6 +739,10 @@ const EditableTimelineItem = memo(function EditableTimelineItem({
 }: EditableTimelineItemProps) {
   const isVerticalSeparator =
     item.type === "separator" && item.orientation === "vertical";
+
+  const rowBreakHeight =
+    (item.type === "separator" ? item.size : undefined) ??
+    verticalSeparatorSize;
 
   return (
     <>
@@ -774,9 +771,7 @@ const EditableTimelineItem = memo(function EditableTimelineItem({
           isVerticalSeparator
             ? {
                 handleWidthPx: horizontalSeparatorSize,
-                gapHeightPx:
-                  (item.type === "separator" ? item.size : undefined) ??
-                  verticalSeparatorSize,
+                gapHeightPx: rowBreakHeight,
                 hideDragHandle: busy,
               }
             : undefined
@@ -813,12 +808,7 @@ const EditableTimelineItem = memo(function EditableTimelineItem({
       {/* While dragged, a separator is an inline handle, and its row break stays
           behind until the drop, so picking one up never moves the layout. */}
       {isVerticalSeparator && !busy && !isDragged && (
-        <TimelineRowBreak
-          height={
-            (item.type === "separator" ? item.size : undefined) ??
-            verticalSeparatorSize
-          }
-        />
+        <TimelineRowBreak height={rowBreakHeight} />
       )}
 
       {heldBreakHeight !== undefined && (
@@ -855,7 +845,7 @@ function DragPreviewCard({
   return (
     <div
       className={cn(getItemClassName(item), "w-fit")}
-      style={item.type === "text" ? TEXT_ITEM_STYLE : undefined}
+      style={item.type === "text" ? TEXT_OUTLINE_STYLE : undefined}
     >
       <TimelineItemContent
         item={item}
@@ -870,13 +860,6 @@ function DragPreviewCard({
 function pileOffset(position: number) {
   return `translate(${position * 8}px, ${position * 6}px)`;
 }
-
-type TimelineDragOverlayProps = {
-  drag: ActiveDrag;
-  items: TimelineItem[];
-  overlayRef: RefObject<HTMLDivElement | null>;
-  horizontalSeparatorSize: number;
-};
 
 function TimelineDragOverlay({
   drag,
@@ -928,6 +911,7 @@ function TimelineDragOverlay({
   }, []);
 
   const lead = items.find((item) => item.id === drag.activeId);
+
   if (!lead) {
     return null;
   }
@@ -998,6 +982,12 @@ export function TimelinePreview({
   const { students: allStudents } = useStudents();
 
   const [isCoarsePointer, setIsCoarsePointer] = useState(false);
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+
+  const zoomRef = useRef<HTMLDivElement>(null);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const previousItemCount = useRef(items.length);
+  const previousLastItemId = useRef(items.at(-1)?.id);
 
   useEffect(() => {
     setIsCoarsePointer(window.matchMedia("(pointer: coarse)").matches);
@@ -1009,6 +999,7 @@ export function TimelinePreview({
       items,
     ],
   );
+
   const {
     groupIds,
     setGroup,
@@ -1018,19 +1009,16 @@ export function TimelinePreview({
     marquee,
   } = useTimelineSelection(itemIds);
 
-  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
-  const zoomRef = useRef<HTMLDivElement>(null);
-  const rowRef = useRef<HTMLDivElement>(null);
   const overflow = useHorizontalOverflow(scroller);
 
-  const previousItemCount = useRef(items.length);
-  const previousLastItemId = useRef(items.at(-1)?.id);
   const lastItemId = items.at(-1)?.id;
 
+  // The row scrolls sideways on small screens: bring a newly added item into view.
   useEffect(() => {
     const added =
       items.length === previousItemCount.current + 1 &&
       lastItemId !== previousLastItemId.current;
+
     previousItemCount.current = items.length;
     previousLastItemId.current = lastItemId;
 
@@ -1104,11 +1092,14 @@ export function TimelinePreview({
     ],
   );
 
+  // The actions object never changes, so the memoized items don't re-render
+  // when the config does; it reads the latest config through this ref.
   const latestRef = useRef({
     editableConfig,
     clearGroup,
     handleModifierClick,
   });
+
   latestRef.current = {
     editableConfig,
     clearGroup,
@@ -1128,6 +1119,7 @@ export function TimelinePreview({
         }
 
         latest.clearGroup();
+
         config?.onItemSelected(
           config.selectedItemId === itemId ? null : itemId,
         );
@@ -1249,15 +1241,6 @@ export function TimelinePreview({
 
     const config = editableConfig;
 
-    function isEditing(target: EventTarget | null) {
-      return (
-        target instanceof Element &&
-        !!target.closest(
-          "input, textarea, select, [contenteditable], [role=dialog], [role=menu]",
-        )
-      );
-    }
-
     function onKeyDown(event: KeyboardEvent) {
       if (isDragging) {
         return;
@@ -1275,7 +1258,7 @@ export function TimelinePreview({
         return;
       }
 
-      if (isEditing(target)) {
+      if (isEditingTarget(target)) {
         return;
       }
 
@@ -1309,11 +1292,12 @@ export function TimelinePreview({
     }
 
     function onCopy(event: ClipboardEvent) {
-      if (isDragging || groupIds.size === 0 || isEditing(event.target)) {
+      if (isDragging || groupIds.size === 0 || isEditingTarget(event.target)) {
         return;
       }
 
       writeSelectionToClipboard(event);
+
       toast(
         t("tools.timeline.selection.copied", {
           count: groupIds.size,
@@ -1322,7 +1306,7 @@ export function TimelinePreview({
     }
 
     function onCut(event: ClipboardEvent) {
-      if (isDragging || groupIds.size === 0 || isEditing(event.target)) {
+      if (isDragging || groupIds.size === 0 || isEditingTarget(event.target)) {
         return;
       }
 
@@ -1331,11 +1315,12 @@ export function TimelinePreview({
     }
 
     function onPaste(event: ClipboardEvent) {
-      if (isDragging || isEditing(event.target)) {
+      if (isDragging || isEditingTarget(event.target)) {
         return;
       }
 
       const raw = event.clipboardData?.getData(TIMELINE_CLIPBOARD_TYPE);
+
       if (!raw) {
         return;
       }
@@ -1345,10 +1330,12 @@ export function TimelinePreview({
       try {
         const pasted = deserializeTimelineItems(JSON.parse(raw), allStudents);
         config.onItemSelected(null);
+
         config.setItems((current) => [
           ...current,
           ...pasted,
         ]);
+
         setGroup(pasted.map((item) => item.id));
       } catch (error) {
         console.error(error);
@@ -1370,29 +1357,27 @@ export function TimelinePreview({
     };
   });
 
-  const handleItemClicked = useCallback(
-    (item: TimelineItem) => {
-      return () => {
-        onItemClicked?.(item);
-      };
-    },
-    [
-      onItemClicked,
-    ],
-  );
+  function handleContextMenuCapture(event: React.MouseEvent<HTMLDivElement>) {
+    const target = event.target as Element;
 
-  const handleItemKeyUp = useCallback(
-    (item: TimelineItem) => {
-      return (event: React.KeyboardEvent) => {
-        if (event.key === "Enter") {
-          onItemClicked?.(item);
-        }
-      };
-    },
-    [
-      onItemClicked,
-    ],
-  );
+    if (!event.currentTarget.contains(target)) {
+      return;
+    }
+
+    editableConfig?.onItemSelected(null);
+
+    const anchor = target.closest<HTMLElement>(
+      "[data-timeline-preview-anchor]",
+    );
+
+    const itemId = anchor?.dataset.timelinePreviewAnchor;
+
+    if (itemId && !groupIds.has(itemId)) {
+      setGroup([
+        itemId,
+      ]);
+    }
+  }
 
   if (items.length === 0) {
     return (
@@ -1403,6 +1388,7 @@ export function TimelinePreview({
   }
 
   const draggedIds = drag && !drag.dropping ? drag.groupIds : null;
+
   const heldBreaks =
     drag && draggedIds
       ? placeHeldRowBreaks(
@@ -1461,8 +1447,12 @@ export function TimelinePreview({
           verticalSeparatorSize,
           false,
         )}
-        onClick={handleItemClicked(item)}
-        onKeyUp={handleItemKeyUp(item)}
+        onClick={() => onItemClicked?.(item)}
+        onKeyUp={(event) => {
+          if (event.key === "Enter") {
+            onItemClicked?.(item);
+          }
+        }}
       >
         <TimelineItemContent
           item={item}
@@ -1479,27 +1469,7 @@ export function TimelinePreview({
       className={cn("relative", editableConfig && "select-none")}
       onPointerDown={editableConfig ? handleContainerPointerDown : undefined}
       onContextMenuCapture={
-        editableConfig
-          ? (event) => {
-              const target = event.target as Element;
-              if (!event.currentTarget.contains(target)) {
-                return;
-              }
-
-              editableConfig.onItemSelected(null);
-
-              const anchor = target.closest<HTMLElement>(
-                "[data-timeline-preview-anchor]",
-              );
-
-              const itemId = anchor?.dataset.timelinePreviewAnchor;
-              if (itemId && !groupIds.has(itemId)) {
-                setGroup([
-                  itemId,
-                ]);
-              }
-            }
-          : undefined
+        editableConfig ? handleContextMenuCapture : undefined
       }
     >
       <div
@@ -1526,6 +1496,7 @@ export function TimelinePreview({
                 {heldBreaks?.has(null) && (
                   <TimelineRowBreak height={heldBreaks.get(null) ?? 0} />
                 )}
+
                 {itemElements}
               </div>
             </div>
@@ -1536,6 +1507,7 @@ export function TimelinePreview({
       {overflow.left && (
         <div className="pointer-events-none absolute inset-y-0 left-0 w-8 bg-linear-to-r from-background to-transparent" />
       )}
+
       {overflow.right && (
         <div className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-linear-to-l from-background to-transparent" />
       )}

@@ -16,23 +16,26 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { EditableRoadmapItem } from "@/lib/roadmap/types";
 
-export function ShiftDialog({
-  item,
-  onShift,
-  onClose,
-}: {
+const DEFAULT_SHIFT_DAYS = "7";
+
+type ShiftDialogProps = {
   item: EditableRoadmapItem | null;
   onShift: (item: EditableRoadmapItem, days: number) => void;
   onClose: () => void;
-}) {
+};
+
+export function ShiftDialog({ item, onShift, onClose }: ShiftDialogProps) {
   const t = useTranslations();
+
   const labels = useRoadmapLabels();
+
   const id = useId();
-  const [days, setDays] = useState("7");
+
+  const [days, setDays] = useState(DEFAULT_SHIFT_DAYS);
 
   useEffect(() => {
     if (item) {
-      setDays("7");
+      setDays(DEFAULT_SHIFT_DAYS);
     }
   }, [
     item,
@@ -52,6 +55,7 @@ export function ShiftDialog({
           className="flex flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault();
+
             if (valid) {
               onShift(item, value);
               onClose();

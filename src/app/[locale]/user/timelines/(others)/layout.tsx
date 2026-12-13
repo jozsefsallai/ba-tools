@@ -9,6 +9,7 @@ export default async function MyTimelinesOthersLayout({
   children,
 }: PropsWithChildren) {
   await auth.protect();
+
   const t = await getTranslations();
 
   return (
@@ -17,6 +18,7 @@ export default async function MyTimelinesOthersLayout({
         <Button variant="ghost" asChild>
           <Link href="/user/timelines">
             <ChevronLeft />
+
             {t("common.backTo", {
               destination: t("tools.myTimelines.title"),
             })}

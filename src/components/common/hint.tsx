@@ -16,6 +16,7 @@ export function Hint({ label, children }: HintProps) {
       <TooltipTrigger asChild className="cursor-help">
         {children}
       </TooltipTrigger>
+
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
   );

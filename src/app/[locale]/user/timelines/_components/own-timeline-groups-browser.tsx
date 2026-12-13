@@ -20,15 +20,22 @@ import { getRaidArt } from "@/lib/roadmap/raid-images";
 import { buildStudentIconUrlFromId } from "@/lib/url";
 import { api } from "~convex/api";
 
+const SEARCH_DEBOUNCE_MS = 200;
+const PAGE_SIZE = 20;
+
 type GroupCardData = FunctionReturnType<
   typeof api.timelineGroup.searchOwn
 >[number];
 
 export function OwnTimelineGroupsBrowser() {
   const t = useTranslations();
+
   const [search, setSearch] = useState("");
+
   const [filters, setFilters] = useRaidFilterParams();
-  const debouncedSearch = useDebounce(search, 200);
+
+  const debouncedSearch = useDebounce(search, SEARCH_DEBOUNCE_MS);
+
   const isSearching =
     debouncedSearch.trim().length > 0 || hasRaidFilters(filters);
 
@@ -40,7 +47,7 @@ export function OwnTimelineGroupsBrowser() {
     api.timelineGroup.listOwnCards,
     isSearching ? "skip" : {},
     {
-      initialNumItems: 20,
+      initialNumItems: PAGE_SIZE,
     },
   );
 
@@ -109,6 +116,7 @@ function AllTimelinesCard() {
           <h2 className="text-lg font-bold">
             {t("tools.myTimelines.allTimelines")}
           </h2>
+
           <p className="text-sm text-muted-foreground">
             {t("tools.myTimelines.allTimelinesGroupDescription")}
           </p>
@@ -159,6 +167,7 @@ function GroupCard({ group }: { group: GroupCardData }) {
         {raid && (
           <div className="relative flex flex-wrap items-center gap-x-2 gap-y-1">
             <RaidChips raid={raid} />
+
             {boss && !group.name.includes(boss) && (
               <span className="text-xs font-medium">{boss}</span>
             )}

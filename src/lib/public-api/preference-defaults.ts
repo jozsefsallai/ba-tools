@@ -1,6 +1,12 @@
 import type { UserPreferences } from "@/lib/user-preferences";
 import { defaultUserPreferences } from "@/lib/user-preferences";
 
+const SLOT_GROUPS = [
+  "strikers",
+  "specials",
+  "tcs",
+] as const;
+
 type Slot = {
   studentId?: string;
   level?: number;
@@ -15,12 +21,6 @@ type Row = Record<string, unknown> & {
 type FormationLike = Row & {
   rows?: Row[];
 };
-
-const SLOT_GROUPS = [
-  "strikers",
-  "specials",
-  "tcs",
-] as const;
 
 type StoredPreferences = {
   [K in keyof UserPreferences]?: Partial<UserPreferences[K]>;
@@ -108,7 +108,7 @@ export function withDefaultLevels<T extends FormationLike>(
 
   const known = studentIdsIn(current);
 
-  const fillRow = <R extends Row>(row: R): R => {
+  function fillRow<R extends Row>(row: R): R {
     const filled: Row = {
       ...row,
     };
@@ -129,7 +129,7 @@ export function withDefaultLevels<T extends FormationLike>(
     }
 
     return filled as R;
-  };
+  }
 
   return {
     ...fillRow(formation),

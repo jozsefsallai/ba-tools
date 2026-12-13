@@ -43,6 +43,17 @@ type SearchRecord = {
   metadata: StoryRecordMetadata;
 };
 
+type ScoredRecord = {
+  record: SearchRecord;
+  score: number;
+};
+
+type Passage = {
+  metadata: StoryRecordMetadata;
+  text: string;
+  score: number;
+};
+
 function toRecords(
   results: {
     id: string | number;
@@ -64,13 +75,7 @@ function toRecords(
 }
 
 function fuseRanks(rankings: SearchRecord[][]) {
-  const scored = new Map<
-    string,
-    {
-      record: SearchRecord;
-      score: number;
-    }
-  >();
+  const scored = new Map<string, ScoredRecord>();
 
   for (const ranking of rankings) {
     ranking.forEach((record, rank) => {
@@ -133,17 +138,42 @@ function neighbourIds(record: SearchRecord) {
   return ids;
 }
 
-type Passage = {
-  metadata: StoryRecordMetadata;
-  text: string;
-  score: number;
-};
+// Splits chunks sorted by index into runs of consecutive chunks.
+function splitIntoRuns(records: SearchRecord[]) {
+  const runs: SearchRecord[][] = [];
+
+  for (const record of records) {
+    const run = runs.at(-1);
+    const previous = run?.at(-1);
+
+    if (
+      run &&
+      previous &&
+      record.metadata.chunkIndex === previous.metadata.chunkIndex + 1
+    ) {
+      run.push(record);
+    } else {
+      runs.push([
+        record,
+      ]);
+    }
+  }
+
+  return runs;
+}
+
+function toPassage(run: SearchRecord[], scores: Map<string, number>): Passage {
+  const { label } = splitRecord(run[0].data);
+
+  return {
+    metadata: run[0].metadata,
+    text: `${label}\n${joinBodies(run.map((record) => splitRecord(record.data).body))}`,
+    score: Math.max(...run.map((record) => scores.get(record.id) ?? 0)),
+  };
+}
 
 function buildPassages(
-  hits: {
-    record: SearchRecord;
-    score: number;
-  }[],
+  hits: ScoredRecord[],
   neighbours: SearchRecord[],
 ): Passage[] {
   const scores = new Map(
@@ -167,50 +197,18 @@ function buildPassages(
 
   for (const record of records.values()) {
     const list = byEpisode.get(record.metadata.episodeId) ?? [];
+
     list.push(record);
     byEpisode.set(record.metadata.episodeId, list);
   }
 
-  const passages: Passage[] = [];
-
-  for (const list of byEpisode.values()) {
+  return [
+    ...byEpisode.values(),
+  ].flatMap((list) => {
     list.sort((a, b) => a.metadata.chunkIndex - b.metadata.chunkIndex);
 
-    let run: SearchRecord[] = [];
-
-    const flush = () => {
-      if (run.length === 0) {
-        return;
-      }
-
-      const label = splitRecord(run[0].data).label;
-
-      passages.push({
-        metadata: run[0].metadata,
-        text: `${label}\n${joinBodies(run.map((r) => splitRecord(r.data).body))}`,
-        score: Math.max(...run.map((r) => scores.get(r.id) ?? 0)),
-      });
-
-      run = [];
-    };
-
-    for (const record of list) {
-      const previous = run.at(-1);
-
-      if (
-        previous &&
-        record.metadata.chunkIndex !== previous.metadata.chunkIndex + 1
-      ) {
-        flush();
-      }
-
-      run.push(record);
-    }
-
-    flush();
-  }
-
-  return passages;
+    return splitIntoRuns(list).map((run) => toPassage(run, scores));
+  });
 }
 
 function selectPassages(passages: Passage[]) {
@@ -246,14 +244,15 @@ async function search(queries: string[], now: number): Promise<LoreContext> {
   const index = getStoryIndex();
   const released = `openAt <= ${now}`;
 
-  const run = (data: string, topK: number, kinds: string) =>
-    index.query<StoryRecordMetadata>({
+  function run(data: string, topK: number, kinds: string) {
+    return index.query<StoryRecordMetadata>({
       data,
       topK,
       includeData: true,
       includeMetadata: true,
       filter: `kind IN (${kinds}) AND ${released}`,
     });
+  }
 
   const limited = queries.slice(0, MAX_QUERIES);
 
@@ -273,6 +272,7 @@ async function search(queries: string[], now: number): Promise<LoreContext> {
   const summaries = fuseRanks(summaryRankings).slice(0, MAX_SUMMARIES);
 
   const known = new Set(scenes.map((scene) => scene.record.id));
+
   const wanted = [
     ...new Set(
       scenes

@@ -3,6 +3,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import {
   GAME_SERVER_KEYS,
   getLocalizedStudentNames,
+  hasBondGearOn,
   TERRAINS,
 } from "@/app/[locale]/students/_lib/student-display";
 import {
@@ -26,6 +27,33 @@ import {
 } from "@/lib/terrain";
 import { cn } from "@/lib/utils";
 
+const FIELD_BOX_CLASS = "bg-background rounded-lg border px-3 py-2";
+
+const GIFT_RARITY_ORDER = {
+  SSR: 0,
+  SR: 1,
+  R: 2,
+  N: 3,
+} as const;
+
+const GIFT_PREFERENCES = [
+  {
+    key: "adored",
+    icon: giftAdoredImage,
+    field: "giftsAdored",
+  },
+  {
+    key: "loved",
+    icon: giftLovedImage,
+    field: "giftsLoved",
+  },
+  {
+    key: "liked",
+    icon: giftLikedImage,
+    field: "giftsLiked",
+  },
+] as const;
+
 type SectionProps = {
   student: StudentDetail;
 };
@@ -34,8 +62,6 @@ type Field = [
   label: string,
   value: string | null | undefined,
 ];
-
-const FIELD_BOX_CLASS = "bg-background rounded-lg border px-3 py-2";
 
 function FieldList({ fields }: { fields: Field[] }) {
   return fields
@@ -50,9 +76,10 @@ function FieldList({ fields }: { fields: Field[] }) {
 export async function StudentProfileSection({ student }: SectionProps) {
   const t = await getTranslations();
   const locale = await getLocale();
-  const names = getLocalizedStudentNames(student, locale);
 
+  const names = getLocalizedStudentNames(student, locale);
   const fullName = `${names.lastName} ${names.firstName}`.trim();
+
   const fullNameJP =
     locale === "ja"
       ? null
@@ -112,6 +139,7 @@ export async function StudentProfileSection({ student }: SectionProps) {
               className={FIELD_BOX_CLASS}
             >
               {fullName}
+
               {fullNameJP && (
                 <span className="text-muted-foreground block text-xs">
                   {fullNameJP}
@@ -139,12 +167,6 @@ export async function StudentProfileSection({ student }: SectionProps) {
     </DetailSection>
   );
 }
-
-const BOND_GEAR_FIELDS = {
-  jp: "hasBondGearJP",
-  global: "hasBondGearGlobal",
-  cn: "hasBondGearCN",
-} as const;
 
 export async function StudentCombatSection({ student }: SectionProps) {
   const t = await getTranslations();
@@ -199,19 +221,23 @@ export async function StudentCombatSection({ student }: SectionProps) {
 
           <DetailField label={t("tools.students.detail.fields.bondGear")}>
             <div className="flex flex-wrap gap-1">
-              {GAME_SERVER_KEYS.map((server) => (
-                <span
-                  key={server}
-                  className={cn("rounded border px-1.5 py-0.5 text-xs", {
-                    "border-sky-400 bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300":
-                      student[BOND_GEAR_FIELDS[server]],
-                    "text-muted-foreground border-dashed line-through":
-                      !student[BOND_GEAR_FIELDS[server]],
-                  })}
-                >
-                  {t(`tools.students.servers.${server}`)}
-                </span>
-              ))}
+              {GAME_SERVER_KEYS.map((server) => {
+                const hasBondGear = hasBondGearOn(student, server);
+
+                return (
+                  <span
+                    key={server}
+                    className={cn("rounded border px-1.5 py-0.5 text-xs", {
+                      "border-sky-400 bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300":
+                        hasBondGear,
+                      "text-muted-foreground border-dashed line-through":
+                        !hasBondGear,
+                    })}
+                  >
+                    {t(`tools.students.servers.${server}`)}
+                  </span>
+                );
+              })}
             </div>
           </DetailField>
         </dl>
@@ -332,6 +358,7 @@ export async function StudentStatsSection({ student }: SectionProps) {
               <dt className="text-muted-foreground truncate text-xs">
                 {t(`tools.students.detail.stats.${key}`)}
               </dt>
+
               <dd className="font-semibold tabular-nums">
                 {typeof value === "number" ? numberFormat.format(value) : value}
               </dd>
@@ -342,31 +369,6 @@ export async function StudentStatsSection({ student }: SectionProps) {
     </DetailSection>
   );
 }
-
-const GIFT_RARITY_ORDER = {
-  SSR: 0,
-  SR: 1,
-  R: 2,
-  N: 3,
-} as const;
-
-const GIFT_PREFERENCES = [
-  {
-    key: "adored",
-    icon: giftAdoredImage,
-    field: "giftsAdored",
-  },
-  {
-    key: "loved",
-    icon: giftLovedImage,
-    field: "giftsLoved",
-  },
-  {
-    key: "liked",
-    icon: giftLikedImage,
-    field: "giftsLiked",
-  },
-] as const;
 
 function sortGifts(gifts: StudentDetailGift[]) {
   return gifts
@@ -407,6 +409,7 @@ export async function StudentGiftsSection({ student }: SectionProps) {
                   aria-hidden
                   className="size-5"
                 />
+
                 {t(`tools.students.detail.gifts.${group.key}`)}
               </h3>
 

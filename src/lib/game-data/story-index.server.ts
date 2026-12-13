@@ -6,13 +6,6 @@ const UPSERT_BATCH_SIZE = 200;
 const DELETE_BATCH_SIZE = 500;
 const RANGE_PAGE_SIZE = 1000;
 
-export function getStoryIndex() {
-  return new Index<StoryRecordMetadata>({
-    url: process.env.UPSTASH_VECTOR_REST_URL,
-    token: process.env.UPSTASH_VECTOR_REST_TOKEN,
-  }).namespace(process.env.STORY_INDEX_NAMESPACE ?? DEFAULT_NAMESPACE);
-}
-
 export type SyncStoryIndexResult = {
   total: number;
   upserted: number;
@@ -25,6 +18,13 @@ export type SyncStoryIndexOptions = {
   storyTypes?: StoryRecordMetadata["type"][];
   onProgress?: (message: string) => void;
 };
+
+export function getStoryIndex() {
+  return new Index<StoryRecordMetadata>({
+    url: process.env.UPSTASH_VECTOR_REST_URL,
+    token: process.env.UPSTASH_VECTOR_REST_TOKEN,
+  }).namespace(process.env.STORY_INDEX_NAMESPACE ?? DEFAULT_NAMESPACE);
+}
 
 async function readExistingHashes(index: ReturnType<typeof getStoryIndex>) {
   const existing = new Map<string, StoryRecordMetadata>();

@@ -11,6 +11,7 @@ export async function generateMetadata() {
 
 export default async function InventoryScannerPage() {
   const t = await getTranslations();
+
   const [items, giftIds] = await Promise.all([
     getScanItems(),
     getBondGiftIds(),
@@ -22,6 +23,7 @@ export default async function InventoryScannerPage() {
         <h1 className="text-xl font-bold">
           {t("tools.inventoryScanner.title")}
         </h1>
+
         <p className="text-muted-foreground max-w-prose text-sm">
           {t("tools.inventoryScanner.description")}
         </p>

@@ -7,12 +7,11 @@ import {
   DEFENSE_TYPE_COLOR_DOC,
 } from "@/lib/combat-colors";
 import { db } from "@/lib/db";
+import { clamp } from "@/lib/math";
 
-/**
- * Tool results reuse the API's resources, whose enums are internal names
- * (`Unarmed`, `Main`, `Outdoor`). These helpers add the in-game wording next
- * to them, so models answer with the names players know.
- */
+// Tool results reuse the API's resources, whose enums are internal names
+// (`Unarmed`, `Main`, `Outdoor`). These helpers add the in-game wording next
+// to them, so models answer with the names players know.
 
 const ENUM_SECTIONS = {
   school: "school",
@@ -28,7 +27,10 @@ const ENUM_SECTIONS = {
   terrains: "terrain",
 } as const;
 
-export type EnumSection = (typeof ENUM_SECTIONS)[keyof typeof ENUM_SECTIONS];
+const ENUM_COLOR_DOCS: Partial<Record<EnumSection, string>> = {
+  attackType: ATTACK_TYPE_COLOR_DOC,
+  defenseType: DEFENSE_TYPE_COLOR_DOC,
+};
 
 const TERRAIN_GRADES = [
   "D",
@@ -45,6 +47,19 @@ const ADAPTATION_KEYS = new Set([
   "indoorBattleAdaptation",
 ]);
 
+const RAID_KEYS = new Set([
+  "raid",
+  "inferredRaid",
+]);
+
+export type EnumSection = (typeof ENUM_SECTIONS)[keyof typeof ENUM_SECTIONS];
+
+type GiftCount = {
+  id: number;
+  count: number;
+  name?: string;
+};
+
 export function enumLabels(section: EnumSection) {
   return commonEn[section] as Record<string, string>;
 }
@@ -56,14 +71,10 @@ export function describeEnumLabels(section: EnumSection) {
 }
 
 export function describeEnumInput(section: EnumSection) {
-  const colors =
-    section === "attackType"
-      ? ` ${ATTACK_TYPE_COLOR_DOC}`
-      : section === "defenseType"
-        ? ` ${DEFENSE_TYPE_COLOR_DOC}`
-        : "";
+  const description = `Internal value = in-game name: ${describeEnumLabels(section)}.`;
+  const colors = ENUM_COLOR_DOCS[section];
 
-  return `Internal value = in-game name: ${describeEnumLabels(section)}.${colors}`;
+  return colors ? `${description} ${colors}` : description;
 }
 
 function label(section: EnumSection, value: unknown) {
@@ -78,6 +89,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   }
 
   const prototype = Object.getPrototypeOf(value);
+
   return prototype === Object.prototype || prototype === null;
 }
 
@@ -94,6 +106,7 @@ function mapDeep(
   }
 
   const out: Record<string, unknown> = {};
+
   for (const [key, child] of Object.entries(value)) {
     out[key] = mapDeep(child, visit);
   }
@@ -101,10 +114,9 @@ function mapDeep(
   return visit(out);
 }
 
-const RAID_KEYS = new Set([
-  "raid",
-  "inferredRaid",
-]);
+function terrainGrade(adaptation: number) {
+  return TERRAIN_GRADES[clamp(adaptation, 0, TERRAIN_GRADES.length - 1)];
+}
 
 function raidBossLabel(type: string, boss: string) {
   const { roadmap } = staticEn;
@@ -126,6 +138,7 @@ function raidBossLabel(type: string, boss: string) {
 
 function withRaidLabels(raid: Record<string, unknown>) {
   const { type, boss } = raid;
+
   const out = {
     ...raid,
   };
@@ -156,6 +169,7 @@ export function withEnumLabels(value: unknown) {
 
       if (key in ENUM_SECTIONS) {
         const section = ENUM_SECTIONS[key as keyof typeof ENUM_SECTIONS];
+
         const mapped = Array.isArray(child)
           ? child.map((item) => label(section, item))
           : label(section, child);
@@ -166,22 +180,13 @@ export function withEnumLabels(value: unknown) {
       }
 
       if (ADAPTATION_KEYS.has(key) && typeof child === "number") {
-        out[`${key.replace("Adaptation", "")}Grade`] =
-          TERRAIN_GRADES[
-            Math.min(Math.max(child, 0), TERRAIN_GRADES.length - 1)
-          ];
+        out[`${key.replace("Adaptation", "")}Grade`] = terrainGrade(child);
       }
     }
 
     return out;
   });
 }
-
-type GiftCount = {
-  id: number;
-  count: number;
-  name?: string;
-};
 
 function isGiftCountList(value: unknown): value is GiftCount[] {
   return (

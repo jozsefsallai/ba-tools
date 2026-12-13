@@ -45,11 +45,19 @@ export function NewPVPSeasonDialog({
   children,
 }: NewPVPSeasonDialogProps) {
   const t = useTranslations();
+
+  const createMutation = useMutation(api.pvp.createSeason);
+
   const [name, setName] = useState("");
   const [gameServer, setGameServer] = useState<GameServer>("JP");
+
   const [seasonNumber, setSeasonNumber] = useState<number>(
     LATEST_PVP_SEASON_BY_SERVER.JP,
   );
+
+  const [requestInProgress, setRequestInProgress] = useState(false);
+
+  const closeRef = useRef<HTMLButtonElement>(null);
 
   function handleGameServerChange(server: GameServer) {
     const previousLatest = LATEST_PVP_SEASON_BY_SERVER[gameServer];
@@ -58,14 +66,9 @@ export function NewPVPSeasonDialog({
     setSeasonNumber((current) =>
       current === previousLatest || current > latest ? latest : current,
     );
+
     setGameServer(server);
   }
-
-  const [requestInProgress, setRequestInProgress] = useState(false);
-
-  const closeRef = useRef<HTMLButtonElement>(null);
-
-  const createMutation = useMutation(api.pvp.createSeason);
 
   async function handleCreate() {
     if (requestInProgress) {
@@ -80,11 +83,13 @@ export function NewPVPSeasonDialog({
         gameServer,
         seasonNumber: seasonNumber as (typeof PVP_SEASONS)[number],
       });
+
       track("pvp_season_saved", {
         is_new: true,
         game_server: gameServer,
         season_number: seasonNumber,
       });
+
       await onCreate?.(seasonId);
       closeRef.current?.click();
     } catch (err) {
@@ -102,6 +107,7 @@ export function NewPVPSeasonDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("tools.pvp.newSeason.title")}</DialogTitle>
+
           <DialogDescription>
             {t("tools.pvp.newSeason.description")}
           </DialogDescription>
@@ -112,6 +118,7 @@ export function NewPVPSeasonDialog({
             <Label htmlFor="pvp-season-name" className="w-32 shrink-0">
               {t("tools.pvp.newSeason.seasonName")}
             </Label>
+
             <Input
               id="pvp-season-name"
               value={name}

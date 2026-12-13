@@ -48,6 +48,17 @@ export type LightboxScreenshot = {
   mileageRegion: Region | null;
 };
 
+type CardHighlightProps = {
+  card: ScannedCard;
+};
+
+type RegionHighlightProps = {
+  region: Region;
+  color: string;
+  label: string;
+  value: NumericInputValue;
+};
+
 type ScreenshotLightboxProps = {
   screenshots: LightboxScreenshot[];
   viewing: string | null;
@@ -88,7 +99,7 @@ export function ScreenshotLightbox({
   onViewingChange,
 }: ScreenshotLightboxProps) {
   const t = useTranslations();
-  const { studentMap } = useStudents();
+
   const switchId = useId();
 
   const [highlights, setHighlights] = useState(true);
@@ -196,76 +207,26 @@ export function ScreenshotLightbox({
                   fontSize: "clamp(9px, 1.15cqw, 18px)",
                 }}
               >
-                {screenshot.cards.map((card, cardIndex) => {
-                  const color = RARITY_COLORS[card.stars - 1];
-                  const student = card.studentId
-                    ? studentMap[card.studentId]
-                    : null;
+                {screenshot.cards.map((card, cardIndex) => (
+                  <CardHighlight key={cardIndex} card={card} />
+                ))}
 
-                  return (
-                    <div
-                      key={cardIndex}
-                      className="absolute"
-                      style={place(card.region)}
-                    >
-                      <div
-                        className="absolute inset-0 rounded-[0.3em]"
-                        style={{
-                          transform: CARD_SKEW,
-                          border: `max(2px, 0.2em) solid ${color}`,
-                        }}
-                      />
+                {screenshot.mileageRegion && (
+                  <RegionHighlight
+                    region={screenshot.mileageRegion}
+                    color={MILEAGE_COLOR}
+                    label={t("tools.recruitment.import.mileage")}
+                    value={screenshot.mileage}
+                  />
+                )}
 
-                      <Tag className="bottom-full left-[62%] mb-[0.3em] -translate-x-1/2">
-                        <span
-                          style={{
-                            color: card.stars > 1 ? color : undefined,
-                          }}
-                        >
-                          {card.stars}★
-                        </span>
-
-                        {card.pickup &&
-                          ` ${t("tools.recruitment.import.pickup")}`}
-
-                        {student && ` · ${student.name}`}
-                      </Tag>
-                    </div>
-                  );
-                })}
-
-                {(
-                  [
-                    [
-                      screenshot.mileageRegion,
-                      MILEAGE_COLOR,
-                      t("tools.recruitment.import.mileage"),
-                      screenshot.mileage,
-                    ],
-                    [
-                      screenshot.chargeRegion,
-                      poolColors(screenshot.kind ?? "permanent").accent,
-                      t("tools.recruitment.import.charge"),
-                      screenshot.charge,
-                    ],
-                  ] as const
-                ).map(
-                  ([region, color, label, value]) =>
-                    region && (
-                      <div
-                        key={label}
-                        className="absolute rounded-[0.3em]"
-                        style={{
-                          ...place(region),
-                          outline: `max(2px, 0.2em) solid ${color}`,
-                          outlineOffset: "0.2em",
-                        }}
-                      >
-                        <Tag className="top-1/2 right-full mr-[0.7em] -translate-y-1/2">
-                          {label} {value === "" ? "?" : value}
-                        </Tag>
-                      </div>
-                    ),
+                {screenshot.chargeRegion && (
+                  <RegionHighlight
+                    region={screenshot.chargeRegion}
+                    color={poolColors(screenshot.kind ?? "permanent").accent}
+                    label={t("tools.recruitment.import.charge")}
+                    value={screenshot.charge}
+                  />
                 )}
               </div>
             )}
@@ -273,5 +234,62 @@ export function ScreenshotLightbox({
         </DialogContent>
       )}
     </Dialog>
+  );
+}
+
+function CardHighlight({ card }: CardHighlightProps) {
+  const t = useTranslations();
+
+  const { studentMap } = useStudents();
+
+  const color = RARITY_COLORS[card.stars - 1];
+  const student = card.studentId ? studentMap[card.studentId] : null;
+
+  return (
+    <div className="absolute" style={place(card.region)}>
+      <div
+        className="absolute inset-0 rounded-[0.3em]"
+        style={{
+          transform: CARD_SKEW,
+          border: `max(2px, 0.2em) solid ${color}`,
+        }}
+      />
+
+      <Tag className="bottom-full left-[62%] mb-[0.3em] -translate-x-1/2">
+        <span
+          style={{
+            color: card.stars > 1 ? color : undefined,
+          }}
+        >
+          {card.stars}★
+        </span>
+
+        {card.pickup && ` ${t("tools.recruitment.import.pickup")}`}
+
+        {student && ` · ${student.name}`}
+      </Tag>
+    </div>
+  );
+}
+
+function RegionHighlight({
+  region,
+  color,
+  label,
+  value,
+}: RegionHighlightProps) {
+  return (
+    <div
+      className="absolute rounded-[0.3em]"
+      style={{
+        ...place(region),
+        outline: `max(2px, 0.2em) solid ${color}`,
+        outlineOffset: "0.2em",
+      }}
+    >
+      <Tag className="top-1/2 right-full mr-[0.7em] -translate-y-1/2">
+        {label} {value === "" ? "?" : value}
+      </Tag>
+    </div>
   );
 }

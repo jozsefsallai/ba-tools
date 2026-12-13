@@ -37,24 +37,24 @@ export const VARIANT_ICONS: Partial<Record<OgVariant, OgIconName>> = {
 };
 
 const icons: Record<OgIconName, string> = {
-  heart: heart,
+  heart,
   "list-ordered": listOrdered,
   "grid-2x2": grid2x2,
   "train-track": trainTrack,
-  calculator: calculator,
+  calculator,
   "clipboard-minus": clipboardMinus,
-  swords: swords,
-  users: users,
+  swords,
+  users,
   "id-card": idCard,
   "square-text": squareText,
   "rectangle-ellipsis": rectangleEllipsis,
-  dices: dices,
+  dices,
   "book-open-text": bookOpenText,
   "message-circle-heart": messageCircleHeart,
-  gem: gem,
-  cake: cake,
-  gamepad: gamepad,
-  shield: shield,
+  gem,
+  cake,
+  gamepad,
+  shield,
 };
 
 export function lucideOgIcon(name: OgIconName) {

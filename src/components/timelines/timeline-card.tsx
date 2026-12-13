@@ -21,6 +21,15 @@ export type TimelineCardEntry = Pick<
   "_id" | "name" | "items" | "formation" | "raid" | "visibility"
 >;
 
+export type TimelineCardProps = {
+  entry: TimelineCardEntry;
+  actions?: ReactNode;
+  dragHandle?: ReactNode;
+  showVisibility?: boolean;
+  ref?: Ref<HTMLElement>;
+  style?: CSSProperties;
+};
+
 export function TimelineCardPreview({ entry }: { entry: TimelineCardEntry }) {
   const { students: allStudents } = useStudents();
 
@@ -84,15 +93,6 @@ export function TimelineCardPreview({ entry }: { entry: TimelineCardEntry }) {
   );
 }
 
-export type TimelineCardProps = {
-  entry: TimelineCardEntry;
-  actions?: ReactNode;
-  dragHandle?: ReactNode;
-  showVisibility?: boolean;
-  ref?: Ref<HTMLElement>;
-  style?: CSSProperties;
-};
-
 export function TimelineCard({
   entry,
   actions,
@@ -146,6 +146,7 @@ export function TimelineCard({
               {entry.raid && (
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <RaidChips raid={entry.raid} />
+
                   {boss && entry.name && !entry.name.includes(boss) && (
                     <span className="text-xs text-muted-foreground">
                       {boss}

@@ -11,6 +11,14 @@ import {
 
 export const SITE_ORIGIN = "https://ba.joexyz.online";
 
+type SharingMetadataOptions = {
+  title: string;
+  description: string;
+  image: string;
+  locale: string;
+  alt?: string;
+};
+
 export function ogLocale(locale: string): "en" | "ja" {
   return locale === "ja" ? "ja" : "en";
 }
@@ -25,13 +33,7 @@ export function sharingMetadata({
   image,
   locale,
   alt = title,
-}: {
-  title: string;
-  description: string;
-  image: string;
-  locale: string;
-  alt?: string;
-}): Metadata {
+}: SharingMetadataOptions): Metadata {
   const url = new URL(image, SITE_ORIGIN).toString();
 
   return {
@@ -76,11 +78,9 @@ export async function getCardContent(key: OgCardKey, locale: string) {
 
   const card: OgCardDefinition = OG_CARDS[key];
 
-  const resolve = (text: OgCardDefinition["title"]) => t(text.message);
-
   return {
-    title: resolve(card.title),
-    description: resolve(card.description),
+    title: t(card.title.message),
+    description: t(card.description.message),
     variant: card.variant,
     icon: card.icon,
   };
@@ -94,10 +94,12 @@ export async function getCardMetadata(
     return getCardMetadata("home", locale);
   }
 
+  const language = ogLocale(locale);
   const card = await getCardContent(key, locale);
+
   const t = createTranslator({
-    locale: ogLocale(locale),
-    messages: await getMessagesForLocale(ogLocale(locale)),
+    locale: language,
+    messages: await getMessagesForLocale(language),
   });
 
   return sharingMetadata({
@@ -110,7 +112,7 @@ export async function getCardMetadata(
             appName: t("common.appName"),
           }),
     locale,
-    image: `/api/og/${ogLocale(locale)}/${key}?v=${OG_DESIGN_VERSION}`,
+    image: `/api/og/${language}/${key}?v=${OG_DESIGN_VERSION}`,
     alt: card.title,
   });
 }

@@ -55,7 +55,7 @@ export function registerGameDataTools(server: McpServer) {
     {
       title: "Search students",
       description:
-        "Search Blue Archive students by fuzzy name (`q`), combat filters, and what their skills do (`skillEffects`: buffs, debuffs, crowd control, healing and damage, by skill and target; get effect ids from `list_skill_effects`). With `q`, results are best match first and include `matchScore`. Each student has `iconUrl` and `portraitUrl`. Enum fields are internal names; use the `…Label` field beside each (e.g. `defenseType: Unarmed`, `defenseTypeLabel: Special`) when talking to the user.",
+        "Search Blue Archive students by fuzzy name (`q`), combat filters, and what their skills do (`skillEffects`: buffs, debuffs, crowd control, healing and damage, by skill and target; get effect ids from `list_skill_effects`). With `q`, results are best match first and include `matchScore`. Each student has `iconUrl` and `portraitUrl`. Enum fields are internal names; use the `...Label` field beside each (e.g. `defenseType: Unarmed`, `defenseTypeLabel: Special`) when talking to the user.",
       kind: "read",
       input: studentSearchInput,
     },
@@ -81,7 +81,7 @@ export function registerGameDataTools(server: McpServer) {
     {
       title: "Get student",
       description:
-        "One student's full profile: stats, terrain adaptation (`…Grade`: D to SS; street = Urban, outdoor = Field, indoor = Indoor), gift preferences (adored/loved/liked gifts), variants, and the relationship story (`bondStories`: each episode's title and the bond rank it unlocks at; `unlocksMemorialLobby` marks the episode that unlocks the memorial lobby, `unlocksBondGear` the bond gear's episode; `title` is null for episodes not on Global yet, so use `titleJP`). Use the `…Label` fields, not the internal enum names, when talking to the user.",
+        "One student's full profile: stats, terrain adaptation (`...Grade`: D to SS; street = Urban, outdoor = Field, indoor = Indoor), gift preferences (adored/loved/liked gifts), variants, and the relationship story (`bondStories`: each episode's title and the bond rank it unlocks at; `unlocksMemorialLobby` marks the episode that unlocks the memorial lobby, `unlocksBondGear` the bond gear's episode; `title` is null for episodes not on Global yet, so use `titleJP`). Use the `...Label` fields, not the internal enum names, when talking to the user.",
       kind: "read",
       input: {
         student: studentIdentifier,
@@ -190,7 +190,7 @@ export function registerGameDataTools(server: McpServer) {
     {
       title: "Get mission",
       description:
-        "A main story campaign mission: AP cost, star goals, drops (`probability` is 0 to 1), its enemies, and the routes that clear it in the fewest turns in Concentrated Command. `routes` has up to three: `fastest`, `withBox` (also picks up the Pyroxene box) and `allStars` (also fights enough battles for the S rank star). Each route lists its teams (`A`, `B`, …) with their start tile and the attack type to bring, then every turn: `start` (what map events did), `player` (each team's action in order), `enemy` (enemy phase) and `evacuations`. Directions are on the hex map as the game shows it (`upRight`, `right`, `downRight`, `downLeft`, `left`, `upLeft`). `mapImageUrl` is a picture of the map with the start tiles coloured by attack type; `url` is the mission's page with an animated guide.",
+        "A main story campaign mission: AP cost, star goals, drops (`probability` is 0 to 1), its enemies, and the routes that clear it in the fewest turns in Concentrated Command. `routes` has up to three: `fastest`, `withBox` (also picks up the Pyroxene box) and `allStars` (also fights enough battles for the S rank star). Each route lists its teams (`A`, `B`, ...) with their start tile and the attack type to bring, then every turn: `start` (what map events did), `player` (each team's action in order), `enemy` (enemy phase) and `evacuations`. Directions are on the hex map as the game shows it (`upRight`, `right`, `downRight`, `downLeft`, `left`, `upLeft`). `mapImageUrl` is a picture of the map with the start tiles coloured by attack type; `url` is the mission's page with an animated guide.",
       kind: "read",
       input: {
         mission: idInput(

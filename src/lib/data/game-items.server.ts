@@ -3,6 +3,15 @@ import "server-only";
 import { db } from "@/lib/db";
 import type { ParcelType, Prisma } from "~prisma";
 
+export type GameItemSummary = Prisma.GameItemGetPayload<{
+  select: typeof summarySelect;
+}>;
+
+type ParcelRef = {
+  parcelType: ParcelType;
+  parcelId: number;
+};
+
 const summarySelect = {
   parcelType: true,
   itemId: true,
@@ -15,15 +24,8 @@ const summarySelect = {
   tier: true,
 } as const satisfies Prisma.GameItemSelect;
 
-export type GameItemSummary = Prisma.GameItemGetPayload<{
-  select: typeof summarySelect;
-}>;
-
 export async function getGameItems(
-  parcels: {
-    parcelType: ParcelType;
-    parcelId: number;
-  }[],
+  parcels: ParcelRef[],
 ): Promise<GameItemSummary[]> {
   const ids = new Map<ParcelType, Set<number>>();
 

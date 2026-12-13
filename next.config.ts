@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import createMDX from "@next/mdx";
 import { PosthogWebpackPlugin } from "@posthog/webpack-plugin";
 import withSerwistInit from "@serwist/next";
@@ -12,6 +13,18 @@ import createNextIntlPlugin from "next-intl/plugin";
 import { deploymentCommitSha } from "@/lib/deployment";
 import { ITEM_ICON_CATALOG_FORMAT } from "@/lib/inventory-scan/catalog-format";
 import { PVP_ICON_CATALOG_FORMAT } from "@/lib/pvp/icon-catalog-format";
+
+const IMAGE_CDN_URL = process.env.NEXT_PUBLIC_IMAGE_CDN_URL;
+const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
+const UNITY_GAME_ORIGIN = "https://cdn.nimblebun.works";
+const OG_ASSET_QUERY = /[?&]og-asset(?:&|$)/;
+const CATALOG_ASSET_PATTERN = /^[a-f0-9]{16}\.bin$/;
+
+// Next starts a static generation worker per core (minus one), each holding
+// over half a gigabyte, which runs a many-core machine out of memory.
+const BUILD_WORKERS = Math.max(1, Math.min(8, availableParallelism() - 1));
+
+type CspSource = string | null | undefined | false;
 
 const withSerwist = withSerwistInit({
   swSrc: "src/sw.ts",
@@ -40,13 +53,11 @@ const withYaakdoc = createNextYaakdoc({
   configFile: "./docs/api/yaakdoc.config.json",
 });
 
-const IMAGE_CDN_URL = process.env.NEXT_PUBLIC_IMAGE_CDN_URL;
-
 if (!IMAGE_CDN_URL) {
   throw new Error("NEXT_PUBLIC_IMAGE_CDN_URL is not set");
 }
 
-const url = new URL(IMAGE_CDN_URL);
+const imageCdnUrl = new URL(IMAGE_CDN_URL);
 const isDev = process.env.NODE_ENV === "development";
 
 function originOf(value: string | undefined) {
@@ -64,6 +75,7 @@ function originOf(value: string | undefined) {
 function clerkFrontendApiOrigin() {
   const key = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
   const encoded = key?.split("_")[2];
+
   if (!encoded) {
     return null;
   }
@@ -75,14 +87,17 @@ function clerkFrontendApiOrigin() {
   return originOf(`https://${host}`);
 }
 
-const cdnOrigin = url.origin;
+const cdnOrigin = imageCdnUrl.origin;
 const convexOrigin = originOf(process.env.NEXT_PUBLIC_CONVEX_URL);
 const clerkOrigin = clerkFrontendApiOrigin();
-const turnstileOrigin = "https://challenges.cloudflare.com";
-const unityGameOrigin = "https://cdn.nimblebun.works";
 
 const posthogOrigin = originOf(
   process.env.NEXT_PUBLIC_POSTHOG_HOST ?? "https://us.i.posthog.com",
+);
+
+const posthogAssetsOrigin = posthogOrigin?.replace(
+  /^https:\/\/([a-z]+)\.i\.posthog\.com$/,
+  "https://$1-assets.i.posthog.com",
 );
 
 const posthogPersonalApiKey = process.env.POSTHOG_PERSONAL_API_KEY;
@@ -105,14 +120,7 @@ function posthogSourceMaps() {
   });
 }
 
-const posthogAssetsOrigin = posthogOrigin?.replace(
-  /^https:\/\/([a-z]+)\.i\.posthog\.com$/,
-  "https://$1-assets.i.posthog.com",
-);
-
-function csp(
-  directives: Record<string, Array<string | null | undefined | false>>,
-) {
+function csp(directives: Record<string, CspSource[]>) {
   return Object.entries(directives)
     .map(([name, sources]) =>
       [
@@ -135,8 +143,8 @@ const cspDirectives = {
     "blob:",
     cdnOrigin,
     clerkOrigin,
-    turnstileOrigin,
-    unityGameOrigin,
+    TURNSTILE_ORIGIN,
+    UNITY_GAME_ORIGIN,
     posthogAssetsOrigin,
   ],
   "style-src": [
@@ -168,7 +176,7 @@ const cspDirectives = {
     convexOrigin?.replace(/^http/, "ws"),
     clerkOrigin,
     "https://clerk-telemetry.com",
-    unityGameOrigin,
+    UNITY_GAME_ORIGIN,
     posthogOrigin,
     posthogAssetsOrigin,
     isDev && "ws:",
@@ -176,7 +184,7 @@ const cspDirectives = {
   "frame-src": [
     "https://www.youtube.com",
     "https://player.bilibili.com",
-    turnstileOrigin,
+    TURNSTILE_ORIGIN,
   ],
   "worker-src": [
     "'self'",
@@ -238,7 +246,7 @@ const nextConfig: NextConfig = {
     rules: {
       "*": {
         condition: {
-          query: /[?&]og-asset(?:&|$)/,
+          query: OG_ASSET_QUERY,
         },
         loaders: [
           "./scripts/loaders/og-asset.cjs",
@@ -255,16 +263,14 @@ const nextConfig: NextConfig = {
   },
 
   webpack(config, { dev, isServer }) {
-    const assetQuery = /[?&]og-asset(?:&|$)/;
-
     for (const rule of config.module.rules) {
       if (rule?.loader === "next-image-loader") {
-        rule.resourceQuery.not.push(assetQuery);
+        rule.resourceQuery.not.push(OG_ASSET_QUERY);
       }
     }
 
     config.module.rules.push({
-      resourceQuery: assetQuery,
+      resourceQuery: OG_ASSET_QUERY,
       type: "javascript/auto",
       use: [
         "./scripts/loaders/og-asset.cjs",
@@ -280,6 +286,7 @@ const nextConfig: NextConfig = {
     });
 
     const sourceMaps = !dev && !isServer && posthogSourceMaps();
+
     if (sourceMaps) {
       config.plugins.push(sourceMaps);
     }
@@ -288,10 +295,12 @@ const nextConfig: NextConfig = {
   },
 
   experimental: {
+    cpus: BUILD_WORKERS,
     serverActions: {
       bodySizeLimit: "4mb",
     },
   },
+
   // strict mode messes with the Spine renderer
   reactStrictMode: false,
 
@@ -309,9 +318,9 @@ const nextConfig: NextConfig = {
   images: {
     remotePatterns: [
       {
-        protocol: url.protocol.replace(":", "") as any,
-        hostname: url.hostname,
-        port: url.port ?? "",
+        protocol: imageCdnUrl.protocol.replace(":", "") as "http" | "https",
+        hostname: imageCdnUrl.hostname,
+        port: imageCdnUrl.port ?? "",
       },
     ],
   },
@@ -430,6 +439,22 @@ const nextConfig: NextConfig = {
 
 const withMDX = createMDX({});
 
+function readIconCatalogVersion(
+  folder: string,
+  format: number,
+  errorMessage: string,
+) {
+  const catalog = JSON.parse(
+    readFileSync(`.cache/pvp-ocr/v2/ocr/${folder}/manifest.json`, "utf8"),
+  );
+
+  if (catalog.format !== format || !CATALOG_ASSET_PATTERN.test(catalog.asset)) {
+    throw new Error(errorMessage);
+  }
+
+  return catalog.asset.slice(0, -4);
+}
+
 export default async function configuration(
   phase: string,
   {
@@ -443,31 +468,17 @@ export default async function configuration(
   };
 
   if (phase === PHASE_PRODUCTION_BUILD || phase === PHASE_DEVELOPMENT_SERVER) {
-    const iconCatalog = JSON.parse(
-      readFileSync(".cache/pvp-ocr/v2/ocr/pvp-icons/manifest.json", "utf8"),
-    );
-
-    if (
-      iconCatalog.format !== PVP_ICON_CATALOG_FORMAT ||
-      !/^[a-f0-9]{16}\.bin$/.test(iconCatalog.asset)
-    ) {
-      throw new Error("Invalid PvP icon catalog; run pnpm run ocr:assets");
-    }
-
-    const itemCatalog = JSON.parse(
-      readFileSync(".cache/pvp-ocr/v2/ocr/item-icons/manifest.json", "utf8"),
-    );
-
-    if (
-      itemCatalog.format !== ITEM_ICON_CATALOG_FORMAT ||
-      !/^[a-f0-9]{16}\.bin$/.test(itemCatalog.asset)
-    ) {
-      throw new Error("Invalid item icon catalog; run pnpm run ocr:assets");
-    }
-
     config.env = {
-      NEXT_PUBLIC_PVP_ICON_VERSION: iconCatalog.asset.slice(0, -4),
-      NEXT_PUBLIC_ITEM_ICON_VERSION: itemCatalog.asset.slice(0, -4),
+      NEXT_PUBLIC_PVP_ICON_VERSION: readIconCatalogVersion(
+        "pvp-icons",
+        PVP_ICON_CATALOG_FORMAT,
+        "Invalid PVP icon catalog; run pnpm run ocr:assets",
+      ),
+      NEXT_PUBLIC_ITEM_ICON_VERSION: readIconCatalogVersion(
+        "item-icons",
+        ITEM_ICON_CATALOG_FORMAT,
+        "Invalid item icon catalog; run pnpm run ocr:assets",
+      ),
     };
   }
 

@@ -9,7 +9,9 @@ const COPIED_RESET_MS = 1500;
 
 export function CopyButton({ text }: { text: string }) {
   const t = useTranslations();
+
   const [copied, setCopied] = useState(false);
+
   const timeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
@@ -20,6 +22,7 @@ export function CopyButton({ text }: { text: string }) {
 
   async function handleCopy() {
     await navigator.clipboard.writeText(text);
+
     setCopied(true);
     clearTimeout(timeoutRef.current);
     timeoutRef.current = setTimeout(() => setCopied(false), COPIED_RESET_MS);

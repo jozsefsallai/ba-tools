@@ -5,21 +5,24 @@ import type {
   PlanaToolStatus,
 } from "@/lib/ai/message-types";
 
-export type PlanaToolView = {
-  toolName: string;
-  status: PlanaToolStatus | "running" | "approval";
-  summary?: string;
-  students?: string[];
-  link?: string;
-  approvalId?: string;
-  details?: string;
-};
-
 const MAX_STUDENTS = 12;
 
 export const PREPARE_CHANGES_TOOL = "prepare_changes";
 
+export type PlanaToolView = Omit<PlanaSavedTool, "status"> & {
+  status: PlanaToolStatus | "running" | "approval";
+  approvalId?: string;
+  details?: string;
+};
+
 export type PlanaWriteVerb = "create" | "update" | "delete";
+
+type ToolPart = Extract<
+  PlanaChatMessage["parts"][number],
+  {
+    toolCallId: string;
+  }
+>;
 
 export function getWriteVerb(toolName: string): PlanaWriteVerb | null {
   const verb = toolName.split("_")[0];
@@ -91,15 +94,9 @@ function getOutputLink(output: unknown) {
     : undefined;
 }
 
-type ToolPart = Extract<
-  PlanaChatMessage["parts"][number],
-  {
-    toolCallId: string;
-  }
->;
-
 export function toolPartToView(part: ToolPart): PlanaToolView {
   const toolName = getToolName(part);
+
   const base = {
     toolName,
     summary: getSummary(toolName, part.input),
@@ -113,6 +110,7 @@ export function toolPartToView(part: ToolPart): PlanaToolView {
         ...base,
         status: "running",
       };
+
     case "approval-requested":
       return {
         ...base,
@@ -120,22 +118,26 @@ export function toolPartToView(part: ToolPart): PlanaToolView {
         approvalId: part.approval.id,
         details: JSON.stringify(part.input, null, 2),
       };
+
     case "approval-responded":
       return {
         ...base,
         status: part.approval.approved ? "running" : "denied",
       };
+
     case "output-available":
       return {
         ...base,
         status: getOutputError(part.output) ? "error" : "done",
         link: getOutputLink(part.output),
       };
+
     case "output-denied":
       return {
         ...base,
         status: "denied",
       };
+
     default:
       return {
         ...base,
@@ -150,8 +152,10 @@ function toSavedStatus(status: PlanaToolView["status"]): PlanaToolStatus {
     case "error":
     case "denied":
       return status;
+
     case "approval":
       return "pending";
+
     default:
       return "error";
   }

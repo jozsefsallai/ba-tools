@@ -28,6 +28,115 @@ import { buildStudentIconUrlFromId } from "@/lib/url";
 import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 25;
+const MAX_WORKERS = 4;
+
+const TABLE_COLUMNS = [
+  "Icon",
+  "ROI",
+  "Expected",
+  "Opponent student rep",
+  "My team",
+  "Opponent team",
+];
+
+const CROP_SIZE = 28;
+const CROP_STEP_X = 30;
+const CROP_STEP_Y = 34;
+const CROP_CANVAS_WIDTH = 180;
+const CROP_CANVAS_HEIGHT = 100;
+
+type MatchResultProps = {
+  result: IconDebugCase;
+  expectedId: string;
+  slot?: number;
+};
+
+type ScreenshotPreviewProps = {
+  studentId: string;
+  runner?: PvpIconDebugRunner;
+  disabled: boolean;
+};
+
+function errorMessage(cause: unknown, fallback: string) {
+  return cause instanceof Error ? cause.message : fallback;
+}
+
+function hasIncorrectCase(row: IconDebugResult) {
+  return (
+    !!row.error ||
+    iconDebugCases(row).some((item) => !iconDebugCorrect(item, row.studentId))
+  );
+}
+
+function summarize(rows: IconDebugResult[]) {
+  let total = 0;
+  let correct = 0;
+  let uncertain = 0;
+  let incorrectRows = 0;
+
+  for (const row of rows) {
+    const cases = iconDebugCases(row);
+
+    total += cases.length;
+
+    if (hasIncorrectCase(row)) {
+      incorrectRows++;
+    }
+
+    for (const item of cases) {
+      if (iconDebugCorrect(item, row.studentId)) {
+        correct++;
+
+        if (item.match?.uncertain) {
+          uncertain++;
+        }
+      }
+    }
+  }
+
+  return {
+    correct,
+    uncertain,
+    incorrectRows,
+    total,
+  };
+}
+
+function disposeRunners(runners: PvpIconDebugRunner[]) {
+  for (const runner of runners) {
+    runner.dispose();
+  }
+}
+
+function testingStatus(completed: number, total: number, workers: number) {
+  return `Testing ${completed}/${total} · ${workers} parallel workers`;
+}
+
+function verdictLabel(correct: boolean, uncertain: boolean) {
+  if (!correct) {
+    return " · incorrect";
+  }
+
+  return uncertain ? " · uncertain" : " · correct";
+}
+
+function cropGroups(row: IconDebugResult) {
+  return [
+    [
+      row.representative,
+    ],
+    row.myTeam,
+    row.opponentTeam,
+  ];
+}
+
+function cropLabel(group: number, index: number) {
+  if (group === 0) {
+    return "Representative";
+  }
+
+  return `${group === 1 ? "My team" : "Opponent team"} ${index + 1}`;
+}
 
 export function PvpIconDebugger() {
   const { students, studentMap } = useStudents();
@@ -49,62 +158,20 @@ export function PvpIconDebugger() {
       generationRef.current++;
       abortRef.current?.abort();
 
-      for (const runner of runnersRef.current) {
-        runner.dispose();
-      }
+      disposeRunners(runnersRef.current);
     },
     [],
   );
 
-  const summary = useMemo(() => {
-    let total = 0;
-    let correct = 0;
-    let uncertain = 0;
-    let incorrectRows = 0;
-
-    for (const row of rows) {
-      const cases = iconDebugCases(row);
-      total += cases.length;
-
-      if (
-        row.error ||
-        cases.some((item) => !iconDebugCorrect(item, row.studentId))
-      ) {
-        incorrectRows++;
-      }
-
-      for (const item of cases) {
-        if (iconDebugCorrect(item, row.studentId)) {
-          correct++;
-
-          if (item.match?.uncertain) {
-            uncertain++;
-          }
-        }
-      }
-    }
-
-    return {
-      correct,
-      uncertain,
-      incorrectRows,
-      total,
-    };
-  }, [
-    rows,
-  ]);
+  const summary = useMemo(
+    () => summarize(rows),
+    [
+      rows,
+    ],
+  );
 
   const filtered = useMemo(
-    () =>
-      incorrectOnly
-        ? rows.filter(
-            (row) =>
-              row.error ||
-              iconDebugCases(row).some(
-                (item) => !iconDebugCorrect(item, row.studentId),
-              ),
-          )
-        : rows,
+    () => (incorrectOnly ? rows.filter(hasIncorrectCase) : rows),
     [
       rows,
       incorrectOnly,
@@ -116,11 +183,7 @@ export function PvpIconDebugger() {
 
   function cancel() {
     abortRef.current?.abort();
-
-    for (const runner of runnersRef.current) {
-      runner.dispose();
-    }
-
+    disposeRunners(runnersRef.current);
     generationRef.current++;
     abortRef.current = undefined;
 
@@ -138,10 +201,7 @@ export function PvpIconDebugger() {
 
     const generation = ++generationRef.current;
 
-    for (const runner of runnersRef.current) {
-      runner.dispose();
-    }
-
+    disposeRunners(runnersRef.current);
     runnersRef.current = [];
     runnerRef.current = undefined;
 
@@ -149,10 +209,11 @@ export function PvpIconDebugger() {
     setPage(0);
     setError(undefined);
     setRunning(true);
-    setStatus("Loading template and production icon catalog…");
+    setStatus("Loading template and production icon catalog...");
 
-    const active = () =>
-      !controller.signal.aborted && generationRef.current === generation;
+    function active() {
+      return !controller.signal.aborted && generationRef.current === generation;
+    }
 
     try {
       const { PvpIconDebugRunner } = await import("@/lib/pvp/icon-debug");
@@ -163,7 +224,7 @@ export function PvpIconDebugger() {
 
       const concurrency = Math.min(
         students.length,
-        4,
+        MAX_WORKERS,
         Math.max(1, (navigator.hardwareConcurrency || 2) - 1),
       );
 
@@ -186,15 +247,14 @@ export function PvpIconDebugger() {
       }
 
       const ids = students.map((student) => student.id);
+
       const results: (IconDebugResult | undefined)[] = new Array(
         students.length,
       );
 
       let completed = 0;
 
-      setStatus(
-        `Testing 0/${students.length} · ${concurrency} parallel workers`,
-      );
+      setStatus(testingStatus(0, students.length, concurrency));
 
       await runIconDebugPool(
         students,
@@ -220,7 +280,7 @@ export function PvpIconDebugger() {
 
             result = failedIconDebugResult(
               student.id,
-              cause instanceof Error ? cause.message : "Detection failed",
+              errorMessage(cause, "Detection failed"),
               student.combatClass,
             );
           }
@@ -236,9 +296,7 @@ export function PvpIconDebugger() {
             results.filter((row): row is IconDebugResult => row !== undefined),
           );
 
-          setStatus(
-            `Testing ${completed}/${students.length} · ${concurrency} parallel workers`,
-          );
+          setStatus(testingStatus(completed, students.length, concurrency));
 
           await new Promise<void>((resolve) =>
             requestAnimationFrame(() => resolve()),
@@ -251,18 +309,14 @@ export function PvpIconDebugger() {
       }
     } catch (cause) {
       if (active()) {
-        setError(
-          cause instanceof Error ? cause.message : "Unable to start icon tests",
-        );
+        setError(errorMessage(cause, "Unable to start icon tests"));
+
         setStatus("Failed to start");
         controller.abort();
       }
     } finally {
       if (generationRef.current === generation) {
-        for (const runner of runnersRef.current) {
-          runner.dispose();
-        }
-
+        disposeRunners(runnersRef.current);
         abortRef.current = undefined;
         setRunning(false);
       }
@@ -273,6 +327,7 @@ export function PvpIconDebugger() {
     <main className="container mx-auto flex flex-col gap-6 px-4 py-8">
       <div className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold">PVP student icon test runner</h1>
+
         <Link href="/pvp/screenshot-debug" className="underline">
           Screenshot ROI debugger
         </Link>
@@ -325,14 +380,7 @@ export function PvpIconDebugger() {
       <Table>
         <TableHeader>
           <TableRow>
-            {[
-              "Icon",
-              "ROI",
-              "Expected",
-              "Opponent student rep",
-              "My team",
-              "Opponent team",
-            ].map((label) => (
+            {TABLE_COLUMNS.map((label) => (
               <TableHead key={label}>{label}</TableHead>
             ))}
           </TableRow>
@@ -401,7 +449,7 @@ export function PvpIconDebugger() {
 
           {!filtered.length && (
             <TableRow>
-              <TableCell colSpan={6}>
+              <TableCell colSpan={TABLE_COLUMNS.length}>
                 {rows.length
                   ? "No incorrect results."
                   : "Run the tests to see results."}
@@ -438,15 +486,7 @@ export function PvpIconDebugger() {
   );
 }
 
-function MatchResult({
-  result,
-  expectedId,
-  slot,
-}: {
-  result: IconDebugCase;
-  expectedId: string;
-  slot?: number;
-}) {
+function MatchResult({ result, expectedId, slot }: MatchResultProps) {
   const { studentMap } = useStudents();
 
   const correct = iconDebugCorrect(result, expectedId);
@@ -473,7 +513,7 @@ function MatchResult({
         {slot && `${slot}. `}
         {id ? (studentMap[id]?.name ?? id) : (result.error ?? "No match")}
         {id && result.error ? ` · ${result.error}` : ""}
-        {!correct ? " · incorrect" : uncertain ? " · uncertain" : " · correct"}
+        {verdictLabel(correct, !!uncertain)}
       </summary>
 
       {result.match && (
@@ -508,8 +548,8 @@ function CropCollection({ row }: { row: IconDebugResult }) {
       return;
     }
 
-    canvas.width = 180;
-    canvas.height = 100;
+    canvas.width = CROP_CANVAS_WIDTH;
+    canvas.height = CROP_CANVAS_HEIGHT;
 
     const ctx = canvas.getContext("2d");
 
@@ -519,16 +559,16 @@ function CropCollection({ row }: { row: IconDebugResult }) {
 
     const scratch = document.createElement("canvas");
 
-    for (const [group, cases] of [
-      [
-        row.representative,
-      ],
-      row.myTeam,
-      row.opponentTeam,
-    ].entries()) {
+    for (const [group, cases] of cropGroups(row).entries()) {
       for (const [index, item] of cases.entries()) {
         if (item.crop && drawPvpPixels(scratch, item.crop)) {
-          ctx.drawImage(scratch, index * 30, group * 34, 28, 28);
+          ctx.drawImage(
+            scratch,
+            index * CROP_STEP_X,
+            group * CROP_STEP_Y,
+            CROP_SIZE,
+            CROP_SIZE,
+          );
         }
       }
     }
@@ -554,22 +594,12 @@ function CropCollection({ row }: { row: IconDebugResult }) {
 
         {expanded && (
           <div className="flex flex-col gap-2">
-            {[
-              [
-                row.representative,
-              ],
-              row.myTeam,
-              row.opponentTeam,
-            ].flatMap((group, side) =>
+            {cropGroups(row).flatMap((group, side) =>
               group.map(
                 (item, index) =>
                   !item.skipped && (
                     <div key={`${side}-${index}`}>
-                      <p className="text-xs">
-                        {side === 0
-                          ? "Representative"
-                          : `${side === 1 ? "My team" : "Opponent team"} ${index + 1}`}
-                      </p>
+                      <p className="text-xs">{cropLabel(side, index)}</p>
 
                       {item.crop ? (
                         <PvpCropPreview image={item.crop} />
@@ -593,11 +623,7 @@ function ScreenshotPreview({
   studentId,
   runner,
   disabled,
-}: {
-  studentId: string;
-  runner?: PvpIconDebugRunner;
-  disabled: boolean;
-}) {
+}: ScreenshotPreviewProps) {
   const [url, setUrl] = useState<string>();
   const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(false);
@@ -636,7 +662,7 @@ function ScreenshotPreview({
       }
     } catch (cause) {
       if (!controller.signal.aborted) {
-        setError(cause instanceof Error ? cause.message : "Preview failed");
+        setError(errorMessage(cause, "Preview failed"));
       }
     } finally {
       if (!controller.signal.aborted) {
@@ -653,7 +679,7 @@ function ScreenshotPreview({
         disabled={disabled || !runner || loading}
         onClick={() => void preview()}
       >
-        {loading ? "Generating…" : "Preview screenshot"}
+        {loading ? "Generating..." : "Preview screenshot"}
       </Button>
 
       {url && (

@@ -2,7 +2,7 @@ import {
   createFormation,
   listFormations,
 } from "@/lib/public-api/resources/formations.server";
-import { ok, okPage } from "@/lib/public-api/response";
+import { created, okPage } from "@/lib/public-api/response";
 import {
   parsePagination,
   readJsonObject,
@@ -16,8 +16,5 @@ export const GET = userRoute(async (req, _params, userId) => {
 });
 
 export const POST = userRoute(async (req, _params, userId) => {
-  return ok(await createFormation(userId, await readJsonObject(req)), {
-    cache: "private",
-    status: 201,
-  });
+  return created(await createFormation(userId, await readJsonObject(req)));
 });

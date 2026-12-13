@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  type ClientRect,
   closestCenter,
   DndContext,
   KeyboardCode,
@@ -28,6 +29,29 @@ import {
 import type { PVPFormationStudentItem } from "@/app/[locale]/pvp/_lib/types";
 import { cn } from "@/lib/utils";
 
+const FOCUSABLE_SELECTOR =
+  "button, input, select, textarea, a[href], [tabindex]";
+
+const CARD_ATTRIBUTE = "data-pvp-formation-card";
+
+const SLOT_GROUPS = [
+  {
+    start: 0,
+    end: 4,
+  },
+  {
+    start: 4,
+    end: 6,
+  },
+];
+
+type TabDirection = "forward" | "backward";
+
+type Point = {
+  x: number;
+  y: number;
+};
+
 type PVPFormationEditorStripProps = {
   formation: PVPFormationStudentItem[];
   onMove(from: number, to: number): void;
@@ -39,6 +63,61 @@ type PVPFormationEditorStripProps = {
     triggerId: string,
   ): ReactNode;
 };
+
+function tabDirection(event: globalThis.KeyboardEvent): TabDirection | null {
+  if (event.key !== "Tab") {
+    return null;
+  }
+
+  return event.shiftKey ? "backward" : "forward";
+}
+
+function focusableElements(scope: HTMLElement) {
+  return Array.from(
+    scope.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+  ).filter(
+    (element) =>
+      element.tabIndex >= 0 &&
+      !element.matches(":disabled, [data-radix-focus-guard]") &&
+      !element.closest("[inert]") &&
+      element.getClientRects().length > 0 &&
+      getComputedStyle(element).visibility !== "hidden",
+  );
+}
+
+function formationTabOrder(root: HTMLElement) {
+  const controls = focusableElements(root);
+
+  return [
+    ...controls.filter((element) => element.hasAttribute(CARD_ATTRIBUTE)),
+    ...controls.filter((element) => !element.hasAttribute(CARD_ATTRIBUTE)),
+  ];
+}
+
+function focusableOutside(root: HTMLElement, backward: boolean) {
+  const scope = root.closest<HTMLElement>('[role="dialog"]') ?? document.body;
+
+  const position = backward
+    ? Node.DOCUMENT_POSITION_PRECEDING
+    : Node.DOCUMENT_POSITION_FOLLOWING;
+
+  return focusableElements(scope).filter(
+    (element) =>
+      !root.contains(element) &&
+      !element.contains(root) &&
+      Boolean(root.compareDocumentPosition(element) & position),
+  );
+}
+
+function isWithinRects(point: Point, rects: ClientRect[]) {
+  return (
+    rects.length > 0 &&
+    point.x >= Math.min(...rects.map((rect) => rect.left)) &&
+    point.x <= Math.max(...rects.map((rect) => rect.right)) &&
+    point.y >= Math.min(...rects.map((rect) => rect.top)) &&
+    point.y <= Math.max(...rects.map((rect) => rect.bottom))
+  );
+}
 
 export function PVPFormationEditorStrip({
   formation,
@@ -53,12 +132,11 @@ export function PVPFormationEditorStrip({
   const emptyIds = useRef(new WeakMap<PVPFormationStudentItem, string>());
   const nextEmptyId = useRef(0);
   const dropAllowed = useRef(true);
-  const tabEntry = useRef<"forward" | "backward" | null>(null);
+  const tabEntry = useRef<TabDirection | null>(null);
 
   useEffect(() => {
     function trackKey(event: globalThis.KeyboardEvent) {
-      tabEntry.current =
-        event.key === "Tab" ? (event.shiftKey ? "backward" : "forward") : null;
+      tabEntry.current = tabDirection(event);
     }
 
     function trackPointer() {
@@ -73,34 +151,6 @@ export function PVPFormationEditorStrip({
       document.removeEventListener("pointerdown", trackPointer, true);
     };
   }, []);
-
-  function focusableElements(scope: HTMLElement) {
-    return Array.from(
-      scope.querySelectorAll<HTMLElement>(
-        "button, input, select, textarea, a[href], [tabindex]",
-      ),
-    ).filter(
-      (element) =>
-        element.tabIndex >= 0 &&
-        !element.matches(":disabled, [data-radix-focus-guard]") &&
-        !element.closest("[inert]") &&
-        element.getClientRects().length > 0 &&
-        getComputedStyle(element).visibility !== "hidden",
-    );
-  }
-
-  function formationTabOrder(root: HTMLElement) {
-    const controls = focusableElements(root);
-
-    return [
-      ...controls.filter((element) =>
-        element.hasAttribute("data-pvp-formation-card"),
-      ),
-      ...controls.filter(
-        (element) => !element.hasAttribute("data-pvp-formation-card"),
-      ),
-    ];
-  }
 
   function handleFocus(event: FocusEvent<HTMLDivElement>) {
     const root = event.currentTarget;
@@ -131,17 +181,19 @@ export function PVPFormationEditorStrip({
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const root = event.currentTarget;
+
     if (!root.contains(event.target as Node)) {
       return;
     }
 
     const target = event.target as HTMLElement;
+
     if (
       event.key === "Delete" &&
       !event.altKey &&
       !event.ctrlKey &&
       !event.metaKey &&
-      target.hasAttribute("data-pvp-formation-card") &&
+      target.hasAttribute(CARD_ATTRIBUTE) &&
       target.getAttribute("aria-pressed") !== "true"
     ) {
       event.preventDefault();
@@ -149,6 +201,7 @@ export function PVPFormationEditorStrip({
       const index = Number(target.dataset.pvpFormationIndex);
 
       onClear(index);
+
       requestAnimationFrame(() =>
         document.getElementById(`${editorId}-slot-${index}`)?.focus(),
       );
@@ -174,6 +227,7 @@ export function PVPFormationEditorStrip({
     }
 
     const next = order[index + (event.shiftKey ? -1 : 1)];
+
     if (next) {
       event.preventDefault();
       event.stopPropagation();
@@ -181,22 +235,8 @@ export function PVPFormationEditorStrip({
       return;
     }
 
-    // Leave the formation without revisiting cards that occur later in DOM
-    // order
-    const scope = root.closest<HTMLElement>('[role="dialog"]') ?? document.body;
-
-    const outside = focusableElements(scope).filter(
-      (element) =>
-        !root.contains(element) &&
-        !element.contains(root) &&
-        Boolean(
-          root.compareDocumentPosition(element) &
-            (event.shiftKey
-              ? Node.DOCUMENT_POSITION_PRECEDING
-              : Node.DOCUMENT_POSITION_FOLLOWING),
-        ),
-    );
-
+    // Leave the formation without revisiting cards that come later in DOM order
+    const outside = focusableOutside(root, event.shiftKey);
     const destination = event.shiftKey ? outside.at(-1) : outside[0];
 
     if (destination) {
@@ -250,8 +290,6 @@ export function PVPFormationEditorStrip({
     }),
   );
 
-  const itemId = (index: number) => ids[index];
-
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: keyboard and focus events bubble up from the focusable controls inside
     <div
@@ -260,16 +298,7 @@ export function PVPFormationEditorStrip({
       onKeyDown={handleKeyDown}
     >
       <div className="flex w-max min-w-full flex-col items-center justify-center gap-3 @min-[600px]/formation:flex-row @min-[600px]/formation:items-start">
-        {[
-          {
-            start: 0,
-            end: 4,
-          },
-          {
-            start: 4,
-            end: 6,
-          },
-        ].map(({ start, end }) => (
+        {SLOT_GROUPS.map(({ start, end }) => (
           <DndContext
             key={start}
             sensors={sensors}
@@ -281,13 +310,8 @@ export function PVPFormationEditorStrip({
             collisionDetection={(args) => {
               const pointer = args.pointerCoordinates;
               const rects = Array.from(args.droppableRects.values());
-              dropAllowed.current =
-                !pointer ||
-                (rects.length > 0 &&
-                  pointer.x >= Math.min(...rects.map((rect) => rect.left)) &&
-                  pointer.x <= Math.max(...rects.map((rect) => rect.right)) &&
-                  pointer.y >= Math.min(...rects.map((rect) => rect.top)) &&
-                  pointer.y <= Math.max(...rects.map((rect) => rect.bottom)));
+
+              dropAllowed.current = !pointer || isWithinRects(pointer, rects);
 
               // A null target resets the dragged card's transform, causing a flash
               // at its original slot. Keep a target even in gaps or outside the group;
@@ -306,16 +330,17 @@ export function PVPFormationEditorStrip({
             onDragEnd={({ active, over }) => {
               const allowed = dropAllowed.current;
               dropAllowed.current = true;
+
               if (!allowed || !over || active.id === over.id) {
                 return;
               }
 
               const from = formation.findIndex(
-                (_, index) => itemId(index) === active.id,
+                (_, index) => ids[index] === active.id,
               );
 
               const to = formation.findIndex(
-                (_, index) => itemId(index) === over.id,
+                (_, index) => ids[index] === over.id,
               );
 
               if (from < start || from >= end || to < start || to >= end) {
@@ -326,9 +351,7 @@ export function PVPFormationEditorStrip({
             }}
           >
             <SortableContext
-              items={formation
-                .slice(start, end)
-                .map((_, offset) => itemId(start + offset))}
+              items={ids.slice(start, end)}
               strategy={horizontalListSortingStrategy}
             >
               <div
@@ -343,11 +366,11 @@ export function PVPFormationEditorStrip({
                   const index = start + offset;
 
                   return (
-                    <Fragment key={itemId(index)}>
+                    <Fragment key={ids[index]}>
                       {renderItem(
                         item,
                         index,
-                        itemId(index),
+                        ids[index],
                         `${editorId}-slot-${index}`,
                       )}
                     </Fragment>

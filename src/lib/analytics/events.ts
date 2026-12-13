@@ -9,7 +9,7 @@ type Visibility = "public" | "private";
 
 type Theme = "light" | "dark" | "system";
 
-export interface AnalyticsEvents {
+export type AnalyticsEvents = {
   // App
   theme_changed: {
     theme: Theme;
@@ -139,7 +139,7 @@ export interface AnalyticsEvents {
     student_count: number;
   };
 
-  // PvP
+  // PVP
   pvp_match_saved: {
     is_new: boolean;
     match_type: string;
@@ -472,7 +472,7 @@ export interface AnalyticsEvents {
   };
 
   plana_config_cleared: undefined;
-}
+};
 
 export type AnalyticsEventName = keyof AnalyticsEvents;
 

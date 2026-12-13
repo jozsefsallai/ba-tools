@@ -1,11 +1,21 @@
 import { Migrations } from "@convex-dev/migrations";
-import { LATEST_PVP_SEASON_BY_SERVER } from "@/lib/types";
+import { LATEST_PVP_SEASON_BY_SERVER, type PVPMatchType } from "@/lib/types";
 import { components, internal } from "~convex/api";
 import type { DataModel } from "~convex/dataModel";
+import {
+  latestCreationTime,
+  mergeEnemyRoles,
+  roleFromSet,
+} from "./lib/pvpEnemies";
 import { getPvpVideoUrl } from "./lib/pvpVideo";
-import { getPvpTeamKey, getTeamKey } from "./lib/teamKey";
+import { getPvpTeamKey, getTeamKey, type TeamMember } from "./lib/teamKey";
 import { queueMatchStatsForSeason, queueSeasonRebuild } from "./pvpStats";
 import schema from "./schema";
+
+const LEGACY_PVP_AGGREGATE_TRAIT_FIELDS = [
+  "attackTeam",
+  "defenseTeam",
+] as const;
 
 export const migrations = new Migrations<DataModel, typeof schema>(
   components.migrations,
@@ -13,6 +23,16 @@ export const migrations = new Migrations<DataModel, typeof schema>(
     schema,
   },
 );
+
+function studentIdAt(team: unknown[], index: number) {
+  return (
+    team[index] as
+      | {
+          studentId?: unknown;
+        }
+      | undefined
+  )?.studentId;
+}
 
 export const backfillPvpFormationPresetTeamKeys = migrations.define({
   table: "pvpFormationPreset",
@@ -46,16 +66,8 @@ export const backfillPvpEnemyPresetRecency = migrations.define({
       )
       .collect();
 
-    const lastRecordedAt = matches.reduce<number | undefined>(
-      (latest, match) =>
-        latest === undefined || match._creationTime > latest
-          ? match._creationTime
-          : latest,
-      undefined,
-    );
-
     return {
-      lastRecordedAt,
+      lastRecordedAt: latestCreationTime(matches),
     };
   },
 });
@@ -92,6 +104,7 @@ export const rekeyPvpEnemyTeams = migrations.define({
     }
 
     const teamKey = getPvpTeamKey(current.team);
+
     const siblings = (
       await ctx.db
         .query("pvpEnemyTeam")
@@ -112,18 +125,13 @@ export const rekeyPvpEnemyTeams = migrations.define({
     const newest = siblings.reduce((best, item) =>
       item.updatedAt > best.updatedAt ? item : best,
     );
-    const roles = new Set(
-      siblings.flatMap((item) =>
-        item.matchType === "both"
-          ? [
-              "attack",
-              "defense",
-            ]
-          : [
-              item.matchType,
-            ],
-      ),
-    );
+
+    const roles = new Set<PVPMatchType>();
+
+    for (const item of siblings) {
+      mergeEnemyRoles(roles, item.matchType);
+    }
+
     const keeper = siblings[0];
 
     for (const duplicate of siblings.slice(1)) {
@@ -134,8 +142,7 @@ export const rekeyPvpEnemyTeams = migrations.define({
       teamKey,
       team: newest.team,
       updatedAt: newest.updatedAt,
-      matchType:
-        roles.size === 2 ? "both" : roles.has("attack") ? "attack" : "defense",
+      matchType: roleFromSet(roles),
     });
   },
 });
@@ -150,6 +157,7 @@ export const backfillPvpStatsVideos = migrations.define({
   table: "pvpStatsContribution",
   migrateOne: async (ctx, contribution) => {
     const match = await ctx.db.get(contribution.matchId);
+
     return {
       videoUrl: getPvpVideoUrl(match?.videoUrl),
     };
@@ -160,15 +168,11 @@ export const runPvpVideoBackfill = migrations.runner([
   internal.migrations.backfillPvpStatsVideos,
 ]);
 
-const legacyPvpAggregateTraitFields = [
-  "attackTeam",
-  "defenseTeam",
-] as const;
-
 export const compactPvpStatsAggregateTraits = migrations.define({
   table: "pvpStatsAggregate",
   migrateOne: async (ctx, doc) => {
     const source = doc as Record<string, unknown>;
+
     const next = {
       ...source,
     };
@@ -178,23 +182,19 @@ export const compactPvpStatsAggregateTraits = migrations.define({
     const attackTeam = Array.isArray(source.attackTeam)
       ? source.attackTeam
       : [];
+
     const defenseTeam = Array.isArray(source.defenseTeam)
       ? source.defenseTeam
       : [];
 
-    const setSideFields = (team: unknown[], side: "attack" | "defense") => {
+    function setSideFields(team: unknown[], side: "attack" | "defense") {
       const prefix = side === "attack" ? "a" : "d";
       const specialPrefix = side === "attack" ? "attack" : "defense";
 
       for (let index = 0; index < 4; index += 1) {
         const position = index + 1;
-        const teamStudentId = (
-          team[index] as
-            | {
-                studentId?: unknown;
-              }
-            | undefined
-        )?.studentId;
+
+        const teamStudentId = studentIdAt(team, index);
 
         const studentId =
           source[`${prefix}${position}StudentId`] ??
@@ -219,13 +219,7 @@ export const compactPvpStatsAggregateTraits = migrations.define({
           `${specialPrefix}S2StudentId`,
         ],
       ] as const) {
-        const studentId = (
-          team[offset] as
-            | {
-                studentId?: unknown;
-              }
-            | undefined
-        )?.studentId;
+        const studentId = studentIdAt(team, offset);
 
         if (typeof studentId === "string" && source[field] === undefined) {
           next[field] = studentId;
@@ -236,20 +230,16 @@ export const compactPvpStatsAggregateTraits = migrations.define({
       const specialKeyField = `${specialPrefix}SpecialTeamKey`;
 
       if (source[specialKeyField] === undefined && team.length >= 6) {
-        next[specialKeyField] = getTeamKey(
-          team.slice(4) as Array<{
-            studentId?: string;
-          }>,
-        );
+        next[specialKeyField] = getTeamKey(team.slice(4) as TeamMember[]);
 
         changed = true;
       }
-    };
+    }
 
     setSideFields(attackTeam, "attack");
     setSideFields(defenseTeam, "defense");
 
-    for (const field of legacyPvpAggregateTraitFields) {
+    for (const field of LEGACY_PVP_AGGREGATE_TRAIT_FIELDS) {
       if (field in source) {
         changed = true;
         delete next[field];
@@ -277,6 +267,7 @@ export const requeuePvpStatsSpecialOrder = migrations.define({
   batchSize: 25,
   migrateOne: async (ctx, match) => {
     const season = await ctx.db.get(match.seasonId);
+
     await queueMatchStatsForSeason(ctx, match, season);
   },
 });
@@ -297,6 +288,7 @@ export const clampPvpSeasonNumbersToServer = migrations.define({
     await ctx.db.patch(season._id, {
       seasonNumber: latest,
     });
+
     await queueSeasonRebuild(ctx, season._id);
   },
 });

@@ -43,14 +43,14 @@ const SCHOOL_LOGOS = {
 
 const SCHOOLS = Object.keys(SCHOOL_LOGOS) as Student["school"][];
 
-export function findSchool(name: string) {
-  return SCHOOLS.find((school) => school.toLowerCase() === name.toLowerCase());
-}
-
 export type SchoolLogoProps = {
   school: Student["school"];
   label?: string;
 } & React.HTMLAttributes<HTMLSpanElement>;
+
+export function findSchool(name: string) {
+  return SCHOOLS.find((school) => school.toLowerCase() === name.toLowerCase());
+}
 
 export function SchoolLogo({ school, ...props }: SchoolLogoProps) {
   return <MaskIcon {...props} src={SCHOOL_LOGOS[school].src} />;

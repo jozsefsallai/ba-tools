@@ -24,6 +24,7 @@ export default async function RailroadPuzzleSolverPage() {
             </Button>
           </HelpSheet>
         </div>
+
         <p>{t("tools.railroad.description")}</p>
       </div>
 

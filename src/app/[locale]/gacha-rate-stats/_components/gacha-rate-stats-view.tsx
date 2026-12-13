@@ -4,10 +4,23 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 
-interface AttemptProps {
+type AttemptProps = {
   index: number;
   threeStarCount: number;
   onWantsToRemoveAttempt: (index: number) => void;
+};
+
+type InfoBoxProps = {
+  main: string;
+  description: string;
+};
+
+type CounterProps = {
+  attempts: number[];
+};
+
+function countThreeStars(attempts: number[]) {
+  return attempts.reduce((sum, count) => sum + count, 0);
 }
 
 function Attempt({
@@ -38,11 +51,6 @@ function Attempt({
   );
 }
 
-interface InfoBoxProps {
-  main: string;
-  description: string;
-}
-
 function InfoBox({ main, description }: InfoBoxProps) {
   return (
     <div className="flex flex-col gap-1 items-center justify-center sm:gap-2">
@@ -52,16 +60,11 @@ function InfoBox({ main, description }: InfoBoxProps) {
   );
 }
 
-interface CounterProps {
-  attempts: number[];
-}
-
 function ThreeStarRate({ attempts }: CounterProps) {
   const t = useTranslations();
 
   const total = attempts.length * 10;
-  const totalThreeStars = attempts.reduce((acc, curr) => acc + curr, 0);
-  const rate = total === 0 ? 0 : (totalThreeStars / total) * 100;
+  const rate = total === 0 ? 0 : (countThreeStars(attempts) / total) * 100;
 
   return (
     <InfoBox
@@ -87,7 +90,7 @@ function TotalThreeStars({ attempts }: CounterProps) {
 
   return (
     <InfoBox
-      main={`${attempts.reduce((acc, curr) => acc + curr, 0)}`}
+      main={`${countThreeStars(attempts)}`}
       description={t("tools.gachaStats.info.3stars")}
     />
   );

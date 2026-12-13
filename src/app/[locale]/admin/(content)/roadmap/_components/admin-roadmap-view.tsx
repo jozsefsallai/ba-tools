@@ -80,27 +80,62 @@ import type {
   RoadmapItem,
 } from "@/lib/roadmap/types";
 
+const LOOK_BACK_WEEKS = 4;
+
 export type AdminRoadmapViewProps = {
   initialItems: RoadmapItem[];
   now: number;
+};
+
+type FormState = ItemFormState & {
+  item?: EditableRoadmapItem;
 };
 
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : String(error);
 }
 
-const LOOK_BACK_WEEKS = 4;
+function laterItemsOfKind(items: RoadmapItem[], original: EditableRoadmapItem) {
+  const originalStart = new Date(original.startDate).getTime();
+
+  return items
+    .filter(
+      (item): item is EditableRoadmapItem =>
+        item.kind === original.kind &&
+        item.id !== original.id &&
+        new Date(item.startDate).getTime() > originalStart,
+    )
+    .sort(
+      (a, b) =>
+        new Date(a.startDate).getTime() - new Date(b.startDate).getTime(),
+    );
+}
 
 export function AdminRoadmapView({ initialItems, now }: AdminRoadmapViewProps) {
   const t = useTranslations();
+
   const labels = useRoadmapLabels();
+
   const [controls, updateControls] = useRoadmapControls(
     "admin-roadmap-view",
     false,
   );
+
   const today = useRoadmapRangeStart(now, controls.timeZone);
 
   const [weeksBack, setWeeksBack] = useState(0);
+  const [items, setItems] = useState(initialItems);
+  const [form, setForm] = useState<FormState | null>(null);
+  const [pushPrompt, setPushPrompt] = useState<PushPrompt | null>(null);
+  const [shiftItem, setShiftItem] = useState<EditableRoadmapItem | null>(null);
+
+  const [deleteItem, setDeleteItem] = useState<EditableRoadmapItem | null>(
+    null,
+  );
+
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+
   const rangeStart = useMemo(
     () => addCalendarDays(today, -7 * weeksBack, controls.timeZone),
     [
@@ -110,59 +145,34 @@ export function AdminRoadmapView({ initialItems, now }: AdminRoadmapViewProps) {
     ],
   );
 
-  const [items, setItems] = useState(initialItems);
-  const itemsRef = useRef(items);
-  itemsRef.current = items;
-
-  const [form, setForm] = useState<
-    | (ItemFormState & {
-        item?: EditableRoadmapItem;
-      })
-    | null
-  >(null);
-  const [pushPrompt, setPushPrompt] = useState<PushPrompt | null>(null);
-  const [shiftItem, setShiftItem] = useState<EditableRoadmapItem | null>(null);
-  const [deleteItem, setDeleteItem] = useState<EditableRoadmapItem | null>(
-    null,
-  );
-
   const categories = ROADMAP_CATEGORIES.filter(
     (category) => !controls.hidden.includes(category),
   );
 
-  const replaceItems = (updated: RoadmapItem[]) => {
+  function replaceItems(updated: RoadmapItem[]) {
     const map = new Map(
       updated.map((item) => [
         item.id,
         item,
       ]),
     );
-    setItems((prev) => prev.map((item) => map.get(item.id) ?? item));
-  };
 
-  const promptPushLater = (original: EditableRoadmapItem, offsetMs: number) => {
+    setItems((prev) => prev.map((item) => map.get(item.id) ?? item));
+  }
+
+  function promptPushLater(original: EditableRoadmapItem, offsetMs: number) {
     if (offsetMs === 0) {
       return;
     }
 
-    const originalStart = new Date(original.startDate).getTime();
-    const categoryItems = itemsRef.current
-      .filter(
-        (item): item is EditableRoadmapItem =>
-          item.kind === original.kind &&
-          item.id !== original.id &&
-          new Date(item.startDate).getTime() > originalStart,
-      )
-      .sort(
-        (a, b) =>
-          new Date(a.startDate).getTime() - new Date(b.startDate).getTime(),
-      );
+    const categoryItems = laterItemsOfKind(itemsRef.current, original);
 
     if (categoryItems.length === 0) {
       return;
     }
 
     const subtype = getItemSubtype(original);
+
     const subtypeItems = subtype
       ? categoryItems.filter((item) => getItemSubtype(item) === subtype)
       : [];
@@ -179,9 +189,9 @@ export function AdminRoadmapView({ initialItems, now }: AdminRoadmapViewProps) {
             }
           : null,
     });
-  };
+  }
 
-  const handlePushConfirm = async (targets: EditableRoadmapItem[]) => {
+  async function handlePushConfirm(targets: EditableRoadmapItem[]) {
     if (!pushPrompt || targets.length === 0) {
       return;
     }
@@ -192,7 +202,9 @@ export function AdminRoadmapView({ initialItems, now }: AdminRoadmapViewProps) {
         targets.map((item) => item.id),
         pushPrompt.offsetMs,
       );
+
       replaceItems(result.items);
+
       toast.success(
         t("tools.admin.roadmap.toasts.offsetSuccess", {
           count: result.updatedCount,
@@ -205,13 +217,13 @@ export function AdminRoadmapView({ initialItems, now }: AdminRoadmapViewProps) {
         }),
       );
     }
-  };
+  }
 
-  const saveItem = async (
+  async function saveItem(
     item: EditableRoadmapItem,
     input: Partial<AnyRoadmapInput>,
     offsetMs: number,
-  ): Promise<boolean> => {
+  ): Promise<boolean> {
     replaceItems([
       {
         ...item,
@@ -221,31 +233,36 @@ export function AdminRoadmapView({ initialItems, now }: AdminRoadmapViewProps) {
 
     try {
       const saved = await updateRoadmapItem(item.kind, item.id, input);
+
       replaceItems([
         saved,
       ]);
+
       toast.success(t("tools.admin.roadmap.toasts.saveSuccess"));
     } catch (error) {
       replaceItems([
         item,
       ]);
+
       toast.error(
         t("tools.admin.roadmap.toasts.saveFail", {
           error: errorMessage(error),
         }),
       );
+
       return false;
     }
 
     promptPushLater(item, offsetMs);
-    return true;
-  };
 
-  const handleTimelineChange = (
+    return true;
+  }
+
+  function handleTimelineChange(
     item: EditableRoadmapItem,
     change: RoadmapItemChange,
     mode: RoadmapDragMode,
-  ) => {
+  ) {
     const offsetMs =
       mode === "end"
         ? new Date(change.endDate).getTime() - new Date(item.endDate).getTime()
@@ -253,10 +270,11 @@ export function AdminRoadmapView({ initialItems, now }: AdminRoadmapViewProps) {
           new Date(item.startDate).getTime();
 
     void saveItem(item, change, offsetMs);
-  };
+  }
 
-  const handleShift = (item: EditableRoadmapItem, days: number) => {
+  function handleShift(item: EditableRoadmapItem, days: number) {
     const startDate = addUTCDays(item.startDate, days).toISOString();
+
     const endDate = isPermanent(item.startDate, item.endDate)
       ? item.endDate
       : addUTCDays(item.endDate, days).toISOString();
@@ -269,18 +287,20 @@ export function AdminRoadmapView({ initialItems, now }: AdminRoadmapViewProps) {
       },
       new Date(startDate).getTime() - new Date(item.startDate).getTime(),
     );
-  };
+  }
 
-  const handleFormSubmit = async (input: AnyRoadmapInput) => {
+  async function handleFormSubmit(input: AnyRoadmapInput) {
     if (!form) {
       return false;
     }
 
     if (form.mode === "edit" && form.item) {
       const original = form.item;
+
       const startOffset =
         new Date(input.startDate).getTime() -
         new Date(original.startDate).getTime();
+
       const endOffset = isPermanent(input.startDate, input.endDate)
         ? 0
         : new Date(input.endDate).getTime() -
@@ -291,11 +311,14 @@ export function AdminRoadmapView({ initialItems, now }: AdminRoadmapViewProps) {
 
     try {
       const created = await createRoadmapItem(form.kind, input);
+
       setItems((prev) => [
         ...prev,
         created,
       ]);
+
       toast.success(t("tools.admin.roadmap.toasts.createSuccess"));
+
       return true;
     } catch (error) {
       toast.error(
@@ -303,11 +326,12 @@ export function AdminRoadmapView({ initialItems, now }: AdminRoadmapViewProps) {
           error: errorMessage(error),
         }),
       );
+
       return false;
     }
-  };
+  }
 
-  const handleRevalidate = async () => {
+  async function handleRevalidate() {
     try {
       await revalidatePublicRoadmap();
       toast.success(t("tools.admin.roadmap.toasts.revalidateSuccess"));
@@ -318,13 +342,14 @@ export function AdminRoadmapView({ initialItems, now }: AdminRoadmapViewProps) {
         }),
       );
     }
-  };
+  }
 
-  const showFrom = async (weeks: number) => {
+  async function showFrom(weeks: number) {
     try {
       const loaded = await fetchRoadmapItemsFrom(
         addCalendarDays(today, -7 * weeks, controls.timeZone),
       );
+
       setItems(loaded);
       setWeeksBack(weeks);
     } catch (error) {
@@ -334,9 +359,9 @@ export function AdminRoadmapView({ initialItems, now }: AdminRoadmapViewProps) {
         }),
       );
     }
-  };
+  }
 
-  const handleRefreshSuggestions = async () => {
+  async function handleRefreshSuggestions() {
     try {
       await refreshRoadmapSuggestions();
       toast.success(t("tools.admin.roadmap.toasts.refreshSuggestionsSuccess"));
@@ -347,9 +372,9 @@ export function AdminRoadmapView({ initialItems, now }: AdminRoadmapViewProps) {
         }),
       );
     }
-  };
+  }
 
-  const handleDelete = async () => {
+  async function handleDelete() {
     if (!deleteItem) {
       return;
     }
@@ -365,21 +390,22 @@ export function AdminRoadmapView({ initialItems, now }: AdminRoadmapViewProps) {
         }),
       );
     }
-  };
+  }
 
-  const openCreate = (kind: RoadmapCategory, date: Date) => {
+  function openCreate(kind: RoadmapCategory, date: Date) {
     if (!isEditableKind(kind)) {
       return;
     }
+
     setForm({
       mode: "create",
       kind,
       input: defaultInput(kind, date),
       suggest: true,
     });
-  };
+  }
 
-  const openEdit = (item: EditableRoadmapItem) => {
+  function openEdit(item: EditableRoadmapItem) {
     setForm({
       mode: "edit",
       kind: item.kind,
@@ -388,15 +414,15 @@ export function AdminRoadmapView({ initialItems, now }: AdminRoadmapViewProps) {
       eventStudentName:
         item.kind === "event" ? (item.eventStudent?.name ?? null) : null,
     });
-  };
+  }
 
-  const openDuplicate = (item: EditableRoadmapItem) => {
+  function openDuplicate(item: EditableRoadmapItem) {
     setForm({
       mode: "create",
       kind: item.kind,
       input: itemToInput(item),
     });
-  };
+  }
 
   const manageBannersItem = (
     <ContextMenuItem asChild>
@@ -407,13 +433,14 @@ export function AdminRoadmapView({ initialItems, now }: AdminRoadmapViewProps) {
     </ContextMenuItem>
   );
 
-  const renderItemMenu = (item: RoadmapItem) => {
+  function renderItemMenu(item: RoadmapItem) {
     if (item.kind === "banner") {
       return (
         <>
           <ContextMenuLabel className="text-xs text-muted-foreground font-normal">
             {t("tools.admin.roadmap.bannersReadOnly")}
           </ContextMenuLabel>
+
           {manageBannersItem}
         </>
       );
@@ -476,9 +503,9 @@ export function AdminRoadmapView({ initialItems, now }: AdminRoadmapViewProps) {
         </ContextMenuItem>
       </>
     );
-  };
+  }
 
-  const renderEmptyMenu = (category: RoadmapCategory, date: Date) => {
+  function renderEmptyMenu(category: RoadmapCategory, date: Date) {
     if (category === "banner") {
       return manageBannersItem;
     }
@@ -495,13 +522,14 @@ export function AdminRoadmapView({ initialItems, now }: AdminRoadmapViewProps) {
 
         <ContextMenuItem onSelect={() => openCreate(category, date)}>
           <PlusIcon />
+
           {t("tools.admin.roadmap.addCategoryHere", {
             category: labels.category(category),
           })}
         </ContextMenuItem>
       </>
     );
-  };
+  }
 
   return (
     <div className="flex flex-col gap-6 min-w-0">
@@ -547,6 +575,7 @@ export function AdminRoadmapView({ initialItems, now }: AdminRoadmapViewProps) {
             onClick={() => showFrom(weeksBack + LOOK_BACK_WEEKS)}
           >
             <ChevronsLeftIcon />
+
             {t("tools.admin.roadmap.earlier", {
               weeks: LOOK_BACK_WEEKS,
             })}

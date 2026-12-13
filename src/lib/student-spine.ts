@@ -19,6 +19,45 @@ export type {
   StudentSpriteManifest,
 } from "@/lib/game-data/contract";
 
+export type StudentSprites = StudentSpriteManifest & {
+  urls: Record<string, string>;
+  thumbnailUrls: Record<string, string>;
+};
+
+export type SpriteSet = StudentSprites & {
+  id: string;
+};
+
+export type SpriteGroup =
+  | {
+      kind: "student";
+      studentId: string;
+      sets: [
+        SpriteSet,
+      ];
+    }
+  | {
+      kind: "others";
+      sets: SpriteSet[];
+    };
+
+export type MemorialLobbySkeletonUrls = MemorialLobbySkeleton & {
+  skelUrl: string;
+  atlasUrl: string;
+  textureUrls: Record<string, string>;
+};
+
+export type ResolvedMemorialLobbyManifest = Omit<
+  MemorialLobbyManifest,
+  "lobbies"
+> & {
+  lobbies: (MemorialLobbyManifest["lobbies"][number] & {
+    skeletons: MemorialLobbySkeletonUrls[];
+    effectsUrl: string | null;
+    fileBaseUrl: string;
+  })[];
+};
+
 async function fetchManifest<T>(url: string): Promise<T | null> {
   const res = await fetch(url);
 
@@ -33,10 +72,14 @@ async function fetchManifest<T>(url: string): Promise<T | null> {
   return (await res.json()) as T;
 }
 
-export type StudentSprites = StudentSpriteManifest & {
-  urls: Record<string, string>;
-  thumbnailUrls: Record<string, string>;
-};
+/** Logs a failed manifest and leaves it out, so one doesn't fail the rest. */
+function settleOrNull<T>(promise: Promise<T>) {
+  return promise.catch((err) => {
+    console.error("Failed to load a sprite manifest", err);
+
+    return null;
+  });
+}
 
 function spriteUrls(
   manifest: StudentSpriteManifest,
@@ -80,23 +123,6 @@ export async function fetchStudentSprites(
   };
 }
 
-export type SpriteSet = StudentSprites & {
-  id: string;
-};
-
-export type SpriteGroup =
-  | {
-      kind: "student";
-      studentId: string;
-      sets: [
-        SpriteSet,
-      ];
-    }
-  | {
-      kind: "others";
-      sets: SpriteSet[];
-    };
-
 async function fetchOtherSprites(variantId: string): Promise<SpriteSet | null> {
   const manifest = await fetchManifest<StudentSpriteManifest>(
     buildOtherSpriteManifestUrl(variantId),
@@ -120,16 +146,11 @@ async function fetchOtherSprites(variantId: string): Promise<SpriteSet | null> {
 export async function fetchRelatedSpriteGroups(
   related: NonNullable<StudentSpriteManifest["related"]>,
 ): Promise<SpriteGroup[]> {
-  const settle = <T>(promise: Promise<T>) =>
-    promise.catch((err) => {
-      console.error("Failed to load a sprite manifest", err);
-      return null;
-    });
-
   const [students, others] = await Promise.all([
     Promise.all(
       related.students.map(async (studentId) => {
-        const sprites = await settle(fetchStudentSprites(studentId));
+        const sprites = await settleOrNull(fetchStudentSprites(studentId));
+
         return sprites && sprites.sprites.length > 0
           ? {
               ...sprites,
@@ -138,7 +159,9 @@ export async function fetchRelatedSpriteGroups(
           : null;
       }),
     ),
-    Promise.all(related.others.map((id) => settle(fetchOtherSprites(id)))),
+    Promise.all(
+      related.others.map((id) => settleOrNull(fetchOtherSprites(id))),
+    ),
   ]);
 
   const groups: SpriteGroup[] = students
@@ -152,6 +175,7 @@ export async function fetchRelatedSpriteGroups(
     }));
 
   const otherSets = others.filter((set) => set !== null);
+
   if (otherSets.length > 0) {
     groups.push({
       kind: "others",
@@ -161,23 +185,6 @@ export async function fetchRelatedSpriteGroups(
 
   return groups;
 }
-
-export type MemorialLobbySkeletonUrls = MemorialLobbySkeleton & {
-  skelUrl: string;
-  atlasUrl: string;
-  textureUrls: Record<string, string>;
-};
-
-export type ResolvedMemorialLobbyManifest = Omit<
-  MemorialLobbyManifest,
-  "lobbies"
-> & {
-  lobbies: (MemorialLobbyManifest["lobbies"][number] & {
-    skeletons: MemorialLobbySkeletonUrls[];
-    effectsUrl: string | null;
-    fileBaseUrl: string;
-  })[];
-};
 
 export async function fetchMemorialLobby(
   studentId: string,
@@ -190,7 +197,9 @@ export async function fetchMemorialLobby(
     return null;
   }
 
-  const url = (file: string) => buildMemorialLobbyFileUrl(studentId, file);
+  function url(file: string) {
+    return buildMemorialLobbyFileUrl(studentId, file);
+  }
 
   return {
     ...manifest,

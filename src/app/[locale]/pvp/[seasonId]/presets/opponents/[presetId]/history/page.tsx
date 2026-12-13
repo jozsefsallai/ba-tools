@@ -19,6 +19,7 @@ export default async function PVPEnemyPresetHistoryRoute({
   }>;
 }) {
   const resolved = await params;
+
   return (
     <PVPEnemyPresetHistoryPage
       seasonId={resolved.seasonId as Id<"pvpSeason">}

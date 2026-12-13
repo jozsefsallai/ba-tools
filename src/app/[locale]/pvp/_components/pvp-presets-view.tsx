@@ -6,6 +6,32 @@ import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import type { Id } from "~convex/dataModel";
 
+type PresetsLinkProps = {
+  href: string;
+  title: string;
+  description: string;
+};
+
+function PresetsLink({ href, title, description }: PresetsLinkProps) {
+  return (
+    <Button
+      className="h-auto justify-start p-6 text-left whitespace-normal"
+      variant="outline"
+      asChild
+    >
+      <Link href={href}>
+        <span>
+          <strong className="block text-base">{title}</strong>
+
+          <span className="text-sm font-normal text-muted-foreground">
+            {description}
+          </span>
+        </span>
+      </Link>
+    </Button>
+  );
+}
+
 export function PVPPresetsView({ seasonId }: { seasonId: Id<"pvpSeason"> }) {
   const t = useTranslations();
 
@@ -17,45 +43,22 @@ export function PVPPresetsView({ seasonId }: { seasonId: Id<"pvpSeason"> }) {
             <ChevronLeftIcon />
           </Link>
         </Button>
+
         <h1 className="text-xl font-bold">{t("tools.pvp.presets.title")}</h1>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
-        <Button
-          className="h-auto justify-start p-6 text-left whitespace-normal"
-          variant="outline"
-          asChild
-        >
-          <Link href={`/pvp/${seasonId}/presets/formations`}>
-            <span>
-              <strong className="block text-base">
-                {t("tools.pvp.presets.formationTitle")}
-              </strong>
+        <PresetsLink
+          href={`/pvp/${seasonId}/presets/formations`}
+          title={t("tools.pvp.presets.formationTitle")}
+          description={t("tools.pvp.presets.formationDescription")}
+        />
 
-              <span className="text-sm font-normal text-muted-foreground">
-                {t("tools.pvp.presets.formationDescription")}
-              </span>
-            </span>
-          </Link>
-        </Button>
-
-        <Button
-          className="h-auto justify-start p-6 text-left whitespace-normal"
-          variant="outline"
-          asChild
-        >
-          <Link href={`/pvp/${seasonId}/presets/opponents`}>
-            <span>
-              <strong className="block text-base">
-                {t("tools.pvp.presets.enemyTitle")}
-              </strong>
-
-              <span className="text-sm font-normal text-muted-foreground">
-                {t("tools.pvp.presets.enemyDescription")}
-              </span>
-            </span>
-          </Link>
-        </Button>
+        <PresetsLink
+          href={`/pvp/${seasonId}/presets/opponents`}
+          title={t("tools.pvp.presets.enemyTitle")}
+          description={t("tools.pvp.presets.enemyDescription")}
+        />
       </div>
     </div>
   );

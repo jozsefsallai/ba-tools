@@ -1,3 +1,13 @@
+export type LocaleIdentifier = keyof typeof localizeTable;
+
+type DotNotation<T extends object> = {
+  [K in keyof T]: T[K] extends object
+    ? `${Extract<K, string>}.${DotNotation<T[K]>}`
+    : Extract<K, string>;
+}[keyof T];
+
+export type LocalizeKey = DotNotation<(typeof localizeTable)[LocaleIdentifier]>;
+
 export const localizeTable = {
   EN: {
     combatClass: {
@@ -359,27 +369,15 @@ export const localizeTable = {
   },
 } as const;
 
-export type LocaleIdentifier = keyof typeof localizeTable;
-
-type DotNotation<T extends object> = {
-  [K in keyof T]: T[K] extends object
-    ? `${Extract<K, string>}.${DotNotation<T[K]>}`
-    : Extract<K, string>;
-}[keyof T];
-
-export type LocalizeKey = DotNotation<(typeof localizeTable)[LocaleIdentifier]>;
-
 export function t(
   localizeKey: LocalizeKey,
   locale: LocaleIdentifier = "EN",
 ): string {
-  const keys = localizeKey.split(".") as string[];
+  const defaultValue = `No LocalizeKey ${localizeKey}`;
   let value: any = localizeTable[locale];
 
-  const defaultValue = `No LocalizeKey ${localizeKey}`;
-
   try {
-    for (const key of keys) {
+    for (const key of localizeKey.split(".")) {
       value = value[key];
 
       if (!value) {

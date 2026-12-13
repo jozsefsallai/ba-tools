@@ -1,22 +1,14 @@
 "use client";
 
-import {
-  closestCenter,
-  DndContext,
-  type DragEndEvent,
-  KeyboardSensor,
-  MouseSensor,
-  TouchSensor,
-  useSensor,
-  useSensors,
-} from "@dnd-kit/core";
+import { closestCenter, DndContext, type DragEndEvent } from "@dnd-kit/core";
 import {
   arrayMove,
   SortableContext,
-  sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
+import type { Dispatch, SetStateAction } from "react";
 import { SortableOwnTimelineEntry } from "@/app/[locale]/user/timelines/_components/own-timeline-entry";
+import { useSortableSensors } from "@/hooks/use-sortable-sensors";
 import type { Doc, Id } from "~convex/dataModel";
 
 export type TimelineDocWithId = Doc<"timeline"> & {
@@ -25,7 +17,7 @@ export type TimelineDocWithId = Doc<"timeline"> & {
 
 export type TimelineGroupItemsContainerProps = {
   items: TimelineDocWithId[];
-  setItems: React.Dispatch<React.SetStateAction<TimelineDocWithId[]>>;
+  setItems: Dispatch<SetStateAction<TimelineDocWithId[]>>;
   onWantsToRemove(item: TimelineDocWithId): void;
 };
 
@@ -34,22 +26,7 @@ export function TimelineGroupItemsContainer({
   setItems,
   onWantsToRemove,
 }: TimelineGroupItemsContainerProps) {
-  const sensors = useSensors(
-    useSensor(MouseSensor, {
-      activationConstraint: {
-        distance: 8,
-      },
-    }),
-    useSensor(TouchSensor, {
-      activationConstraint: {
-        delay: 200,
-        tolerance: 5,
-      },
-    }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    }),
-  );
+  const sensors = useSortableSensors();
 
   function handleDragEnd({ active, over }: DragEndEvent) {
     if (!over || active.id === over.id) {
@@ -65,7 +42,7 @@ export function TimelineGroupItemsContainer({
   }
 
   function handleRemove(id: Id<"timeline">) {
-    const item = items.find((i) => i._id === id);
+    const item = items.find((timeline) => timeline._id === id);
 
     if (item) {
       onWantsToRemove(item);

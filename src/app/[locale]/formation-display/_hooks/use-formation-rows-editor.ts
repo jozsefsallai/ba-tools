@@ -14,6 +14,7 @@ import type {
 } from "@/app/[locale]/formation-display/_components/formation-preview";
 import { useUserPreferences } from "@/hooks/use-preferences";
 import {
+  createEmptyFormationRow,
   DEFAULT_NEW_FORMATION_STUDENT_STAR_LEVEL,
   type FormationEditorRow,
 } from "@/lib/formation-display-utils";
@@ -31,6 +32,194 @@ export type UseFormationRowsEditorOptions = {
   formationId: string | null | undefined;
 };
 
+type StudentGroup = "strikers" | "specials" | "tcs";
+
+type StudentItemUpdate = Parameters<EditableConfig["onWantsToUpdate"]>[1];
+
+function replaceRow(
+  rows: FormationEditorRow[],
+  index: number,
+  row: FormationEditorRow,
+) {
+  return rows.map((current, i) => (i === index ? row : current));
+}
+
+function appendToGroup(
+  row: FormationEditorRow,
+  group: StudentGroup,
+  item: StudentItem,
+): FormationEditorRow {
+  return {
+    ...row,
+    [group]: [
+      ...row[group],
+      item,
+    ],
+  };
+}
+
+function containsStudent(items: StudentItem[], studentId: string) {
+  return items.some((item) => item.student?.id === studentId);
+}
+
+// TCS is only ever chosen manually, so the explicit type is enough here.
+function strikerGroupFor(
+  row: FormationEditorRow,
+  formationType: FormationType | undefined,
+): StudentGroup {
+  if (
+    formationType === "tacticalRelay" &&
+    row.strikers.length >= TACTICAL_RELAY_STRIKER_MAX
+  ) {
+    return "tcs";
+  }
+
+  return "strikers";
+}
+
+function groupForNewStudent(
+  row: FormationEditorRow,
+  student: Student,
+  formationType: FormationType | undefined,
+): StudentGroup | null {
+  if (student.combatClass === "Main") {
+    if (
+      containsStudent(row.strikers, student.id) ||
+      containsStudent(row.tcs, student.id)
+    ) {
+      return null;
+    }
+
+    return strikerGroupFor(row, formationType);
+  }
+
+  if (student.combatClass === "Support") {
+    return containsStudent(row.specials, student.id) ? null : "specials";
+  }
+
+  return null;
+}
+
+function renumberStarters(items: StudentItem[], orders: Map<string, number>) {
+  return items.map((item) =>
+    item.starter
+      ? {
+          ...item,
+          starterOrder: orders.get(item.id),
+        }
+      : item,
+  );
+}
+
+function updateTcsItem(
+  row: FormationEditorRow,
+  itemId: string,
+  newData: StudentItemUpdate,
+): FormationEditorRow {
+  const { starter: _starter, starterOrder: _order, ...tcsData } = newData;
+
+  return {
+    ...row,
+    tcs: row.tcs.map((candidate) =>
+      candidate.id === itemId
+        ? {
+            ...candidate,
+            ...tcsData,
+          }
+        : candidate,
+    ),
+  };
+}
+
+// Turning a starter on puts it last in the starter order; turning one off
+// closes the gap it leaves.
+function updateRowItem(
+  row: FormationEditorRow,
+  itemId: string,
+  newData: StudentItemUpdate,
+): FormationEditorRow {
+  if (row.tcs.some((candidate) => candidate.id === itemId)) {
+    return updateTcsItem(row, itemId, newData);
+  }
+
+  const rowItems = [
+    ...row.strikers,
+    ...row.specials,
+  ];
+
+  const item = rowItems.find((candidate) => candidate.id === itemId);
+
+  if (!item) {
+    return row;
+  }
+
+  const isEnablingStarter = newData.starter === true && !item.starter;
+  const isDisablingStarter = newData.starter === false && item.starter;
+  const starterCount = rowItems.filter((candidate) => candidate.starter).length;
+
+  const effectiveData = isEnablingStarter
+    ? {
+        ...newData,
+        starterOrder: starterCount + 1,
+      }
+    : newData;
+
+  let updatedItems = rowItems.map((candidate) =>
+    candidate.id === itemId
+      ? {
+          ...candidate,
+          ...effectiveData,
+        }
+      : candidate,
+  );
+
+  if (isEnablingStarter) {
+    const orders = resolveStarterOrders(rowItems);
+
+    orders.set(itemId, starterCount + 1);
+    updatedItems = renumberStarters(updatedItems, orders);
+  } else if (isDisablingStarter) {
+    updatedItems = renumberStarters(
+      updatedItems,
+      resolveStarterOrders(updatedItems),
+    );
+  }
+
+  return {
+    ...row,
+    strikers: updatedItems.filter((candidate) =>
+      row.strikers.some((striker) => striker.id === candidate.id),
+    ),
+    specials: updatedItems.filter((candidate) =>
+      row.specials.some((special) => special.id === candidate.id),
+    ),
+  };
+}
+
+function createGroupSetter(
+  setRows: Dispatch<SetStateAction<FormationEditorRow[]>>,
+  rowIndex: number,
+  group: StudentGroup,
+): Dispatch<SetStateAction<StudentItem[]>> {
+  return (action) => {
+    setRows((prev) => {
+      const row = prev[rowIndex];
+
+      if (!row) {
+        return prev;
+      }
+
+      const nextItems =
+        typeof action === "function" ? action(row[group]) : action;
+
+      return replaceRow(prev, rowIndex, {
+        ...row,
+        [group]: nextItems,
+      });
+    });
+  };
+}
+
 export function useFormationRowsEditor({
   rows,
   setRows,
@@ -41,14 +230,6 @@ export function useFormationRowsEditor({
 
   const [activeRowIndex, setActiveRowIndex] = useState(0);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
-
-  // TCS is only ever chosen manually, so the explicit type is enough here.
-  function strikersOverflowToTcs(row: FormationEditorRow) {
-    return (
-      formationType === "tacticalRelay" &&
-      row.strikers.length >= TACTICAL_RELAY_STRIKER_MAX
-    );
-  }
 
   function addStudent(student: Student) {
     const item: StudentItem = {
@@ -68,70 +249,25 @@ export function useFormationRowsEditor({
 
     setRows((prev) => {
       const row = prev[activeRowIndex];
+
       if (!row) {
         return prev;
       }
 
-      if (student.combatClass === "Main") {
-        if (
-          row.strikers.find((i) => i.student?.id === student.id) ||
-          row.tcs.find((i) => i.student?.id === student.id)
-        ) {
-          return prev;
-        }
+      const group = groupForNewStudent(row, student, formationType);
 
-        if (strikersOverflowToTcs(row)) {
-          return prev.map((r, i) =>
-            i === activeRowIndex
-              ? {
-                  ...r,
-                  tcs: [
-                    ...r.tcs,
-                    item,
-                  ],
-                }
-              : r,
-          );
-        }
-
-        return prev.map((r, i) =>
-          i === activeRowIndex
-            ? {
-                ...r,
-                strikers: [
-                  ...r.strikers,
-                  item,
-                ],
-              }
-            : r,
-        );
+      if (!group) {
+        return prev;
       }
 
-      if (student.combatClass === "Support") {
-        if (row.specials.find((i) => i.student?.id === student.id)) {
-          return prev;
-        }
-
-        return prev.map((r, i) =>
-          i === activeRowIndex
-            ? {
-                ...r,
-                specials: [
-                  ...r.specials,
-                  item,
-                ],
-              }
-            : r,
-        );
-      }
-
-      return prev;
+      return replaceRow(prev, activeRowIndex, appendToGroup(row, group, item));
     });
   }
 
   const removeItem = useCallback(
     (itemId: string) => {
       setSelectedItemId((prev) => (prev === itemId ? null : prev));
+
       setRows((prev) =>
         prev.map((row) => ({
           ...row,
@@ -148,6 +284,15 @@ export function useFormationRowsEditor({
 
   const swapStudent = useCallback(
     (itemId: string, student: Student) => {
+      function swap(item: StudentItem): StudentItem {
+        return item.id === itemId
+          ? {
+              ...item,
+              student,
+            }
+          : item;
+      }
+
       setRows((prev) =>
         prev.map((row) => {
           const items = [
@@ -158,18 +303,10 @@ export function useFormationRowsEditor({
 
           if (
             !items.some((item) => item.id === itemId) ||
-            items.some((item) => item.student?.id === student.id)
+            containsStudent(items, student.id)
           ) {
             return row;
           }
-
-          const swap = (item: StudentItem): StudentItem =>
-            item.id === itemId
-              ? {
-                  ...item,
-                  student,
-                }
-              : item;
 
           return {
             ...row,
@@ -186,101 +323,8 @@ export function useFormationRowsEditor({
   );
 
   const updateItem = useCallback(
-    (itemId: string, newData: Partial<Omit<StudentItem, "student" | "id">>) => {
-      setRows((prev) =>
-        prev.map((row) => {
-          if (row.tcs.some((candidate) => candidate.id === itemId)) {
-            const {
-              starter: _starter,
-              starterOrder: _order,
-              ...tcsData
-            } = newData;
-
-            return {
-              ...row,
-              tcs: row.tcs.map((candidate) =>
-                candidate.id === itemId
-                  ? {
-                      ...candidate,
-                      ...tcsData,
-                    }
-                  : candidate,
-              ),
-            };
-          }
-
-          const rowItems = [
-            ...row.strikers,
-            ...row.specials,
-          ];
-          const item = rowItems.find((candidate) => candidate.id === itemId);
-
-          if (!item) {
-            return row;
-          }
-
-          const isEnablingStarter = newData.starter === true && !item.starter;
-          const isDisablingStarter = newData.starter === false && item.starter;
-          let effectiveData = newData;
-          if (isEnablingStarter) {
-            const starterCount = rowItems.filter(
-              (candidate) => candidate.starter,
-            ).length;
-
-            effectiveData = {
-              ...newData,
-              starterOrder: starterCount + 1,
-            };
-          }
-
-          const updatedItems = rowItems.map((candidate) =>
-            candidate.id === itemId
-              ? {
-                  ...candidate,
-                  ...effectiveData,
-                }
-              : candidate,
-          );
-
-          if (isEnablingStarter || isDisablingStarter) {
-            const resolvedOrders = isEnablingStarter
-              ? resolveStarterOrders(rowItems)
-              : resolveStarterOrders(updatedItems);
-            const nextStarterOrder = new Map(resolvedOrders);
-
-            if (isEnablingStarter) {
-              nextStarterOrder.set(
-                itemId,
-                rowItems.filter((candidate) => candidate.starter).length + 1,
-              );
-            }
-
-            for (let i = 0; i < updatedItems.length; i++) {
-              const candidate = updatedItems[i];
-              if (!candidate) {
-                continue;
-              }
-
-              updatedItems[i] = candidate.starter
-                ? {
-                    ...candidate,
-                    starterOrder: nextStarterOrder.get(candidate.id),
-                  }
-                : candidate;
-            }
-          }
-
-          return {
-            ...row,
-            strikers: updatedItems.filter((candidate) =>
-              row.strikers.some((item) => item.id === candidate.id),
-            ),
-            specials: updatedItems.filter((candidate) =>
-              row.specials.some((item) => item.id === candidate.id),
-            ),
-          };
-        }),
-      );
+    (itemId: string, newData: StudentItemUpdate) => {
+      setRows((prev) => prev.map((row) => updateRowItem(row, itemId, newData)));
     },
     [
       setRows,
@@ -298,48 +342,24 @@ export function useFormationRowsEditor({
           return row;
         }
 
-        if (combatClass === "striker") {
-          if (strikersOverflowToTcs(row)) {
-            return {
-              ...row,
-              tcs: [
-                ...row.tcs,
-                item,
-              ],
-            };
-          }
+        const group =
+          combatClass === "striker"
+            ? strikerGroupFor(row, formationType)
+            : "specials";
 
-          return {
-            ...row,
-            strikers: [
-              ...row.strikers,
-              item,
-            ],
-          };
-        }
-
-        return {
-          ...row,
-          specials: [
-            ...row.specials,
-            item,
-          ],
-        };
+        return appendToGroup(row, group, item);
       }),
     );
   }
 
   function addFormationRow() {
     const newIndex = rows.length;
+
     setRows((prev) => [
       ...prev,
-      {
-        id: uuid(),
-        strikers: [],
-        specials: [],
-        tcs: [],
-      },
+      createEmptyFormationRow(),
     ]);
+
     setActiveRowIndex(newIndex);
   }
 
@@ -348,10 +368,10 @@ export function useFormationRowsEditor({
       return;
     }
 
-    const idx = activeRowIndex;
-    const next = rows.filter((_, i) => i !== idx);
+    const next = rows.filter((_, i) => i !== activeRowIndex);
+
     setRows(next);
-    setActiveRowIndex(Math.min(idx, next.length - 1));
+    setActiveRowIndex(Math.min(activeRowIndex, next.length - 1));
   }
 
   const editableConfigByRow = useMemo((): EditableConfig[] => {
@@ -371,66 +391,9 @@ export function useFormationRowsEditor({
         ),
       ),
       onItemSelected: setSelectedItemId,
-      setStrikers: (action: SetStateAction<StudentItem[]>) => {
-        setRows((prev) => {
-          const row = prev[rowIndex];
-          if (!row) {
-            return prev;
-          }
-
-          const nextStrikers =
-            typeof action === "function" ? action(row.strikers) : action;
-
-          return prev.map((r, i) =>
-            i === rowIndex
-              ? {
-                  ...r,
-                  strikers: nextStrikers,
-                }
-              : r,
-          );
-        });
-      },
-      setSpecials: (action: SetStateAction<StudentItem[]>) => {
-        setRows((prev) => {
-          const row = prev[rowIndex];
-          if (!row) {
-            return prev;
-          }
-
-          const nextSpecials =
-            typeof action === "function" ? action(row.specials) : action;
-
-          return prev.map((r, i) =>
-            i === rowIndex
-              ? {
-                  ...r,
-                  specials: nextSpecials,
-                }
-              : r,
-          );
-        });
-      },
-      setTcs: (action: SetStateAction<StudentItem[]>) => {
-        setRows((prev) => {
-          const row = prev[rowIndex];
-          if (!row) {
-            return prev;
-          }
-
-          const nextTcs =
-            typeof action === "function" ? action(row.tcs) : action;
-
-          return prev.map((r, i) =>
-            i === rowIndex
-              ? {
-                  ...r,
-                  tcs: nextTcs,
-                }
-              : r,
-          );
-        });
-      },
+      setStrikers: createGroupSetter(setRows, rowIndex, "strikers"),
+      setSpecials: createGroupSetter(setRows, rowIndex, "specials"),
+      setTcs: createGroupSetter(setRows, rowIndex, "tcs"),
       onWantsToRemove: removeItem,
       onWantsToUpdate: updateItem,
       onWantsToSwapStudent: swapStudent,

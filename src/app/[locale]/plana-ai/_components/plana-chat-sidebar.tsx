@@ -12,7 +12,7 @@ import {
   Trash2Icon,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ChatSidebarSkeleton } from "@/app/[locale]/plana-ai/_components/chat-messages-skeleton";
 import { useActivePlanaChat } from "@/app/[locale]/plana-ai/_components/plana-chat-layout";
 import { Button } from "@/components/ui/button";
@@ -35,7 +35,18 @@ import { Input } from "@/components/ui/input";
 import { track } from "@/lib/analytics/posthog.client";
 import { cn } from "@/lib/utils";
 import { api } from "~convex/api";
-import type { Id } from "~convex/dataModel";
+import type { Doc, Id } from "~convex/dataModel";
+
+const DATE_GROUPS = [
+  "today",
+  "yesterday",
+  "lastWeek",
+  "older",
+] as const;
+
+const CHATS_PAGE_SIZE = 30;
+const SEARCH_DEBOUNCE_MS = 250;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 type PlanaChatSidebarProps = {
   activeChatId?: Id<"planaChat">;
@@ -46,25 +57,31 @@ type PlanaChatSidebarProps = {
   onNavigate?: () => void;
 };
 
-type ChatListItem = {
-  _id: Id<"planaChat">;
-  title: string;
-  updatedAt: number;
+type ChatListItem = Pick<Doc<"planaChat">, "_id" | "title" | "updatedAt"> & {
   displayUpdatedAt: number;
 };
 
-type DateGroup = "today" | "yesterday" | "lastWeek" | "older";
+type DateGroup = (typeof DATE_GROUPS)[number];
 
-const DATE_GROUPS: DateGroup[] = [
-  "today",
-  "yesterday",
-  "lastWeek",
-  "older",
-];
+type ChatListProps = {
+  chats: ChatListItem[] | undefined;
+  groupedChats: {
+    group: DateGroup;
+    items: ChatListItem[];
+  }[];
+  isLoadingChats: boolean;
+  isSearching: boolean;
+  renderItem: (chat: ChatListItem) => ReactNode;
+  searchResults: Omit<ChatListItem, "displayUpdatedAt">[] | undefined;
+};
 
-const CHATS_PAGE_SIZE = 30;
-const SEARCH_DEBOUNCE_MS = 250;
-const DAY_MS = 24 * 60 * 60 * 1000;
+type PlanaChatSidebarItemProps = {
+  chat: ChatListItem;
+  isActive: boolean;
+  onDelete: () => Promise<void>;
+  onNavigate?: () => void;
+  onRename: (title: string) => Promise<void>;
+};
 
 function getDateGroup(timestamp: number, startOfToday: number): DateGroup {
   if (timestamp >= startOfToday) {
@@ -87,10 +104,13 @@ export function PlanaChatSidebar({
   onNavigate,
 }: PlanaChatSidebarProps) {
   const t = useTranslations();
+
+  const { activityTimestamps, replaceChatUrl } = useActivePlanaChat();
+
   const [limit, setLimit] = useState(CHATS_PAGE_SIZE);
   const [searchInput, setSearchInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
-  const { activityTimestamps, replaceChatUrl } = useActivePlanaChat();
+
   const deleteChat = useMutation(api.planaChat.deleteChat);
   const renameChat = useMutation(api.planaChat.renameChat);
 
@@ -161,6 +181,7 @@ export function PlanaChatSidebar({
 
   const isSearching = searchQuery.length > 0;
   const hasMore = !isSearching && (chatList?.hasMore ?? false);
+
   const isLoadingChats = isSearching
     ? searchResults === undefined
     : chatList === undefined;
@@ -187,6 +208,7 @@ export function PlanaChatSidebar({
     await deleteChat({
       chatId,
     });
+
     track("plana_chat_deleted");
 
     if (activeChatId === chatId) {
@@ -199,6 +221,7 @@ export function PlanaChatSidebar({
       chatId,
       title,
     });
+
     track("plana_chat_renamed");
   }
 
@@ -269,6 +292,7 @@ export function PlanaChatSidebar({
 
         <div className="relative">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+
           <Input
             aria-label={t("tools.plana.search.placeholder")}
             className="h-8 pl-8 text-sm"
@@ -280,39 +304,14 @@ export function PlanaChatSidebar({
       </div>
 
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
-        {isLoadingChats ? (
-          <ChatSidebarSkeleton />
-        ) : isSearching ? (
-          searchResults?.length ? (
-            <div className="flex w-full min-w-0 flex-col gap-0.5 p-2 pt-0">
-              {searchResults.map((chat) =>
-                renderItem({
-                  ...chat,
-                  displayUpdatedAt: chat.updatedAt,
-                }),
-              )}
-            </div>
-          ) : (
-            <p className="p-4 text-sm text-muted-foreground">
-              {t("tools.plana.search.empty")}
-            </p>
-          )
-        ) : !chats?.length ? (
-          <p className="p-4 text-sm text-muted-foreground">
-            {t("tools.plana.sidebar.empty")}
-          </p>
-        ) : (
-          <div className="flex w-full min-w-0 flex-col gap-3 p-2 pt-0">
-            {groupedChats.map(({ group, items }) => (
-              <div className="flex min-w-0 flex-col gap-0.5" key={group}>
-                <h3 className="px-3 py-1 font-medium text-muted-foreground text-xs">
-                  {t(`tools.plana.dateGroups.${group}`)}
-                </h3>
-                {items.map(renderItem)}
-              </div>
-            ))}
-          </div>
-        )}
+        <ChatList
+          chats={chats}
+          groupedChats={groupedChats}
+          isLoadingChats={isLoadingChats}
+          isSearching={isSearching}
+          renderItem={renderItem}
+          searchResults={searchResults}
+        />
 
         {hasMore ? (
           <div className="flex justify-center p-2">
@@ -325,6 +324,7 @@ export function PlanaChatSidebar({
               {isLoadingChats ? (
                 <LoaderCircleIcon className="animate-spin" />
               ) : null}
+
               {t("common.loadMore")}
             </Button>
           </div>
@@ -334,13 +334,63 @@ export function PlanaChatSidebar({
   );
 }
 
-type PlanaChatSidebarItemProps = {
-  chat: ChatListItem;
-  isActive: boolean;
-  onDelete: () => Promise<void>;
-  onNavigate?: () => void;
-  onRename: (title: string) => Promise<void>;
-};
+function ChatList({
+  chats,
+  groupedChats,
+  isLoadingChats,
+  isSearching,
+  renderItem,
+  searchResults,
+}: ChatListProps) {
+  const t = useTranslations();
+
+  if (isLoadingChats) {
+    return <ChatSidebarSkeleton />;
+  }
+
+  if (isSearching) {
+    if (!searchResults?.length) {
+      return (
+        <p className="p-4 text-sm text-muted-foreground">
+          {t("tools.plana.search.empty")}
+        </p>
+      );
+    }
+
+    return (
+      <div className="flex w-full min-w-0 flex-col gap-0.5 p-2 pt-0">
+        {searchResults.map((chat) =>
+          renderItem({
+            ...chat,
+            displayUpdatedAt: chat.updatedAt,
+          }),
+        )}
+      </div>
+    );
+  }
+
+  if (!chats?.length) {
+    return (
+      <p className="p-4 text-sm text-muted-foreground">
+        {t("tools.plana.sidebar.empty")}
+      </p>
+    );
+  }
+
+  return (
+    <div className="flex w-full min-w-0 flex-col gap-3 p-2 pt-0">
+      {groupedChats.map(({ group, items }) => (
+        <div className="flex min-w-0 flex-col gap-0.5" key={group}>
+          <h3 className="px-3 py-1 font-medium text-muted-foreground text-xs">
+            {t(`tools.plana.dateGroups.${group}`)}
+          </h3>
+
+          {items.map(renderItem)}
+        </div>
+      ))}
+    </div>
+  );
+}
 
 function PlanaChatSidebarItem({
   chat,
@@ -350,11 +400,14 @@ function PlanaChatSidebarItem({
   onRename,
 }: PlanaChatSidebarItemProps) {
   const t = useTranslations();
+
   const { pushChatUrl } = useActivePlanaChat();
+
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [title, setTitle] = useState(chat.title);
   const [deleteInProgress, setDeleteInProgress] = useState(false);
+
   const renameCloseRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -430,6 +483,7 @@ function PlanaChatSidebarItem({
               <PencilIcon />
               {t("tools.plana.sidebar.renameChat")}
             </DropdownMenuItem>
+
             <DropdownMenuItem
               onSelect={() => setDeleteOpen(true)}
               variant="destructive"
@@ -445,6 +499,7 @@ function PlanaChatSidebarItem({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t("tools.plana.sidebar.renameTitle")}</DialogTitle>
+
             <DialogDescription>
               {t("tools.plana.sidebar.renameDescription")}
             </DialogDescription>
@@ -480,6 +535,7 @@ function PlanaChatSidebarItem({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t("tools.plana.sidebar.deleteTitle")}</DialogTitle>
+
             <DialogDescription>
               {t("tools.plana.sidebar.deleteDescription")}
             </DialogDescription>

@@ -51,6 +51,7 @@ export function AccountDialog({
   account,
 }: AccountDialogProps) {
   const t = useTranslations();
+
   const router = useRouter();
 
   const createAccount = useMutation(api.recruitment.createAccount);
@@ -106,19 +107,23 @@ export function AccountDialog({
         });
 
         toast.success(t("tools.recruitment.toasts.accountUpdated"));
+
         track("recruitment_account_saved", {
           is_new: false,
           game_server: gameServer,
         });
+
         onOpenChange(false);
       } else {
         const accountId = await createAccount(fields);
 
         toast.success(t("tools.recruitment.toasts.accountCreated"));
+
         track("recruitment_account_saved", {
           is_new: true,
           game_server: gameServer,
         });
+
         onOpenChange(false);
         router.push(`/recruitment-tracker/${accountId}`);
       }
@@ -246,6 +251,7 @@ export function AccountDialog({
                 onClick={handleDelete}
               >
                 <Trash2Icon />
+
                 {confirmingDelete
                   ? t("common.clickAgainToConfirm")
                   : t("tools.recruitment.deleteAccount")}

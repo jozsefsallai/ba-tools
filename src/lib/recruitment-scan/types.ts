@@ -1,9 +1,10 @@
 import type { PixelImage } from "@/lib/inventory-scan/types";
 import type { RecruitmentKind } from "@/lib/recruitment";
 
-export type { PixelImage };
+/** How far right a card's top edge is from its bottom edge, per its height. */
+export const CARD_LEAN = 0.154;
 
-/** The students' icons, as the PvP icon catalog describes them. */
+/** The students' icons, as the PVP icon catalog describes them. */
 export type StudentTemplates = {
   ids: string[];
   /** `PVP_ICON_TEMPLATE_BYTES` per student */
@@ -19,9 +20,6 @@ export type Region = {
   width: number;
   height: number;
 };
-
-/** How far right a card's top edge is from its bottom edge, per its height. */
-export const CARD_LEAN = 0.154;
 
 export type ScannedCard = {
   stars: number;
@@ -57,3 +55,5 @@ export type RecruitmentScreenshotScan = {
   /** The pick-up student the banner's charge rewards */
   bannerStudentId: string | null;
 };
+
+export type { PixelImage };

@@ -6,6 +6,10 @@ import yellowStar from "@/assets/images/yellow_star.png";
 import type { StarLevel, UELevel } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
+const TOTAL_YELLOW_STARS = 5;
+const TOTAL_BLUE_STARS = 4;
+const TOTAL_STARS = TOTAL_YELLOW_STARS + TOTAL_BLUE_STARS;
+
 export type StarLevelInputValue = {
   starLevel?: StarLevel;
   ueLevel?: UELevel;
@@ -19,10 +23,6 @@ export type StarLevelInputProps = {
   disabled?: boolean;
   tabIndexStart?: number;
 };
-
-const TOTAL_YELLOW_STARS = 5;
-const TOTAL_BLUE_STARS = 4;
-const TOTAL_STARS = TOTAL_YELLOW_STARS + TOTAL_BLUE_STARS;
 
 function getActiveIndex({ starLevel, ueLevel }: StarLevelInputValue) {
   if (ueLevel) {
@@ -65,6 +65,7 @@ export function StarLevelInput({
       value,
     ],
   );
+
   const displayIndex = hoverIndex ?? activeIndex;
 
   return (
@@ -102,6 +103,7 @@ export function StarLevelInput({
               onClick={() => {
                 const nextValue =
                   index === activeIndex ? {} : getValueFromIndex(index);
+
                 onValueChanged(nextValue);
               }}
             >

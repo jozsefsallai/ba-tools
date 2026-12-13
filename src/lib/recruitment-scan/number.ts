@@ -14,6 +14,8 @@ const MAX_DIGIT_ROW_STROKES = 2;
 const MAX_DIGIT_COLUMN_STROKES = 3;
 const BLUR_SHARE = 0.15;
 
+type LineStrokes = ReturnType<typeof strokesIn>;
+
 type Piece = {
   left: number;
   right: number;
@@ -53,6 +55,11 @@ function strokesIn(ink: (index: number) => boolean, length: number) {
   };
 }
 
+/** The share of lines that cross more than `strokes` strokes. */
+function over(lines: LineStrokes[], strokes: number) {
+  return lines.filter((line) => line.strokes > strokes).length / lines.length;
+}
+
 /**
  * The number in a line of text whose words are in Chinese, Japanese or Korean,
  * like "合計93回！", on its own. The OCR only knows English, and reads those
@@ -62,7 +69,10 @@ function strokesIn(ink: (index: number) => boolean, length: number) {
  */
 export function cutNumber(text: PixelImage): PixelImage | null {
   const { width, height, pixels } = text;
-  const ink = (x: number, y: number) => pixels[(y * width + x) * 4] < INK;
+
+  function ink(x: number, y: number) {
+    return pixels[(y * width + x) * 4] < INK;
+  }
 
   // The line's parts between empty columns: characters, or halves of them
   const pieces: Piece[] = [];
@@ -105,7 +115,7 @@ export function cutNumber(text: PixelImage): PixelImage | null {
 
   const lineHeight = lineBottom - lineTop + 1;
 
-  const describe = (piece: Piece) => {
+  function describe(piece: Piece) {
     const pieceWidth = piece.right - piece.left + 1;
     const pieceHeight = piece.bottom - piece.top + 1;
 
@@ -125,15 +135,13 @@ export function cutNumber(text: PixelImage): PixelImage | null {
         strokesIn((y) => ink(piece.left + column, piece.top + y), pieceHeight),
     );
 
-    const over = (lines: typeof rows, strokes: number) =>
-      lines.filter((line) => line.strokes > strokes).length / lines.length;
-
     // A digit is drawn in one piece, unlike "!" or the dots of a character
     const apart = rows.some((row) => row.strokes === 0);
 
     // "十", the right half of "計", is as simple as a digit: one line across
     // the middle of one line down. The line down a "1" is at its side
     const bar = rows.findIndex((row) => row.longest >= pieceWidth * 0.85);
+
     const cross =
       bar > pieceHeight * 0.15 &&
       bar < pieceHeight * 0.7 &&
@@ -154,7 +162,7 @@ export function cutNumber(text: PixelImage): PixelImage | null {
         over(rows, MAX_DIGIT_ROW_STROKES) <= BLUR_SHARE &&
         over(columns, MAX_DIGIT_COLUMN_STROKES) <= BLUR_SHARE,
     };
-  };
+  }
 
   const described = pieces.map(describe);
 

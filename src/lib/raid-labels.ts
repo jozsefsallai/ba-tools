@@ -1,8 +1,6 @@
 import type { RaidInfo } from "@/lib/raid-info";
 import type { DefenseType, RaidType } from "~prisma";
 
-type Translate = (key: any) => string;
-
 export const DEFENSE_COLORS: Partial<Record<DefenseType, string>> = {
   LightArmor: "bg-type-red",
   HeavyArmor: "bg-type-yellow",
@@ -10,6 +8,8 @@ export const DEFENSE_COLORS: Partial<Record<DefenseType, string>> = {
   ElasticArmor: "bg-type-purple",
   CompositeArmor: "bg-type-green",
 };
+
+type Translate = (key: any) => string;
 
 export function getRaidBossLabel(
   t: Translate,

@@ -15,6 +15,7 @@ export default async function RaidScoreCalculatorPage() {
         <div className="flex gap-2 items-center">
           <h1 className="text-xl font-bold">{t("tools.raidScore.title")}</h1>
         </div>
+
         <p>{t("tools.raidScore.description")}</p>
       </div>
 

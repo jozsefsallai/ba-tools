@@ -38,6 +38,7 @@ export function useTimelineHistory(
 
     const now = Date.now();
 
+    // Quick changes that keep the order (typing in a field) are one undo step.
     const isSameEdit =
       now - lastChangeAt.current < COALESCE_MS &&
       past.current.length > 0 &&
@@ -59,15 +60,18 @@ export function useTimelineHistory(
 
   const undo = useCallback(() => {
     const previous = past.current.at(-1);
+
     if (!previous) {
       return;
     }
 
     past.current = past.current.slice(0, -1);
+
     future.current = [
       ...future.current,
       last.current,
     ];
+
     skipNext.current = true;
     lastChangeAt.current = 0;
     setItems(previous);
@@ -77,15 +81,18 @@ export function useTimelineHistory(
 
   const redo = useCallback(() => {
     const next = future.current.at(-1);
+
     if (!next) {
       return;
     }
 
     future.current = future.current.slice(0, -1);
+
     past.current = [
       ...past.current,
       last.current,
     ];
+
     skipNext.current = true;
     lastChangeAt.current = 0;
     setItems(next);

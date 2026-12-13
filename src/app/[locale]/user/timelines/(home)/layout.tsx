@@ -14,6 +14,7 @@ export default async function MyTimelinesHomeLayout({
   children,
 }: PropsWithChildren) {
   await auth.protect();
+
   const t = await getTranslations();
 
   return (
@@ -36,6 +37,7 @@ export default async function MyTimelinesHomeLayout({
             </Button>
           </div>
         </div>
+
         <p>{t("tools.myTimelines.description")}</p>
       </div>
 

@@ -2,37 +2,8 @@ import { v4 as uuid } from "uuid";
 import type { StudentItem } from "@/app/[locale]/formation-display/_components/formation-preview";
 import { hexToRgba } from "@/lib/canvas";
 import type { FormationType } from "@/lib/formation-type";
-import type { StarLevel, Student, UELevel } from "@/lib/types";
-
-/** Persisted formation slot shape (Convex / API). */
-export type PersistedFormationStudentSlot = {
-  studentId?: string;
-  starter?: boolean;
-  starterOrder?: number;
-  starLevel?: StarLevel;
-  ueLevel?: UELevel;
-  borrowed?: boolean;
-  level?: number;
-};
-
-export type FormationRowLabelSide = "left" | "right";
-
-export type FormationRowLabel = {
-  text: string;
-  side: FormationRowLabelSide;
-  fontSize?: number;
-  color?: string;
-  shadowEnabled?: boolean;
-  shadowColor?: string;
-  shadowOpacity?: number;
-  shadowOffsetX?: number;
-  shadowOffsetY?: number;
-  shadowBlur?: number;
-  shadowSpread?: number;
-  distance?: number;
-};
-
-export type FormationRowLabelDefaults = Required<FormationRowLabel>;
+import type { StarLevel, Student } from "@/lib/types";
+import type { Doc } from "~convex/dataModel";
 
 export const DEFAULT_NEW_FORMATION_STUDENT_STAR_LEVEL: StarLevel = 3;
 
@@ -49,6 +20,27 @@ export const DEFAULT_FORMATIONATION_ROW_LABEL: FormationRowLabelDefaults = {
   shadowBlur: 0,
   shadowSpread: 1,
   distance: 16,
+};
+
+export type PersistedFormationStudentSlot =
+  Doc<"formation">["strikers"][number];
+
+export type PersistedFormationRow = NonNullable<
+  Doc<"formation">["rows"]
+>[number];
+
+export type FormationRowLabel = NonNullable<PersistedFormationRow["label"]>;
+
+export type FormationRowLabelSide = FormationRowLabel["side"];
+
+export type FormationRowLabelDefaults = Required<FormationRowLabel>;
+
+export type FormationEditorRow = {
+  id: string;
+  strikers: StudentItem[];
+  specials: StudentItem[];
+  tcs: StudentItem[];
+  label?: FormationRowLabel;
 };
 
 export function createDefaultFormationRowLabel(
@@ -73,13 +65,18 @@ export function formationRowLabelTextShadow(
 ): string {
   const color =
     label.shadowColor ?? DEFAULT_FORMATIONATION_ROW_LABEL.shadowColor;
+
   const opacity =
     label.shadowOpacity ?? DEFAULT_FORMATIONATION_ROW_LABEL.shadowOpacity;
+
   const offsetX =
     label.shadowOffsetX ?? DEFAULT_FORMATIONATION_ROW_LABEL.shadowOffsetX;
+
   const offsetY =
     label.shadowOffsetY ?? DEFAULT_FORMATIONATION_ROW_LABEL.shadowOffsetY;
+
   const blur = label.shadowBlur ?? DEFAULT_FORMATIONATION_ROW_LABEL.shadowBlur;
+
   const spread =
     label.shadowSpread ?? DEFAULT_FORMATIONATION_ROW_LABEL.shadowSpread;
 
@@ -89,6 +86,7 @@ export function formationRowLabelTextShadow(
   // CSS text-shadow has no spread; approximate outline thickness with directional offsets.
   if (spread > 0) {
     const steps = 8;
+
     for (let i = 0; i < steps; i++) {
       const angle = (i / steps) * Math.PI * 2;
       const x = Math.round(Math.cos(angle) * spread * 100) / 100;
@@ -104,34 +102,39 @@ export function formationRowLabelTextShadow(
   return layers.join(", ");
 }
 
+export function createEmptyFormationRow(): FormationEditorRow {
+  return {
+    id: uuid(),
+    strikers: [],
+    specials: [],
+    tcs: [],
+  };
+}
+
 export function persistedSlotsToStudentItems(
   slots: PersistedFormationStudentSlot[],
   allStudents: Student[],
 ): StudentItem[] {
-  const output: StudentItem[] = [];
-
-  for (const item of slots) {
+  return slots.map((item) => {
     const student = allStudents.find((s) => s.id === item.studentId);
 
-    if (student) {
-      output.push({
+    if (!student) {
+      return {
         id: uuid(),
-        student,
-        starter: item.starter,
-        starterOrder: item.starterOrder,
-        starLevel: item.starLevel,
-        ueLevel: item.ueLevel,
-        borrowed: item.borrowed,
-        level: item.level,
-      });
-    } else {
-      output.push({
-        id: uuid(),
-      });
+      };
     }
-  }
 
-  return output;
+    return {
+      id: uuid(),
+      student,
+      starter: item.starter,
+      starterOrder: item.starterOrder,
+      starLevel: item.starLevel,
+      ueLevel: item.ueLevel,
+      borrowed: item.borrowed,
+      level: item.level,
+    };
+  });
 }
 
 export function studentItemsToPersistedSlots(items: StudentItem[]) {
@@ -145,14 +148,6 @@ export function studentItemsToPersistedSlots(items: StudentItem[]) {
     level: item.level,
   }));
 }
-
-export type FormationEditorRow = {
-  id: string;
-  strikers: StudentItem[];
-  specials: StudentItem[];
-  tcs: StudentItem[];
-  label?: FormationRowLabel;
-};
 
 function compareFormationRowLabels(
   a: FormationRowLabel | undefined,
@@ -187,40 +182,19 @@ function compareStudentItems(a: StudentItem[], b: StudentItem[]): boolean {
     return false;
   }
 
-  for (let i = 0; i < a.length; ++i) {
-    const itemA = a[i];
+  return a.every((itemA, i) => {
     const itemB = b[i];
 
-    if (itemA.student?.id !== itemB.student?.id) {
-      return false;
-    }
-
-    if (itemA.starter !== itemB.starter) {
-      return false;
-    }
-
-    if (itemA.starterOrder !== itemB.starterOrder) {
-      return false;
-    }
-
-    if (itemA.starLevel !== itemB.starLevel) {
-      return false;
-    }
-
-    if (itemA.ueLevel !== itemB.ueLevel) {
-      return false;
-    }
-
-    if (itemA.borrowed !== itemB.borrowed) {
-      return false;
-    }
-
-    if (itemA.level !== itemB.level) {
-      return false;
-    }
-  }
-
-  return true;
+    return (
+      itemA.student?.id === itemB.student?.id &&
+      itemA.starter === itemB.starter &&
+      itemA.starterOrder === itemB.starterOrder &&
+      itemA.starLevel === itemB.starLevel &&
+      itemA.ueLevel === itemB.ueLevel &&
+      itemA.borrowed === itemB.borrowed &&
+      itemA.level === itemB.level
+    );
+  });
 }
 
 export function compareFormationRows(
@@ -245,19 +219,8 @@ export function compareFormationRows(
   return true;
 }
 
-export type PersistedFormationRow = {
-  strikers: PersistedFormationStudentSlot[];
-  specials: PersistedFormationStudentSlot[];
-  tcs?: PersistedFormationStudentSlot[];
-  label?: FormationRowLabel;
-};
-
 export function formationDocToRows(
-  doc: {
-    strikers?: PersistedFormationStudentSlot[];
-    specials?: PersistedFormationStudentSlot[];
-    rows?: PersistedFormationRow[];
-  },
+  doc: Partial<Pick<Doc<"formation">, "strikers" | "specials" | "rows">>,
   allStudents: Student[],
 ): FormationEditorRow[] {
   const sources: PersistedFormationRow[] =

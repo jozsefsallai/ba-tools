@@ -41,24 +41,30 @@ type AmbiguousLine = {
   line: ParsedEchelonLine;
 };
 
+function isAmbiguous(line: ParsedEchelonLine) {
+  return Boolean(line.item) && line.candidates.length > 1;
+}
+
 export function ParseEchelonDataDialog({
   children,
   onParse,
 }: ParseEchelonDataDialogProps) {
   const t = useTranslations();
+
   const { students } = useStudents();
 
   const [open, setOpen] = useState(false);
   const [raw, setRaw] = useState("");
 
   const [lines, setLines] = useState<ParsedEchelonLine[] | null>(null);
+
   const [choices, setChoices] = useState<Map<number, LayoutStudent>>(
     () => new Map(),
   );
 
   const ambiguousLines: AmbiguousLine[] = (lines ?? []).flatMap(
     (line, index) =>
-      line.item && line.candidates.length > 1
+      isAmbiguous(line)
         ? [
             {
               index,
@@ -90,9 +96,10 @@ export function ParseEchelonDataDialog({
   function handleParse() {
     const parsedLines = parseEchelonLines(students, raw);
 
-    if (parsedLines.some((line) => line.item && line.candidates.length > 1)) {
+    if (parsedLines.some(isAmbiguous)) {
       setLines(parsedLines);
       setChoices(new Map());
+
       return;
     }
 
@@ -102,7 +109,9 @@ export function ParseEchelonDataDialog({
   function handleChoose(index: number, student: LayoutStudent) {
     setChoices((prev) => {
       const next = new Map(prev);
+
       next.set(index, student);
+
       return next;
     });
   }
@@ -118,6 +127,7 @@ export function ParseEchelonDataDialog({
               <DialogTitle>
                 {t("tools.formationDisplay.parseDialog.pickTitle")}
               </DialogTitle>
+
               <DialogDescription>
                 {t("tools.formationDisplay.parseDialog.pickDescription")}
               </DialogDescription>
@@ -153,6 +163,7 @@ export function ParseEchelonDataDialog({
                           >
                             <StudentCard student={student} />
                           </div>
+
                           {student.name}
                         </button>
                       );
@@ -170,6 +181,7 @@ export function ParseEchelonDataDialog({
               >
                 {t("tools.formationDisplay.parseDialog.back")}
               </Button>
+
               <Button
                 type="submit"
                 disabled={!allChosen}
@@ -185,6 +197,7 @@ export function ParseEchelonDataDialog({
               <DialogTitle>
                 {t("tools.formationDisplay.parseDialog.title")}
               </DialogTitle>
+
               <DialogDescription>
                 {t("tools.formationDisplay.parseDialog.description")}
               </DialogDescription>

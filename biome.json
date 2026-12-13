@@ -47,10 +47,24 @@
         "useBlockStatements": {
           "level": "error",
           "fix": "safe"
+        },
+        "noNestedTernary": "error",
+        "useConsistentTypeDefinitions": {
+          "level": "error",
+          "fix": "none",
+          "options": {
+            "style": "type"
+          }
         }
       },
       "nursery": {
-        "useTailwindSortedClasses": "off"
+        "useTailwindSortedClasses": "off",
+        "useConsistentFunctionStyle": {
+          "level": "error",
+          "options": {
+            "style": "declaration"
+          }
+        }
       },
       "performance": {
         "noImgElement": "off"

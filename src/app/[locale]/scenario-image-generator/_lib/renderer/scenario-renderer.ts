@@ -22,6 +22,7 @@ import { SCENARIO_FONT_EN } from "@/app/[locale]/scenario-image-generator/_lib/f
 import {
   layoutRuby,
   parseRubyMarkup,
+  type RubyAnnotation,
 } from "@/app/[locale]/scenario-image-generator/_lib/renderer/ruby";
 import {
   type ScenarioState,
@@ -39,15 +40,53 @@ const CHARACTER_BASE_Y = 50;
 
 const GRADIENT_HEIGHT = 410;
 
+const LINE_Y = 844;
+const NAME_Y = 765;
+const AFFILIATION_Y = 781;
+const AFFILIATION_GAP = 13;
+const DIALOGUE_Y = 861;
+const BUTTONS_RIGHT_MARGIN = 20;
+const TRIANGLE_RIGHT_MARGIN = 133;
+const TRIANGLE_BOTTOM_MARGIN = 64;
+
 const TRIANGLE_MAX_DISTANCE = 10;
 const TRIANGLE_SPEED = 0.7;
 const TRIANGLE_IDLE_MS = 800;
+
+type CharacterSlot = {
+  sprite: Sprite;
+  character: ScenarioCharacterData | null;
+  spriteUrl: string | null;
+  filterKey: string;
+  loadToken: number;
+};
+
+type RubySlot = {
+  text: Text;
+  revealAt: number;
+};
+
+type TypewriterState = {
+  active: boolean;
+  progress: number;
+  lines: string[];
+  length: number;
+  complete: boolean;
+};
+
+type ActiveTween = {
+  elapsed: number;
+  duration: number;
+  apply: (progress: number) => void;
+  resolve: () => void;
+};
 
 const fontLoads = new Map<string, Promise<void>>();
 const loadedFonts = new Set<string>();
 
 function loadScenarioFont(font: ScenarioFontData): Promise<void> {
   let load = fontLoads.get(font.family);
+
   if (!load) {
     load = Assets.load(
       font.files.map(({ src, weights }) => ({
@@ -67,6 +106,7 @@ function loadScenarioFont(font: ScenarioFontData): Promise<void> {
         throw error;
       },
     );
+
     fontLoads.set(font.family, load);
   }
 
@@ -85,16 +125,20 @@ const userTextureCache = new Map<string, Promise<Texture>>();
  */
 function loadUserTexture(url: string): Promise<Texture> {
   const cached = userTextureCache.get(url);
+
   if (cached) {
     return cached;
   }
 
   const promise = new Promise<HTMLImageElement>((resolve, reject) => {
     const image = new Image();
+
     image.crossOrigin = "anonymous";
     image.onload = () => resolve(image);
+
     image.onerror = () =>
       reject(new Error(`Failed to load scenario image: ${url}`));
+
     image.src = url;
   }).then((image) => Texture.from(image));
 
@@ -103,13 +147,16 @@ function loadUserTexture(url: string): Promise<Texture> {
   });
 
   userTextureCache.set(url, promise);
+
   return promise;
 }
 
 function createGradientTexture(): Texture {
   const canvas = document.createElement("canvas");
+
   canvas.width = SCENARIO_VIEW_WIDTH;
   canvas.height = GRADIENT_HEIGHT;
+
   const ctx = canvas.getContext("2d");
 
   if (!ctx) {
@@ -117,6 +164,7 @@ function createGradientTexture(): Texture {
   }
 
   const gradient = ctx.createLinearGradient(0, 0, 0, GRADIENT_HEIGHT);
+
   gradient.addColorStop(0, "rgba(17, 37, 54, 0)");
   gradient.addColorStop(0.33, "rgba(17, 37, 54, 0.75)");
   gradient.addColorStop(0.55, "rgba(17, 37, 54, 0.86)");
@@ -172,26 +220,6 @@ function buildCharacterFilters(character: ScenarioCharacterData): Filter[] {
   return filters;
 }
 
-type CharacterSlot = {
-  sprite: Sprite;
-  character: ScenarioCharacterData | null;
-  spriteUrl: string | null;
-  filterKey: string;
-  loadToken: number;
-};
-
-type RubySlot = {
-  text: Text;
-  revealAt: number;
-};
-
-type ActiveTween = {
-  elapsed: number;
-  duration: number;
-  apply: (progress: number) => void;
-  resolve: () => void;
-};
-
 export class ScenarioRenderer {
   private readonly app: Application;
 
@@ -222,13 +250,14 @@ export class ScenarioRenderer {
   private readonly buttonsAutoOnTexture: Texture;
   private readonly buttonsAutoOffTexture: Texture;
 
-  private typewriter = {
+  private typewriter: TypewriterState = {
     active: false,
     progress: 0,
-    lines: [] as string[],
+    lines: [],
     length: 0,
     complete: true,
   };
+
   private typewriterKey: string | null = null;
 
   private triangleYOffset = 0;
@@ -287,6 +316,7 @@ export class ScenarioRenderer {
     this.buttonsAutoOffTexture = buttonsAutoOffTexture;
 
     this.sceneBackground = new Graphics();
+
     this.sceneBackground
       .rect(0, 0, SCENARIO_VIEW_WIDTH, SCENARIO_VIEW_HEIGHT)
       .fill(0x000000);
@@ -306,13 +336,17 @@ export class ScenarioRenderer {
     this.buttonsSprite.y = 25;
 
     this.triangleSprite = new Sprite(triangleTexture);
-    this.triangleSprite.x = SCENARIO_VIEW_WIDTH - 133 - triangleTexture.width;
-    this.triangleSprite.y = SCENARIO_VIEW_HEIGHT - 64 - triangleTexture.height;
+
+    this.triangleSprite.x =
+      SCENARIO_VIEW_WIDTH - TRIANGLE_RIGHT_MARGIN - triangleTexture.width;
+
+    this.triangleSprite.y = this.triangleRestY;
 
     this.lineGraphics = new Graphics();
+
     this.lineGraphics
-      .moveTo(TEXT_X, 844)
-      .lineTo(TEXT_X + SCENARIO_LINE_WIDTH, 844)
+      .moveTo(TEXT_X, LINE_Y)
+      .lineTo(TEXT_X + SCENARIO_LINE_WIDTH, LINE_Y)
       .stroke({
         color: 0xffffff,
         width: SCENARIO_LINE_HEIGHT,
@@ -322,7 +356,7 @@ export class ScenarioRenderer {
     this.nameText = new Text({
       text: "",
       x: TEXT_X,
-      y: 765,
+      y: NAME_Y,
       style: new TextStyle({
         fontFamily: "Noto Sans",
         fontSize: 57,
@@ -339,7 +373,7 @@ export class ScenarioRenderer {
     this.affiliationText = new Text({
       text: "",
       x: TEXT_X,
-      y: 781,
+      y: AFFILIATION_Y,
       style: new TextStyle({
         fontFamily: "Noto Sans",
         fontSize: 41,
@@ -357,7 +391,7 @@ export class ScenarioRenderer {
     this.dialogueText = new Text({
       text: "",
       x: TEXT_X + 4,
-      y: 861,
+      y: DIALOGUE_Y,
       style: new TextStyle({
         fontFamily: "Noto Sans",
         fontSize: 41,
@@ -380,9 +414,11 @@ export class ScenarioRenderer {
     });
 
     this.fadeOverlay = new Graphics();
+
     this.fadeOverlay
       .rect(0, 0, SCENARIO_VIEW_WIDTH, SCENARIO_VIEW_HEIGHT)
       .fill(0x000000);
+
     this.fadeOverlay.alpha = 0;
 
     this.app.stage.addChild(
@@ -407,11 +443,20 @@ export class ScenarioRenderer {
     return this.app.canvas;
   }
 
+  private get triangleRestY(): number {
+    return (
+      SCENARIO_VIEW_HEIGHT -
+      TRIANGLE_BOTTOM_MARGIN -
+      this.triangleTexture.height
+    );
+  }
+
   destroy(): void {
     this.destroyed = true;
     this.app.ticker.remove(this.tick, this);
     this.cancelWaits();
     this.cancelTweens(false);
+
     this.app.destroy(true, {
       children: true,
     });
@@ -419,6 +464,7 @@ export class ScenarioRenderer {
 
   renderToCanvas(): HTMLCanvasElement {
     this.app.render();
+
     return this.app.canvas;
   }
 
@@ -463,40 +509,44 @@ export class ScenarioRenderer {
     this.lineGraphics.visible = hasContent && state.displayLine;
 
     this.buttonsSprite.visible = state.displayButtons;
+
     const buttonsTexture = state.autoEnabled
       ? this.buttonsAutoOnTexture
       : this.buttonsAutoOffTexture;
+
     if (this.buttonsSprite.texture !== buttonsTexture) {
       this.buttonsSprite.texture = buttonsTexture;
     }
-    this.buttonsSprite.x = SCENARIO_VIEW_WIDTH - 20 - buttonsTexture.width;
+
+    this.buttonsSprite.x =
+      SCENARIO_VIEW_WIDTH - BUTTONS_RIGHT_MARGIN - buttonsTexture.width;
 
     const showName = hasContent && state.name.length > 0;
+
     this.nameText.visible = showName;
     this.nameText.style.fontFamily = state.font.family;
     this.nameText.text = state.name;
-    this.nameText.y = state.font.nameY ?? 765;
+    this.nameText.y = state.font.nameY ?? NAME_Y;
 
-    const showAffiliation = showName && state.affiliation.length > 0;
-    this.affiliationText.visible = showAffiliation;
+    this.affiliationText.visible = showName && state.affiliation.length > 0;
     this.affiliationText.style.fontFamily = state.font.family;
     this.affiliationText.text = state.affiliation;
-    this.affiliationText.x = TEXT_X + this.nameText.width + 13;
-    this.affiliationText.y = state.font.affiliationY ?? 781;
+    this.affiliationText.x = TEXT_X + this.nameText.width + AFFILIATION_GAP;
+    this.affiliationText.y = state.font.affiliationY ?? AFFILIATION_Y;
 
     this.dialogueText.visible = hasContent;
     this.dialogueText.style.fontFamily = state.font.family;
     this.dialogueText.style.fontSize = state.fontSize;
     this.dialogueText.style.lineHeight = 1.4 * state.fontSize;
     this.rubyLayer.visible = hasContent;
+
     this.syncTypewriter(state);
 
     if (!state.animate) {
       this.triangleYOffset = 0;
       this.triangleDirection = 1;
       this.triangleIdleCounter = 0;
-      this.triangleSprite.y =
-        SCENARIO_VIEW_HEIGHT - 64 - this.triangleTexture.height;
+      this.triangleSprite.y = this.triangleRestY;
     }
 
     this.updateTriangleVisibility();
@@ -509,36 +559,44 @@ export class ScenarioRenderer {
 
     if (url !== this.backgroundUrl) {
       this.backgroundUrl = url;
-      const token = ++this.backgroundLoadToken;
-
-      if (!url) {
-        this.backgroundSprite.texture = Texture.EMPTY;
-      } else {
-        loadUserTexture(url)
-          .then((texture) => {
-            if (this.backgroundLoadToken !== token || !texture) {
-              return;
-            }
-
-            this.backgroundSprite.texture = texture;
-            this.layoutBackground();
-          })
-          .catch(() => {
-            if (this.backgroundLoadToken !== token) {
-              return;
-            }
-
-            this.backgroundSprite.texture = Texture.EMPTY;
-            this.layoutBackground();
-          });
-      }
+      this.loadBackground(url);
     }
 
     this.layoutBackground();
   }
 
+  // The load token drops results of loads that a newer URL has replaced.
+  private loadBackground(url: string | null): void {
+    const token = ++this.backgroundLoadToken;
+
+    if (!url) {
+      this.backgroundSprite.texture = Texture.EMPTY;
+
+      return;
+    }
+
+    loadUserTexture(url)
+      .then((texture) => {
+        if (this.backgroundLoadToken !== token) {
+          return;
+        }
+
+        this.backgroundSprite.texture = texture;
+        this.layoutBackground();
+      })
+      .catch(() => {
+        if (this.backgroundLoadToken !== token) {
+          return;
+        }
+
+        this.backgroundSprite.texture = Texture.EMPTY;
+        this.layoutBackground();
+      });
+  }
+
   private layoutBackground(): void {
     const state = this.lastState;
+
     if (!state) {
       return;
     }
@@ -550,6 +608,7 @@ export class ScenarioRenderer {
       this.backgroundSprite.y = state.backgroundYOffset;
       this.backgroundSprite.width = SCENARIO_VIEW_WIDTH;
       this.backgroundSprite.height = SCENARIO_VIEW_HEIGHT;
+
       return;
     }
 
@@ -563,28 +622,32 @@ export class ScenarioRenderer {
     const scaledWidth = isWider
       ? baseScaledWidth * scale
       : SCENARIO_VIEW_WIDTH * scale;
+
     const scaledHeight = isWider
       ? SCENARIO_VIEW_HEIGHT * scale
       : baseScaledHeight * scale;
 
     this.backgroundSprite.x =
       (SCENARIO_VIEW_WIDTH - scaledWidth) / 2 + state.backgroundXOffset;
+
     this.backgroundSprite.y =
       (SCENARIO_VIEW_HEIGHT - scaledHeight) / 2 + state.backgroundYOffset;
+
     this.backgroundSprite.width = scaledWidth;
     this.backgroundSprite.height = scaledHeight;
   }
 
   private syncCharacters(characters: ScenarioCharacterData[]): void {
     while (this.characterSlots.length > characters.length) {
-      const slot = this.characterSlots.pop();
-      slot?.sprite.destroy();
+      this.characterSlots.pop()?.sprite.destroy();
     }
 
     while (this.characterSlots.length < characters.length) {
       const sprite = new Sprite(Texture.EMPTY);
+
       sprite.anchor.set(0.5, 0);
       this.characterLayer.addChild(sprite);
+
       this.characterSlots.push({
         sprite,
         character: null,
@@ -596,33 +659,12 @@ export class ScenarioRenderer {
 
     characters.forEach((character, index) => {
       const slot = this.characterSlots[index];
+
       slot.character = character;
 
       if (slot.spriteUrl !== character.spriteUrl) {
         slot.spriteUrl = character.spriteUrl;
-        const token = ++slot.loadToken;
-
-        if (!character.spriteUrl) {
-          slot.sprite.texture = Texture.EMPTY;
-        } else {
-          loadUserTexture(character.spriteUrl)
-            .then((texture) => {
-              if (slot.loadToken !== token || !texture) {
-                return;
-              }
-
-              slot.sprite.texture = texture;
-              this.layoutCharacter(slot);
-            })
-            .catch(() => {
-              if (slot.loadToken !== token) {
-                return;
-              }
-
-              slot.sprite.texture = Texture.EMPTY;
-              this.layoutCharacter(slot);
-            });
-        }
+        this.loadCharacterSprite(slot, character.spriteUrl);
       }
 
       const filterKey = [
@@ -641,8 +683,37 @@ export class ScenarioRenderer {
     });
   }
 
+  private loadCharacterSprite(slot: CharacterSlot, url: string): void {
+    const token = ++slot.loadToken;
+
+    if (!url) {
+      slot.sprite.texture = Texture.EMPTY;
+
+      return;
+    }
+
+    loadUserTexture(url)
+      .then((texture) => {
+        if (slot.loadToken !== token) {
+          return;
+        }
+
+        slot.sprite.texture = texture;
+        this.layoutCharacter(slot);
+      })
+      .catch(() => {
+        if (slot.loadToken !== token) {
+          return;
+        }
+
+        slot.sprite.texture = Texture.EMPTY;
+        this.layoutCharacter(slot);
+      });
+  }
+
   private layoutCharacter(slot: CharacterSlot): void {
     const character = slot.character;
+
     if (!character) {
       return;
     }
@@ -676,10 +747,12 @@ export class ScenarioRenderer {
     this.typewriterKey = key;
 
     const { text, annotations } = parseRubyMarkup(state.content);
+
     const { lines } = CanvasTextMetrics.measureText(
       text,
       this.dialogueText.style,
     );
+
     this.syncRuby(state, text, annotations);
 
     this.typewriter = {
@@ -689,12 +762,8 @@ export class ScenarioRenderer {
       length: text.length,
       complete: !state.animate || text.length === 0,
     };
-    this.revealDialogue();
 
-    if (!state.animate) {
-      this.notifyDialogueComplete();
-      return;
-    }
+    this.revealDialogue();
 
     if (this.typewriter.complete) {
       this.notifyDialogueComplete();
@@ -704,19 +773,22 @@ export class ScenarioRenderer {
   private syncRuby(
     state: ScenarioState,
     text: string,
-    annotations: ReturnType<typeof parseRubyMarkup>["annotations"],
+    annotations: RubyAnnotation[],
   ): void {
     for (const slot of this.rubySlots) {
       slot.text.destroy();
     }
+
     this.rubySlots = [];
 
     const placements = layoutRuby(text, annotations, this.dialogueText.style);
+
     if (placements.length === 0) {
       return;
     }
 
     const lineHeight = this.dialogueText.style.lineHeight;
+
     const rubyStyle = new TextStyle({
       fontFamily: state.font.family,
       fontSize: Math.round(state.fontSize * 0.5),
@@ -735,8 +807,11 @@ export class ScenarioRenderer {
         x: placement.x,
         y: placement.lineIndex * lineHeight + placement.y,
       });
+
       rubyText.anchor.set(0.5, 1);
+
       this.rubyLayer.addChild(rubyText);
+
       this.rubySlots.push({
         text: rubyText,
         revealAt: placement.revealAt,
@@ -746,13 +821,16 @@ export class ScenarioRenderer {
 
   private revealDialogue(): void {
     const typewriter = this.typewriter;
+
     const revealed =
       !typewriter.active || typewriter.complete
         ? Number.POSITIVE_INFINITY
         : Math.floor(typewriter.progress);
 
-    let remaining = revealed;
     const shown: string[] = [];
+
+    let remaining = revealed;
+
     for (const line of typewriter.lines) {
       if (remaining <= 0 && shown.length > 0) {
         break;
@@ -763,6 +841,7 @@ export class ScenarioRenderer {
     }
 
     const content = shown.join("\n");
+
     if (this.dialogueText.text !== content) {
       this.dialogueText.text = content;
     }
@@ -774,6 +853,7 @@ export class ScenarioRenderer {
 
   private updateTriangleVisibility(): void {
     const state = this.lastState;
+
     if (!state) {
       return;
     }
@@ -786,84 +866,99 @@ export class ScenarioRenderer {
 
   private tick(ticker: Ticker): void {
     const state = this.lastState;
+
     if (!state) {
       return;
     }
 
-    // typewriter
-    const typewriter = this.typewriter;
-    if (typewriter.active && !typewriter.complete) {
-      typewriter.progress = Math.min(
-        typewriter.progress + ticker.deltaTime * state.scrollSpeed,
-        typewriter.length,
-      );
-      if (typewriter.progress >= typewriter.length) {
-        typewriter.complete = true;
-      }
+    this.tickTypewriter(ticker, state);
 
-      this.revealDialogue();
-
-      if (typewriter.complete) {
-        this.notifyDialogueComplete();
-      }
-
-      this.updateTriangleVisibility();
-    }
-
-    // triangle bob
     if (state.animate) {
-      if (this.triangleYOffset >= TRIANGLE_MAX_DISTANCE) {
-        this.triangleDirection = -1;
-      } else if (this.triangleYOffset <= 0) {
-        this.triangleDirection = 1;
-      }
-
-      if (
-        this.triangleDirection === 1 &&
-        this.triangleYOffset <= 0 &&
-        this.triangleIdleCounter < TRIANGLE_IDLE_MS
-      ) {
-        this.triangleIdleCounter += ticker.deltaMS;
-      } else {
-        this.triangleIdleCounter = 0;
-        this.triangleYOffset +=
-          this.triangleDirection * ticker.deltaTime * TRIANGLE_SPEED;
-      }
-
-      this.triangleSprite.y =
-        SCENARIO_VIEW_HEIGHT -
-        64 -
-        this.triangleTexture.height +
-        this.triangleYOffset;
+      this.tickTriangle(ticker);
     }
 
-    // tweens
-    if (this.tweens.length > 0) {
-      const finished: ActiveTween[] = [];
-
-      for (const tween of this.tweens) {
-        tween.elapsed += ticker.deltaMS;
-        const progress =
-          tween.duration <= 0 ? 1 : Math.min(1, tween.elapsed / tween.duration);
-        tween.apply(progress);
-
-        if (progress >= 1) {
-          finished.push(tween);
-        }
-      }
-
-      if (finished.length > 0) {
-        this.tweens = this.tweens.filter((t) => !finished.includes(t));
-        for (const tween of finished) {
-          tween.resolve();
-        }
-      }
-    }
+    this.tickTweens(ticker);
   }
 
-  // ---------------------------------------------------------------------
-  // Script playback primitives (tweens and waits)
-  // ---------------------------------------------------------------------
+  private tickTypewriter(ticker: Ticker, state: ScenarioState): void {
+    const typewriter = this.typewriter;
+
+    if (!typewriter.active || typewriter.complete) {
+      return;
+    }
+
+    typewriter.progress = Math.min(
+      typewriter.progress + ticker.deltaTime * state.scrollSpeed,
+      typewriter.length,
+    );
+
+    if (typewriter.progress >= typewriter.length) {
+      typewriter.complete = true;
+    }
+
+    this.revealDialogue();
+
+    if (typewriter.complete) {
+      this.notifyDialogueComplete();
+    }
+
+    this.updateTriangleVisibility();
+  }
+
+  // The triangle bobs down and back up, resting at the top between bobs.
+  private tickTriangle(ticker: Ticker): void {
+    if (this.triangleYOffset >= TRIANGLE_MAX_DISTANCE) {
+      this.triangleDirection = -1;
+    } else if (this.triangleYOffset <= 0) {
+      this.triangleDirection = 1;
+    }
+
+    if (
+      this.triangleDirection === 1 &&
+      this.triangleYOffset <= 0 &&
+      this.triangleIdleCounter < TRIANGLE_IDLE_MS
+    ) {
+      this.triangleIdleCounter += ticker.deltaMS;
+    } else {
+      this.triangleIdleCounter = 0;
+
+      this.triangleYOffset +=
+        this.triangleDirection * ticker.deltaTime * TRIANGLE_SPEED;
+    }
+
+    this.triangleSprite.y = this.triangleRestY + this.triangleYOffset;
+  }
+
+  private tickTweens(ticker: Ticker): void {
+    if (this.tweens.length === 0) {
+      return;
+    }
+
+    const finished: ActiveTween[] = [];
+
+    for (const tween of this.tweens) {
+      tween.elapsed += ticker.deltaMS;
+
+      const progress =
+        tween.duration <= 0 ? 1 : Math.min(1, tween.elapsed / tween.duration);
+
+      tween.apply(progress);
+
+      if (progress >= 1) {
+        finished.push(tween);
+      }
+    }
+
+    if (finished.length === 0) {
+      return;
+    }
+
+    this.tweens = this.tweens.filter((tween) => !finished.includes(tween));
+
+    for (const tween of finished) {
+      tween.resolve();
+    }
+  }
 
   private tween(
     durationMs: number,
@@ -873,10 +968,12 @@ export class ScenarioRenderer {
       if (durationMs <= 0) {
         apply(1);
         resolve();
+
         return;
       }
 
       apply(0);
+
       this.tweens.push({
         elapsed: 0,
         duration: durationMs,
@@ -886,22 +983,25 @@ export class ScenarioRenderer {
     });
   }
 
-  /** Cancels all running tweens, optionally jumping them to their end state. */
   cancelTweens(jumpToEnd: boolean): void {
     const pending = this.tweens;
+
     this.tweens = [];
 
     for (const tween of pending) {
       if (jumpToEnd) {
         tween.apply(1);
       }
+
       tween.resolve();
     }
   }
 
   cancelWaits(): void {
     const dialogueWaiters = this.dialogueWaiters;
+
     this.dialogueWaiters = [];
+
     for (const resolve of dialogueWaiters) {
       resolve();
     }
@@ -909,7 +1009,9 @@ export class ScenarioRenderer {
     const clickCancels = [
       ...this.clickWaitCancels,
     ];
+
     this.clickWaitCancels.clear();
+
     for (const cancel of clickCancels) {
       cancel();
     }
@@ -923,9 +1025,9 @@ export class ScenarioRenderer {
     return this.typewriter.complete;
   }
 
-  /** Instantly reveals the rest of the dialogue text. */
   completeDialogue(): void {
     const typewriter = this.typewriter;
+
     if (!typewriter.active || typewriter.complete) {
       return;
     }
@@ -959,6 +1061,7 @@ export class ScenarioRenderer {
 
     return new Promise<"click" | "dialogue">((resolve) => {
       const canvas = this.app.canvas;
+
       let settled = false;
 
       const finish = (result: "click" | "dialogue") => {
@@ -972,8 +1075,13 @@ export class ScenarioRenderer {
         resolve(result);
       };
 
-      const onClick = () => finish("click");
-      const cancel = () => finish("dialogue");
+      function onClick() {
+        finish("click");
+      }
+
+      function cancel() {
+        finish("dialogue");
+      }
 
       this.clickWaitCancels.add(cancel);
       this.dialogueWaiters.push(() => finish("dialogue"));
@@ -998,7 +1106,9 @@ export class ScenarioRenderer {
 
   private notifyDialogueComplete(): void {
     const waiters = this.dialogueWaiters;
+
     this.dialogueWaiters = [];
+
     for (const resolve of waiters) {
       resolve();
     }
@@ -1016,6 +1126,7 @@ export class ScenarioRenderer {
 
   setCharacterAlpha(index: number, alpha: number): void {
     const slot = this.characterSlots[index];
+
     if (slot) {
       slot.sprite.alpha = alpha;
     }
@@ -1028,6 +1139,7 @@ export class ScenarioRenderer {
     durationMs: number,
   ): Promise<void> {
     const slot = this.characterSlots[index];
+
     if (!slot) {
       return Promise.resolve();
     }
@@ -1051,6 +1163,7 @@ export class ScenarioRenderer {
     durationMs: number,
   ): Promise<void> {
     const slot = this.characterSlots[index];
+
     if (!slot) {
       return Promise.resolve();
     }

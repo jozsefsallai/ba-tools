@@ -8,6 +8,15 @@ import type {
 } from "convex/server";
 import { ConvexError } from "convex/values";
 import { ApiError, type ApiErrorCode } from "@/lib/public-api/response";
+import type { ApiErrorData } from "~convex-lib/errors";
+
+const KNOWN_CODES = new Set<ApiErrorCode>([
+  "UNAUTHORIZED",
+  "FORBIDDEN",
+  "NOT_FOUND",
+  "INVALID_REQUEST",
+  "CONFLICT",
+]);
 
 type ApiCredentials = {
   apiSecret?: string;
@@ -19,16 +28,9 @@ export type UserArgs<F extends FunctionReference<"query" | "mutation">> = Omit<
   keyof ApiCredentials
 >;
 
-const KNOWN_CODES = new Set<ApiErrorCode>([
-  "UNAUTHORIZED",
-  "FORBIDDEN",
-  "NOT_FOUND",
-  "INVALID_REQUEST",
-  "CONFLICT",
-]);
-
 function credentials(userId: string): Required<ApiCredentials> {
   const apiSecret = process.env.API_BRIDGE_SECRET;
+
   if (!apiSecret) {
     throw new ApiError("INTERNAL_ERROR", "The API is not configured.");
   }
@@ -39,28 +41,31 @@ function credentials(userId: string): Required<ApiCredentials> {
   };
 }
 
+function argumentValidationMessage(message: string) {
+  const detail = message
+    .match(/ArgumentValidationError: (.*)/)?.[1]
+    ?.replace(/ Consider wrapping .*$/, "")
+    .trim();
+
+  if (!detail) {
+    return "The request body or parameters are invalid.";
+  }
+
+  const path = message.match(/^Path: (\S+)$/m)?.[1];
+
+  return path ? `${detail} Path: \`${path}\`.` : detail;
+}
+
 export function toApiError(error: unknown): ApiError {
   if (error instanceof ApiError) {
     return error;
   }
 
   if (error instanceof ConvexError) {
-    const data = error.data as
-      | {
-          code?: string;
-          message?: string;
-        }
-      | string;
+    const data = error.data as Partial<ApiErrorData> | string;
 
-    if (
-      typeof data === "object" &&
-      data?.code &&
-      KNOWN_CODES.has(data.code as ApiErrorCode)
-    ) {
-      return new ApiError(
-        data.code as ApiErrorCode,
-        data.message ?? "Request failed.",
-      );
+    if (typeof data === "object" && data?.code && KNOWN_CODES.has(data.code)) {
+      return new ApiError(data.code, data.message ?? "Request failed.");
     }
 
     return new ApiError(
@@ -75,24 +80,16 @@ export function toApiError(error: unknown): ApiError {
       error.message,
     )
   ) {
-    const detail = error.message
-      .match(/ArgumentValidationError: (.*)/)?.[1]
-      ?.replace(/ Consider wrapping .*$/, "")
-      .trim();
-
-    const path = error.message.match(/^Path: (\S+)$/m)?.[1];
-
     return new ApiError(
       "INVALID_REQUEST",
-      detail
-        ? `${detail}${path ? ` Path: \`${path}\`.` : ""}`
-        : "The request body or parameters are invalid.",
+      argumentValidationMessage(error.message),
       undefined,
       true,
     );
   }
 
   console.error("[public-api] unexpected Convex error", error);
+
   return new ApiError("INTERNAL_ERROR", "An unexpected error occurred.");
 }
 

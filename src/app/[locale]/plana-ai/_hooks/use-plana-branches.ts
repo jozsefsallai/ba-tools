@@ -19,6 +19,7 @@ export function usePlanaBranches({
   setMessages: Dispatch<SetStateAction<PlanaChatMessage[]>>;
 }) {
   const branchesRef = useRef<PlanaBranches>({});
+
   const [, rerender] = useState(0);
 
   const bumpBranches = useCallback(() => {
@@ -55,6 +56,7 @@ export function usePlanaBranches({
 
       branch.activeIndex =
         existingIndex === -1 ? branch.siblings.length - 1 : existingIndex;
+
       branchesRef.current[parentUserMessageId] = branch;
 
       bumpBranches();
@@ -124,6 +126,7 @@ export function usePlanaBranches({
       if (keptAssistant) {
         const parentId = findParentUserMessageId(remaining, keptAssistant.id);
         const branch = parentId ? branchesRef.current[parentId] : undefined;
+
         const index =
           branch?.siblings.findIndex(
             (message) => message.id === keptAssistant.id,

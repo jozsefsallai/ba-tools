@@ -32,6 +32,8 @@ export function DatePickerButton({
 }: DatePickerButtonProps) {
   const [open, setOpen] = useState(false);
 
+  const formattedValue = format(value, "MMM d, yyyy");
+
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -40,11 +42,11 @@ export function DatePickerButton({
           size="sm"
           type="button"
           id={id}
-          aria-label={label && `${label}, ${format(value, "MMM d, yyyy")}`}
+          aria-label={label && `${label}, ${formattedValue}`}
           disabled={disabled}
           className={className}
         >
-          {format(value, "MMM d, yyyy")}
+          {formattedValue}
           <ChevronDownIcon className="size-4" />
         </Button>
       </PopoverTrigger>

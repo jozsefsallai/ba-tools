@@ -3,19 +3,26 @@ export type NavigationGuardRegistration = {
   setActive: (active: boolean) => void;
 };
 
+export type NavigationGuardController = ReturnType<
+  typeof createNavigationGuardController
+>;
+
+// The guards still to confirm a navigation, asked one at a time.
+type PendingConfirmation = {
+  guards: [
+    string,
+    NavigationGuardRegistration,
+  ][];
+  index: number;
+  resolve: (accepted: boolean) => void;
+};
+
 export function createNavigationGuardController() {
   const registrations = new Map<string, NavigationGuardRegistration>();
 
   const listeners = new Set<() => void>();
 
-  let pending: {
-    guards: [
-      string,
-      NavigationGuardRegistration,
-    ][];
-    index: number;
-    resolve: (accepted: boolean) => void;
-  } | null = null;
+  let pending: PendingConfirmation | null = null;
 
   function notify() {
     for (const listener of listeners) {
@@ -29,6 +36,7 @@ export function createNavigationGuardController() {
     }
 
     const request = pending;
+
     pending = null;
     request.guards[request.index]?.[1].setActive(false);
 
@@ -81,6 +89,7 @@ export function createNavigationGuardController() {
         index: 0,
         resolve,
       };
+
       advance();
       notify();
     });
@@ -146,10 +155,6 @@ export function createNavigationGuardController() {
     },
   };
 }
-
-export type NavigationGuardController = ReturnType<
-  typeof createNavigationGuardController
->;
 
 export function isHashOnlyNavigation(href: string) {
   const destination = new URL(href, window.location.href);

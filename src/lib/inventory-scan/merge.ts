@@ -8,6 +8,13 @@ import type {
   ScanParcelType,
 } from "@/lib/inventory-scan/types";
 
+// A few items at the end of the list are out of order
+const MAX_DESCENDING_RATIO = 0.1;
+
+// A count read clearly this many times more often than all others combined
+// outvotes them, as when a few frames of a video are blurred
+const MAJORITY = 3;
+
 export type ScannedItem = {
   parcelType: ScanParcelType;
   itemId: number;
@@ -61,13 +68,6 @@ type Cell = ScannedCell & {
   misplaced?: boolean;
 };
 
-// A few items at the end of the list are out of order
-const MAX_DESCENDING_RATIO = 0.1;
-
-const cellKey = (cell: ScannedCell) => `${cell.icon}:${cell.count.value}`;
-
-const rowKey = (row: ScannedRow) => row.cells.map(cellKey).join(",");
-
 type Continuation = {
   previous: number;
   next: number;
@@ -75,6 +75,34 @@ type Continuation = {
   row: number;
   error: number;
 };
+
+type Reading = {
+  parcelType: ScanParcelType;
+  itemId: number;
+  cell: Cell;
+  uncertain: boolean;
+};
+
+type Gap = {
+  parcelType: ScanParcelType;
+  consumable: boolean;
+  after: number;
+  before: number;
+};
+
+type Run = {
+  cells: Cell[];
+  reachesEnd: boolean;
+  parcelType: ScanParcelType;
+};
+
+function cellKey(cell: ScannedCell) {
+  return `${cell.icon}:${cell.count.value}`;
+}
+
+function rowKey(row: ScannedRow) {
+  return row.cells.map(cellKey).join(",");
+}
 
 /** The only item a cell can be, going by its icon. */
 function soleId(cell: ScannedCell | undefined, catalog: ItemIconCatalog) {
@@ -87,7 +115,9 @@ function soleId(cell: ScannedCell | undefined, catalog: ItemIconCatalog) {
   return itemIds.length === 1 && consumableIds.length === 0 ? itemIds[0] : null;
 }
 
-const iconKey = (row: ScannedRow) => row.cells.map(({ icon }) => icon).join();
+function iconKey(row: ScannedRow) {
+  return row.cells.map(({ icon }) => icon).join();
+}
 
 /**
  * The row of the next screenshot that shows the row the previous one cuts off.
@@ -181,7 +211,7 @@ function buildRuns(
   const continuations = new Map<number, Continuation>();
   const continued = new Set<number>();
 
-  const leadsTo = (from: number, to: number) => {
+  function leadsTo(from: number, to: number) {
     for (
       let current: number | undefined = from;
       current !== undefined;
@@ -193,7 +223,7 @@ function buildRuns(
     }
 
     return false;
-  };
+  }
 
   for (const candidate of candidates) {
     if (
@@ -206,11 +236,7 @@ function buildRuns(
     }
   }
 
-  const runs: {
-    cells: Cell[];
-    reachesEnd: boolean;
-    parcelType: ScanParcelType;
-  }[] = [];
+  const runs: Run[] = [];
 
   for (const [start, first] of screenshots.entries()) {
     if (!first || continued.has(start)) {
@@ -236,6 +262,7 @@ function buildRuns(
       }
 
       reachesEnd = screenshot.listEnd;
+
       const continuation = continuations.get(index);
       current = continuation?.next;
       fromRow = continuation?.row ?? 0;
@@ -263,6 +290,7 @@ function confirmByOrder(cells: Cell[], catalog: ItemIconCatalog) {
 
     const before = soleId(cells[i - 1], catalog);
     const after = soleId(cells[i + 1], catalog);
+
     const own = soleId(
       {
         ...cell,
@@ -276,6 +304,7 @@ function confirmByOrder(cells: Cell[], catalog: ItemIconCatalog) {
     }
 
     const { itemIds, consumableIds } = catalog.icons[cell.icon];
+
     const fits = [
       ...itemIds,
       ...consumableIds,
@@ -325,39 +354,33 @@ function findConsumables(cells: Cell[], catalog: ItemIconCatalog) {
   );
 }
 
-type Reading = {
-  parcelType: ScanParcelType;
-  itemId: number;
-  cell: Cell;
-  uncertain: boolean;
-};
-
-// A count read clearly this many times more often than all others combined
-// outvotes them, as when a few frames of a video are blurred
-const MAJORITY = 3;
+function totalScore(readings: Reading[]) {
+  return readings.reduce((total, { cell }) => total + cell.count.score, 0);
+}
 
 /** Settles the count of an item from all its readings. */
 function decide(readings: Reading[]): ScannedItem {
   const clear = readings.filter(
     ({ uncertain, cell }) => !uncertain && cell.count.value !== null,
   );
+
   const pool = clear.length > 0 ? clear : readings;
 
   const byValue = new Map<number | null, Reading[]>();
 
   for (const reading of pool) {
     const value = reading.cell.count.value;
+
     byValue.set(value, [
       ...(byValue.get(value) ?? []),
       reading,
     ]);
   }
 
-  const score = (group: Reading[]) =>
-    group.reduce((total, { cell }) => total + cell.count.score, 0);
   const [winner, ...others] = [
     ...byValue.values(),
-  ].sort((a, b) => b.length - a.length || score(b) - score(a));
+  ].sort((a, b) => b.length - a.length || totalScore(b) - totalScore(a));
+
   const outvoted = others.reduce((total, group) => total + group.length, 0);
 
   const best = winner.reduce((a, b) =>
@@ -378,13 +401,6 @@ function decide(readings: Reading[]): ScannedItem {
   };
 }
 
-type Gap = {
-  parcelType: ScanParcelType;
-  consumable: boolean;
-  after: number;
-  before: number;
-};
-
 export function mergeScreenshots(
   screenshots: (ScannedScreenshot | null)[],
   catalog: ItemIconCatalog,
@@ -392,6 +408,7 @@ export function mergeScreenshots(
   const consumableIds = new Set(
     catalog.icons.flatMap((icon) => icon.consumableIds),
   );
+
   let ascending = 0;
   let descending = 0;
   const readings = new Map<string, Reading[]>();
@@ -403,18 +420,21 @@ export function mergeScreenshots(
     screenshots,
     catalog,
   )) {
-    const run = {
+    const run: Run = {
       cells: confirmByOrder(cells, catalog),
       reachesEnd,
       parcelType,
     };
+
     const consumables = findConsumables(run.cells, catalog);
+
     parcelTypes.add(run.parcelType);
 
-    const idsOf = (index: number) => {
+    function idsOf(index: number) {
       const icon = catalog.icons[run.cells[index].icon];
+
       return consumables[index] ? icon.consumableIds : icon.itemIds;
-    };
+    }
 
     for (const consumable of [
       true,
@@ -432,6 +452,7 @@ export function mergeScreenshots(
             !entry.cell.uncertainIcon &&
             entry.ids.length > 0,
         );
+
       const first = known.at(0);
       const last = known.at(-1);
 
@@ -460,6 +481,7 @@ export function mergeScreenshots(
       ) {
         const itemId = ids[0];
         const key = `${run.parcelType}:${itemId}`;
+
         const reading: Reading = {
           parcelType: run.parcelType,
           itemId,
@@ -518,6 +540,7 @@ export function mergeScreenshots(
       const highest = Math.max(...nextIds);
       const lowest = Math.min(...ids);
       const after = Math.max(...ids.filter((id) => id < highest), -1);
+
       const before = Math.min(
         ...nextIds.filter((id) => id > lowest),
         Number.POSITIVE_INFINITY,
@@ -536,8 +559,12 @@ export function mergeScreenshots(
 
   const defaultOrder = descending <= ascending * MAX_DESCENDING_RATIO;
 
-  const inGap = (parcelType: ScanParcelType, itemId: number) => {
-    const consumable = parcelType === "Item" && consumableIds.has(itemId);
+  function isConsumable(parcelType: ScanParcelType, itemId: number) {
+    return parcelType === "Item" && consumableIds.has(itemId);
+  }
+
+  function inGap(parcelType: ScanParcelType, itemId: number) {
+    const consumable = isConsumable(parcelType, itemId);
 
     return gaps.some(
       (gap) =>
@@ -546,7 +573,7 @@ export function mergeScreenshots(
         gap.after < itemId &&
         itemId < gap.before,
     );
-  };
+  }
 
   const items = new Map(
     [
@@ -572,14 +599,17 @@ export function mergeScreenshots(
     parcelTypes,
     defaultOrder,
     locateMissing: (parcelType, itemId) => {
-      const consumable = parcelType === "Item" && consumableIds.has(itemId);
+      const consumable = isConsumable(parcelType, itemId);
+
       const nearby = edges.filter(
         (edge) =>
           edge.parcelType === parcelType && edge.consumable === consumable,
       );
+
       const previous = nearby
         .filter((edge) => edge.end < itemId)
         .sort((a, b) => b.end - a.end)[0];
+
       const next = nearby
         .filter((edge) => edge.start > itemId)
         .sort((a, b) => a.start - b.start)[0];

@@ -2,7 +2,13 @@
 
 import { XIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { type PointerEvent, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type PointerEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   BOARD_HEIGHT,
   BOARD_WIDTH,
@@ -10,6 +16,7 @@ import {
   type CellCoords,
   canPlace,
   cellKey,
+  coversCell,
   type ItemIndex,
   type PlacedItem,
   placedItemAt,
@@ -17,26 +24,16 @@ import {
 import { cn } from "@/lib/utils";
 import type { InventoryManagementResult } from "@/workers/types";
 
+// Chances within this of the highest still count as the best cell, so float
+// rounding doesn't drop cells that tie.
+const BEST_TOLERANCE = 1e-9;
+
 export type Probabilities = NonNullable<InventoryManagementResult["result"]>;
 
 export type HeldItem = {
   item: ItemIndex;
   rotated: boolean;
 };
-
-export function heldSize(board: BoardState, held: HeldItem) {
-  const item = board.items[held.item];
-
-  return held.rotated
-    ? {
-        width: item.height,
-        height: item.width,
-      }
-    : {
-        width: item.width,
-        height: item.height,
-      };
-}
 
 type Stroke = {
   open: boolean;
@@ -55,6 +52,159 @@ type BoardProps = {
   onRotate: () => void;
 };
 
+type BoardCellProps = {
+  x: number;
+  y: number;
+  empty: boolean;
+  chance: number | undefined;
+  isBest: boolean;
+  onKeyActivate: () => void;
+};
+
+type PlacedItemButtonProps = {
+  placed: PlacedItem;
+  name: string;
+  disabled: boolean;
+  onRemove: () => void;
+};
+
+export function heldSize(board: BoardState, held: HeldItem) {
+  const item = board.items[held.item];
+
+  return held.rotated
+    ? {
+        width: item.height,
+        height: item.width,
+      }
+    : {
+        width: item.width,
+        height: item.height,
+      };
+}
+
+function cellStyle(x: number, y: number, chance: number | undefined) {
+  const position: CSSProperties = {
+    gridColumn: x + 1,
+    gridRow: y + 1,
+  };
+
+  if (chance === undefined) {
+    return position;
+  }
+
+  return {
+    ...position,
+    backgroundColor: `color-mix(in oklch, var(--heat-low), var(--heat-high) ${Math.round(chance * 100)}%)`,
+    color: chance >= 0.5 ? "var(--heat-ink-strong)" : "var(--heat-ink)",
+  };
+}
+
+function BoardCell({
+  x,
+  y,
+  empty,
+  chance,
+  isBest,
+  onKeyActivate,
+}: BoardCellProps) {
+  const t = useTranslations();
+
+  const percent =
+    chance === undefined ? undefined : `${(chance * 100).toFixed(1)}%`;
+
+  return (
+    <button
+      type="button"
+      aria-label={
+        empty
+          ? t("tools.inventoryManagement.board.emptyCellLabel", {
+              x: x + 1,
+              y: y + 1,
+            })
+          : t("tools.inventoryManagement.board.cellLabel", {
+              x: x + 1,
+              y: y + 1,
+              chance: percent ?? "?",
+            })
+      }
+      aria-pressed={empty}
+      onClick={(event) => {
+        // Only keyboard presses: pointers are handled by the board.
+        if (event.detail === 0) {
+          onKeyActivate();
+        }
+      }}
+      className={cn(
+        "relative flex aspect-square min-w-0 items-center justify-center rounded-[3px] font-medium md:rounded-[5px] outline-none select-none",
+        "text-[10px] md:text-base max-md:tabular-nums",
+        "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background",
+        empty &&
+          "bg-background text-muted-foreground/50 shadow-[inset_0_1px_3px_rgb(0_0_0/0.18)] dark:shadow-[inset_0_1px_3px_rgb(0_0_0/0.45)]",
+        !empty &&
+          chance === undefined &&
+          "border border-border bg-card text-muted-foreground",
+        isBest &&
+          "z-[1] ring-2 ring-foreground ring-offset-muted md:ring-offset-2",
+      )}
+      style={cellStyle(x, y, chance)}
+    >
+      {empty ? (
+        <XIcon className="size-3 md:size-4" aria-hidden="true" />
+      ) : (
+        chance !== undefined && chance > 0 && percent
+      )}
+    </button>
+  );
+}
+
+function PlacedItemButton({
+  placed,
+  name,
+  disabled,
+  onRemove,
+}: PlacedItemButtonProps) {
+  const t = useTranslations();
+
+  const label = t("tools.inventoryManagement.board.removeItem", {
+    name,
+  });
+
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      disabled={disabled}
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={onRemove}
+      className={cn(
+        "bg-linear-to-b from-white/15 to-transparent to-45% motion-safe:animate-in motion-safe:fade-in-60 motion-safe:zoom-in-105 motion-safe:duration-150",
+        "group relative flex items-center justify-center rounded-md text-white shadow-sm outline-none",
+        "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-muted",
+        "disabled:pointer-events-none",
+      )}
+      style={{
+        backgroundColor: `var(--item-${placed.item})`,
+        gridColumn: `${placed.x + 1} / span ${placed.width}`,
+        gridRow: `${placed.y + 1} / span ${placed.height}`,
+      }}
+    >
+      <span
+        className={cn(
+          "line-clamp-3 px-1 text-center text-[10px] font-semibold leading-tight break-words md:text-sm",
+          placed.height > placed.width && "[writing-mode:vertical-rl]",
+        )}
+      >
+        {name}
+      </span>
+
+      <span className="absolute inset-0 hidden items-center justify-center rounded-md bg-black/45 group-hover:flex">
+        <XIcon className="size-5" aria-hidden="true" />
+      </span>
+    </button>
+  );
+}
+
 export function Board({
   board,
   probabilities,
@@ -66,8 +216,6 @@ export function Board({
   onSetCellsEmpty,
   onRotate,
 }: BoardProps) {
-  const t = useTranslations();
-
   const gridRef = useRef<HTMLDivElement>(null);
   const strokeRef = useRef<Stroke | null>(null);
 
@@ -111,16 +259,6 @@ export function Board({
       (sum, item) => sum + cell.itemTypes[item],
       0,
     );
-  }
-
-  let best = 0;
-
-  for (let y = 0; y < BOARD_HEIGHT; y++) {
-    for (let x = 0; x < BOARD_WIDTH; x++) {
-      if (!isEmptyShown(x, y) && !placedItemAt(board, x, y)) {
-        best = Math.max(best, chance(x, y) ?? 0);
-      }
-    }
   }
 
   function cellFromPointer(event: PointerEvent): CellCoords | null {
@@ -218,6 +356,7 @@ export function Board({
     }
 
     const cell = cellFromPointer(event);
+
     if (!cell) {
       return;
     }
@@ -227,16 +366,11 @@ export function Board({
         return;
       }
 
+      // Touch has no hover: the first tap shows where the item would go, and a
+      // tap inside that outline places it.
       const candidate = candidateAt(anchorAround(ghostCell));
 
-      const insideGhost =
-        candidate &&
-        cell.x >= candidate.x &&
-        cell.x < candidate.x + candidate.width &&
-        cell.y >= candidate.y &&
-        cell.y < candidate.y + candidate.height;
-
-      if (insideGhost) {
+      if (candidate && coversCell(candidate, cell.x, cell.y)) {
         tryPlace(anchorAround(ghostCell));
       } else {
         setGhostCell(cell);
@@ -336,6 +470,16 @@ export function Board({
   const ghost = candidateAt(anchorAround(ghostCell));
   const ghostValid = ghost ? canPlace(board, ghost) : false;
 
+  let best = 0;
+
+  for (let y = 0; y < BOARD_HEIGHT; y++) {
+    for (let x = 0; x < BOARD_WIDTH; x++) {
+      if (!isEmptyShown(x, y) && !placedItemAt(board, x, y)) {
+        best = Math.max(best, chance(x, y) ?? 0);
+      }
+    }
+  }
+
   const cells = [];
 
   for (let y = 0; y < BOARD_HEIGHT; y++) {
@@ -346,66 +490,19 @@ export function Board({
 
       const empty = isEmptyShown(x, y);
       const value = empty ? undefined : chance(x, y);
-      const isBest = value !== undefined && best > 0 && value >= best - 1e-9;
-
-      const percent =
-        value === undefined ? undefined : `${(value * 100).toFixed(1)}%`;
 
       cells.push(
-        <button
+        <BoardCell
           key={cellKey(x, y)}
-          type="button"
-          aria-label={
-            empty
-              ? t("tools.inventoryManagement.board.emptyCellLabel", {
-                  x: x + 1,
-                  y: y + 1,
-                })
-              : t("tools.inventoryManagement.board.cellLabel", {
-                  x: x + 1,
-                  y: y + 1,
-                  chance: percent ?? "?",
-                })
+          x={x}
+          y={y}
+          empty={empty}
+          chance={value}
+          isBest={
+            value !== undefined && best > 0 && value >= best - BEST_TOLERANCE
           }
-          aria-pressed={empty}
-          onClick={(event) => {
-            if (event.detail === 0) {
-              handleCellKeyActivate(x, y);
-            }
-          }}
-          className={cn(
-            "relative flex aspect-square min-w-0 items-center justify-center rounded-[3px] font-medium md:rounded-[5px] outline-none select-none",
-            "text-[10px] md:text-base max-md:tabular-nums",
-            "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background",
-            empty &&
-              "bg-background text-muted-foreground/50 shadow-[inset_0_1px_3px_rgb(0_0_0/0.18)] dark:shadow-[inset_0_1px_3px_rgb(0_0_0/0.45)]",
-            !empty &&
-              value === undefined &&
-              "border border-border bg-card text-muted-foreground",
-            isBest &&
-              "z-[1] ring-2 ring-foreground ring-offset-muted md:ring-offset-2",
-          )}
-          style={
-            value !== undefined
-              ? {
-                  backgroundColor: `color-mix(in oklch, var(--heat-low), var(--heat-high) ${Math.round(value * 100)}%)`,
-                  color:
-                    value >= 0.5 ? "var(--heat-ink-strong)" : "var(--heat-ink)",
-                  gridColumn: x + 1,
-                  gridRow: y + 1,
-                }
-              : {
-                  gridColumn: x + 1,
-                  gridRow: y + 1,
-                }
-          }
-        >
-          {empty ? (
-            <XIcon className="size-3 md:size-4" aria-hidden="true" />
-          ) : (
-            value !== undefined && value > 0 && percent
-          )}
-        </button>,
+          onKeyActivate={() => handleCellKeyActivate(x, y)}
+        />,
       );
     }
   }
@@ -440,43 +537,13 @@ export function Board({
         {cells}
 
         {board.placedItems.map((placed) => (
-          <button
+          <PlacedItemButton
             key={`${placed.item}-${placed.x}-${placed.y}`}
-            type="button"
-            title={t("tools.inventoryManagement.board.removeItem", {
-              name: itemNames[placed.item],
-            })}
-            aria-label={t("tools.inventoryManagement.board.removeItem", {
-              name: itemNames[placed.item],
-            })}
+            placed={placed}
+            name={itemNames[placed.item]}
             disabled={held !== null}
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={() => onRemove(placed)}
-            className={cn(
-              "bg-linear-to-b from-white/15 to-transparent to-45% motion-safe:animate-in motion-safe:fade-in-60 motion-safe:zoom-in-105 motion-safe:duration-150",
-              "group relative flex items-center justify-center rounded-md text-white shadow-sm outline-none",
-              "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-muted",
-              "disabled:pointer-events-none",
-            )}
-            style={{
-              backgroundColor: `var(--item-${placed.item})`,
-              gridColumn: `${placed.x + 1} / span ${placed.width}`,
-              gridRow: `${placed.y + 1} / span ${placed.height}`,
-            }}
-          >
-            <span
-              className={cn(
-                "line-clamp-3 px-1 text-center text-[10px] font-semibold leading-tight break-words md:text-sm",
-                placed.height > placed.width && "[writing-mode:vertical-rl]",
-              )}
-            >
-              {itemNames[placed.item]}
-            </span>
-
-            <span className="absolute inset-0 hidden items-center justify-center rounded-md bg-black/45 group-hover:flex">
-              <XIcon className="size-5" aria-hidden="true" />
-            </span>
-          </button>
+            onRemove={() => onRemove(placed)}
+          />
         ))}
 
         {ghost && (

@@ -8,6 +8,7 @@ import { MonthCard } from "@/app/[locale]/birthdays/_components/month-card";
 import { TodaySpotlight } from "@/app/[locale]/birthdays/_components/today-spotlight";
 import { UpcomingStrip } from "@/app/[locale]/birthdays/_components/upcoming-strip";
 import { useStudents } from "@/hooks/use-students";
+import type { BirthdayStudent } from "@/lib/birthdays";
 import {
   birthdayKey,
   daysUntilNextBirthday,
@@ -16,7 +17,7 @@ import {
   MONTH_TRANSLATION_KEYS,
 } from "@/lib/birthdays";
 import { buildStudentIconUrlFromId } from "@/lib/url";
-import type { ItemRarity } from "~prisma";
+import type { Gift } from "~prisma";
 
 const EPOCH = new Date(0);
 
@@ -27,12 +28,10 @@ const MONTH_NUMBERS = Array.from(
   (_, index) => index + 1,
 );
 
-export type BirthdayGiftPreference = {
-  id: number;
-  iconName: string;
-  name: string;
-  nameJP: string;
-  rarity: ItemRarity;
+export type BirthdayGiftPreference = Pick<
+  Gift,
+  "id" | "iconName" | "name" | "nameJP" | "rarity"
+> & {
   preference: "adored" | "loved" | "liked";
 };
 
@@ -40,15 +39,77 @@ type BirthdaysViewProps = {
   favoriteGiftsByStudentId: Record<string, BirthdayGiftPreference[]>;
 };
 
+type SearchResultsProps = {
+  results: BirthdayStudent[];
+  today: Date;
+};
+
+function SearchResults({ results, today }: SearchResultsProps) {
+  const t = useTranslations();
+
+  return (
+    <section className="rounded-xl border bg-card p-4">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h2 className="font-semibold">{t("tools.birthdays.search.title")}</h2>
+
+        <div className="text-sm text-muted-foreground">
+          {t("tools.birthdays.search.matches", {
+            count: results.length,
+          })}
+        </div>
+      </div>
+
+      {results.length > 0 ? (
+        <div className="flex flex-wrap gap-3">
+          {results.map((row) => (
+            <div
+              key={`search-${row.student.id}`}
+              className="w-full sm:w-44 rounded-lg border bg-background p-3"
+            >
+              <div className="mb-2 flex items-center gap-2">
+                <img
+                  src={buildStudentIconUrlFromId(row.student.id)}
+                  alt={row.student.name}
+                  className="size-9 rounded-full border object-cover"
+                />
+
+                <div className="text-sm font-medium leading-tight">
+                  {row.student.name}
+                </div>
+              </div>
+
+              <div className="text-sm text-muted-foreground">
+                {row.month}/{row.day}
+              </div>
+
+              <div className="text-xs text-pink-500">
+                {t("tools.birthdays.upcoming.inDays", {
+                  count: daysUntilNextBirthday(row.month, row.day, today),
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="text-sm text-muted-foreground">
+          {t("tools.birthdays.search.noMatches")}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function BirthdaysView({
   favoriteGiftsByStudentId,
 }: BirthdaysViewProps) {
-  const { students } = useStudents();
   const t = useTranslations();
+
+  const { students } = useStudents();
 
   const [search, setSearch] = useState("");
 
   const [clientToday, setClientToday] = useState<Date | null>(null);
+
   useEffect(() => {
     setClientToday(new Date());
   }, []);
@@ -71,6 +132,7 @@ export function BirthdaysView({
     if (!normalizedSearch) {
       return [];
     }
+
     return birthdayStudents
       .filter((row) =>
         row.student.name.toLowerCase().includes(normalizedSearch),
@@ -97,9 +159,11 @@ export function BirthdaysView({
       .sort((a, b) => {
         const deltaA = daysUntilNextBirthday(a.month, a.day, today);
         const deltaB = daysUntilNextBirthday(b.month, b.day, today);
+
         if (deltaA !== deltaB) {
           return deltaA - deltaB;
         }
+
         return a.student.name.localeCompare(b.student.name);
       })
       .slice(0, 10);
@@ -117,52 +181,7 @@ export function BirthdaysView({
       <FilterBar search={search} onSearchChange={setSearch} />
 
       {normalizedSearch.length > 0 && (
-        <section className="rounded-xl border bg-card p-4">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <h2 className="font-semibold">
-              {t("tools.birthdays.search.title")}
-            </h2>
-            <div className="text-sm text-muted-foreground">
-              {t("tools.birthdays.search.matches", {
-                count: searchResults.length,
-              })}
-            </div>
-          </div>
-
-          {searchResults.length > 0 ? (
-            <div className="flex flex-wrap gap-3">
-              {searchResults.map((row) => (
-                <div
-                  key={`search-${row.student.id}`}
-                  className="w-full sm:w-44 rounded-lg border bg-background p-3"
-                >
-                  <div className="mb-2 flex items-center gap-2">
-                    <img
-                      src={buildStudentIconUrlFromId(row.student.id)}
-                      alt={row.student.name}
-                      className="size-9 rounded-full border object-cover"
-                    />
-                    <div className="text-sm font-medium leading-tight">
-                      {row.student.name}
-                    </div>
-                  </div>
-                  <div className="text-sm text-muted-foreground">
-                    {row.month}/{row.day}
-                  </div>
-                  <div className="text-xs text-pink-500">
-                    {t("tools.birthdays.upcoming.inDays", {
-                      count: daysUntilNextBirthday(row.month, row.day, today),
-                    })}
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="text-sm text-muted-foreground">
-              {t("tools.birthdays.search.noMatches")}
-            </div>
-          )}
-        </section>
+        <SearchResults results={searchResults} today={today} />
       )}
 
       {todayBirthdays.length > 0 && (
@@ -178,6 +197,7 @@ export function BirthdaysView({
         <h2 className="text-lg font-semibold">
           {t("tools.birthdays.calendarTitle")}
         </h2>
+
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {MONTH_NUMBERS.map((month, index) => (
             <motion.div

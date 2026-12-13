@@ -47,14 +47,21 @@ export function MultiSelectFilter<T extends string | number>({
     }
   }
 
-  const summary =
-    selected.length === 1
-      ? options.find((o) => o.value === selected[0])?.label
-      : selected.length > 1
-        ? t("common.filters.selected", {
-            count: selected.length,
-          })
-        : null;
+  function getSummary() {
+    if (selected.length === 1) {
+      return options.find((o) => o.value === selected[0])?.label;
+    }
+
+    if (selected.length > 1) {
+      return t("common.filters.selected", {
+        count: selected.length,
+      });
+    }
+
+    return null;
+  }
+
+  const summary = getSummary();
 
   return (
     <Popover>
@@ -88,6 +95,7 @@ export function MultiSelectFilter<T extends string | number>({
                 checked={selectedSet.has(option.value)}
                 onCheckedChange={() => toggle(option.value)}
               />
+
               {option.icon}
               <span className="truncate">{option.label}</span>
             </label>

@@ -14,15 +14,27 @@ import {
   XIcon,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
-import type { RosterItem } from "@/app/[locale]/rosters/(own)/_components/roster-item-editor";
+import type {
+  RosterItem,
+  RosterItemEditorProps,
+} from "@/app/[locale]/rosters/(own)/_components/roster-item-editor";
 import { RosterItemsGrid } from "@/app/[locale]/rosters/(own)/_components/roster-items-grid";
 import { SearchBar } from "@/components/common/list-controls";
 import { MarkdownTips } from "@/components/common/markdown-tips";
 import { MessageBox } from "@/components/common/message-box";
 import { SaveStatus } from "@/components/common/save-status";
 import { StudentPicker } from "@/components/common/student-picker";
+import { VisibilityField } from "@/components/common/visibility-fields";
 import { ExportJustinRosterDialog } from "@/components/dialogs/export-justin-roster-dialog";
 import { ImportJustinRosterDialog } from "@/components/dialogs/import-justin-roster-dialog";
 import { ReorderRosterDialog } from "@/components/dialogs/reorder-roster-dialog";
@@ -53,6 +65,7 @@ import {
   sanitizeFriendCodeInput,
 } from "@/lib/friend-code";
 import { orderStudentsByFuzzyNameQuery } from "@/lib/student-search-query";
+import { ROSTER_EXCLUDED_DEV_NAME } from "@/lib/student-utils";
 import {
   GAME_SERVER_NAMES,
   GAME_SERVERS,
@@ -66,9 +79,47 @@ export type RosterEditorProps = {
   rosterId: Id<"roster">;
 };
 
+type RosterVisibility = Doc<"roster">["visibility"];
+
+type SavedRosterStudent = Doc<"roster">["students"][number];
+
+type RosterEditorDetailsProps = {
+  name: string;
+  setName: (value: string) => void;
+  introduction: string;
+  setIntroduction: (value: string) => void;
+  visibility: RosterVisibility;
+  setVisibility: (value: RosterVisibility) => void;
+  accountLevel: number;
+  setAccountLevel: (value: number) => void;
+  studentRep: LayoutStudent | null;
+  setStudentRep: (value: LayoutStudent | null) => void;
+  gameServer: GameServer;
+  setGameServer: (value: GameServer) => void;
+  friendCode: string;
+  setFriendCode: (value: string) => void;
+  publicRosterPath: string | null;
+  canCopyShareLink: boolean;
+  copiedShareLink: boolean;
+  onCopyShareLink: () => void;
+  students: LayoutStudent[];
+  rosterItems: RosterItem[];
+  onImportFromJustin: (items: RosterItem[]) => void;
+};
+
+type RosterStudentsPanelProps = {
+  rosterItems: RosterItem[];
+  gameServer: GameServer;
+  addableStudents: LayoutStudent[];
+  addStudent: (student: LayoutStudent) => void;
+  updateRosterItem: RosterItemEditorProps["updateRosterItem"];
+  removeStudent: RosterItemEditorProps["onRemove"];
+  reorderRosterItems: (items: RosterItem[]) => void;
+};
+
 function createRosterItem(
   student: LayoutStudent,
-  savedItem?: Doc<"roster">["students"][number],
+  savedItem?: SavedRosterStudent,
 ): RosterItem {
   return {
     student,
@@ -134,29 +185,60 @@ function compareRosterItems(a: RosterItem[], b: RosterItem[]): boolean {
   return true;
 }
 
-type RosterEditorDetailsProps = {
-  name: string;
-  setName: (value: string) => void;
-  introduction: string;
-  setIntroduction: (value: string) => void;
-  visibility: "private" | "public";
-  setVisibility: (value: "private" | "public") => void;
-  accountLevel: number;
-  setAccountLevel: (value: number) => void;
-  studentRep: LayoutStudent | null;
-  setStudentRep: (value: LayoutStudent | null) => void;
-  gameServer: GameServer;
-  setGameServer: (value: GameServer) => void;
-  friendCode: string;
-  setFriendCode: (value: string) => void;
-  publicRosterPath: string | null;
-  canCopyShareLink: boolean;
-  copiedShareLink: boolean;
-  onCopyShareLink: () => void;
-  students: LayoutStudent[];
-  rosterItems: RosterItem[];
-  onImportFromJustin: (items: RosterItem[]) => void;
-};
+function savedRosterItems(
+  saved: SavedRosterStudent[],
+  students: LayoutStudent[],
+): RosterItem[] {
+  return saved.flatMap((item) => {
+    const student = students.find((s) => s.id === item.studentId);
+
+    if (!student || student.devName === ROSTER_EXCLUDED_DEV_NAME) {
+      return [];
+    }
+
+    return [
+      createRosterItem(student, item),
+    ];
+  });
+}
+
+function toSavedRosterStudents(items: RosterItem[]): SavedRosterStudent[] {
+  return items.map((item) => ({
+    studentId: item.student.id,
+    starLevel: item.starLevel,
+    ueLevel: item.ueLevel ?? undefined,
+    level: item.level,
+    relationshipRank: item.relationshipRank,
+    ex: item.ex,
+    basic: item.basic,
+    enhanced: item.enhanced,
+    sub: item.sub,
+    equipmentSlot1: item.equipmentSlot1,
+    equipmentSlot2: item.equipmentSlot2,
+    equipmentSlot3: item.equipmentSlot3,
+    equipmentSlot4: item.equipmentSlot4,
+    attackLevel: item.attackLevel,
+    hpLevel: item.hpLevel,
+    healLevel: item.healLevel,
+    featuredBorrowSlot: item.featuredBorrowSlot ?? undefined,
+  }));
+}
+
+function saveBarStyle(
+  isMobile: boolean,
+  sidebarState: ReturnType<typeof useSidebar>["state"],
+): CSSProperties | undefined {
+  if (isMobile) {
+    return undefined;
+  }
+
+  return {
+    left:
+      sidebarState === "collapsed"
+        ? "var(--sidebar-width-icon)"
+        : "var(--sidebar-width)",
+  };
+}
 
 const RosterEditorDetails = memo(function RosterEditorDetails({
   name,
@@ -206,6 +288,7 @@ const RosterEditorDetails = memo(function RosterEditorDetails({
       <div className="flex flex-col gap-2">
         <Label htmlFor="introduction">
           {t("common.introduction")}
+
           <small className="text-muted-foreground text-xs">
             {t("common.optionalSupportsMarkdown")}
           </small>
@@ -222,22 +305,7 @@ const RosterEditorDetails = memo(function RosterEditorDetails({
         <MarkdownTips />
       </div>
 
-      <div className="flex gap-2 items-center">
-        <Label className="shrink-0">{t("common.visibility")}</Label>
-
-        <Select
-          value={visibility}
-          onValueChange={(val) => setVisibility(val as "public" | "private")}
-        >
-          <SelectTrigger>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="private">{t("common.private")}</SelectItem>
-            <SelectItem value="public">{t("common.public")}</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
+      <VisibilityField value={visibility} onChange={setVisibility} />
 
       <div className="flex flex-col gap-2">
         <Label htmlFor="accountLevel">{t("common.accountLevel")}</Label>
@@ -260,7 +328,7 @@ const RosterEditorDetails = memo(function RosterEditorDetails({
 
         <div>
           <StudentPicker
-            onStudentSelected={(student) => setStudentRep(student)}
+            onStudentSelected={setStudentRep}
             className="w-[200px] md:w-[350px]"
           >
             <Button variant="outline">
@@ -287,6 +355,7 @@ const RosterEditorDetails = memo(function RosterEditorDetails({
           <SelectTrigger>
             <SelectValue />
           </SelectTrigger>
+
           <SelectContent>
             {GAME_SERVERS.map((server) => (
               <SelectItem key={server} value={server}>
@@ -339,6 +408,7 @@ const RosterEditorDetails = memo(function RosterEditorDetails({
           onClick={onCopyShareLink}
         >
           {copiedShareLink ? <CheckIcon /> : <CopyIcon />}
+
           {copiedShareLink
             ? t("tools.roster.editor.shareLinkCopied")
             : t("tools.roster.editor.copyShareLink")}
@@ -365,19 +435,6 @@ const RosterEditorDetails = memo(function RosterEditorDetails({
   );
 });
 
-type RosterStudentsPanelProps = {
-  rosterItems: RosterItem[];
-  gameServer: GameServer;
-  addableStudents: LayoutStudent[];
-  addStudent: (student: LayoutStudent) => void;
-  updateRosterItem: (
-    studentId: string,
-    updatedItem: Partial<RosterItem>,
-  ) => void;
-  removeStudent: (studentId: string) => void;
-  reorderRosterItems: (items: RosterItem[]) => void;
-};
-
 const RosterStudentsPanel = memo(function RosterStudentsPanel({
   rosterItems,
   gameServer,
@@ -388,7 +445,9 @@ const RosterStudentsPanel = memo(function RosterStudentsPanel({
   reorderRosterItems,
 }: RosterStudentsPanelProps) {
   const t = useTranslations();
+
   const [searchQuery, setSearchQuery] = useState("");
+
   const isSearching = searchQuery.trim().length > 0;
 
   const filteredRosterItems = useMemo(() => {
@@ -402,6 +461,7 @@ const RosterStudentsPanel = memo(function RosterStudentsPanel({
       rosterItems.map((item) => item.student),
       trimmed,
     );
+
     const itemByStudentId = new Map(
       rosterItems.map((item) => [
         item.student.id,
@@ -487,7 +547,9 @@ const RosterStudentsPanel = memo(function RosterStudentsPanel({
 
 export function RosterEditor({ rosterId }: RosterEditorProps) {
   const t = useTranslations();
+
   const { students } = useStudents();
+
   const { state: sidebarState, isMobile } = useSidebar();
 
   const { hasUnsavedChanges, useSaveableState, markAsSaved } =
@@ -497,6 +559,8 @@ export function RosterEditor({ rosterId }: RosterEditorProps) {
     id: rosterId,
   });
 
+  const updateMutation = useMutation(api.roster.update);
+
   const [isSaving, setIsSaving] = useState(false);
 
   const navigationGuard = useNavigationGuard({
@@ -504,22 +568,30 @@ export function RosterEditor({ rosterId }: RosterEditorProps) {
   });
 
   const [name, setName, setNameUnchecked] = useSaveableState("");
+
   const [introduction, setIntroduction, setIntroductionUnchecked] =
     useSaveableState("");
-  const [visibility, setVisibility, setVisibilityUnchecked] = useSaveableState<
-    "private" | "public"
-  >("private");
+
+  const [visibility, setVisibility, setVisibilityUnchecked] =
+    useSaveableState<RosterVisibility>("private");
+
   const [accountLevel, setAccountLevel, setAccountLevelUnchecked] =
     useSaveableState<number>(1);
+
   const [studentRep, setStudentRep, setStudentRepUnchecked] =
     useSaveableState<LayoutStudent | null>(null, compareStudentRep);
+
   const [gameServer, setGameServer, setGameServerUnchecked] =
     useSaveableState<GameServer>("JP");
+
   const [friendCode, setFriendCode, setFriendCodeUnchecked] =
     useSaveableState("");
+
   const [rosterItems, setRosterItems, setRosterItemsUnchecked] =
     useSaveableState<RosterItem[]>([], compareRosterItems);
+
   const [copiedShareLink, setCopiedShareLink] = useState(false);
+
   const hydratedRosterIdRef = useRef<Id<"roster"> | null>(null);
 
   const friendCodeValid = isValidFriendCode(friendCode);
@@ -585,16 +657,7 @@ export function RosterEditor({ rosterId }: RosterEditorProps) {
     ],
   );
 
-  const reorderRosterItems = useCallback(
-    (items: RosterItem[]) => {
-      setRosterItems(items);
-    },
-    [
-      setRosterItems,
-    ],
-  );
-
-  const onImportFromJustin = useCallback(
+  const replaceRosterItems = useCallback(
     (items: RosterItem[]) => {
       setRosterItems(items);
     },
@@ -610,7 +673,8 @@ export function RosterEditor({ rosterId }: RosterEditorProps) {
 
     return students.filter(
       (student) =>
-        student.devName !== "CH0258_02" && !rosterStudentIds.has(student.id),
+        student.devName !== ROSTER_EXCLUDED_DEV_NAME &&
+        !rosterStudentIds.has(student.id),
     );
   }, [
     students,
@@ -637,27 +701,15 @@ export function RosterEditor({ rosterId }: RosterEditorProps) {
     setGameServerUnchecked(query.data.gameServer);
     setFriendCodeUnchecked(query.data.friendCode);
 
-    if (query.data.studentRepId) {
-      const rep =
-        students.find((s) => s.id === query.data.studentRepId) ?? null;
-      setStudentRepUnchecked(rep);
-    } else {
-      setStudentRepUnchecked(null);
-    }
+    const { studentRepId } = query.data;
 
-    setRosterItemsUnchecked(
-      query.data.students
-        .map((item) => {
-          const student = students.find((s) => s.id === item.studentId);
-
-          if (!student || student.devName === "CH0258_02") {
-            return null;
-          }
-
-          return createRosterItem(student, item);
-        })
-        .filter((item): item is RosterItem => item !== null),
+    setStudentRepUnchecked(
+      studentRepId
+        ? (students.find((s) => s.id === studentRepId) ?? null)
+        : null,
     );
+
+    setRosterItemsUnchecked(savedRosterItems(query.data.students, students));
 
     hydratedRosterIdRef.current = rosterId;
   }, [
@@ -693,8 +745,6 @@ export function RosterEditor({ rosterId }: RosterEditorProps) {
     setRosterItemsUnchecked,
   ]);
 
-  const updateMutation = useMutation(api.roster.update);
-
   const handleCopyShareLink = useCallback(async () => {
     if (!canCopyShareLink || !publicRosterPath || copiedShareLink) {
       return;
@@ -702,11 +752,15 @@ export function RosterEditor({ rosterId }: RosterEditorProps) {
 
     try {
       const url = new URL(publicRosterPath, window.location.origin).toString();
+
       await navigator.clipboard.writeText(url);
+
       setCopiedShareLink(true);
+
       track("roster_link_copied", {
         source: "editor",
       });
+
       toast.success(t("tools.roster.editor.toasts.shareLinkCopied"));
 
       setTimeout(() => {
@@ -730,27 +784,8 @@ export function RosterEditor({ rosterId }: RosterEditorProps) {
 
     setIsSaving(true);
 
-    const studentRepId = studentRep ? studentRep.id : undefined;
-
-    const studentsToSave = rosterItems.map((item) => ({
-      studentId: item.student.id,
-      starLevel: item.starLevel,
-      ueLevel: item.ueLevel ?? undefined,
-      level: item.level,
-      relationshipRank: item.relationshipRank,
-      ex: item.ex,
-      basic: item.basic,
-      enhanced: item.enhanced,
-      sub: item.sub,
-      equipmentSlot1: item.equipmentSlot1,
-      equipmentSlot2: item.equipmentSlot2,
-      equipmentSlot3: item.equipmentSlot3,
-      equipmentSlot4: item.equipmentSlot4,
-      attackLevel: item.attackLevel,
-      hpLevel: item.hpLevel,
-      healLevel: item.healLevel,
-      featuredBorrowSlot: item.featuredBorrowSlot ?? undefined,
-    }));
+    const studentRepId = studentRep?.id;
+    const studentsToSave = toSavedRosterStudents(rosterItems);
 
     try {
       const previousRoster = query.data
@@ -836,7 +871,7 @@ export function RosterEditor({ rosterId }: RosterEditorProps) {
         onCopyShareLink={handleCopyShareLink}
         students={students}
         rosterItems={rosterItems}
-        onImportFromJustin={onImportFromJustin}
+        onImportFromJustin={replaceRosterItems}
       />
 
       <Separator />
@@ -848,24 +883,16 @@ export function RosterEditor({ rosterId }: RosterEditorProps) {
         addStudent={addStudent}
         updateRosterItem={updateRosterItem}
         removeStudent={removeStudent}
-        reorderRosterItems={reorderRosterItems}
+        reorderRosterItems={replaceRosterItems}
       />
 
       <div
         className="pointer-events-none fixed bottom-0 left-0 right-0 z-50 flex justify-center bg-gradient-to-t from-black/70 to-transparent p-4 pt-8 transition-[left] duration-200 ease-linear"
-        style={
-          isMobile
-            ? undefined
-            : {
-                left:
-                  sidebarState === "collapsed"
-                    ? "var(--sidebar-width-icon)"
-                    : "var(--sidebar-width)",
-              }
-        }
+        style={saveBarStyle(isMobile, sidebarState)}
       >
         <div className="pointer-events-auto flex flex-col items-center gap-2">
           <SaveStatus isDirty={hasUnsavedChanges} isSaving={isSaving} />
+
           <Button
             onClick={handleWantsToUpdate}
             disabled={isSaving || !friendCodeValid}

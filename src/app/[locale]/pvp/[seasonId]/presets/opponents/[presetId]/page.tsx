@@ -20,7 +20,9 @@ export default async function EditOpponentPresetRoute({
   }>;
 }) {
   await auth.protect();
+
   const resolved = await params;
+
   return (
     <PVPEnemyPresetEditPage
       seasonId={resolved.seasonId as Id<"pvpSeason">}

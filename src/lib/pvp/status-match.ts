@@ -1,5 +1,21 @@
 import type { PvpOcrField, PvpPixelImage } from "@/lib/pvp";
 
+const GRID = 32;
+
+// Soft shadows and resampling blur can shift the detected edges by a pixel
+// or two; try small nudges and keep the best alignment
+const NUDGES = [
+  -2,
+  0,
+  2,
+];
+
+// A template needs this score to be read at all, and the higher one, with a
+// lead over the runner-up, to be certain
+const MATCH_MIN_SCORE = 0.6;
+const CERTAIN_MIN_SCORE = 0.75;
+const CERTAIN_MIN_LEAD = 0.1;
+
 export type PvpStatusTemplates = {
   attack: PvpPixelImage;
   defense: PvpPixelImage;
@@ -13,16 +29,16 @@ type Box = {
   width: number;
   height: number;
 };
+
 type Rgb = readonly [
   number,
   number,
   number,
 ];
 
-const GRID = 32;
-
 function median(values: number[]) {
   values.sort((a, b) => a - b);
+
   return values[values.length >> 1] ?? 0;
 }
 
@@ -60,6 +76,27 @@ function backgroundOf(image: PvpPixelImage): Rgb {
   ];
 }
 
+// First and last index whose count reaches `minimum`
+function span(counts: Uint32Array, minimum: number) {
+  let start = 0;
+  let end = counts.length - 1;
+
+  while (start <= end && counts[start] < minimum) {
+    start++;
+  }
+
+  while (end >= start && counts[end] < minimum) {
+    end--;
+  }
+
+  return end >= start
+    ? ([
+        start,
+        end,
+      ] as const)
+    : null;
+}
+
 function bounds(
   image: PvpPixelImage,
   test: (index: number) => boolean,
@@ -76,25 +113,6 @@ function bounds(
       }
     }
   }
-
-  const span = (counts: Uint32Array, minimum: number) => {
-    let start = 0;
-    let end = counts.length - 1;
-
-    while (start <= end && counts[start] < minimum) {
-      start++;
-    }
-    while (end >= start && counts[end] < minimum) {
-      end--;
-    }
-
-    return end >= start
-      ? ([
-          start,
-          end,
-        ] as const)
-      : null;
-  };
 
   const vertical = span(rows, 2);
   const horizontal = span(columns, 2);
@@ -152,6 +170,7 @@ function sample(
         0,
         0,
       ];
+
       let count = 0;
 
       for (let y = Math.floor(top); y < Math.max(top + 1, bottom); y++) {
@@ -201,23 +220,9 @@ function similarity(
 
   let best = 0;
 
-  // Soft shadows and resampling blur can shift the detected edges by a pixel
-  // or two; try small nudges and keep the best alignment
-  for (const dx of [
-    -2,
-    0,
-    2,
-  ]) {
-    for (const dy of [
-      -2,
-      0,
-      2,
-    ]) {
-      for (const grow of [
-        -2,
-        0,
-        2,
-      ]) {
+  for (const dx of NUDGES) {
+    for (const dy of NUDGES) {
+      for (const grow of NUDGES) {
         const actual = sample(
           area,
           {
@@ -280,12 +285,14 @@ export function matchPvpStatusTemplate<T extends string>(
   const [best, second] = scores;
 
   return {
-    value: best.score >= 0.6 ? best.value : null,
+    value: best.score >= MATCH_MIN_SCORE ? best.value : null,
     rawText: scores
       .map(({ value, score }) => `${value}=${score.toFixed(3)}`)
       .join(" "),
     confidence: best.score * 100,
-    uncertain: best.score < 0.75 || best.score - (second?.score ?? 0) < 0.1,
+    uncertain:
+      best.score < CERTAIN_MIN_SCORE ||
+      best.score - (second?.score ?? 0) < CERTAIN_MIN_LEAD,
     crop: area,
   };
 }

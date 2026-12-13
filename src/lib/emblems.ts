@@ -5,30 +5,6 @@ import type { Club, School } from "~prisma";
 export const EMBLEM_WIDTH = 558;
 export const EMBLEM_HEIGHT = 106;
 
-export type BossEmblemRarity = "N" | "R" | "SR" | "SSR";
-
-export type BossEmblemName =
-  | "Binah"
-  | "Chesed"
-  | "Goz"
-  | "Hieronymus"
-  | "HoverCraft"
-  | "Kaitenger"
-  | "Perorozilla"
-  | "Shirokuro"
-  | "HOD";
-
-export type BossEmblemTerrain = "Indoor" | "Outdoor" | "Street";
-
-export type FavorEmblemRank = 20 | 50 | 100;
-
-export type PotentialEmblemRank = 25 | 50;
-
-export type EmblemConfigItem<T> = {
-  name: string;
-  id: T;
-};
-
 export const BOSS_EMBLEM_RARITIES: EmblemConfigItem<BossEmblemRarity>[] = [
   {
     name: "Hard+",
@@ -643,15 +619,6 @@ export const DEFAULT_BASIC_EMBLEM_TEXTS = [
   "A pleasure to meet you",
 ];
 
-export type FavorEmblemExtra = {
-  id: string;
-  name: string;
-  firstName: string;
-  lastName: string;
-  devName: string;
-  schaleDbId?: number;
-};
-
 export const FAVOR_EMBLEM_EXTRA_ARONA: FavorEmblemExtra = {
   id: "arona",
   name: "Arona",
@@ -668,17 +635,12 @@ export const FAVOR_EMBLEM_EXTRA_PLANA: FavorEmblemExtra = {
   devName: "Plana",
 };
 
-export type TowerEmblemBossIdentifier = "set" | "chokmah" | "tiphareth";
-
 export const TOWER_EMBLEM_DEFENSE_TYPES = [
   "Elastic",
   "Heavy",
   "Light",
   "Unarmed",
 ] as const;
-
-export type TowerEmblemDefenseType =
-  (typeof TOWER_EMBLEM_DEFENSE_TYPES)[number];
 
 export const TOWER_EMBLEM_BOSSES: {
   name: TowerEmblemBossIdentifier;
@@ -702,6 +664,49 @@ export const TOWER_EMBLEM_BOSSES: {
   },
 ];
 
+export type BossEmblemRarity = "N" | "R" | "SR" | "SSR";
+
+export type BossEmblemName =
+  | "Binah"
+  | "Chesed"
+  | "Goz"
+  | "Hieronymus"
+  | "HoverCraft"
+  | "Kaitenger"
+  | "Perorozilla"
+  | "Shirokuro"
+  | "HOD";
+
+export type BossEmblemTerrain = "Indoor" | "Outdoor" | "Street";
+
+export type FavorEmblemRank = 20 | 50 | 100;
+
+export type PotentialEmblemRank = 25 | 50;
+
+export type EmblemConfigItem<T> = {
+  name: string;
+  id: T;
+};
+
+export type FavorEmblemExtra = {
+  id: string;
+  name: string;
+  firstName: string;
+  lastName: string;
+  devName: string;
+  schaleDbId?: number;
+};
+
+export type TowerEmblemBossIdentifier = "set" | "chokmah" | "tiphareth";
+
+export type TowerEmblemDefenseType =
+  (typeof TOWER_EMBLEM_DEFENSE_TYPES)[number];
+
+type EmblemStudentNames = Pick<
+  LayoutStudent,
+  "id" | "devName" | "firstName" | "lastName"
+>;
+
 export type BossEmblemParams = {
   name: BossEmblemName;
   rarity: BossEmblemRarity;
@@ -709,15 +714,13 @@ export type BossEmblemParams = {
 };
 
 export type FavorEmblemParams = {
-  student:
-    | Pick<LayoutStudent, "id" | "devName" | "firstName" | "lastName">
-    | FavorEmblemExtra;
+  student: EmblemStudentNames | FavorEmblemExtra;
   rank: FavorEmblemRank;
   nameOverride?: string;
 };
 
 export type PotentialEmblemParams = {
-  student: Pick<LayoutStudent, "id" | "devName" | "firstName" | "lastName">;
+  student: EmblemStudentNames;
   rank: PotentialEmblemRank;
   nameOverride?: string;
 };
@@ -786,14 +789,11 @@ export function buildPotentialEmblemBackgroundUrl(rank: PotentialEmblemRank) {
 }
 
 export function buildGroupEmblemIconUrl(school: School) {
-  let finalSchool: string = school;
-
-  if (school === "WildHunt") {
-    finalSchool = "Wildhunt";
-  }
+  // The icon's file name spells it "Wildhunt".
+  const fileSchool = school === "WildHunt" ? "Wildhunt" : school;
 
   return buildCDNAbsoluteUrl(
-    `v2/images/emblems/group/Emblem_Icon_Group_${finalSchool}.png`,
+    `v2/images/emblems/group/Emblem_Icon_Group_${fileSchool}.png`,
   );
 }
 
@@ -822,5 +822,6 @@ export function fitFont(
   }
 
   const adjustedFontSize = (maxWidth / estimatedWidth) * baseFontSize;
+
   return Number.parseFloat(adjustedFontSize.toFixed(2));
 }

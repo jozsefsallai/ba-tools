@@ -1,20 +1,21 @@
 export type RoadmapTimeZone = "utc" | "local";
 
-export function intlTimeZone(tz: RoadmapTimeZone): string | undefined {
-  return tz === "utc" ? "UTC" : undefined;
-}
-
 type CalendarDate = {
   year: number;
   month: number;
   day: number;
 };
 
+export function intlTimeZone(tz: RoadmapTimeZone): string | undefined {
+  return tz === "utc" ? "UTC" : undefined;
+}
+
 export function calendarDate(
   date: Date | string | number,
   tz: RoadmapTimeZone,
 ): CalendarDate {
   const d = new Date(date);
+
   return tz === "utc"
     ? {
         year: d.getUTCFullYear(),
@@ -50,6 +51,7 @@ export function addCalendarDays(
   tz: RoadmapTimeZone,
 ): Date {
   const { year, month, day } = calendarDate(date, tz);
+
   return fromCalendarDate(
     {
       year,
@@ -66,6 +68,7 @@ export function startOfMonth(
   months = 0,
 ): Date {
   const { year, month } = calendarDate(date, tz);
+
   return fromCalendarDate(
     {
       year,

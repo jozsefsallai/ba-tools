@@ -4,11 +4,15 @@ import { PrismaNeon } from "@prisma/adapter-neon";
 import ws from "ws";
 import { PrismaClient } from "~prisma";
 
+declare global {
+  var prisma: undefined | ReturnType<typeof prismaClientSingleton>;
+}
+
 neonConfig.webSocketConstructor = ws;
 neonConfig.pipelineConnect = false;
 neonConfig.wsProxy = (host, port) => `${host}/v2?address=${host}:${port}`;
 
-const prismaClientSingleton = () => {
+function prismaClientSingleton() {
   const adapter = new PrismaNeon({
     connectionString: process.env.DATABASE_URL as string,
   });
@@ -16,10 +20,6 @@ const prismaClientSingleton = () => {
   return new PrismaClient({
     adapter,
   });
-};
-
-declare global {
-  var prisma: undefined | ReturnType<typeof prismaClientSingleton>;
 }
 
 // biome-ignore lint/suspicious/noRedeclare: need this to set up Prisma correctly with next.js

@@ -1,6 +1,22 @@
 import { NextResponse } from "next/server";
 import type { toPage } from "@/lib/public-api/serialize";
 
+const STATUS_BY_CODE: Record<ApiErrorCode, number> = {
+  UNAUTHORIZED: 401,
+  FORBIDDEN: 403,
+  NOT_FOUND: 404,
+  INVALID_REQUEST: 400,
+  CONFLICT: 409,
+  RATE_LIMITED: 429,
+  INTERNAL_ERROR: 500,
+};
+
+const CACHE_CONTROL: Record<CachePolicy, string> = {
+  public: "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400",
+  shared: "public, max-age=0, s-maxage=60",
+  private: "private, no-store",
+};
+
 export type ApiErrorCode =
   | "UNAUTHORIZED"
   | "FORBIDDEN"
@@ -10,14 +26,12 @@ export type ApiErrorCode =
   | "RATE_LIMITED"
   | "INTERNAL_ERROR";
 
-const STATUS_BY_CODE: Record<ApiErrorCode, number> = {
-  UNAUTHORIZED: 401,
-  FORBIDDEN: 403,
-  NOT_FOUND: 404,
-  INVALID_REQUEST: 400,
-  CONFLICT: 409,
-  RATE_LIMITED: 429,
-  INTERNAL_ERROR: 500,
+export type CachePolicy = "public" | "shared" | "private";
+
+type OkOptions = {
+  cache: CachePolicy;
+  status?: number;
+  extra?: Record<string, unknown>;
 };
 
 export class ApiError extends Error {
@@ -34,26 +48,7 @@ export class ApiError extends Error {
   }
 }
 
-export type CachePolicy = "public" | "shared" | "private";
-
-const CACHE_CONTROL: Record<CachePolicy, string> = {
-  public: "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400",
-  shared: "public, max-age=0, s-maxage=60",
-  private: "private, no-store",
-};
-
-export function ok(
-  data: unknown,
-  {
-    cache,
-    status = 200,
-    extra,
-  }: {
-    cache: CachePolicy;
-    status?: number;
-    extra?: Record<string, unknown>;
-  },
-) {
+export function ok(data: unknown, { cache, status = 200, extra }: OkOptions) {
   return NextResponse.json(
     {
       data,
@@ -70,11 +65,7 @@ export function ok(
 
 export function okPage(
   { data, pagination }: ReturnType<typeof toPage>,
-  {
-    cache,
-  }: {
-    cache: CachePolicy;
-  },
+  { cache }: Pick<OkOptions, "cache">,
 ) {
   return ok(data, {
     cache,
@@ -84,17 +75,28 @@ export function okPage(
   });
 }
 
+export function created(data: unknown) {
+  return ok(data, {
+    cache: "private",
+    status: 201,
+  });
+}
+
+export function noContent() {
+  return new Response(null, {
+    status: 204,
+  });
+}
+
 export function errorResponse(error: ApiError) {
   return NextResponse.json(
     {
       error: {
         code: error.code,
         message: error.message,
-        ...(error.details !== undefined
-          ? {
-              details: error.details,
-            }
-          : {}),
+        ...(error.details !== undefined && {
+          details: error.details,
+        }),
       },
     },
     {

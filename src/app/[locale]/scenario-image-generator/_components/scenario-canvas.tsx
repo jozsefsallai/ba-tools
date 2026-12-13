@@ -14,12 +14,14 @@ import { cn } from "@/lib/utils";
 
 export function ScenarioCanvas() {
   const containerRef = useRef<HTMLDivElement | null>(null);
+
   const [loading, setLoading] = useState(true);
 
   const recordingMode = useScenarioStore((state) => state.recordingMode);
 
   useEffect(() => {
     const host = containerRef.current;
+
     if (!host) {
       return;
     }
@@ -31,13 +33,14 @@ export function ScenarioCanvas() {
     ScenarioRenderer.create(host).then((created) => {
       if (disposed) {
         created.destroy();
+
         return;
       }
 
       renderer = created;
       setActiveScenarioRenderer(created);
-
       created.sync(scenarioStore.getState());
+
       unsubscribe = scenarioStore.subscribe(() => {
         created.sync(scenarioStore.getState());
       });

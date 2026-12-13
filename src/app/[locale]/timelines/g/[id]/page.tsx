@@ -9,11 +9,13 @@ type PageParams = {
   id: Id<"timelineGroup">;
 };
 
+type TimelineGroupPageProps = {
+  params: Promise<PageParams>;
+};
+
 export async function generateMetadata({
   params,
-}: {
-  params: Promise<PageParams>;
-}): Promise<Metadata> {
+}: TimelineGroupPageProps): Promise<Metadata> {
   try {
     const { id } = await params;
 
@@ -32,9 +34,7 @@ export async function generateMetadata({
 
 export default async function TimelineGroupPage({
   params,
-}: {
-  params: Promise<PageParams>;
-}) {
+}: TimelineGroupPageProps) {
   const { id } = await params;
 
   return <TimelineGroupView id={id} />;

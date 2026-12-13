@@ -2,13 +2,10 @@ import { createClient } from "redis";
 import type { BannerKind } from "../../../lib/db/client";
 
 // AronaBot's keys are `<prefix>:<guildId>:<userId>` (src/gacha/points.ts and
-// src/gacha/pulls.ts in the bot). Spark charges (`gacha_charge…`) are kept.
+// src/gacha/pulls.ts in the bot). Spark charges (`gacha_charge...`) are kept.
 const COUNTER_PREFIXES: Record<
   BannerKind,
-  {
-    points: string;
-    pulls: string;
-  }
+  Record<keyof ResetCountersResult, string>
 > = {
   Global: {
     points: "gacha",
@@ -33,6 +30,7 @@ export async function resetRecruitmentCounters(
   kind: BannerKind,
 ): Promise<ResetCountersResult> {
   const url = process.env.ARONABOT_REDIS_URL;
+
   if (!url) {
     throw new Error("ARONABOT_REDIS_URL is not set");
   }
@@ -48,10 +46,10 @@ export async function resetRecruitmentCounters(
   try {
     const prefixes = COUNTER_PREFIXES[kind];
 
-    const reset = async (prefix: string) => {
+    async function reset(prefix: string) {
       let count = 0;
 
-      // The `:` keeps `gacha:*` from matching `gacha_jp:…` and the others
+      // The `:` keeps `gacha:*` from matching `gacha_jp:...` and the others
       for await (const keys of client.scanIterator({
         MATCH: `${prefix}:*`,
         COUNT: 500,
@@ -62,21 +60,23 @@ export async function resetRecruitmentCounters(
 
         await client.mSet(
           keys.map(
-            (key) =>
-              [
-                key,
-                "0",
-              ] as [
-                string,
-                string,
-              ],
+            (
+              key,
+            ): [
+              string,
+              string,
+            ] => [
+              key,
+              "0",
+            ],
           ),
         );
+
         count += keys.length;
       }
 
       return count;
-    };
+    }
 
     return {
       points: await reset(prefixes.points),

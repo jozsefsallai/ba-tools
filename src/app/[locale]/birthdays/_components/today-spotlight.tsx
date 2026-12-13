@@ -16,6 +16,14 @@ type TodaySpotlightProps = {
   favoriteGiftsByStudentId: Record<string, BirthdayGiftPreference[]>;
 };
 
+function localizedGiftName(gift: BirthdayGiftPreference, locale: string) {
+  if (locale === "ja") {
+    return gift.nameJP || gift.name;
+  }
+
+  return gift.name;
+}
+
 function getPreferenceIcon(preference: BirthdayGiftPreference["preference"]) {
   switch (preference) {
     case "adored":
@@ -32,6 +40,7 @@ export function TodaySpotlight({
   favoriteGiftsByStudentId,
 }: TodaySpotlightProps) {
   const t = useTranslations();
+
   const locale = useLocale();
 
   return (
@@ -70,6 +79,7 @@ export function TodaySpotlight({
                   alt={row.student.name}
                   className="size-24 rounded-full border-4 border-white object-cover shadow-md"
                 />
+
                 <img
                   src={birthdayHat.src}
                   alt=""
@@ -77,9 +87,11 @@ export function TodaySpotlight({
                   className="pointer-events-none absolute -top-8 right-1 w-8 rotate-28"
                 />
               </div>
+
               <div className="text-lg font-bold leading-tight">
                 {row.student.name}
               </div>
+
               <div className="text-sm font-medium text-pink-600 dark:text-pink-300">
                 {t("tools.birthdays.today.celebrating")}
               </div>
@@ -91,17 +103,14 @@ export function TodaySpotlight({
                     <div
                       key={`${row.student.id}-${gift.preference}-${gift.id}`}
                       className="group relative size-16 flex items-center justify-center border-2 bg-background/70 rounded-full"
-                      title={
-                        locale === "ja" ? gift.nameJP || gift.name : gift.name
-                      }
+                      title={localizedGiftName(gift, locale)}
                     >
                       <img
                         src={buildItemIconUrl(gift.iconName)}
-                        alt={
-                          locale === "ja" ? gift.nameJP || gift.name : gift.name
-                        }
+                        alt={localizedGiftName(gift, locale)}
                         className="w-16"
                       />
+
                       <img
                         src={getPreferenceIcon(gift.preference)}
                         alt={gift.preference}

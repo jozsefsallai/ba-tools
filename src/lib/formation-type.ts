@@ -1,13 +1,15 @@
-export type FormationType =
-  | "normal"
-  | "finalRestrictionRelease"
-  | "tacticalRelay";
+import type { Doc } from "~convex/dataModel";
 
 export const NORMAL_STARTER_THRESHOLD = 3;
 export const FRR_STARTER_THRESHOLD = 5;
 export const NORMAL_STARTER_MAX = 5;
 export const FRR_STARTER_MAX = 9;
 export const TACTICAL_RELAY_STRIKER_MAX = 4;
+
+const NORMAL_STRIKER_SLOTS = 4;
+const NORMAL_SPECIAL_SLOTS = 2;
+
+export type FormationType = NonNullable<Doc<"formation">["type"]>;
 
 type FormationTypeRowItem = {
   studentId?: string;
@@ -46,7 +48,10 @@ export function inferFormationType(rows: FormationTypeRow[]): FormationType {
     const strikerCount = row.strikers.filter(hasStudent).length;
     const specialCount = row.specials.filter(hasStudent).length;
 
-    if (strikerCount > 4 || specialCount > 2) {
+    if (
+      strikerCount > NORMAL_STRIKER_SLOTS ||
+      specialCount > NORMAL_SPECIAL_SLOTS
+    ) {
       return "finalRestrictionRelease";
     }
   }
@@ -67,9 +72,11 @@ export function resolveStarterOrders(
   starters.sort((a, b) => {
     const aOrder = a.item.starterOrder ?? Number.POSITIVE_INFINITY;
     const bOrder = b.item.starterOrder ?? Number.POSITIVE_INFINITY;
+
     if (aOrder !== bOrder) {
       return aOrder - bOrder;
     }
+
     return a.displayIndex - b.displayIndex;
   });
 

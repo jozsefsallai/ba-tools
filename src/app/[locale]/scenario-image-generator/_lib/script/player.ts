@@ -10,11 +10,51 @@ import type {
 import { scenarioStore } from "@/app/[locale]/scenario-image-generator/_lib/store";
 import type { ScenarioCharacterData } from "@/app/[locale]/scenario-image-generator/_lib/types";
 
+// New characters stay offscreen until a CHARA_SET places them.
+const OFFSCREEN_X = 9999;
+
+function updateCharacter(
+  id: string,
+  updater: (character: ScenarioCharacterData) => ScenarioCharacterData,
+): void {
+  scenarioStore.set((state) => ({
+    characters: state.characters.map((character) =>
+      character.id === id ? updater(character) : character,
+    ),
+  }));
+}
+
+function findCharacterIndex(id: string): number {
+  return scenarioStore
+    .getState()
+    .characters.findIndex((character) => character.id === id);
+}
+
+// Blocks until the dialogue text finishes its typewriter animation. Clicking
+// the canvas while the text is typing reveals it instantly.
+async function waitForDialogueToRender(
+  renderer: ScenarioRenderer,
+  isCancelled: () => boolean,
+): Promise<void> {
+  while (!renderer.isDialogueComplete()) {
+    const result = await renderer.waitForClickOrDialogueComplete();
+
+    if (isCancelled()) {
+      return;
+    }
+
+    if (result === "click") {
+      renderer.completeDialogue();
+    }
+  }
+}
+
 export class ScenarioScriptPlayer {
   private runId = 0;
 
   async play(events: ScenarioScriptEvent[]): Promise<void> {
     const renderer = getActiveScenarioRenderer();
+
     if (!renderer) {
       return;
     }
@@ -61,6 +101,7 @@ export class ScenarioScriptPlayer {
     this.runId++;
 
     const renderer = getActiveScenarioRenderer();
+
     if (renderer) {
       renderer.cancelWaits();
       renderer.cancelTweens(true);
@@ -72,44 +113,6 @@ export class ScenarioScriptPlayer {
         animate: false,
         scriptPlaying: false,
       });
-    }
-  }
-
-  private updateCharacter(
-    id: string,
-    updater: (character: ScenarioCharacterData) => ScenarioCharacterData,
-  ): void {
-    scenarioStore.set((state) => ({
-      characters: state.characters.map((character) =>
-        character.id === id ? updater(character) : character,
-      ),
-    }));
-  }
-
-  private findCharacterIndex(id: string): number {
-    return scenarioStore
-      .getState()
-      .characters.findIndex((character) => character.id === id);
-  }
-
-  /**
-   * Blocks until the dialogue text finishes its typewriter animation.
-   * Clicking the canvas while the text is typing reveals it instantly.
-   */
-  private async waitForDialogueToRender(
-    renderer: ScenarioRenderer,
-    isCancelled: () => boolean,
-  ): Promise<void> {
-    while (!renderer.isDialogueComplete()) {
-      const result = await renderer.waitForClickOrDialogueComplete();
-
-      if (isCancelled()) {
-        return;
-      }
-
-      if (result === "click") {
-        renderer.completeDialogue();
-      }
     }
   }
 
@@ -128,22 +131,22 @@ export class ScenarioScriptPlayer {
               spriteUrl: "",
               filename: "",
               timestamp: Date.now(),
-              // park new characters offscreen until a CHARA_SET places them
-              x: 9999,
+              x: OFFSCREEN_X,
               y: 0,
               scale: 1,
               expressions: {},
             },
           ],
         }));
+
         break;
       }
 
       case "CHARA_SPRITE": {
-        // warm the texture cache so CHARA_EXPR swaps are instant
+        // Warm the texture cache so CHARA_EXPR swaps are instant.
         Assets.load(command.url).catch(() => {});
 
-        this.updateCharacter(command.id, (character) => ({
+        updateCharacter(command.id, (character) => ({
           ...character,
           spriteUrl: command.url,
           expressions: {
@@ -151,21 +154,24 @@ export class ScenarioScriptPlayer {
             [command.expression]: command.url,
           },
         }));
+
         break;
       }
 
       case "FADE_IN": {
         await renderer.fadeOverlayTo(1, 0, command.time);
+
         break;
       }
 
       case "FADE_OUT": {
         await renderer.fadeOverlayTo(0, 1, command.time);
+
         break;
       }
 
       case "CHARA_SET": {
-        this.updateCharacter(command.id, (character) => ({
+        updateCharacter(command.id, (character) => ({
           ...character,
           x: command.x ?? character.x,
           y: command.y ?? character.y,
@@ -173,22 +179,26 @@ export class ScenarioScriptPlayer {
           darken: command.darken ?? character.darken,
           hologram: command.hologram ?? character.hologram,
         }));
+
         break;
       }
 
       case "CHARA_FADE_IN": {
-        const index = this.findCharacterIndex(command.id);
+        const index = findCharacterIndex(command.id);
+
         if (index < 0) {
           break;
         }
 
         renderer.setCharacterAlpha(index, 0);
         await renderer.fadeCharacter(index, 0, 1, command.time);
+
         break;
       }
 
       case "WAIT": {
         await renderer.wait(command.time);
+
         break;
       }
 
@@ -196,6 +206,7 @@ export class ScenarioScriptPlayer {
         scenarioStore.set({
           name: command.name,
         });
+
         break;
       }
 
@@ -203,6 +214,7 @@ export class ScenarioScriptPlayer {
         scenarioStore.set({
           affiliation: command.affiliation,
         });
+
         break;
       }
 
@@ -210,6 +222,7 @@ export class ScenarioScriptPlayer {
         scenarioStore.set({
           name: "",
         });
+
         break;
       }
 
@@ -217,6 +230,7 @@ export class ScenarioScriptPlayer {
         scenarioStore.set({
           affiliation: "",
         });
+
         break;
       }
 
@@ -224,30 +238,34 @@ export class ScenarioScriptPlayer {
         const character = scenarioStore
           .getState()
           .characters.find((c) => c.id === command.id);
+
         const url = character?.expressions?.[command.expression];
 
         if (url) {
-          this.updateCharacter(command.id, (c) => ({
+          updateCharacter(command.id, (c) => ({
             ...c,
             spriteUrl: url,
           }));
         }
+
         break;
       }
 
       case "CHARA_MOVE": {
-        const index = this.findCharacterIndex(command.id);
+        const index = findCharacterIndex(command.id);
+
         if (index < 0) {
           break;
         }
 
         const character = scenarioStore.getState().characters[index];
+
         const fromX = character.x;
         const fromY = character.y;
         const toX = command.x ?? fromX;
         const toY = command.y ?? fromY;
 
-        this.updateCharacter(command.id, (c) => ({
+        updateCharacter(command.id, (c) => ({
           ...c,
           x: toX,
           y: toY,
@@ -263,19 +281,21 @@ export class ScenarioScriptPlayer {
             command.time,
           );
         }
+
         break;
       }
 
       case "INPUT": {
         // The text is normally already rendered (MESSAGE blocks), but guard
         // anyway, then wait for a click to advance.
-        await this.waitForDialogueToRender(renderer, isCancelled);
+        await waitForDialogueToRender(renderer, isCancelled);
 
         if (isCancelled()) {
           return;
         }
 
         await renderer.waitForClick();
+
         break;
       }
 
@@ -286,7 +306,8 @@ export class ScenarioScriptPlayer {
 
         // Block until the typewriter finishes so the script respects the
         // scroll speed setting even without a following INPUT.
-        await this.waitForDialogueToRender(renderer, isCancelled);
+        await waitForDialogueToRender(renderer, isCancelled);
+
         break;
       }
 
@@ -294,6 +315,7 @@ export class ScenarioScriptPlayer {
         scenarioStore.set({
           content: "",
         });
+
         break;
       }
     }

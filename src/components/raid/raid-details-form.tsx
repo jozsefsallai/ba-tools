@@ -4,6 +4,7 @@ import { CalendarIcon, RotateCcwIcon, XIcon } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { type ReactNode, useMemo, useState } from "react";
 import { RaidBossPicker } from "@/components/raid/raid-boss-picker";
+import { DefenseDot, TerrainIcon } from "@/components/raid/raid-chips";
 import {
   formatRaidDate,
   formatRaidDates,
@@ -11,6 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { clamp } from "@/lib/math";
 import {
   COMMON_DEFENSE_TYPES,
   getRaidDefenseOptions,
@@ -30,10 +32,9 @@ import {
   supportsFloor,
   TERRAINS,
 } from "@/lib/raid-info";
-import { DEFENSE_COLORS, getRaidBossLabel } from "@/lib/raid-labels";
+import { getRaidBossLabel } from "@/lib/raid-labels";
 import { getRaidArt } from "@/lib/roadmap/raid-images";
 import type { RoadmapRaidItem } from "@/lib/roadmap/types";
-import { TERRAIN_ICONS } from "@/lib/terrain";
 import { cn } from "@/lib/utils";
 import type { DefenseType, RaidType, Terrain } from "~prisma";
 
@@ -47,21 +48,43 @@ export type RaidDetailsFormProps = {
   inferred?: RaidInfo;
 };
 
-function Field({
-  label,
-  action,
-  children,
-}: {
+type FieldProps = {
   label: string;
   action?: ReactNode;
   children: ReactNode;
-}) {
+};
+
+type ChoiceProps = {
+  selected: boolean;
+  hinted?: boolean;
+  onClick: () => void;
+  className?: string;
+  children: ReactNode;
+};
+
+type RoadmapRaidCardProps = {
+  item: RoadmapRaidItem;
+  onClick: () => void;
+  now: number;
+};
+
+function toggled<T>(list: T[] | undefined, item: T) {
+  return list?.includes(item)
+    ? list.filter((value) => value !== item)
+    : [
+        ...(list ?? []),
+        item,
+      ];
+}
+
+function Field({ label, action, children }: FieldProps) {
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <div className="flex min-h-5 items-center justify-between gap-2">
         <Label className="text-muted-foreground">{label}</Label>
         {action}
       </div>
+
       {children}
     </div>
   );
@@ -73,13 +96,7 @@ function Choice({
   onClick,
   className,
   children,
-}: {
-  selected: boolean;
-  hinted?: boolean;
-  onClick: () => void;
-  className?: string;
-  children: ReactNode;
-}) {
+}: ChoiceProps) {
   return (
     <button
       type="button"
@@ -108,16 +125,9 @@ function AutoHint() {
   );
 }
 
-function RoadmapRaidCard({
-  item,
-  onClick,
-  now,
-}: {
-  item: RoadmapRaidItem;
-  onClick: () => void;
-  now: number;
-}) {
+function RoadmapRaidCard({ item, onClick, now }: RoadmapRaidCardProps) {
   const t = useTranslations();
+
   const locale = useLocale();
 
   const boss = getRoadmapRaidBoss(item);
@@ -174,25 +184,16 @@ function RoadmapRaidCard({
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
           {getRaidDefenseOptions(item).map((type) => (
             <span key={type} className="flex items-center gap-1 font-medium">
-              <span
-                aria-hidden
-                className={cn(
-                  "size-2 rounded-full",
-                  DEFENSE_COLORS[type] ?? "bg-slate-500",
-                )}
-              />
+              <DefenseDot type={type} className="size-2" />
+
               {t(`common.defenseType.${type}`)}
             </span>
           ))}
 
           {getRaidTerrainOptions(item).map((terrain) => (
             <span key={terrain} className="flex items-center gap-1 font-medium">
-              <img
-                src={TERRAIN_ICONS[terrain].src}
-                alt=""
-                draggable={false}
-                className="size-3.5 rounded-[3px]"
-              />
+              <TerrainIcon terrain={terrain} className="size-3.5" />
+
               {t(`common.terrain.${terrain}`)}
             </span>
           ))}
@@ -246,9 +247,11 @@ export function RaidDetailsForm({
   const linkedRaid = selectedSeason
     ? roadmapRaids.find((item) => item.id === selectedSeason)
     : undefined;
+
   const linkedDefenseTypes = linkedRaid
     ? getRaidDefenseOptions(linkedRaid)
     : [];
+
   const linkedTerrains = linkedRaid ? getRaidTerrainOptions(linkedRaid) : [];
 
   const base: RaidInfo | undefined =
@@ -258,6 +261,29 @@ export function RaidDetailsForm({
           type: resolved.type,
         }
       : undefined);
+
+  const defenseOptions = useMemo(
+    () =>
+      Array.from(
+        new Set<DefenseType>([
+          ...COMMON_DEFENSE_TYPES,
+          ...linkedDefenseTypes,
+          ...(value?.defenseTypes ?? []),
+        ]),
+      ),
+    [
+      linkedDefenseTypes,
+      value?.defenseTypes,
+    ],
+  );
+
+  const hasBossHint = !value?.boss && !!resolved?.boss;
+
+  const defenseHints = value?.defenseTypes
+    ? []
+    : (resolved?.defenseTypes ?? []);
+
+  const terrainHints = value?.terrains ? [] : (resolved?.terrains ?? []);
 
   function update(patch: Partial<RaidInfo>) {
     if (!base) {
@@ -298,15 +324,6 @@ export function RaidDetailsForm({
     });
   }
 
-  function toggled<T>(list: T[] | undefined, item: T) {
-    return list?.includes(item)
-      ? list.filter((value) => value !== item)
-      : [
-          ...(list ?? []),
-          item,
-        ];
-  }
-
   function keptSeason(
     chosen: string[],
     linkedOptions: string[],
@@ -339,29 +356,6 @@ export function RaidDetailsForm({
       difficulty: value?.difficulty === difficulty ? undefined : difficulty,
     });
   }
-
-  const defenseOptions = useMemo(
-    () =>
-      Array.from(
-        new Set<DefenseType>([
-          ...COMMON_DEFENSE_TYPES,
-          ...linkedDefenseTypes,
-          ...(value?.defenseTypes ?? []),
-        ]),
-      ),
-    [
-      linkedDefenseTypes,
-      value?.defenseTypes,
-    ],
-  );
-
-  const hasBossHint = !value?.boss && !!resolved?.boss;
-
-  const defenseHints = value?.defenseTypes
-    ? []
-    : (resolved?.defenseTypes ?? []);
-
-  const terrainHints = value?.terrains ? [] : (resolved?.terrains ?? []);
 
   return (
     <div className="@container flex flex-col gap-5">
@@ -409,6 +403,7 @@ export function RaidDetailsForm({
               onClick={() => onChange(undefined)}
             >
               <RotateCcwIcon />
+
               {inferred
                 ? t("tools.raidDetails.resetToAuto")
                 : t("tools.raidDetails.clear")}
@@ -434,6 +429,7 @@ export function RaidDetailsForm({
       {type && season && (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <CalendarIcon className="size-4 shrink-0" />
+
           <span className="min-w-0">
             {t("tools.raidDetails.linkedSeason", {
               dates: formatRaidDates(season, locale),
@@ -485,13 +481,8 @@ export function RaidDetailsForm({
                       onClick={() => selectDefense(option)}
                       className="@max-2xl:flex-1"
                     >
-                      <span
-                        aria-hidden
-                        className={cn(
-                          "size-2.5 rounded-full",
-                          DEFENSE_COLORS[option] ?? "bg-slate-500",
-                        )}
-                      />
+                      <DefenseDot type={option} className="size-2.5" />
+
                       {t(`common.defenseType.${option}`)}
                       {hinted && <AutoHint />}
                     </Choice>
@@ -513,12 +504,8 @@ export function RaidDetailsForm({
                       onClick={() => selectTerrain(option)}
                       className="@max-2xl:flex-1"
                     >
-                      <img
-                        src={TERRAIN_ICONS[option].src}
-                        alt=""
-                        draggable={false}
-                        className="size-5 rounded-[3px]"
-                      />
+                      <TerrainIcon terrain={option} className="size-5" />
+
                       {t(`common.terrain.${option}`)}
                       {hinted && <AutoHint />}
                     </Choice>
@@ -576,6 +563,7 @@ function RaidFloorField({
   onChange: (floor: number | undefined) => void;
 }) {
   const t = useTranslations();
+
   const [draft, setDraft] = useState<string | null>(null);
 
   function commit(text: string) {
@@ -591,7 +579,7 @@ function RaidFloorField({
     onChange(
       Number.isNaN(parsed)
         ? floor
-        : Math.min(Math.max(parsed, MIN_RAID_FLOOR), MAX_RAID_FLOOR),
+        : clamp(parsed, MIN_RAID_FLOOR, MAX_RAID_FLOOR),
     );
   }
 

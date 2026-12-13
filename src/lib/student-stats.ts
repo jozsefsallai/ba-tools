@@ -1,5 +1,6 @@
 export const STUDENT_MAX_LEVEL = 90;
 
+// The bonus each star level adds to the stat, in hundredths of a percent.
 const TRANSCENDENCE_TABLE = {
   atk: [
     0,
@@ -24,23 +25,16 @@ const TRANSCENDENCE_TABLE = {
   ],
 } as const;
 
+type StatRange = [
+  level1: number,
+  level100: number,
+];
+
 export type StudentGrowthStats = {
-  maxHP: [
-    level1: number,
-    level100: number,
-  ];
-  atk: [
-    level1: number,
-    level100: number,
-  ];
-  def: [
-    level1: number,
-    level100: number,
-  ];
-  heal: [
-    level1: number,
-    level100: number,
-  ];
+  maxHP: StatRange;
+  atk: StatRange;
+  def: StatRange;
+  heal: StatRange;
 };
 
 export type StudentStatValues = Record<keyof StudentGrowthStats, number>;
@@ -58,12 +52,12 @@ function getTranscendence(
   return multiplier;
 }
 
+// Stats grow linearly from level 1 to level 100, then star levels multiply
+// them. The rounding to 4 decimals keeps float error from tipping
+// Math.round/ceil.
 function getStatForLevel(
   level: number,
-  [level1, level100]: [
-    number,
-    number,
-  ],
+  [level1, level100]: StatRange,
   transcendence = 1,
 ) {
   const scale = (level - 1) / 99;

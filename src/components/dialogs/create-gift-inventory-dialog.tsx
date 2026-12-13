@@ -24,6 +24,7 @@ export function CreateGiftInventoryDialog({
   children,
 }: CreateGiftInventoryDialogProps) {
   const t = useTranslations();
+
   const [name, setName] = useState("");
 
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -42,6 +43,7 @@ export function CreateGiftInventoryDialog({
           <DialogTitle>
             {t("common.dialogs.createGiftInventory.title")}
           </DialogTitle>
+
           <DialogDescription>
             {t("common.dialogs.createGiftInventory.description")}
           </DialogDescription>

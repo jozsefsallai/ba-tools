@@ -3,13 +3,8 @@ import {
   getGiftTarget,
   updateGiftTarget,
 } from "@/lib/public-api/resources/gift-inventories.server";
-import { ok } from "@/lib/public-api/response";
+import { noContent, ok } from "@/lib/public-api/response";
 import { readJsonObject, userRoute } from "@/lib/public-api/route";
-
-type Params = {
-  id: string;
-  targetId: string;
-};
 
 export const GET = userRoute<Params>(async (_req, { id, targetId }, userId) => {
   return ok(await getGiftTarget(userId, id, targetId), {
@@ -31,8 +26,12 @@ export const PATCH = userRoute<Params>(
 export const DELETE = userRoute<Params>(
   async (_req, { id, targetId }, userId) => {
     await deleteGiftTarget(userId, id, targetId);
-    return new Response(null, {
-      status: 204,
-    });
+
+    return noContent();
   },
 );
+
+type Params = {
+  id: string;
+  targetId: string;
+};

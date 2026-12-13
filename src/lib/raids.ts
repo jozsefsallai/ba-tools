@@ -1,4 +1,7 @@
-export type RaidDuration = 180 | 240 | 270;
+import type { RaidInfoDifficulty } from "@/lib/raid-info";
+
+// The time score counts the seconds left of an hour.
+const TIME_SCORE_SECS = 3600;
 
 export const RAID_DURATIONS: {
   label: "3min" | "4min" | "4min30sec";
@@ -39,24 +42,6 @@ export const RAID_DURATIONS: {
     ],
   },
 ];
-
-export type RaidDifficulty =
-  | "Normal"
-  | "Hard"
-  | "VeryHard"
-  | "Hardcore"
-  | "Extreme"
-  | "Insane"
-  | "Torment"
-  | "Lunatic";
-
-export type RaidDifficultyData = {
-  difficulty: RaidDifficulty;
-  name: string;
-  difficultyScore: number;
-  hpScore: Record<RaidDuration, number>;
-  timeScoreMultiplier: number;
-};
 
 export const RAID_DIFFICULTY_DATA: RaidDifficultyData[] = [
   {
@@ -149,12 +134,25 @@ export const RAID_DIFFICULTY_DATA: RaidDifficultyData[] = [
   },
 ];
 
+export type RaidDuration = 180 | 240 | 270;
+
+export type RaidDifficulty = RaidInfoDifficulty;
+
+export type RaidDifficultyData = {
+  difficulty: RaidDifficulty;
+  name: string;
+  difficultyScore: number;
+  hpScore: Record<RaidDuration, number>;
+  timeScoreMultiplier: number;
+};
+
 export function clearTimeToRaidScore(
   clearTimeSecs: number,
   duration: RaidDuration,
   difficulty: RaidDifficultyData,
 ): number | null {
-  const delta = 3600 - clearTimeSecs;
+  const delta = TIME_SCORE_SECS - clearTimeSecs;
+
   if (delta < 0) {
     return null;
   }
@@ -174,7 +172,10 @@ export function raidScoreToClearTime(
   const baseScore = difficulty.difficultyScore + difficulty.hpScore[duration];
   const timeScore = raidScore - baseScore;
 
-  return Math.min(3600, 3600 - timeScore / difficulty.timeScoreMultiplier);
+  return Math.min(
+    TIME_SCORE_SECS,
+    TIME_SCORE_SECS - timeScore / difficulty.timeScoreMultiplier,
+  );
 }
 
 export function secsToTimeString(secs: number): string {
@@ -189,4 +190,23 @@ export function secsToTimeString(secs: number): string {
   const outputMillis = trimmedMillisStr === "" ? "000" : trimmedMillisStr;
 
   return `${mins}:${outputSecs}.${outputMillis}`;
+}
+
+export function parseTimeString(value: string) {
+  const components = value.trim().split(":");
+
+  let secs: number;
+
+  if (components.length === 1) {
+    secs = Number.parseFloat(components[0]);
+  } else if (components.length === 2) {
+    const minutes = Number.parseInt(components[0], 10);
+    const seconds = Number.parseFloat(components[1]);
+
+    secs = minutes * 60 + seconds;
+  } else {
+    return null;
+  }
+
+  return Number.isNaN(secs) ? null : secs;
 }

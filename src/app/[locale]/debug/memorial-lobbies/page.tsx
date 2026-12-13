@@ -5,12 +5,10 @@ import { db } from "@/lib/db";
 import { fetchMemorialLobby } from "@/lib/student-spine";
 import { buildStudentPortraitUrlFromId } from "@/lib/url";
 
-export const metadata: Metadata = {
-  title: "Memorial lobby debug",
-  robots: {
-    index: false,
-  },
-};
+// Checking every student for a lobby means fetching every manifest, so keep
+// the result around for a while instead of redoing it on each visit.
+const CACHE_TTL_MS = 10 * 60 * 1000;
+const FETCH_BATCH_SIZE = 24;
 
 export type DebugLobbyStudent = {
   id: string;
@@ -21,15 +19,19 @@ export type DebugLobbyStudent = {
   >["lobbies"];
 };
 
-// Checking every student for a lobby means fetching every manifest, so keep
-// the result around for a while instead of redoing it on each visit.
-const CACHE_TTL_MS = 10 * 60 * 1000;
-const FETCH_BATCH_SIZE = 24;
-
-let cache: {
+type LobbyCache = {
   at: number;
   students: Promise<DebugLobbyStudent[]>;
-} | null = null;
+};
+
+export const metadata: Metadata = {
+  title: "Memorial lobby debug",
+  robots: {
+    index: false,
+  },
+};
+
+let cache: LobbyCache | null = null;
 
 async function loadStudentsWithLobbies() {
   const students = await db.student.findMany({
@@ -70,10 +72,12 @@ async function loadStudentsWithLobbies() {
 function getStudentsWithLobbies() {
   if (!cache || Date.now() - cache.at > CACHE_TTL_MS) {
     const students = loadStudentsWithLobbies();
+
     cache = {
       at: Date.now(),
       students,
     };
+
     // Don't keep a failed lookup around.
     students.catch(() => {
       cache = null;
@@ -94,6 +98,7 @@ export default async function MemorialLobbyDebugPage() {
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
         <h1 className="text-xl font-bold">Memorial lobby debug</h1>
+
         <p className="text-muted-foreground text-sm">
           {students.length} students with memorial lobbies.
         </p>

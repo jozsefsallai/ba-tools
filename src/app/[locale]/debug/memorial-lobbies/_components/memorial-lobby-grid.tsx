@@ -24,6 +24,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Link } from "@/i18n/navigation";
+import { clamp } from "@/lib/math";
 
 // Every playing lobby is its own WebGL canvas, and browsers only keep around
 // 16 contexts alive (older ones are lost), so pages stay at or below that.
@@ -33,7 +34,13 @@ const PAGE_SIZES = [
   12,
   16,
 ];
+
 const DEFAULT_PAGE_SIZE = 12;
+
+const IDLE_CELL: CellState = {
+  playing: false,
+  version: 0,
+};
 
 type CellState = {
   playing: boolean;
@@ -53,6 +60,7 @@ export function MemorialLobbyGrid({
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
+
     return query
       ? students.filter(
           (s) =>
@@ -67,28 +75,23 @@ export function MemorialLobbyGrid({
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, pageCount - 1);
+
   const visible = filtered.slice(
     currentPage * pageSize,
     (currentPage + 1) * pageSize,
   );
 
-  const cellState = (id: string) =>
-    cells[id] ?? {
-      playing: false,
-      version: 0,
-    };
+  const visibleIds = visible.map((s) => s.id);
 
-  const update = (ids: string[], playing: boolean) =>
+  function update(ids: string[], playing: boolean) {
     setCells((previous) => {
       const next = {
         ...previous,
       };
 
       for (const id of ids) {
-        const current = previous[id] ?? {
-          playing: false,
-          version: 0,
-        };
+        const current = previous[id] ?? IDLE_CELL;
+
         next[id] = {
           playing,
           version: current.version + 1,
@@ -97,17 +100,13 @@ export function MemorialLobbyGrid({
 
       return next;
     });
+  }
 
-  const goToPage = (target: number) => {
-    update(
-      visible.map((s) => s.id),
-      false,
-    );
+  function goToPage(target: number) {
+    update(visibleIds, false);
 
-    setPage(Math.min(Math.max(target, 0), pageCount - 1));
-  };
-
-  const visibleIds = visible.map((s) => s.id);
+    setPage(clamp(target, 0, pageCount - 1));
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -187,6 +186,7 @@ export function MemorialLobbyGrid({
                     backgroundColor: color,
                   }}
                 />
+
                 {label}
               </span>
             ))}
@@ -224,7 +224,7 @@ export function MemorialLobbyGrid({
       ) : (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {visible.map((student) => {
-            const state = cellState(student.id);
+            const state = cells[student.id] ?? IDLE_CELL;
 
             return (
               <div

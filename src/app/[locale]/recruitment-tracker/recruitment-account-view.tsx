@@ -4,11 +4,11 @@ import { useQuery } from "convex/react";
 import { ArrowRightIcon, PlusIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import {
-  EmptyState,
   PoolMark,
   SessionKindLabel,
 } from "@/app/[locale]/recruitment-tracker/_components/shared";
 import type { SessionWithStats } from "@/app/[locale]/recruitment-tracker/_components/types";
+import { EmptyState } from "@/components/common/empty-state";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import type { RecruitmentKind } from "@/lib/recruitment";
@@ -22,6 +22,23 @@ const COLUMNS =
 
 type RecruitmentAccountViewProps = {
   accountId: Id<"recruitmentAccount">;
+};
+
+type SessionRowProps = {
+  session: SessionWithStats;
+  href: string;
+};
+
+type ChargeChangeProps = {
+  kind: RecruitmentKind;
+  before: number;
+  after: number;
+};
+
+type FigureProps = {
+  value: number;
+  detail: string;
+  className?: string;
 };
 
 /** The account's session log. The header around it is `RecruitmentAccountShell`. */
@@ -69,9 +86,11 @@ export function RecruitmentAccountView({
         <span>{t("tools.recruitment.pickups")}</span>
         <span className="text-right">{t("tools.recruitment.paidPulls")}</span>
         <span className="text-right">{t("tools.recruitment.threeStars")}</span>
+
         <span className="text-right">
           {t("tools.recruitment.chargeBeforeAfter")}
         </span>
+
         <span />
       </div>
 
@@ -114,31 +133,12 @@ function chargeChange(session: SessionWithStats, kind: RecruitmentKind) {
   };
 }
 
-type SessionRowProps = {
-  session: SessionWithStats;
-  href: string;
-};
-
 function SessionRow({ session, href }: SessionRowProps) {
   const t = useTranslations();
+
   const format = useFormatter();
 
   const { stats } = session;
-
-  const charges = (
-    <span className="inline-flex flex-col items-end gap-0.5 tabular-nums">
-      {session.kind !== "limited" && (
-        <ChargeChange
-          kind="permanent"
-          {...chargeChange(session, "permanent")}
-        />
-      )}
-
-      {session.kind !== "permanent" && (
-        <ChargeChange kind="limited" {...chargeChange(session, "limited")} />
-      )}
-    </span>
-  );
 
   return (
     <Link
@@ -190,13 +190,16 @@ function SessionRow({ session, href }: SessionRowProps) {
         detail={`${stats.experiencedThreeStarRate.toFixed(2)}%`}
       />
 
-      <div className="text-right max-md:hidden">{charges}</div>
+      <div className="text-right max-md:hidden">
+        <SessionCharges session={session} />
+      </div>
 
       <div className="col-span-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm md:hidden">
         <span className="inline-flex items-center gap-2">
           <span className="text-muted-foreground">
             {t("tools.recruitment.paidPulls")}
           </span>
+
           {stats.paidPulls}
         </span>
 
@@ -208,7 +211,8 @@ function SessionRow({ session, href }: SessionRowProps) {
           <span className="text-muted-foreground">
             {t("tools.recruitment.chargeBeforeAfter")}
           </span>
-          {charges}
+
+          <SessionCharges session={session} />
         </span>
       </div>
 
@@ -241,11 +245,22 @@ function SessionRow({ session, href }: SessionRowProps) {
   );
 }
 
-type ChargeChangeProps = {
-  kind: RecruitmentKind;
-  before: number;
-  after: number;
-};
+function SessionCharges({ session }: Pick<SessionRowProps, "session">) {
+  return (
+    <span className="inline-flex flex-col items-end gap-0.5 tabular-nums">
+      {session.kind !== "limited" && (
+        <ChargeChange
+          kind="permanent"
+          {...chargeChange(session, "permanent")}
+        />
+      )}
+
+      {session.kind !== "permanent" && (
+        <ChargeChange kind="limited" {...chargeChange(session, "limited")} />
+      )}
+    </span>
+  );
+}
 
 function ChargeChange({ kind, before, after }: ChargeChangeProps) {
   return (
@@ -257,12 +272,6 @@ function ChargeChange({ kind, before, after }: ChargeChangeProps) {
     </span>
   );
 }
-
-type FigureProps = {
-  value: number;
-  detail: string;
-  className?: string;
-};
 
 function Figure({ value, detail, className }: FigureProps) {
   return (

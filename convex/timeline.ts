@@ -1,5 +1,5 @@
 import { paginationOptsValidator } from "convex/server";
-import { v } from "convex/values";
+import { type ObjectType, v } from "convex/values";
 import { matchesRaidFilters } from "@/lib/raid-info";
 import { isHighlightColor } from "@/lib/timeline-highlight";
 import type { Id } from "~convex/dataModel";
@@ -7,8 +7,16 @@ import type { MutationCtx } from "~convex/server";
 import { query } from "./_generated/server";
 import { authenticatedMutation, authenticatedQuery } from "./lib/auth";
 import { invalid, notFound } from "./lib/errors";
+import { creatorOf, getOwnDoc } from "./lib/ownership";
 import { assertValidRaid } from "./lib/raid";
 import { raidFilters, timelineArgs } from "./lib/validators";
+
+type TimelineArgs = ObjectType<typeof timelineArgs>;
+
+type TimelineItem = {
+  type: string;
+  highlightColor?: string;
+};
 
 async function assertFormationLinkAllowed(
   ctx: MutationCtx,
@@ -20,22 +28,44 @@ async function assertFormationLinkAllowed(
   }
 
   const formation = await ctx.db.get(formationId);
+
   if (formation && formation.userId !== userId) {
     throw notFound("Formation not found");
   }
 }
 
-function assertValidHighlightColors(
-  items: Array<{
-    type: string;
-    highlightColor?: string;
-  }>,
-) {
+function assertValidHighlightColors(items: TimelineItem[]) {
   for (const { highlightColor } of items) {
     if (highlightColor !== undefined && !isHighlightColor(highlightColor)) {
       throw invalid("highlightColor must be a hex color, like #ef4444");
     }
   }
+}
+
+function assertValidTimeline(args: TimelineArgs) {
+  assertValidRaid(args.raid, "timeline");
+  assertValidHighlightColors(args.items);
+}
+
+function timelineFields(args: TimelineArgs) {
+  return {
+    name: args.name,
+    description: args.description,
+    visibility: args.visibility ?? "private",
+    showCreator: args.showCreator ?? false,
+    items: args.items,
+    itemSpacing: args.itemSpacing,
+    verticalSeparatorSize: args.verticalSeparatorSize,
+    horizontalSeparatorSize: args.horizontalSeparatorSize,
+    exportWithTransparentBackground: args.exportWithTransparentBackground,
+    exportBackgroundColor: args.exportBackgroundColor,
+    exportBackgroundOpacity: args.exportBackgroundOpacity,
+    formation: args.formation,
+    formationId: args.formationId,
+    exportIncludeFormation: args.exportIncludeFormation,
+    raid: args.raid ?? undefined,
+    autoName: args.autoName,
+  };
 }
 
 export const getOwn = authenticatedQuery({
@@ -73,7 +103,9 @@ export const searchOwn = authenticatedQuery({
       .withIndex("by_userId", (q) => q.eq("userId", ctx.user._id))
       .order("desc")
       .collect();
+
     const term = (args.search ?? "").toLowerCase();
+
     return all.filter(
       (item) =>
         (item.name ?? "").toLowerCase().includes(term) &&
@@ -86,30 +118,13 @@ export const create = authenticatedMutation({
   args: timelineArgs,
   handler: async (ctx, args) => {
     await assertFormationLinkAllowed(ctx, ctx.user._id, args.formationId);
-    assertValidRaid(args.raid, "timeline");
-    assertValidHighlightColors(args.items);
+    assertValidTimeline(args);
 
-    const timeline = {
+    const id = await ctx.db.insert("timeline", {
       userId: ctx.user._id,
-      name: args.name,
-      description: args.description,
-      visibility: args.visibility ?? "private",
-      showCreator: args.showCreator ?? false,
-      items: args.items,
-      itemSpacing: args.itemSpacing,
-      verticalSeparatorSize: args.verticalSeparatorSize,
-      horizontalSeparatorSize: args.horizontalSeparatorSize,
-      exportWithTransparentBackground: args.exportWithTransparentBackground,
-      exportBackgroundColor: args.exportBackgroundColor,
-      exportBackgroundOpacity: args.exportBackgroundOpacity,
-      formation: args.formation,
-      formationId: args.formationId,
-      exportIncludeFormation: args.exportIncludeFormation,
-      raid: args.raid ?? undefined,
-      autoName: args.autoName,
-    };
+      ...timelineFields(args),
+    });
 
-    const id = await ctx.db.insert("timeline", timeline);
     return await ctx.db.get(id);
   },
 });
@@ -119,37 +134,14 @@ export const update = authenticatedMutation({
     id: v.id("timeline"),
     ...timelineArgs,
   },
-  handler: async (ctx, args) => {
+  handler: async (ctx, { id, ...args }) => {
     await assertFormationLinkAllowed(ctx, ctx.user._id, args.formationId);
-    assertValidRaid(args.raid, "timeline");
-    assertValidHighlightColors(args.items);
+    assertValidTimeline(args);
 
-    const timeline = {
-      name: args.name,
-      description: args.description,
-      visibility: args.visibility ?? "private",
-      showCreator: args.showCreator ?? false,
-      items: args.items,
-      itemSpacing: args.itemSpacing,
-      verticalSeparatorSize: args.verticalSeparatorSize,
-      horizontalSeparatorSize: args.horizontalSeparatorSize,
-      exportWithTransparentBackground: args.exportWithTransparentBackground,
-      exportBackgroundColor: args.exportBackgroundColor,
-      exportBackgroundOpacity: args.exportBackgroundOpacity,
-      formation: args.formation,
-      formationId: args.formationId,
-      exportIncludeFormation: args.exportIncludeFormation,
-      raid: args.raid ?? undefined,
-      autoName: args.autoName,
-    };
+    await getOwnDoc(ctx, id, "Timeline not found.");
+    await ctx.db.patch(id, timelineFields(args));
 
-    const current = await ctx.db.get(args.id);
-    if (!current || current.userId !== ctx.user._id) {
-      throw notFound("Timeline not found.");
-    }
-
-    await ctx.db.patch(current._id, timeline);
-    return await ctx.db.get(current._id);
+    return await ctx.db.get(id);
   },
 });
 
@@ -158,12 +150,9 @@ export const destroy = authenticatedMutation({
     id: v.id("timeline"),
   },
   handler: async (ctx, { id }) => {
-    const current = await ctx.db.get(id);
-    if (!current || current.userId !== ctx.user._id) {
-      throw notFound("Timeline not found.");
-    }
-
+    await getOwnDoc(ctx, id, "Timeline not found.");
     await ctx.db.delete(id);
+
     return true;
   },
 });
@@ -173,12 +162,7 @@ export const getOwnById = authenticatedQuery({
     id: v.id("timeline"),
   },
   handler: async (ctx, { id }) => {
-    const timeline = await ctx.db.get(id);
-    if (!timeline || timeline.userId !== ctx.user._id) {
-      throw notFound("Timeline not found");
-    }
-
-    return timeline;
+    return await getOwnDoc(ctx, id, "Timeline not found");
   },
 });
 
@@ -188,6 +172,7 @@ export const getById = query({
   },
   handler: async (ctx, { id }) => {
     const timeline = await ctx.db.get(id);
+
     if (!timeline) {
       throw notFound("Timeline not found");
     }
@@ -213,11 +198,7 @@ export const getById = query({
       if (timeline.showCreator && owner) {
         return {
           ...visibleTimeline,
-          user: {
-            name: owner.name,
-            username: owner.username,
-            avatar: owner.avatar,
-          },
+          user: creatorOf(owner),
           isOwn,
         };
       }
@@ -228,18 +209,14 @@ export const getById = query({
       };
     }
 
-    if (!owner || !identity || owner.externalId !== identity?.subject) {
+    if (!owner || !identity || owner.externalId !== identity.subject) {
       throw notFound("Timeline not found");
     }
 
     if (timeline.showCreator) {
       return {
         ...timeline,
-        user: {
-          name: owner.name,
-          username: owner.username,
-          avatar: owner.avatar,
-        },
+        user: creatorOf(owner),
         isOwn: true,
       };
     }

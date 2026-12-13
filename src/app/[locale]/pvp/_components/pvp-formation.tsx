@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { useMemo } from "react";
 import { PVPFormationDamageChart } from "@/app/[locale]/pvp/_components/pvp-formation-damage-chart";
+import { STRIKER_SLOTS } from "@/app/[locale]/pvp/_lib/team";
 import type {
   PVPMatchResult,
   PVPMatchType,
@@ -29,28 +30,6 @@ const RANK_THRESHOLDS = {
   SILVER: 10000,
 };
 
-function PVPRank({ rank }: { rank?: number }) {
-  return (
-    <span
-      className={cn("font-bold", {
-        "text-purple-400": !!rank && rank <= RANK_THRESHOLDS.PLATINUM,
-        "text-yellow-400":
-          !!rank &&
-          rank > RANK_THRESHOLDS.PLATINUM &&
-          rank <= RANK_THRESHOLDS.GOLD,
-        "text-gray-400":
-          !!rank &&
-          rank > RANK_THRESHOLDS.GOLD &&
-          rank <= RANK_THRESHOLDS.SILVER,
-        "text-orange-700": !!rank && rank > RANK_THRESHOLDS.SILVER,
-        "text-muted-foreground": !rank,
-      })}
-    >
-      {rank ?? "N/A"}
-    </span>
-  );
-}
-
 export type PVPFormationProps = {
   formation: Doc<"pvpMatchRecord">["ownTeam"];
   name: string;
@@ -63,6 +42,75 @@ export type PVPFormationProps = {
   showHeader?: boolean;
   slotTooltips?: Array<ReactNode | undefined>;
 };
+
+type FormationSlotProps = {
+  slot: PVPFormationProps["formation"][number] & {
+    student: LayoutStudent | null;
+  };
+  tooltip?: ReactNode;
+};
+
+function rankColor(rank?: number) {
+  if (!rank) {
+    return "text-muted-foreground";
+  }
+
+  if (rank <= RANK_THRESHOLDS.PLATINUM) {
+    return "text-purple-400";
+  }
+
+  if (rank <= RANK_THRESHOLDS.GOLD) {
+    return "text-yellow-400";
+  }
+
+  if (rank <= RANK_THRESHOLDS.SILVER) {
+    return "text-gray-400";
+  }
+
+  return "text-orange-700";
+}
+
+function PVPRank({ rank }: { rank?: number }) {
+  return (
+    <span className={cn("font-bold", rankColor(rank))}>{rank ?? "N/A"}</span>
+  );
+}
+
+function FormationSlot({ slot, tooltip }: FormationSlotProps) {
+  const content = (
+    <div
+      className={cn(
+        "rounded-[11%] transition-opacity",
+        tooltip !== undefined && "opacity-75 brightness-90 saturate-75",
+      )}
+    >
+      {slot.student ? (
+        <StudentCard
+          student={slot.student}
+          level={slot.level}
+          starLevel={slot.starLevel}
+          ueLevel={slot.ueLevel}
+        />
+      ) : (
+        <EmptyCard />
+      )}
+    </div>
+  );
+
+  if (!tooltip) {
+    return content;
+  }
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{content}</TooltipTrigger>
+
+      <TooltipContent side="top" className="max-w-64 text-center">
+        {tooltip}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
 
 export function PVPFormation({
   formation,
@@ -80,78 +128,20 @@ export function PVPFormation({
 
   const { studentMap } = useStudents();
 
-  const strikers = useMemo(() => {
-    return formation
-      .filter((_, idx) => idx < 4)
-      .map((item) => ({
+  const slots = useMemo(
+    () =>
+      formation.map((item) => ({
         ...item,
         student: item.studentId ? (studentMap[item.studentId] ?? null) : null,
-      }));
-  }, [
-    formation,
-  ]);
+      })),
+    [
+      formation,
+      studentMap,
+    ],
+  );
 
-  const specials = useMemo(() => {
-    return formation
-      .filter((_, idx) => idx >= 4)
-      .map((item) => ({
-        ...item,
-        student: item.studentId ? (studentMap[item.studentId] ?? null) : null,
-      }));
-  }, [
-    formation,
-  ]);
-
-  const studentPortraitUrl = useMemo(() => {
-    if (!studentRep) {
-      return null;
-    }
-
-    return buildStudentPortraitUrl(studentRep);
-  }, [
-    studentRep,
-  ]);
-
-  function renderStudentCard(item: (typeof strikers)[number], index: number) {
-    const tooltip = slotTooltips?.[index];
-    const highlighted = tooltip !== undefined;
-
-    const card = item.student ? (
-      <StudentCard
-        student={item.student}
-        level={item.level}
-        starLevel={item.starLevel}
-        ueLevel={item.ueLevel}
-      />
-    ) : (
-      <EmptyCard />
-    );
-
-    const content = (
-      <div
-        key={index}
-        className={cn(
-          "rounded-[11%] transition-opacity",
-          highlighted && "opacity-75 brightness-90 saturate-75",
-        )}
-      >
-        {card}
-      </div>
-    );
-
-    if (!tooltip) {
-      return content;
-    }
-
-    return (
-      <Tooltip key={index}>
-        <TooltipTrigger asChild>{content}</TooltipTrigger>
-        <TooltipContent side="top" className="max-w-64 text-center">
-          {tooltip}
-        </TooltipContent>
-      </Tooltip>
-    );
-  }
+  const strikers = slots.slice(0, STRIKER_SLOTS);
+  const specials = slots.slice(STRIKER_SLOTS);
 
   return (
     <TooltipProvider delayDuration={200}>
@@ -175,9 +165,9 @@ export function PVPFormation({
                 : t("tools.pvp.match.loss")}
             </div>
 
-            {studentRep && studentPortraitUrl && (
+            {studentRep && (
               <img
-                src={studentPortraitUrl}
+                src={buildStudentPortraitUrl(studentRep)}
                 alt={studentRep.name}
                 className="h-6"
               />
@@ -195,11 +185,23 @@ export function PVPFormation({
 
         <div className="flex max-w-full flex-wrap items-center justify-center gap-3 [zoom:0.8] max-md:[zoom:0.68]">
           <div className="flex items-center justify-center gap-[2px]">
-            {strikers.map((item, idx) => renderStudentCard(item, idx))}
+            {strikers.map((slot, index) => (
+              <FormationSlot
+                key={index}
+                slot={slot}
+                tooltip={slotTooltips?.[index]}
+              />
+            ))}
           </div>
 
           <div className="flex items-center justify-center gap-[2px]">
-            {specials.map((item, idx) => renderStudentCard(item, idx + 4))}
+            {specials.map((slot, offset) => (
+              <FormationSlot
+                key={STRIKER_SLOTS + offset}
+                slot={slot}
+                tooltip={slotTooltips?.[STRIKER_SLOTS + offset]}
+              />
+            ))}
           </div>
         </div>
 

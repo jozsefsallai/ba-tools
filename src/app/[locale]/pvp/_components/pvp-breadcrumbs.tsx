@@ -15,6 +15,7 @@ export function PVPBreadcrumbs({
   opponentName?: string | null;
 }>) {
   const t = useTranslations();
+
   const pathname = usePathname();
 
   const items = buildPvpBreadcrumbs(pathname, t, {

@@ -11,6 +11,16 @@ import { mainArmor } from "./armor";
 import { HEX_DIRECTIONS, hexDistance, hexKey, hexToPixel } from "./hex";
 import { isBoxObject, isStartObject } from "./map-objects";
 
+/** Unit slot values in the world array, besides a tile index. */
+const ABSENT = -1;
+const DEAD = -2;
+
+/** Taken off the map with its tile. */
+const REMOVED = -3;
+
+/** An echelon's tile once it has withdrawn. */
+const GONE = -1;
+
 /**
  * Finds the fewest turns a mission's map can be cleared in by Concentrated
  * Command, and the fewest when the Pyroxene box is picked up on the way.
@@ -117,7 +127,7 @@ export type EnemyAction = {
 };
 
 /** The board at a point of a route. */
-export interface MissionSnapshot {
+export type MissionSnapshot = {
   /** By echelon; null once the echelon has withdrawn. */
   echelons: (HexCoord | null)[];
   enemies: (HexCoord & {
@@ -129,17 +139,17 @@ export interface MissionSnapshot {
   objects: number[];
   /** Switch id → on. */
   switches: Record<number, boolean>;
-}
+};
 
 /** One step of a player phase, for playing a turn back. */
-export interface MissionSolutionFrame {
+export type MissionSolutionFrame = {
   /** The action, and any evacuations it caused. */
   actions: MissionAction[];
   /** The board after them. */
   board: MissionSnapshot;
-}
+};
 
-export interface MissionSolutionTurn {
+export type MissionSolutionTurn = {
   turn: number;
   /** The board when the player phase begins (after the turn's events). */
   start: MissionSnapshot;
@@ -160,9 +170,9 @@ export interface MissionSolutionTurn {
     evacuations: MissionAction[];
     board: MissionSnapshot;
   };
-}
+};
 
-export interface MissionSolution {
+export type MissionSolution = {
   turns: number;
   /** Whether the route picks up the box. */
   takesBox: boolean;
@@ -175,9 +185,9 @@ export interface MissionSolution {
   steps: MissionSolutionTurn[];
   /** The board when the mission is cleared. */
   end: MissionSnapshot;
-}
+};
 
-export interface MissionSolutions {
+export type MissionSolutions = {
   /** The fewest turns, preferring routes that pick up the box. */
   fastest: MissionSolution | null;
   /** The fewest turns that also pick up the box, when `fastest` doesn't. */
@@ -191,9 +201,9 @@ export interface MissionSolutions {
   hasBox: boolean;
   /** The search stopped (too many turns or states) before finding a route. */
   exhausted: boolean;
-}
+};
 
-export interface SolveMissionOptions {
+export type SolveMissionOptions = {
   echelonCount: number;
   /** Battles needed for the S rank star (`MissionData.starSRanks`). */
   sRanks?: number;
@@ -201,25 +211,16 @@ export interface SolveMissionOptions {
   maxTurns?: number;
   /** Stop after this many distinct states at turn boundaries (200,000 by default). */
   maxStates?: number;
-}
+};
 
-interface Tile extends HexCoord {
+type Tile = HexCoord & {
   index: number;
   neighbors: number[];
-}
+};
 
 type MapObject = MissionMapObject & {
   tile: number;
 };
-
-/** Unit slot values in the world array, besides a tile index. */
-const ABSENT = -1;
-const DEAD = -2;
-/** Taken off the map with its tile. */
-const REMOVED = -3;
-
-/** An echelon's tile once it has withdrawn. */
-const GONE = -1;
 
 /**
  * Everything about a board that changes, besides the echelons, packed into one
@@ -228,15 +229,15 @@ const GONE = -1;
  */
 type World = Int16Array;
 
-interface Pending {
+type Pending = {
   /** The commands run at the start of this turn's player phase. */
   turn: number;
   commands: MissionMapCommand[];
   /** Where the commands come from, for state keys. */
   key: string;
-}
+};
 
-interface State {
+type State = {
   turn: number;
   /** Tile of each echelon. */
   ech: number[];
@@ -253,13 +254,19 @@ interface State {
   pending: Pending[];
   /** `worldKey`, once worked out. Swaps share it, since they don't change `w`. */
   key?: string;
-}
+};
+
+/** A world that boards share, with its key. */
+type SharedWorld = {
+  w: World;
+  key: string;
+};
 
 /** What happened outside the player's own actions, for the route's steps. */
-interface Log {
+type Log = {
   player: MissionAction[];
   enemy: EnemyAction[];
-}
+};
 
 type Trigger =
   | {
@@ -277,6 +284,47 @@ type Trigger =
   | {
       type: "check";
     };
+
+/** The board at the start of a turn, after the turn's own events. */
+type Begin = {
+  node: Node;
+  st: State;
+  log: Log;
+};
+
+/** A point in a player phase, reached by `action` from `parent`. */
+type PhasePoint = {
+  st: State;
+  acted: number;
+  begin: Begin;
+  parent: PhasePoint | null;
+  actions: MissionAction[];
+  /** Actions since the start of the route. */
+  count: number;
+  /** Withdrawals since the start of the route. */
+  withdrawals: number;
+};
+
+/** A board between turns. */
+type Node = {
+  st: State;
+  parent: Node | null;
+  /** How this node's turn went; null for the deployment. */
+  begin: Begin | null;
+  partial: PhasePoint | null;
+  enemy: EnemyAction[];
+  afterEnemy: MissionAction[];
+  deploy: number[];
+  count: number;
+  withdrawals: number;
+};
+
+export type RouteBattle = {
+  echelon: number;
+  entityId: number;
+  /** The team withdrew instead of fighting. */
+  withdrawn: boolean;
+};
 
 class MissionMap {
   readonly tiles: Tile[] = [];
@@ -429,6 +477,7 @@ class MissionMap {
     const key = hexKey(c);
 
     const existing = this.byKey.get(key);
+
     if (existing !== undefined) {
       return existing;
     }
@@ -456,14 +505,18 @@ class MissionMap {
   /** The tile's coordinates; one shared object per tile, never changed. */
   coord(tile: number): HexCoord {
     let coord = this.coords[tile];
+
     if (!coord) {
       const t = this.tiles[tile];
+
       coord = {
         x: t.x,
         y: t.y,
       };
+
       this.coords[tile] = coord;
     }
+
     return coord;
   }
 
@@ -607,12 +660,14 @@ function runEvents(map: MissionMap, st: State, trigger: Trigger, log?: Log) {
         switch (c.type) {
           case "start":
             return first && trigger.type === "start";
+
           case "arrive":
             return (
               first &&
               trigger.type === "arrive" &&
               trigger.tile === map.tileOf(c)
             );
+
           case "turn":
             return (
               first &&
@@ -620,11 +675,13 @@ function runEvents(map: MissionMap, st: State, trigger: Trigger, log?: Log) {
               trigger.turn === c.turn &&
               trigger.phase === c.phase
             );
+
           case "unitsDead":
             return c.entityIds.every((id) => {
               const unit = map.unitIndex.get(id);
               return unit !== undefined && w[map.UNITS + unit] === DEAD;
             });
+
           default:
             return false;
         }
@@ -659,24 +716,31 @@ function runCommands(
       case "spawnUnits":
         for (const id of c.entityIds) {
           const unit = map.unitIndex.get(id);
+
           if (unit !== undefined && w[map.UNITS + unit] === ABSENT) {
             w[map.UNITS + unit] = map.unitTile[unit];
           }
         }
+
         break;
+
       case "spawnObjects":
       case "hideObjects":
         for (const id of c.entityIds) {
           const object = map.objectIndex.get(id);
+
           if (object !== undefined) {
             w[map.OBJECTS + object] = c.type === "spawnObjects" ? 1 : 0;
           }
         }
+
         break;
+
       case "showTiles":
       case "hideTiles":
         for (const t of c.tiles) {
           const tile = map.tileOf(t);
+
           if (tile !== undefined) {
             w[map.VISIBLE + tile] = c.type === "showTiles" ? 1 : 0;
           }
@@ -684,6 +748,7 @@ function runCommands(
 
         evacuate(map, st, log);
         break;
+
       case "moveUnit": {
         const unit = map.unitIndex.get(c.entityId);
         const to = map.tileOf(c);
@@ -720,6 +785,7 @@ function runCommands(
 
         break;
       }
+
       case "wait":
         st.pending = [
           ...st.pending,
@@ -729,11 +795,14 @@ function runCommands(
             key: `${origin}.${i}`,
           },
         ];
+
         return;
+
       case "endBattle":
         if (c.win) {
           w[map.WON] = 1;
         }
+
         break;
     }
   }
@@ -751,9 +820,12 @@ function moveEchelon(
 
   const from = st.ech[echelon];
 
-  const action: MissionAction & {
-    type: "move";
-  } = {
+  const action: Extract<
+    MissionAction,
+    {
+      type: "move";
+    }
+  > = {
     type: "move",
     echelon,
     from: map.coord(from),
@@ -796,8 +868,10 @@ function moveEchelon(
         w[map.OBJECTS + i] = 0;
         action.pickup = true;
         break;
+
       case "SwitchToggle": {
         const s = map.switchIndex.get(o.switchId ?? -1);
+
         if (s !== undefined) {
           w[map.SWITCHES + s] = w[map.SWITCHES + s] === 1 ? 0 : 1;
           action.switchId = o.switchId;
@@ -806,6 +880,7 @@ function moveEchelon(
 
         break;
       }
+
       default:
         if (o.disposable && (o.type === "Heal" || o.type === "StatBuff")) {
           w[map.OBJECTS + i] = 0;
@@ -865,9 +940,12 @@ function teleportEchelon(
   exit: number,
   log: Log,
 ): MissionAction {
-  const action: MissionAction & {
-    type: "teleport";
-  } = {
+  const action: Extract<
+    MissionAction,
+    {
+      type: "teleport";
+    }
+  > = {
     type: "teleport",
     echelon,
     from: map.coord(st.ech[echelon]),
@@ -945,6 +1023,7 @@ function evacuate(map: MissionMap, st: State, log?: Log) {
         0,
       ],
     ]);
+
     const queue = [
       tile,
     ];
@@ -979,6 +1058,7 @@ function evacuate(map: MissionMap, st: State, log?: Log) {
 
       const walk = steps.get(o.tile) ?? Number.POSITIVE_INFINITY;
       const p = hexToPixel(o);
+
       // Rounded, so that equal distances compare equal.
       const distance = Math.round(
         Math.hypot(p.px - here.px, p.py - here.py) * 1000,
@@ -997,6 +1077,7 @@ function evacuate(map: MissionMap, st: State, log?: Log) {
     });
 
     const to = (best as MapObject | null)?.tile;
+
     if (to === undefined) {
       return;
     }
@@ -1024,6 +1105,7 @@ function distancesToEchelons(map: MissionMap, st: State) {
   );
 
   const queue: number[] = [];
+
   for (const tile of st.ech) {
     if (tile !== GONE) {
       dist[tile] = 0;
@@ -1126,6 +1208,7 @@ function enemyPhase(map: MissionMap, st: State, log: Log, withdraw = 0) {
       dist ??= distancesToEchelons(map, st);
 
       const here = dist[tile];
+
       const closer = next.find(
         (n) => dist?.[n] !== undefined && dist[n] < here,
       );
@@ -1260,6 +1343,7 @@ function orderKey(map: MissionMap, st: State) {
   }
 
   const movers: number[] = [];
+
   for (let i = 0; i < map.units.length; i++) {
     if (w[map.UNITS + i] >= 0 && map.mobile[i]) {
       movers.push(w[map.UNITS + i]);
@@ -1357,13 +1441,6 @@ function snapshot(map: MissionMap, ech: number[], w: World): MissionSnapshot {
   };
 }
 
-/** The board at the start of a turn, after the turn's own events. */
-interface Begin {
-  node: Node;
-  st: State;
-  log: Log;
-}
-
 /**
  * Values by board, keyed by a board's world key and positions key, in the
  * order they were added (replacing a value keeps its place). Looking boards up
@@ -1406,54 +1483,31 @@ class Boards<V> {
   }
 }
 
-/** A point in a player phase, reached by `action` from `parent`. */
-interface Partial {
-  st: State;
-  acted: number;
-  begin: Begin;
-  parent: Partial | null;
-  actions: MissionAction[];
-  /** Actions since the start of the route. */
-  count: number;
-  /** Withdrawals since the start of the route. */
-  withdrawals: number;
+function cloneState(st: State): State {
+  return {
+    turn: st.turn,
+    ech: [
+      ...st.ech,
+    ],
+    // Replaced, never changed in place (see `arrived` and `fight`).
+    order: st.order,
+    armor: st.armor,
+    fights: st.fights,
+    w: st.w.slice(),
+    pending: st.pending,
+  };
 }
-
-/** A board between turns. */
-interface Node {
-  st: State;
-  parent: Node | null;
-  /** How this node's turn went; null for the deployment. */
-  begin: Begin | null;
-  partial: Partial | null;
-  enemy: EnemyAction[];
-  afterEnemy: MissionAction[];
-  deploy: number[];
-  count: number;
-  withdrawals: number;
-}
-
-const cloneState = (st: State): State => ({
-  turn: st.turn,
-  ech: [
-    ...st.ech,
-  ],
-  // Replaced, never changed in place (see `arrived` and `fight`).
-  order: st.order,
-  armor: st.armor,
-  fights: st.fights,
-  w: st.w.slice(),
-  pending: st.pending,
-});
 
 /**
  * How unevenly the battles so far fall on the teams: the sum of the squares of
  * each team's battle count (withdrawals aren't battles), so one team taking
  * every fight and losing too much HP counts against a route.
  */
-const battleLoad = (st: State) => st.fights.reduce((sum, c) => sum + c * c, 0);
+function battleLoad(st: State) {
+  return st.fights.reduce((sum, c) => sum + c * c, 0);
+}
 
-function actionsOf(partial: Partial | null) {
+function actionsOf(partial: PhasePoint | null) {
   const chunks: MissionAction[][] = [];
 
   for (let p = partial; p; p = p.parent) {
@@ -1468,22 +1522,16 @@ function actionsOf(partial: Partial | null) {
  * boards at once, with the fewest actions to get there. Partial phases already
  * reached from another start aren't explored again.
  */
-function playerPhases(map: MissionMap, begins: Begin[]): Partial[] {
+function playerPhases(map: MissionMap, begins: Begin[]): PhasePoint[] {
   const seen = new Boards<true>();
-  const ends = new Boards<Partial>();
-  const queue: Partial[] = [];
+  const ends = new Boards<PhasePoint>();
+  const queue: PhasePoint[] = [];
 
   // Most moves leave the world as it was, so boards with the same world share
   // one copy of it (worlds aren't changed once a board is queued).
-  const worlds = new Map<
-    string,
-    {
-      w: World;
-      key: string;
-    }
-  >();
+  const worlds = new Map<string, SharedWorld>();
 
-  const push = (p: Partial) => {
+  function push(p: PhasePoint) {
     // Losing the boss with its tile loses the mission.
     if (p.st.w[map.LOST] === 1) {
       return;
@@ -1499,6 +1547,7 @@ function playerPhases(map: MissionMap, begins: Begin[]): Partial[] {
     seen.set(world, positions, true);
 
     const shared = worlds.get(world);
+
     if (shared) {
       p.st.w = shared.w;
       p.st.key = shared.key;
@@ -1510,7 +1559,7 @@ function playerPhases(map: MissionMap, begins: Begin[]): Partial[] {
     }
 
     queue.push(p);
-  };
+  }
 
   for (const begin of begins) {
     push({
@@ -1529,7 +1578,7 @@ function playerPhases(map: MissionMap, begins: Begin[]): Partial[] {
 
     // Done with it here: what's still needed holds on to it (an end, or a
     // board that came from it), and the rest can be freed during the turn.
-    queue[q] = null as unknown as Partial;
+    queue[q] = null as unknown as PhasePoint;
 
     const { st, acted } = p;
 
@@ -1596,6 +1645,7 @@ function playerPhases(map: MissionMap, begins: Begin[]): Partial[] {
               ...st.ech,
             ],
           };
+
           swapEchelons(swapped, e, other);
 
           push({
@@ -1716,13 +1766,6 @@ function deployments(map: MissionMap, w: World, count: number): number[][] {
   return out;
 }
 
-export interface RouteBattle {
-  echelon: number;
-  entityId: number;
-  /** The team withdrew instead of fighting. */
-  withdrawn: boolean;
-}
-
 /** A route's battles in order, whether the team attacks or is attacked. */
 export function routeBattles(steps: MissionSolutionTurn[]): RouteBattle[] {
   const battles: RouteBattle[] = [];
@@ -1815,6 +1858,60 @@ function solution(map: MissionMap, node: Node): MissionSolution {
   };
 }
 
+function hasEnoughBattles(map: MissionMap, goal: number, n: Node) {
+  return n.st.w[map.BATTLES] >= goal;
+}
+
+/**
+ * Between boards that are otherwise the same, keep the one with the fewest
+ * withdrawals, then where teams met the fewest armor types, then where the
+ * battles are shared most evenly.
+ */
+function boardRank(n: Node) {
+  return (
+    n.withdrawals * 1_000_000 +
+    armorSpread(n.st.armor) * 1000 +
+    battleLoad(n.st)
+  );
+}
+
+/**
+ * Among routes of the same length, prefer ones that also pick up the box and
+ * earn the stars, then ones where each team meets the fewest armor types, then
+ * the fewest withdrawals, then battles shared most evenly between the teams (so
+ * no team wears down), then the fewest actions.
+ */
+function routeScore(map: MissionMap, goal: number, n: Node) {
+  return (
+    (n.st.w[map.BOX] === 1 ? 0 : 2_000_000) +
+    (hasEnoughBattles(map, goal, n) ? 0 : 1_000_000) +
+    armorSpread(n.st.armor) * 10_000 +
+    n.withdrawals * 1000
+  );
+}
+
+function bestRoute(map: MissionMap, goal: number, candidates: Node[]) {
+  let bestNode: Node | null = null;
+  let bestRank: number[] = [];
+
+  for (const n of candidates) {
+    const rank = [
+      routeScore(map, goal, n),
+      battleLoad(n.st),
+      n.count,
+    ];
+
+    const i = rank.findIndex((v, k) => v !== bestRank[k]);
+
+    if (bestNode === null || (i >= 0 && rank[i] < bestRank[i])) {
+      bestNode = n;
+      bestRank = rank;
+    }
+  }
+
+  return bestNode;
+}
+
 export function solveMission(
   data: MissionMapData,
   options: SolveMissionOptions,
@@ -1863,7 +1960,9 @@ export function solveMission(
     }),
   );
 
-  const hasStars = (n: Node) => n.st.w[map.BATTLES] >= goal;
+  function hasStars(n: Node) {
+    return hasEnoughBattles(map, goal, n);
+  }
 
   let fastest: Node | null = null;
   let withBox: Node | null = null;
@@ -1907,21 +2006,13 @@ export function solveMission(
     });
 
     const next = new Boards<Node>();
-
-    // Between boards that are otherwise the same, keep the one with the fewest
-    // withdrawals, then where teams met the fewest armor types, then where the
-    // battles are shared most evenly.
-    const rank = (n: Node) =>
-      n.withdrawals * 1_000_000 +
-      armorSpread(n.st.armor) * 1000 +
-      battleLoad(n.st);
-
     const wins: Node[] = [];
 
     for (const end of playerPhases(map, begins)) {
       // The enemy phase as fought, then with the attacked teams withdrawing
       // instead (in every combination), since that changes what enemies do.
       const tried = new Set<number>();
+
       const masks = [
         0,
       ];
@@ -1979,52 +2070,24 @@ export function solveMission(
         const positions = positionsKey(map, st, 0, false);
         const existing = next.get(world, positions);
 
-        if (!existing || rank(child) < rank(existing)) {
+        if (!existing || boardRank(child) < boardRank(existing)) {
           next.set(world, positions, child);
         }
       }
     }
 
-    // Among routes of the same length, prefer ones that also pick up the box and
-    // earn the stars, then ones where each team meets the fewest armor types,
-    // then the fewest withdrawals, then battles shared most evenly between the
-    // teams (so no team wears down), then the fewest actions.
-    const score = (n: Node) =>
-      (n.st.w[map.BOX] === 1 ? 0 : 2_000_000) +
-      (hasStars(n) ? 0 : 1_000_000) +
-      armorSpread(n.st.armor) * 10_000 +
-      n.withdrawals * 1000;
-
-    const best = (candidates: Node[]) => {
-      let bestNode: Node | null = null;
-      let bestRank: number[] = [];
-
-      for (const n of candidates) {
-        const rank = [
-          score(n),
-          battleLoad(n.st),
-          n.count,
-        ];
-
-        const i = rank.findIndex((v, k) => v !== bestRank[k]);
-
-        if (bestNode === null || (i >= 0 && rank[i] < bestRank[i])) {
-          bestNode = n;
-          bestRank = rank;
-        }
-      }
-
-      return bestNode;
-    };
-
-    fastest ??= best(wins);
+    fastest ??= bestRoute(map, goal, wins);
 
     if (hasBox) {
-      withBox ??= best(wins.filter((w) => w.st.w[map.BOX] === 1));
+      withBox ??= bestRoute(
+        map,
+        goal,
+        wins.filter((w) => w.st.w[map.BOX] === 1),
+      );
     }
 
     if (goal > 0) {
-      allStars ??= best(wins.filter(hasStars));
+      allStars ??= bestRoute(map, goal, wins.filter(hasStars));
     }
 
     if (fastest && (!hasBox || withBox) && (goal === 0 || allStars)) {
@@ -2032,6 +2095,7 @@ export function solveMission(
     }
 
     states += next.size;
+
     if (states > maxStates) {
       exhausted = true;
       break;

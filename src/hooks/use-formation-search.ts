@@ -4,6 +4,7 @@ import { api } from "~convex/api";
 
 export function useFormationSearch(search: string, enabled: boolean) {
   const { isAuthenticated } = useConvexAuth();
+
   const debouncedSearch = useDebounce(search, 250);
 
   return usePaginatedQuery(

@@ -29,8 +29,8 @@ There's one tool for each API operation, named after it, plus a story search:
 - **Story:** `search_story` searches the released story scripts for summaries and dialogue that answer a question about the plot or characters. It's the lookup Plana AI answers from, and has no HTTP endpoint.
 - **Calculators:** `calculate_raid_score`, `calculate_student_exp`.
 - **Shared content:** `get_public_roster`, `get_public_timeline`, `get_public_timeline_group`.
-- **PvP statistics:** `get_pvp_stats_status`, `get_pvp_stats_summary`, `list_pvp_teams`, `search_pvp_stats`.
-- **Your data:** `get_me`, `get_preferences`, `update_preferences`, and `list_`, `get_`, `create_`, `update_` and `delete_` tools for formations, timelines, timeline groups, rosters, gift inventories and targets, PvP seasons, matches, formation presets, enemy presets and enemy teams, and recruitment accounts and sessions.
+- **PVP statistics:** `get_pvp_stats_status`, `get_pvp_stats_summary`, `list_pvp_teams`, `search_pvp_stats`.
+- **Your data:** `get_me`, `get_preferences`, `update_preferences`, and `list_`, `get_`, `create_`, `update_` and `delete_` tools for formations, timelines, timeline groups, rosters, gift inventories and targets, PVP seasons, matches, formation presets, enemy presets and enemy teams, and recruitment accounts and sessions.
 
 Tools return the same JSON as the API's `data`, and failures carry the same [error codes](./errors.md). Write tools are marked as such, and delete tools as destructive, so your assistant can ask before using them.
 

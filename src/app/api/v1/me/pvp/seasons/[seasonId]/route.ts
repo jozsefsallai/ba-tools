@@ -3,12 +3,8 @@ import {
   getPvpSeason,
   updatePvpSeason,
 } from "@/lib/public-api/resources/pvp.server";
-import { ok } from "@/lib/public-api/response";
+import { noContent, ok } from "@/lib/public-api/response";
 import { readJsonObject, userRoute } from "@/lib/public-api/route";
-
-type Params = {
-  seasonId: string;
-};
 
 export const GET = userRoute<Params>(async (_req, { seasonId }, userId) => {
   return ok(await getPvpSeason(userId, seasonId), {
@@ -27,7 +23,10 @@ export const PATCH = userRoute<Params>(async (req, { seasonId }, userId) => {
 
 export const DELETE = userRoute<Params>(async (_req, { seasonId }, userId) => {
   await deletePvpSeason(userId, seasonId);
-  return new Response(null, {
-    status: 204,
-  });
+
+  return noContent();
 });
+
+type Params = {
+  seasonId: string;
+};

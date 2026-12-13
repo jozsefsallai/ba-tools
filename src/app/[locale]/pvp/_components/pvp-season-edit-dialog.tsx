@@ -25,12 +25,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { track } from "@/lib/analytics/posthog.client";
-import type { GameServer, PVPSeasonNumber } from "@/lib/types";
 import {
   GAME_SERVER_NAMES,
   GAME_SERVERS,
+  type GameServer,
   getPvpSeasonsForServer,
   LATEST_PVP_SEASON_BY_SERVER,
+  type PVPSeasonNumber,
 } from "@/lib/types";
 import { api } from "~convex/api";
 import type { Doc } from "~convex/dataModel";
@@ -41,14 +42,18 @@ export type PVPSeasonEditDialogProps = {
 
 export function PVPSeasonEditDialog({ season }: PVPSeasonEditDialogProps) {
   const t = useTranslations();
-  const updateSeason = useMutation(api.pvp.updateSeason);
+
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(season.name);
   const [gameServer, setGameServer] = useState<GameServer>(season.gameServer);
+
   const [seasonNumber, setSeasonNumber] = useState<PVPSeasonNumber | undefined>(
     season.seasonNumber,
   );
+
   const [isSaving, setIsSaving] = useState(false);
+
+  const updateSeason = useMutation(api.pvp.updateSeason);
 
   useEffect(() => {
     if (open) {
@@ -67,6 +72,7 @@ export function PVPSeasonEditDialog({ season }: PVPSeasonEditDialogProps) {
     }
 
     setIsSaving(true);
+
     try {
       await updateSeason({
         seasonId: season._id,
@@ -134,6 +140,7 @@ export function PVPSeasonEditDialog({ season }: PVPSeasonEditDialogProps) {
                 const latest = LATEST_PVP_SEASON_BY_SERVER[server];
 
                 setGameServer(server);
+
                 setSeasonNumber((current) =>
                   current && current > latest ? latest : current,
                 );

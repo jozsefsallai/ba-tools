@@ -8,7 +8,7 @@ import {
   RewindIcon,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { memo, useState } from "react";
+import { memo, type ReactNode, useState } from "react";
 import { CopyButton } from "@/app/[locale]/plana-ai/_components/copy-button";
 import { PlanaChatAvatar } from "@/app/[locale]/plana-ai/_components/plana-chat-avatar";
 import { PlanaMarkdown } from "@/app/[locale]/plana-ai/_components/plana-markdown";
@@ -26,6 +26,9 @@ import { isPlanaToolPart, toolPartToView } from "@/lib/ai/tool-parts";
 import { cn } from "@/lib/utils";
 import { getVisibleAssistantText, stripPlanaMetadata } from "./message-utils";
 
+const ACTION_ROW_CLASS =
+  "flex items-center gap-0.5 text-muted-foreground opacity-0 transition-opacity group-hover/row:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100";
+
 export type ChatMessageActions = {
   edit: (message: PlanaChatMessage, text: string) => void;
   regenerate: (message: PlanaChatMessage) => void;
@@ -34,18 +37,40 @@ export type ChatMessageActions = {
   switchBranch: (message: PlanaChatMessage, delta: -1 | 1) => void;
 };
 
-const ACTION_ROW_CLASS =
-  "flex items-center gap-0.5 text-muted-foreground opacity-0 transition-opacity group-hover/row:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100";
+type ChatMessageProps = {
+  actions: ChatMessageActions;
+  branchCount?: number;
+  branchIndex?: number;
+  canEdit?: boolean;
+  canRegenerate?: boolean;
+  canRewind?: boolean;
+  isStreaming?: boolean;
+  message: PlanaChatMessage;
+};
 
-function ActionButton({
-  icon,
-  label,
-  onClick,
-}: {
-  icon: React.ReactNode;
+type ActionButtonProps = {
+  icon: ReactNode;
   label: string;
   onClick: () => void;
-}) {
+};
+
+type UserMessageProps = {
+  actions: ChatMessageActions;
+  canEdit: boolean;
+  message: PlanaChatMessage;
+};
+
+type AssistantMessageProps = {
+  actions: ChatMessageActions;
+  branchCount: number;
+  branchIndex: number;
+  canRegenerate: boolean;
+  canRewind: boolean;
+  isStreaming: boolean;
+  message: PlanaChatMessage;
+};
+
+function ActionButton({ icon, label, onClick }: ActionButtonProps) {
   return (
     <Button
       aria-label={label}
@@ -91,15 +116,7 @@ function ReasoningRow({
   );
 }
 
-function UserMessage({
-  actions,
-  canEdit,
-  message,
-}: {
-  actions: ChatMessageActions;
-  canEdit: boolean;
-  message: PlanaChatMessage;
-}) {
+function UserMessage({ actions, canEdit, message }: UserMessageProps) {
   const t = useTranslations();
 
   const text = message.parts
@@ -184,15 +201,7 @@ function AssistantMessage({
   canRewind,
   isStreaming,
   message,
-}: {
-  actions: ChatMessageActions;
-  branchCount: number;
-  branchIndex: number;
-  canRegenerate: boolean;
-  canRewind: boolean;
-  isStreaming: boolean;
-  message: PlanaChatMessage;
-}) {
+}: AssistantMessageProps) {
   const t = useTranslations();
 
   const hasContent = message.parts.some(
@@ -263,12 +272,14 @@ function AssistantMessage({
                   label={t("tools.plana.branches.previous")}
                   onClick={() => actions.switchBranch(message, -1)}
                 />
+
                 <span className="min-w-8 text-center text-xs tabular-nums">
                   {t("tools.plana.branches.indicator", {
                     current: branchIndex + 1,
                     total: branchCount,
                   })}
                 </span>
+
                 <ActionButton
                   icon={<ChevronRightIcon />}
                   label={t("tools.plana.branches.next")}
@@ -310,16 +321,7 @@ export const ChatMessage = memo(function ChatMessage({
   canRewind = false,
   isStreaming = false,
   message,
-}: {
-  actions: ChatMessageActions;
-  branchCount?: number;
-  branchIndex?: number;
-  canEdit?: boolean;
-  canRegenerate?: boolean;
-  canRewind?: boolean;
-  isStreaming?: boolean;
-  message: PlanaChatMessage;
-}) {
+}: ChatMessageProps) {
   return message.role === "user" ? (
     <UserMessage actions={actions} canEdit={canEdit} message={message} />
   ) : (
@@ -341,6 +343,7 @@ export function ChatPendingIndicator({ label }: { label?: string }) {
   return (
     <div className="flex w-full items-center gap-3">
       <PlanaChatAvatar />
+
       {label ? (
         <span className="animate-pulse text-muted-foreground text-sm">
           {label}

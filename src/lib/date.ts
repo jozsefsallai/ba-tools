@@ -35,22 +35,21 @@ function getStartOfInterval(
   );
 }
 
-// updates every 3 hours
+// Every 3 hours from 01:00 JST
 export function currentClosestCafeHeadpatBreakpointJST(): Date {
   return getStartOfInterval(currentTimeJST(), 3, 1);
 }
 
-// updates every 12 hours
+// Every 12 hours from 04:00 JST
 export function currentClosestCafeBreakpointJST(): Date {
   return getStartOfInterval(currentTimeJST(), 12, 4);
 }
 
-// updates every 24 hours
+// The daily reset, 04:00 JST
 export function resetTimeForDateJST(jstDate: Date): Date {
   return getStartOfInterval(jstDate, 24, 4);
 }
 
 export function currentResetJST() {
-  const jstNow = currentTimeJST();
-  return resetTimeForDateJST(jstNow);
+  return resetTimeForDateJST(currentTimeJST());
 }

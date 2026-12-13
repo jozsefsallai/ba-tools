@@ -11,12 +11,19 @@ export type SearchBarProps = {
   placeholder?: string;
 };
 
+export type LoadMoreButtonProps = {
+  status: "LoadingFirstPage" | "CanLoadMore" | "LoadingMore" | "Exhausted";
+  loadMore: (numItems: number) => void;
+  numItems?: number;
+};
+
 export function SearchBar({ value, onChange, placeholder }: SearchBarProps) {
   const t = useTranslations();
 
   return (
     <div className="relative">
       <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+
       <Input
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -26,12 +33,6 @@ export function SearchBar({ value, onChange, placeholder }: SearchBarProps) {
     </div>
   );
 }
-
-export type LoadMoreButtonProps = {
-  status: "LoadingFirstPage" | "CanLoadMore" | "LoadingMore" | "Exhausted";
-  loadMore: (numItems: number) => void;
-  numItems?: number;
-};
 
 export function LoadMoreButton({
   status,
@@ -54,6 +55,7 @@ export function LoadMoreButton({
         {status === "LoadingMore" && (
           <LoaderCircleIcon className="animate-spin" />
         )}
+
         {status === "LoadingMore"
           ? t("common.loadingMore")
           : t("common.loadMore")}

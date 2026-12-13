@@ -17,12 +17,15 @@ import { useQueryWithStatus } from "@/lib/convex";
 import { OG_DESIGN_VERSION } from "@/lib/og/registry";
 import type { GameServer } from "@/lib/types";
 import { api } from "~convex/api";
+import type { Doc } from "~convex/dataModel";
+
+const COPIED_RESET_MS = 3000;
 
 type RosterOwnerActionsProps = {
   gameServer: GameServer;
   friendCode: string;
   lastUpdated: number;
-  visibility: "private" | "public";
+  visibility: Doc<"roster">["visibility"];
 };
 
 export function RosterOwnerActions({
@@ -32,13 +35,18 @@ export function RosterOwnerActions({
   visibility,
 }: RosterOwnerActionsProps) {
   const t = useTranslations();
+
   const locale = useLocale();
+
   const { isSignedIn } = useAuth();
 
   const ownRostersQuery = useQueryWithStatus(
     api.roster.getOwn,
     isSignedIn ? {} : "skip",
   );
+
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedImage, setCopiedImage] = useState(false);
 
   const isOwnRoster = useMemo(() => {
     if (ownRostersQuery.status !== "success") {
@@ -56,9 +64,6 @@ export function RosterOwnerActions({
     friendCode,
   ]);
 
-  const [copiedLink, setCopiedLink] = useState(false);
-  const [copiedImage, setCopiedImage] = useState(false);
-
   const publicRosterPath = `/rosters/${gameServer}/${friendCode}`;
   const canCopyImage = visibility === "public";
 
@@ -69,11 +74,15 @@ export function RosterOwnerActions({
 
     try {
       const url = new URL(publicRosterPath, window.location.origin).toString();
+
       await navigator.clipboard.writeText(url);
+
       setCopiedLink(true);
+
       track("roster_link_copied", {
         source: "public_view",
       });
+
       toast.success(t("tools.roster.editor.toasts.shareLinkCopied"));
     } catch (err) {
       console.error(err);
@@ -81,7 +90,7 @@ export function RosterOwnerActions({
     } finally {
       setTimeout(() => {
         setCopiedLink(false);
-      }, 3000);
+      }, COPIED_RESET_MS);
     }
   }, [
     copiedLink,
@@ -98,6 +107,7 @@ export function RosterOwnerActions({
 
     try {
       const ogImageUrl = `${locale === "ja" ? "/ja" : ""}${publicRosterPath}/opengraph-image?v=${lastUpdated}&design=${OG_DESIGN_VERSION}`;
+
       const response = await fetch(ogImageUrl);
 
       if (!response.ok) {
@@ -105,11 +115,13 @@ export function RosterOwnerActions({
       }
 
       const blob = await response.blob();
+
       await navigator.clipboard.write([
         new ClipboardItem({
           [blob.type]: blob,
         }),
       ]);
+
       track("roster_image_copied");
       toast.success(t("tools.roster.view.toasts.imageCardCopied"));
     } catch (err) {
@@ -118,7 +130,7 @@ export function RosterOwnerActions({
     } finally {
       setTimeout(() => {
         setCopiedImage(false);
-      }, 3000);
+      }, COPIED_RESET_MS);
     }
   }, [
     canCopyImage,
@@ -145,11 +157,13 @@ export function RosterOwnerActions({
               disabled={copiedLink}
             >
               {copiedLink ? <CheckIcon /> : <LinkIcon />}
+
               <span className="sr-only">
                 {t("tools.roster.view.copyShareLink")}
               </span>
             </Button>
           </TooltipTrigger>
+
           <TooltipContent>
             {copiedLink
               ? t("tools.roster.editor.shareLinkCopied")
@@ -167,11 +181,13 @@ export function RosterOwnerActions({
                 disabled={copiedImage}
               >
                 {copiedImage ? <CheckIcon /> : <ImageIcon />}
+
                 <span className="sr-only">
                   {t("tools.roster.view.copyImageCard")}
                 </span>
               </Button>
             </TooltipTrigger>
+
             <TooltipContent>
               {copiedImage
                 ? t("tools.roster.view.imageCardCopied")

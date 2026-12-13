@@ -2,6 +2,8 @@ import { createContext, useContext } from "react";
 import type { LayoutStudent } from "@/lib/data/layout-students";
 import type { SkillCardVariantData } from "@/lib/skill-card";
 
+const NO_VARIANTS: SkillCardVariantData[] = [];
+
 export type StudentsContext = {
   students: LayoutStudent[];
   studentMap: Record<string, LayoutStudent>;
@@ -15,13 +17,11 @@ export const studentsContext = createContext<StudentsContext>({
 });
 
 export function useStudents() {
-  const context = useContext(studentsContext);
-  return context;
+  return useContext(studentsContext);
 }
-
-const NO_VARIANTS: SkillCardVariantData[] = [];
 
 export function useSkillCardVariants(studentId: string | undefined) {
   const { skillCardVariants } = useContext(studentsContext);
+
   return (studentId && skillCardVariants[studentId]) || NO_VARIANTS;
 }

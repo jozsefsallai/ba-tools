@@ -1,30 +1,8 @@
 import type { ResolvedMemorialLobby } from "@/lib/memorial-lobby/renderer";
 
-export type MemorialLobbyRecordingOptions = {
-  lobby: ResolvedMemorialLobby;
-  animation: string | null;
-  width: number;
-  height: number;
-  fps: number;
-  loops: number;
-  signal?: AbortSignal;
-  onProgress?: (progress: number) => void;
-};
-
-export type MemorialLobbyRecording = {
-  blob: Blob;
-  extension: string;
-};
-
-export class RecordingUnsupportedError extends Error {}
-
-type Codec = "avc" | "vp9" | "av1" | "vp8";
-
-const CODECS: {
-  codec: Codec;
-  strings: string[];
-  bitsPerPixel: number;
-}[] = [
+// Codecs in order of preference, each with the codec strings to try (highest
+// level first) and the bits per pixel to encode at.
+const CODECS: CodecCandidate[] = [
   {
     codec: "vp9",
     strings: [
@@ -62,20 +40,56 @@ const CODECS: {
   },
 ];
 
+const RENDER_SECONDS_PER_PIXEL = 4e-9;
+
+// Seconds between key frames.
+const KEY_FRAME_INTERVAL = 2;
+
+const MAX_ENCODE_QUEUE = 4;
+
+// Milliseconds of rendering between yields to the page.
+const YIELD_INTERVAL = 100;
+
+// How far encoders overshoot the target bitrate, for the size estimate.
+const SIZE_OVERSHOOT = 1.35;
+
+export type MemorialLobbyRecordingOptions = {
+  lobby: ResolvedMemorialLobby;
+  animation: string | null;
+  width: number;
+  height: number;
+  fps: number;
+  loops: number;
+  signal?: AbortSignal;
+  onProgress?: (progress: number) => void;
+};
+
+export type MemorialLobbyRecording = {
+  blob: Blob;
+  extension: string;
+};
+
+type Codec = "avc" | "vp9" | "av1" | "vp8";
+
+type CodecCandidate = {
+  codec: Codec;
+  strings: string[];
+  bitsPerPixel: number;
+};
+
+export class RecordingUnsupportedError extends Error {}
+
 export function estimateVideoSize(
   width: number,
   height: number,
   fps: number,
   seconds: number,
 ) {
-  const OVERSHOOT = 1.35;
-
   return (
-    (width * height * fps * CODECS[0].bitsPerPixel * seconds * OVERSHOOT) / 8
+    (width * height * fps * CODECS[0].bitsPerPixel * seconds * SIZE_OVERSHOOT) /
+    8
   );
 }
-
-const RENDER_SECONDS_PER_PIXEL = 4e-9;
 
 export function estimateRenderTime(
   width: number,
@@ -85,12 +99,6 @@ export function estimateRenderTime(
 ) {
   return width * height * fps * seconds * RENDER_SECONDS_PER_PIXEL;
 }
-
-const KEY_FRAME_INTERVAL = 2;
-
-const MAX_ENCODE_QUEUE = 4;
-
-const YIELD_INTERVAL = 100;
 
 function yieldToPage() {
   return new Promise<void>((resolve) => {
@@ -121,6 +129,7 @@ async function findEncoderConfig(width: number, height: number, fps: number) {
 
       try {
         const { supported } = await VideoEncoder.isConfigSupported(config);
+
         if (supported) {
           return {
             codec,
@@ -128,7 +137,7 @@ async function findEncoderConfig(width: number, height: number, fps: number) {
           };
         }
       } catch {
-        // invalid codec string
+        // Browsers throw on codec strings they can't parse; try the next one.
       }
     }
   }
@@ -167,6 +176,7 @@ export async function recordMemorialLobby({
   const { codec, config } = found;
 
   const canvas = document.createElement("canvas");
+
   const renderer = new MemorialLobbyRenderer(canvas, width, height, {
     manual: true,
   });
@@ -182,6 +192,7 @@ export async function recordMemorialLobby({
   });
 
   const source = new mediabunny.EncodedVideoPacketSource(codec);
+
   output.addVideoTrack(source, {
     frameRate: fps,
   });
@@ -248,6 +259,7 @@ export async function recordMemorialLobby({
       encoder.encode(videoFrame, {
         keyFrame: frame % keyFrameEvery === 0,
       });
+
       videoFrame.close();
 
       while (encoder.encodeQueueSize >= MAX_ENCODE_QUEUE) {

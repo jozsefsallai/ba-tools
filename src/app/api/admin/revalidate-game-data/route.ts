@@ -8,9 +8,11 @@ export const runtime = "nodejs";
 function backUrl(req: Request) {
   const origin = new URL(req.url).origin;
   const referer = req.headers.get("referer");
+
   if (referer) {
     try {
       const url = new URL(referer);
+
       if (url.origin === origin) {
         return url;
       }
@@ -22,6 +24,7 @@ function backUrl(req: Request) {
 
 export async function GET(req: Request) {
   const { error } = await requireContentManager();
+
   if (error) {
     return error;
   }

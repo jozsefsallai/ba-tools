@@ -15,6 +15,7 @@ export default async function MyRostersOthersLayout({
         <Button variant="ghost" asChild>
           <Link href="/rosters">
             <ChevronLeft />
+
             {t("common.backTo", {
               destination: t("tools.roster.myRosters.title"),
             })}

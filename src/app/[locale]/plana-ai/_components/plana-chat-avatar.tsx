@@ -16,6 +16,7 @@ export function PlanaChatAvatar({ className }: PlanaChatAvatarProps) {
         placeholder="blur"
         src={planaIcon}
       />
+
       <AvatarFallback className="text-xs">P</AvatarFallback>
     </Avatar>
   );

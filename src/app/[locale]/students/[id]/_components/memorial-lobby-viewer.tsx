@@ -6,7 +6,6 @@ import {
   FilmIcon,
   LoaderCircleIcon,
   MaximizeIcon,
-  // MessageCircleIcon,
   MinimizeIcon,
   PlayIcon,
   TriangleAlertIcon,
@@ -26,20 +25,19 @@ import {
 import { track } from "@/lib/analytics/posthog.client";
 import type {
   MemorialLobbyAnimation,
-  MemorialLobbyInteraction,
   MemorialLobbyRenderer,
   ResolvedMemorialLobby,
   TouchMode,
 } from "@/lib/memorial-lobby/renderer";
 import { cn } from "@/lib/utils";
 
-type Status = "idle" | "loading" | "ready" | "error";
-
 const SHOW_DEBUG_TOOLS = process.env.NODE_ENV !== "production";
 
 const SCREENSHOT_KEY = "s";
+
 /** The animation select's value for the lobby's own sequence. */
 const SEQUENCE = "sequence";
+
 const OVERLAY_BUTTON_CLASS = "bg-background/80 rounded-full backdrop-blur";
 
 export const ZONE_LEGEND = [
@@ -57,6 +55,16 @@ export const ZONE_LEGEND = [
   },
 ];
 
+type Status = "idle" | "loading" | "ready" | "error";
+
+type Cursor = "default" | "grab" | "grabbing";
+
+type VideoDialogState = {
+  open: boolean;
+  playbackLength: MemorialLobbyRenderer["playbackLength"];
+  nativeSize: MemorialLobbyRenderer["nativeSize"];
+};
+
 type MemorialLobbyViewerProps = {
   lobbies: ResolvedMemorialLobby[];
   posterUrl: string;
@@ -65,6 +73,15 @@ type MemorialLobbyViewerProps = {
   compact?: boolean;
   showZones?: boolean;
 };
+
+function pointerPosition(event: PointerEvent<HTMLDivElement>) {
+  const rect = event.currentTarget.getBoundingClientRect();
+
+  return {
+    x: event.clientX - rect.left,
+    y: event.clientY - rect.top,
+  };
+}
 
 export function MemorialLobbyViewer({
   lobbies,
@@ -76,37 +93,35 @@ export function MemorialLobbyViewer({
 }: MemorialLobbyViewerProps) {
   const t = useTranslations();
 
-  const containerRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const rendererRef = useRef<MemorialLobbyRenderer | null>(null);
-  const touchModeRef = useRef<TouchMode | null>(null);
-
   const [status, setStatus] = useState<Status>(autoPlay ? "loading" : "idle");
   const [lobbyIndex, setLobbyIndex] = useState(0);
-  const [interactions, setInteractions] = useState<MemorialLobbyInteraction[]>(
-    [],
-  );
   const [animations, setAnimations] = useState<MemorialLobbyAnimation[]>([]);
   const [animation, setAnimation] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [video, setVideo] = useState<{
-    open: boolean;
-    playbackLength: MemorialLobbyRenderer["playbackLength"];
-    nativeSize: MemorialLobbyRenderer["nativeSize"];
-  } | null>(null);
+  const [video, setVideo] = useState<VideoDialogState | null>(null);
   const [localShowZones, setShowZones] = useState(false);
-  const showZones = showZonesProp ?? localShowZones;
-  const [cursor, setCursor] = useState<"default" | "grab" | "grabbing">(
-    "default",
-  );
-
+  const [cursor, setCursor] = useState<Cursor>("default");
   const [canFullscreen, setCanFullscreen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [copied, setCopied] = useState(false);
 
+  const containerRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const rendererRef = useRef<MemorialLobbyRenderer | null>(null);
+  const touchModeRef = useRef<TouchMode | null>(null);
   const scrollBeforeFullscreenRef = useRef<number | null>(null);
 
+  // Screenshot key is used while interacting with the student in the memorial
+  // lobby because you can't click the screenshot button.
+  const copyScreenshotRef = useRef(copyScreenshot);
+  copyScreenshotRef.current = copyScreenshot;
+
+  const showZones = showZonesProp ?? localShowZones;
   const lobby = lobbies[lobbyIndex] ?? lobbies[0];
+
+  const fullscreenLabel = isFullscreen
+    ? t("tools.students.detail.memorialLobby.exitFullscreen")
+    : t("tools.students.detail.memorialLobby.fullscreen");
 
   useEffect(() => {
     setCanFullscreen(document.fullscreenEnabled);
@@ -119,6 +134,7 @@ export function MemorialLobbyViewer({
       setIsFullscreen(fullscreen);
 
       const scrollY = scrollBeforeFullscreenRef.current;
+
       if (!fullscreen && scrollY !== null) {
         scrollBeforeFullscreenRef.current = null;
 
@@ -145,6 +161,7 @@ export function MemorialLobbyViewer({
 
     const container = containerRef.current;
     const canvas = canvasRef.current;
+
     if (!container || !canvas) {
       return;
     }
@@ -153,8 +170,8 @@ export function MemorialLobbyViewer({
     let renderer: MemorialLobbyRenderer | null = null;
 
     setStatus("loading");
-    setInteractions([]);
     setAnimations([]);
+
     // A new renderer starts with the lobby's sequence.
     setAnimation(null);
 
@@ -173,6 +190,7 @@ export function MemorialLobbyViewer({
           container.clientWidth,
           container.clientHeight,
         );
+
         rendererRef.current = renderer;
 
         await renderer.load(lobby);
@@ -181,7 +199,6 @@ export function MemorialLobbyViewer({
           return;
         }
 
-        setInteractions(renderer.interactions);
         setAnimations(renderer.animations);
         setStatus("ready");
       } catch (err) {
@@ -196,12 +213,14 @@ export function MemorialLobbyViewer({
     const observer = new ResizeObserver(() => {
       renderer?.resize(container.clientWidth, container.clientHeight);
     });
+
     observer.observe(container);
 
     return () => {
       cancelled = true;
       observer.disconnect();
       renderer?.destroy();
+
       if (rendererRef.current === renderer) {
         rendererRef.current = null;
       }
@@ -219,11 +238,6 @@ export function MemorialLobbyViewer({
     showZones,
     status,
   ]);
-
-  // Screenshot key is used while interacting with the student in the memorial
-  // lobby because you can't click the screenshot button.
-  const copyScreenshotRef = useRef(copyScreenshot);
-  copyScreenshotRef.current = copyScreenshot;
 
   useEffect(() => {
     if (status !== "ready") {
@@ -255,6 +269,17 @@ export function MemorialLobbyViewer({
     status,
   ]);
 
+  function start() {
+    setStatus("loading");
+
+    if (studentId) {
+      track("memorial_lobby_started", {
+        student_id: studentId,
+        lobby_index: lobbyIndex,
+      });
+    }
+  }
+
   function selectAnimation(value: string) {
     const id = value === SEQUENCE ? null : value;
 
@@ -266,6 +291,7 @@ export function MemorialLobbyViewer({
 
   function openVideoDialog() {
     const renderer = rendererRef.current;
+
     if (!renderer) {
       return;
     }
@@ -286,6 +312,7 @@ export function MemorialLobbyViewer({
       document.exitFullscreen().catch(() => {});
     } else {
       scrollBeforeFullscreenRef.current = window.scrollY;
+
       containerRef.current?.requestFullscreen().catch((err) => {
         scrollBeforeFullscreenRef.current = null;
         console.error("Failed to enter fullscreen", err);
@@ -295,6 +322,7 @@ export function MemorialLobbyViewer({
 
   async function copyScreenshot() {
     const renderer = rendererRef.current;
+
     if (!renderer) {
       return;
     }
@@ -314,6 +342,7 @@ export function MemorialLobbyViewer({
     }
 
     toast.success(t("tools.students.detail.memorialLobby.screenshotCopied"));
+
     if (studentId) {
       track("memorial_lobby_screenshot_copied", {
         student_id: studentId,
@@ -321,20 +350,14 @@ export function MemorialLobbyViewer({
         fullscreen: isFullscreen,
       });
     }
+
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }
 
-  function pointerPosition(event: PointerEvent<HTMLDivElement>) {
-    const rect = event.currentTarget.getBoundingClientRect();
-    return {
-      x: event.clientX - rect.left,
-      y: event.clientY - rect.top,
-    };
-  }
-
   function handlePointerDown(event: PointerEvent<HTMLDivElement>) {
     const renderer = rendererRef.current;
+
     if (status !== "ready" || !renderer?.canTouch || event.button !== 0) {
       return;
     }
@@ -342,6 +365,7 @@ export function MemorialLobbyViewer({
     const { x, y } = pointerPosition(event);
 
     const mode = renderer.startTouch(x, y);
+
     if (!mode) {
       return;
     }
@@ -353,6 +377,7 @@ export function MemorialLobbyViewer({
 
   function handlePointerMove(event: PointerEvent<HTMLDivElement>) {
     const renderer = rendererRef.current;
+
     if (status !== "ready" || !renderer) {
       return;
     }
@@ -373,10 +398,10 @@ export function MemorialLobbyViewer({
       return;
     }
 
-    touchModeRef.current = null;
-    rendererRef.current?.endTouch();
-
     const renderer = rendererRef.current;
+
+    touchModeRef.current = null;
+    renderer?.endTouch();
 
     const { x, y } = pointerPosition(event);
 
@@ -384,6 +409,17 @@ export function MemorialLobbyViewer({
       event.pointerType === "mouse" && renderer?.isOverSpot(x, y)
         ? "grab"
         : "default",
+    );
+  }
+
+  function handleVideoOpenChange(open: boolean) {
+    setVideo((current) =>
+      current
+        ? {
+            ...current,
+            open,
+          }
+        : null,
     );
   }
 
@@ -410,15 +446,7 @@ export function MemorialLobbyViewer({
         {status === "idle" ? (
           <button
             type="button"
-            onClick={() => {
-              setStatus("loading");
-              if (studentId) {
-                track("memorial_lobby_started", {
-                  student_id: studentId,
-                  lobby_index: lobbyIndex,
-                });
-              }
-            }}
+            onClick={start}
             className="group absolute inset-0 flex items-center justify-center"
           >
             <img
@@ -551,6 +579,7 @@ export function MemorialLobbyViewer({
               title={t("tools.students.detail.memorialLobby.screenshot")}
             >
               {copied ? <CheckIcon /> : <CameraIcon />}
+
               <span className="sr-only">
                 {t("tools.students.detail.memorialLobby.screenshot")}
               </span>
@@ -564,6 +593,7 @@ export function MemorialLobbyViewer({
               title={t("tools.students.detail.memorialLobby.video.title")}
             >
               <FilmIcon />
+
               <span className="sr-only">
                 {t("tools.students.detail.memorialLobby.video.title")}
               </span>
@@ -575,18 +605,11 @@ export function MemorialLobbyViewer({
                 size="icon-sm"
                 className={OVERLAY_BUTTON_CLASS}
                 onClick={toggleFullscreen}
-                title={
-                  isFullscreen
-                    ? t("tools.students.detail.memorialLobby.exitFullscreen")
-                    : t("tools.students.detail.memorialLobby.fullscreen")
-                }
+                title={fullscreenLabel}
               >
                 {isFullscreen ? <MinimizeIcon /> : <MaximizeIcon />}
-                <span className="sr-only">
-                  {isFullscreen
-                    ? t("tools.students.detail.memorialLobby.exitFullscreen")
-                    : t("tools.students.detail.memorialLobby.fullscreen")}
-                </span>
+
+                <span className="sr-only">{fullscreenLabel}</span>
               </Button>
             )}
           </div>
@@ -625,6 +648,7 @@ export function MemorialLobbyViewer({
                       backgroundColor: color,
                     }}
                   />
+
                   {label}
                 </span>
               ))}
@@ -634,16 +658,7 @@ export function MemorialLobbyViewer({
       {video && (
         <MemorialLobbyVideoDialog
           open={video.open}
-          onOpenChange={(open) =>
-            setVideo((current) =>
-              current
-                ? {
-                    ...current,
-                    open,
-                  }
-                : null,
-            )
-          }
+          onOpenChange={handleVideoOpenChange}
           lobby={lobby}
           lobbyIndex={lobbyIndex}
           lobbyCount={lobbies.length}
@@ -653,22 +668,6 @@ export function MemorialLobbyViewer({
           studentId={studentId}
         />
       )}
-
-      {/* {interactions.map((interaction) => (
-        <Button
-          key={interaction.id}
-          variant="outline"
-          size="sm"
-          onClick={() =>
-            rendererRef.current?.playInteraction(interaction.id)
-          }
-        >
-          <MessageCircleIcon />
-          {t("tools.students.detail.memorialLobby.talk", {
-            index: interaction.index,
-          })}
-        </Button>
-      ))} */}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { usePaginatedQuery } from "convex/react";
+import type { FunctionArgs } from "convex/server";
 import { PlayIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
@@ -9,24 +10,27 @@ import type { PVPSeasonNumber } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { api } from "~convex/api";
 
-type Team = Array<{
-  studentId?: string;
-}>;
+const INITIAL_VIDEOS = 3;
+const VIDEOS_PER_PAGE = 5;
+
+type Team = FunctionArgs<typeof api.pvpStats.getMatchVideos>["attackTeam"];
+
+type PVPCounterVideosProps = {
+  seasonNumber: PVPSeasonNumber;
+  attackTeam: Team;
+  defenseTeam: Team;
+  dividerClassName?: string;
+};
 
 export function PVPCounterVideos({
   seasonNumber,
   attackTeam,
   defenseTeam,
   dividerClassName,
-}: {
-  seasonNumber: PVPSeasonNumber;
-  attackTeam: Team;
-  defenseTeam: Team;
-  dividerClassName?: string;
-}) {
+}: PVPCounterVideosProps) {
   const t = useTranslations();
 
-  const [visibleCount, setVisibleCount] = useState(3);
+  const [visibleCount, setVisibleCount] = useState(INITIAL_VIDEOS);
 
   const { results, status, loadMore } = usePaginatedQuery(
     api.pvpStats.getMatchVideos,
@@ -36,7 +40,7 @@ export function PVPCounterVideos({
       defenseTeam,
     },
     {
-      initialNumItems: 3,
+      initialNumItems: INITIAL_VIDEOS,
     },
   );
 
@@ -51,7 +55,7 @@ export function PVPCounterVideos({
 
   useEffect(() => {
     if (videos.length <= visibleCount && status === "CanLoadMore") {
-      loadMore(5);
+      loadMore(VIDEOS_PER_PAGE);
     }
   }, [
     videos.length,
@@ -79,6 +83,7 @@ export function PVPCounterVideos({
         <Button key={url} asChild variant="outline" size="xs">
           <a href={url} target="_blank" rel="noopener noreferrer">
             <PlayIcon data-icon="inline-start" />
+
             {t("tools.pvp.stats.watchVideo", {
               number: index + 1,
             })}
@@ -91,7 +96,7 @@ export function PVPCounterVideos({
           type="button"
           variant="outline"
           size="xs"
-          onClick={() => setVisibleCount((count) => count + 5)}
+          onClick={() => setVisibleCount((count) => count + VIDEOS_PER_PAGE)}
         >
           {t("tools.pvp.stats.loadMoreVideos")}
         </Button>

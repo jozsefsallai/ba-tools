@@ -34,11 +34,12 @@ export function OffsetBannersDialog({
   children,
 }: OffsetBannersDialogProps) {
   const t = useTranslations();
-  const closeRef = useRef<HTMLButtonElement>(null);
 
   const [currentStart, setCurrentStart] = useState(() => new Date());
   const [offsetDays, setOffsetDays] = useState(0);
   const [saving, setSaving] = useState(false);
+
+  const closeRef = useRef<HTMLButtonElement>(null);
 
   async function handleOffset() {
     if (offsetDays === 0) {
@@ -47,22 +48,27 @@ export function OffsetBannersDialog({
     }
 
     setSaving(true);
+
     try {
       const startDate = toBannerStartFromCalendar(currentStart).toISOString();
+
       const result = await offsetAdminBanners({
         currentStartDate: startDate,
         offsetDays,
       });
 
       onOffset(result.banners, offsetDays, startDate);
+
       toast.success(
         t("tools.admin.banners.toasts.offsetSuccess", {
           count: result.updatedCount,
         }),
       );
+
       closeRef.current?.click();
     } catch (err) {
       console.error(err);
+
       toast.error(
         err instanceof Error
           ? err.message
@@ -80,6 +86,7 @@ export function OffsetBannersDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("tools.admin.banners.offset.title")}</DialogTitle>
+
           <DialogDescription>
             {t("tools.admin.banners.offset.description")}
           </DialogDescription>
@@ -88,6 +95,7 @@ export function OffsetBannersDialog({
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-1">
             <Label>{t("tools.admin.banners.offset.fromStartDate")}</Label>
+
             <DatePickerButton value={currentStart} onChange={setCurrentStart} />
           </div>
 
@@ -95,6 +103,7 @@ export function OffsetBannersDialog({
             <Label htmlFor="offset-days">
               {t("tools.admin.banners.offset.offsetDays")}
             </Label>
+
             <Input
               id="offset-days"
               type="number"
@@ -103,6 +112,7 @@ export function OffsetBannersDialog({
                 setOffsetDays(Number.parseInt(e.target.value, 10) || 0)
               }
             />
+
             <p className="text-xs text-muted-foreground">
               {t("tools.admin.banners.offset.offsetDaysHint")}
             </p>
@@ -111,9 +121,11 @@ export function OffsetBannersDialog({
 
         <DialogFooter>
           <DialogClose ref={closeRef} />
+
           <Button type="button" onClick={handleOffset} disabled={saving}>
             {t("tools.admin.banners.offset.apply")}
           </Button>
+
           <DialogClose asChild>
             <Button type="button" variant="outline" disabled={saving}>
               {t("common.dialogs.confirm.cancel")}

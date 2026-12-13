@@ -2,29 +2,28 @@
 
 import { TriangleAlertIcon } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import {
-  itemName,
-  missingText,
-} from "@/app/[locale]/inventory-scanner/_components/inventory-section";
+import { missingText } from "@/app/[locale]/inventory-scanner/_components/inventory-section";
 import type { InventoryEntry } from "@/app/[locale]/inventory-scanner/_lib/entries";
 import type { InventoryScan } from "@/app/[locale]/inventory-scanner/_lib/use-inventory-scan";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import type { MissingSpot } from "@/lib/inventory-scan/merge";
-import type { ScanGroup } from "@/lib/inventory-scan/scope";
+import { itemName, type ScanGroup } from "@/lib/inventory-scan/scope";
 
 // Names to list before shortening to a number
 const MAX_LISTED_UNKNOWN = 12;
 
+type SpotGroup = {
+  spot: MissingSpot;
+  entries: InventoryEntry[];
+};
+
+type MissingSpotRowProps = SpotGroup &
+  Pick<InventoryScan, "label" | "viewScreenshot">;
+
 /** Groups items by the place in the screenshots they would be in. */
 function missingSpots(entries: InventoryEntry[]) {
-  const spots = new Map<
-    string,
-    {
-      spot: MissingSpot;
-      entries: InventoryEntry[];
-    }
-  >();
+  const spots = new Map<string, SpotGroup>();
 
   for (const entry of entries) {
     const spot = entry.missing ?? {
@@ -52,6 +51,66 @@ function missingSpots(entries: InventoryEntry[]) {
   ];
 }
 
+/** Where in the screenshots some unknown items would be, and which they are. */
+function MissingSpotRow({
+  spot,
+  entries,
+  label,
+  viewScreenshot,
+}: MissingSpotRowProps) {
+  const t = useTranslations();
+
+  const locale = useLocale();
+
+  return (
+    <li className="flex flex-col gap-1">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="text-foreground font-medium">
+          {missingText(t, spot, label)}
+        </span>
+
+        {spot.previous !== null && (
+          <Button
+            variant="link"
+            size="sm"
+            className="h-auto p-0"
+            onClick={() => viewScreenshot(spot.previous)}
+          >
+            {t("tools.inventoryScanner.missing.show", {
+              name: label(spot.previous),
+            })}
+          </Button>
+        )}
+
+        {spot.next !== null && (
+          <Button
+            variant="link"
+            size="sm"
+            className="h-auto p-0"
+            onClick={() => viewScreenshot(spot.next)}
+          >
+            {t("tools.inventoryScanner.missing.show", {
+              name: label(spot.next),
+            })}
+          </Button>
+        )}
+      </div>
+
+      <p>
+        {entries
+          .slice(0, MAX_LISTED_UNKNOWN)
+          .map((entry) => itemName(entry.item, locale))
+          .join(", ")}
+
+        {entries.length > MAX_LISTED_UNKNOWN &&
+          t("tools.inventoryScanner.missing.more", {
+            count: entries.length - MAX_LISTED_UNKNOWN,
+          })}
+      </p>
+    </li>
+  );
+}
+
 /** What went wrong reading the uploads, and which items they skip. */
 export function ScanWarnings({
   scan,
@@ -62,8 +121,6 @@ export function ScanWarnings({
   groups: readonly ScanGroup[];
 }) {
   const t = useTranslations();
-  const missingT = useTranslations("tools.inventoryScanner.missing");
-  const locale = useLocale();
 
   const {
     finished,
@@ -169,54 +226,13 @@ export function ScanWarnings({
 
               <ul className="mt-1 flex w-full flex-col gap-2">
                 {missingSpots(unknown).map(({ spot, entries: missed }) => (
-                  <li
+                  <MissingSpotRow
                     key={`${spot.previous}:${spot.next}`}
-                    className="flex flex-col gap-1"
-                  >
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <span className="text-foreground font-medium">
-                        {missingText(missingT, spot, label)}
-                      </span>
-
-                      {spot.previous !== null && (
-                        <Button
-                          variant="link"
-                          size="sm"
-                          className="h-auto p-0"
-                          onClick={() => viewScreenshot(spot.previous)}
-                        >
-                          {t("tools.inventoryScanner.missing.show", {
-                            name: label(spot.previous as number),
-                          })}
-                        </Button>
-                      )}
-
-                      {spot.next !== null && (
-                        <Button
-                          variant="link"
-                          size="sm"
-                          className="h-auto p-0"
-                          onClick={() => viewScreenshot(spot.next)}
-                        >
-                          {t("tools.inventoryScanner.missing.show", {
-                            name: label(spot.next as number),
-                          })}
-                        </Button>
-                      )}
-                    </div>
-
-                    <p>
-                      {missed
-                        .slice(0, MAX_LISTED_UNKNOWN)
-                        .map((entry) => itemName(entry, locale))
-                        .join(", ")}
-
-                      {missed.length > MAX_LISTED_UNKNOWN &&
-                        t("tools.inventoryScanner.missing.more", {
-                          count: missed.length - MAX_LISTED_UNKNOWN,
-                        })}
-                    </p>
-                  </li>
+                    spot={spot}
+                    entries={missed}
+                    label={label}
+                    viewScreenshot={viewScreenshot}
+                  />
                 ))}
               </ul>
             </AlertDescription>

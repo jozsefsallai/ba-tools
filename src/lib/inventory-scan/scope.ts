@@ -15,28 +15,6 @@ export const SCAN_GROUPS = [
   "gifts",
 ] as const;
 
-export type ScanGroup = (typeof SCAN_GROUPS)[number];
-
-export type ScopedItem = {
-  parcelType: ScanParcelType;
-  itemId: number;
-  name: string | null;
-  nameJP: string | null;
-  iconName: string;
-  rarity: ItemRarity;
-  group: ScanGroup;
-  /** Items of a group with the same series are tiers of one thing */
-  series: string;
-  tier: number;
-};
-
-type ScopeRule = {
-  group: ScanGroup;
-  pattern: RegExp;
-  tierOffset?: number;
-  category?: string;
-};
-
 // Matched against the icon's name; captures the series and the tier
 const RULES: Record<ScanParcelType, ScopeRule[]> = {
   Item: [
@@ -116,6 +94,28 @@ const CATEGORIES: Partial<Record<ScanGroup, string>> = {
   gifts: "Favor",
 };
 
+export type ScanGroup = (typeof SCAN_GROUPS)[number];
+
+export type ScopedItem = {
+  parcelType: ScanParcelType;
+  itemId: number;
+  name: string | null;
+  nameJP: string | null;
+  iconName: string;
+  rarity: ItemRarity;
+  group: ScanGroup;
+  /** Items of a group with the same series are tiers of one thing */
+  series: string;
+  tier: number;
+};
+
+type ScopeRule = {
+  group: ScanGroup;
+  pattern: RegExp;
+  tierOffset?: number;
+  category?: string;
+};
+
 export function scopeItem(item: {
   parcelType: string;
   itemId: number;
@@ -162,4 +162,14 @@ export function scopeItem(item: {
   }
 
   return null;
+}
+
+export function itemName(
+  item: Pick<ScopedItem, "name" | "nameJP" | "itemId">,
+  locale: string,
+) {
+  const name =
+    locale === "ja" ? (item.nameJP ?? item.name) : (item.name ?? item.nameJP);
+
+  return name ?? String(item.itemId);
 }

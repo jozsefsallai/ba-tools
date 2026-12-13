@@ -4,17 +4,11 @@ import {
   closestCenter,
   DndContext,
   type DragEndEvent,
-  KeyboardSensor,
   type Modifier,
-  MouseSensor,
-  TouchSensor,
-  useSensor,
-  useSensors,
 } from "@dnd-kit/core";
 import {
   arrayMove,
   SortableContext,
-  sortableKeyboardCoordinates,
   useSortable,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
@@ -46,6 +40,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useSortableSensors } from "@/hooks/use-sortable-sensors";
 import { preventTouchContextMenu, TOUCH_DRAG_CLASS } from "@/lib/dnd-mobile";
 import { buildStudentIconUrl } from "@/lib/url";
 import { cn } from "@/lib/utils";
@@ -56,6 +51,10 @@ export type ReorderRosterDialogProps = PropsWithChildren & {
 };
 
 type SortKey = "name" | "relationshipRank" | "level";
+
+type SortableRosterRowProps = {
+  rosterItem: RosterItem;
+};
 
 const restrictToVerticalAxis: Modifier = ({ transform }) => ({
   ...transform,
@@ -71,9 +70,11 @@ function sortRosterItems(items: RosterItem[], key: SortKey): RosterItem[] {
     case "name":
       sorted.sort((a, b) => a.student.name.localeCompare(b.student.name));
       break;
+
     case "relationshipRank":
       sorted.sort((a, b) => b.relationshipRank - a.relationshipRank);
       break;
+
     case "level":
       sorted.sort((a, b) => b.level - a.level);
       break;
@@ -95,14 +96,11 @@ function hasRosterOrderChanged(
   );
 }
 
-type SortableRosterRowProps = {
-  rosterItem: RosterItem;
-};
-
 const SortableRosterRow = memo(function SortableRosterRow({
   rosterItem,
 }: SortableRosterRowProps) {
   const t = useTranslations();
+
   const {
     attributes,
     listeners,
@@ -164,6 +162,7 @@ export function ReorderRosterDialog({
   children,
 }: ReorderRosterDialogProps) {
   const t = useTranslations();
+
   const [open, setOpen] = useState(false);
   const [draftItems, setDraftItems] = useState(rosterItems);
 
@@ -176,22 +175,7 @@ export function ReorderRosterDialog({
     rosterItems,
   ]);
 
-  const sensors = useSensors(
-    useSensor(MouseSensor, {
-      activationConstraint: {
-        distance: 8,
-      },
-    }),
-    useSensor(TouchSensor, {
-      activationConstraint: {
-        delay: 200,
-        tolerance: 5,
-      },
-    }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    }),
-  );
+  const sensors = useSortableSensors();
 
   const sortableIds = useMemo(
     () => draftItems.map((item) => item.student.id),
@@ -217,6 +201,7 @@ export function ReorderRosterDialog({
       const oldIndex = current.findIndex(
         (item) => item.student.id === active.id,
       );
+
       const newIndex = current.findIndex((item) => item.student.id === over.id);
 
       if (oldIndex === -1 || newIndex === -1) {
@@ -249,6 +234,7 @@ export function ReorderRosterDialog({
           <DialogTitle>
             {t("tools.roster.editor.reorderStudents.title")}
           </DialogTitle>
+
           <DialogDescription>
             {t("tools.roster.editor.reorderStudents.description")}
           </DialogDescription>
@@ -282,15 +268,18 @@ export function ReorderRosterDialog({
                 <ChevronDownIcon />
               </Button>
             </DropdownMenuTrigger>
+
             <DropdownMenuContent align="start">
               <DropdownMenuItem onClick={() => handleSort("name")}>
                 {t("tools.roster.editor.reorderStudents.sortOptions.name")}
               </DropdownMenuItem>
+
               <DropdownMenuItem onClick={() => handleSort("relationshipRank")}>
                 {t(
                   "tools.roster.editor.reorderStudents.sortOptions.relationshipRank",
                 )}
               </DropdownMenuItem>
+
               <DropdownMenuItem onClick={() => handleSort("level")}>
                 {t("tools.roster.editor.reorderStudents.sortOptions.level")}
               </DropdownMenuItem>

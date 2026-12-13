@@ -137,17 +137,7 @@ export const SHOP_RESET_HOUR_UTC = 4;
 
 export const GA_TICKET_HOUR_UTC = 15;
 
-export function isPermanent(
-  startDate: string | Date,
-  endDate: string | Date,
-): boolean {
-  const start = new Date(startDate).getTime();
-  const end = new Date(endDate).getTime();
-
-  return (
-    end >= new Date(PERMANENT_END_DATE).getTime() || end - start > FOUR_YEARS_MS
-  );
-}
+export const MAX_RAID_ROOMS = 3;
 
 export const ROADMAP_CATEGORIES: RoadmapCategory[] = [
   "banner",
@@ -187,10 +177,6 @@ export const EDITABLE_ROADMAP_KINDS: EditableRoadmapKind[] = [
   "etc",
 ];
 
-export function isEditableKind(kind: string): kind is EditableRoadmapKind {
-  return (EDITABLE_ROADMAP_KINDS as string[]).includes(kind);
-}
-
 /** Lane height (px) per category in the timeline view. */
 export const LANE_HEIGHTS: Record<RoadmapCategory, number> = {
   banner: 72,
@@ -206,16 +192,6 @@ export const LANE_HEIGHTS: Record<RoadmapCategory, number> = {
   battlePass: 48,
   etc: 60,
 };
-
-export type RoadmapSwatch = {
-  bar: string;
-  dot: string;
-  badge: string;
-};
-
-function swatch(color: string): RoadmapSwatch {
-  return SWATCHES[color];
-}
 
 // Tailwind needs to see full class names, so every swatch is spelled out.
 const SWATCHES: Record<string, RoadmapSwatch> = {
@@ -367,6 +343,32 @@ const BONUS_TYPE_COLORS: Record<BonusCampaignType, string> = {
   AccountExperience: "cyan",
 };
 
+export type RoadmapSwatch = {
+  bar: string;
+  dot: string;
+  badge: string;
+};
+
+export function isPermanent(
+  startDate: string | Date,
+  endDate: string | Date,
+): boolean {
+  const start = new Date(startDate).getTime();
+  const end = new Date(endDate).getTime();
+
+  return (
+    end >= new Date(PERMANENT_END_DATE).getTime() || end - start > FOUR_YEARS_MS
+  );
+}
+
+export function isEditableKind(kind: string): kind is EditableRoadmapKind {
+  return (EDITABLE_ROADMAP_KINDS as string[]).includes(kind);
+}
+
+function swatch(color: string): RoadmapSwatch {
+  return SWATCHES[color];
+}
+
 export function getCategorySwatch(category: RoadmapCategory): RoadmapSwatch {
   return swatch(CATEGORY_COLORS[category]);
 }
@@ -393,9 +395,11 @@ export function getItemSwatch(item: RoadmapItem): RoadmapSwatch {
       if (isFestBanner(item)) {
         return swatch("fest");
       }
+
       return isLimitedBanner(item)
         ? swatch("limited")
         : getCategorySwatch("banner");
+
     case "raid":
     case "frr":
       return swatch(RAID_TYPE_COLORS[item.type]);

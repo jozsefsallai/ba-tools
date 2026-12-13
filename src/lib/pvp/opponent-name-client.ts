@@ -7,6 +7,9 @@ import type { PvpPixelImage } from "@/lib/pvp";
 import { drawPvpPixels } from "@/lib/pvp/canvas";
 import type { PvpOpponentNameRecognition } from "@/lib/pvp/opponent-name-types";
 
+const RECOGNITION_TIMEOUT_MS = 25000;
+const CACHE_SAVE_TIMEOUT_MS = 4000;
+
 function runNameAction<T>(
   action: () => Promise<T>,
   signal: AbortSignal,
@@ -14,7 +17,9 @@ function runNameAction<T>(
   signal.throwIfAborted();
 
   return new Promise<T>((resolve, reject) => {
-    const cancel = () => reject(signal.reason);
+    function cancel() {
+      reject(signal.reason);
+    }
 
     signal.addEventListener("abort", cancel, {
       once: true,
@@ -23,7 +28,9 @@ function runNameAction<T>(
     startTransition(async () => {
       try {
         signal.throwIfAborted();
+
         const result = await action();
+
         signal.throwIfAborted();
         resolve(result);
       } catch (error) {
@@ -44,6 +51,7 @@ export async function recognizeRemoteOpponentName(
 
   try {
     const canvas = document.createElement("canvas");
+
     if (!drawPvpPixels(canvas, crop)) {
       throw new Error("Canvas unavailable");
     }
@@ -58,7 +66,7 @@ export async function recognizeRemoteOpponentName(
         }),
       AbortSignal.any([
         signal,
-        AbortSignal.timeout(25000),
+        AbortSignal.timeout(RECOGNITION_TIMEOUT_MS),
       ]),
     );
 
@@ -98,7 +106,7 @@ export async function saveOpponentNameCache(
         matchId,
         seasonId,
       }),
-    AbortSignal.timeout(4000),
+    AbortSignal.timeout(CACHE_SAVE_TIMEOUT_MS),
   );
 
   if (!saved) {

@@ -10,6 +10,7 @@ function read(): StudentIdsByDamage {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
     const parsed = stored ? JSON.parse(stored) : null;
+
     return parsed && typeof parsed === "object" ? parsed : {};
   } catch {
     return {};
@@ -52,7 +53,7 @@ export function useTeamStudents() {
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
         } catch {
-          // ignore
+          // Storage can be full or blocked; the choice still holds for this visit.
         }
 
         return next;

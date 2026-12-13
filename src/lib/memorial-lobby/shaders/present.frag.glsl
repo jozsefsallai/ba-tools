@@ -1,5 +1,5 @@
 // Encodes the frame (premultiplied linear, decoded by the GPU when sampled)
-// to sRGB for the canvas; see `LinearFrame` in renderer.ts.
+// to sRGB for the canvas; see `LinearFrame` in linear-color.ts.
 precision highp float;
 
 varying vec2 vTextureCoord;

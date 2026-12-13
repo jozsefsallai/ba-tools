@@ -2,6 +2,7 @@ import { Resvg } from "@resvg/resvg-js";
 import type { ReactNode } from "react";
 import satori from "satori";
 import { EMBLEM_HEIGHT, EMBLEM_WIDTH } from "@/lib/emblems";
+import { clamp } from "@/lib/math";
 import { loadNotoSansFonts } from "@/lib/og-image.server";
 
 export function processTrailingPart(trailing: string) {
@@ -29,20 +30,14 @@ export function processTrailingPart(trailing: string) {
     };
   }
 
-  const widthPart = extensionAndWidthParts[1];
-
-  let width: number | undefined;
-
-  const parsedWidth = Number.parseInt(widthPart, 10);
-
-  if (!Number.isNaN(parsedWidth)) {
-    width = Math.min(Math.max(64, parsedWidth), EMBLEM_WIDTH);
-  }
+  const parsedWidth = Number.parseInt(extensionAndWidthParts[1], 10);
 
   return {
     content,
     isPng,
-    width,
+    width: Number.isNaN(parsedWidth)
+      ? undefined
+      : clamp(parsedWidth, 64, EMBLEM_WIDTH),
   };
 }
 

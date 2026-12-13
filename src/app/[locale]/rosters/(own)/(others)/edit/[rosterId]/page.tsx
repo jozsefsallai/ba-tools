@@ -10,6 +10,7 @@ export default async function ManageRosterPage({
   }>;
 }) {
   const { rosterId } = await params;
+
   return (
     <DirtyStateTrackerProvider loggedInOnly>
       <RosterEditor rosterId={rosterId} />

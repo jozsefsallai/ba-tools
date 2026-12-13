@@ -23,9 +23,6 @@ import {
   giftTargetUpdateArgs,
 } from "~convex-lib/validators";
 
-const inventoryId = idInput("Gift inventory id.");
-const targetId = idInput("Gift target id.");
-
 const GIFT_NAMES =
   "Each entry in `gifts` comes with the gift's `name`; refer to gifts by name, not id.";
 
@@ -37,6 +34,9 @@ const REMAINING =
 
 const CURRENT_EXP =
   "Set the current EXP as a total (`currentExp`) or as a rank and the EXP within it (`currentRank`, `currentRankExp`)";
+
+const inventoryId = idInput("Gift inventory id.");
+const targetId = idInput("Gift target id.");
 
 export function registerGiftInventoryTools(server: McpServer) {
   defineTool(

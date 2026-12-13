@@ -35,6 +35,7 @@ export function useTimelineSelection(itemIds: string[]) {
 
   const groupIds = useMemo(() => {
     const existing = new Set(itemIds);
+
     return new Set(
       [
         ...selected,
@@ -117,7 +118,7 @@ export function useTimelineSelection(itemIds: string[]) {
       let dragging = false;
       const previousUserSelect = document.body.style.userSelect;
 
-      const onPointerMove = (moveEvent: PointerEvent) => {
+      function onPointerMove(moveEvent: PointerEvent) {
         const width = Math.abs(moveEvent.clientX - startX);
         const height = Math.abs(moveEvent.clientY - startY);
 
@@ -136,6 +137,7 @@ export function useTimelineSelection(itemIds: string[]) {
         };
 
         setMarquee(rect);
+
         setSelected(
           new Set([
             ...base,
@@ -144,9 +146,9 @@ export function useTimelineSelection(itemIds: string[]) {
               .map((anchor) => anchor.id),
           ]),
         );
-      };
+      }
 
-      const onPointerUp = () => {
+      function onPointerUp() {
         window.removeEventListener("pointermove", onPointerMove);
         window.removeEventListener("pointerup", onPointerUp);
         window.removeEventListener("pointercancel", onPointerUp);
@@ -158,7 +160,7 @@ export function useTimelineSelection(itemIds: string[]) {
         if (!dragging && !additive) {
           clearGroup();
         }
-      };
+      }
 
       window.addEventListener("pointermove", onPointerMove);
       window.addEventListener("pointerup", onPointerUp);

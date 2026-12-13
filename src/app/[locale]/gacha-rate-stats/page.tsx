@@ -15,6 +15,7 @@ export default async function GachaRateStatsPage() {
         <div className="flex gap-2 items-center">
           <h1 className="text-xl font-bold">{t("tools.gachaStats.title")}</h1>
         </div>
+
         <p>
           {t.rich("tools.gachaStats.description", {
             strong: (children) => <strong>{children}</strong>,

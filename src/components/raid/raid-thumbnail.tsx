@@ -5,15 +5,13 @@ import { getRaidArt } from "@/lib/roadmap/raid-images";
 import { cn } from "@/lib/utils";
 import type { RaidType } from "~prisma";
 
-export function RaidThumbnail({
-  type,
-  boss,
-  className,
-}: {
+type RaidThumbnailProps = {
   type: RaidType;
   boss?: string | null;
   className?: string;
-}) {
+};
+
+export function RaidThumbnail({ type, boss, className }: RaidThumbnailProps) {
   const art = getRaidArt(type, boss);
 
   return (

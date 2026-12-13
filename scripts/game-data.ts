@@ -64,11 +64,13 @@ const command = commands.get(name ?? "");
 
 if (!command) {
   const help = name === undefined || name === "--help" || name === "-h";
+
   const width = Math.max(
     ...[
       ...commands.keys(),
     ].map((key) => key.length),
   );
+
   const usage = [
     "Usage: pnpm game-data <command> [options]",
     "",
@@ -82,6 +84,7 @@ if (!command) {
   } else {
     console.error(`Unknown command: ${name}\n\n${usage}`);
   }
+
   process.exit(help ? 0 : 1);
 }
 

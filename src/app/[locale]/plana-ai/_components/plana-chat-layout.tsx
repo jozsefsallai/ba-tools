@@ -44,9 +44,11 @@ export function PlanaChatLayout({
     "plana-sidebar-collapsed",
     false,
   );
+
   const [activityTimestamps, setActivityTimestamps] = useState<
     Record<string, number>
   >({});
+
   const {
     pushChatUrl,
     replaceChatUrl,

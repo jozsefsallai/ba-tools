@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useMemo } from "react";
 import { usePathname } from "@/i18n/navigation";
+import type { Translate } from "@/i18n/types";
 import type { PageBreadcrumb } from "@/lib/breadcrumbs";
 import { api } from "~convex/api";
 import type { Id } from "~convex/dataModel";
@@ -15,124 +16,126 @@ type BreadcrumbInfo = {
   href: string;
 };
 
+type PathLabel = Omit<BreadcrumbInfo, "href"> & {
+  href?: string;
+};
+
+// Matched by prefix in this order, so longer paths come before the paths they
+// start with
+function buildPathLabels(t: Translate): Record<string, PathLabel> {
+  return {
+    "/bond": {
+      label: t("common.header.nav.gameplay.bond"),
+      group: t("common.header.nav.gameplay.title"),
+    },
+    "/timeline-visualizer": {
+      label: t("common.header.nav.gameplay.timelineVisualizer"),
+      group: t("common.header.nav.gameplay.title"),
+    },
+    "/inventory-management": {
+      label: t("common.header.nav.gameplay.inventoryManagement"),
+      group: t("common.header.nav.gameplay.title"),
+    },
+    "/railroad-puzzle-solver": {
+      label: t("common.header.nav.gameplay.railroadPuzzleSolver"),
+      group: t("common.header.nav.gameplay.title"),
+    },
+    "/raid-score-calculator": {
+      label: t("common.header.nav.gameplay.raidScore"),
+      group: t("common.header.nav.gameplay.title"),
+    },
+    "/inventory-scanner": {
+      label: t("common.header.nav.gameplay.inventoryScanner"),
+      group: t("common.header.nav.gameplay.title"),
+    },
+    "/student-exp-calculator": {
+      label: t("common.header.nav.gameplay.studentExp"),
+      group: t("common.header.nav.gameplay.title"),
+    },
+    "/pvp/search": {
+      label: t("common.header.nav.gameplay.pvpSearch"),
+      group: t("common.header.nav.gameplay.title"),
+    },
+    "/pvp": {
+      label: t("common.header.nav.gameplay.pvp"),
+      group: t("common.header.nav.gameplay.title"),
+    },
+    "/formation-display": {
+      label: t("common.header.nav.misc.formationDisplay"),
+      group: t("common.header.nav.misc.title"),
+    },
+    "/recruitment-tracker": {
+      label: t("common.header.nav.misc.recruitment"),
+      group: t("common.header.nav.misc.title"),
+    },
+    "/rosters": {
+      label: t("common.header.nav.misc.roster"),
+      group: t("common.header.nav.misc.title"),
+    },
+    "/title-generator": {
+      label: t("common.header.nav.misc.titleGenerator"),
+      group: t("common.header.nav.misc.title"),
+    },
+    "/gacha-rate-stats": {
+      label: t("common.header.nav.misc.gachaRateStats"),
+      group: t("common.header.nav.misc.title"),
+    },
+    "/scenario-image-generator": {
+      label: t("common.header.nav.misc.scenarioImageGenerator"),
+      group: t("common.header.nav.misc.title"),
+    },
+    "/global/banners": {
+      label: t("common.header.nav.resouces.glBanners"),
+      group: t("common.header.nav.resouces.title"),
+    },
+    "/global/roadmap": {
+      label: t("common.header.nav.resouces.glRoadmap"),
+      group: t("common.header.nav.resouces.title"),
+    },
+    "/students": {
+      label: t("common.header.nav.resouces.students"),
+      group: t("common.header.nav.resouces.title"),
+    },
+    "/missions": {
+      label: t("common.header.nav.resouces.missions"),
+      group: t("common.header.nav.resouces.title"),
+    },
+    "/games/flappy-peroro": {
+      label: t("common.header.nav.games.flappyPeroro"),
+      group: t("common.header.nav.games.title"),
+    },
+    "/timelines/g/": {
+      label: t("common.header.nav.gameplay.timelineVisualizer"),
+      group: t("common.header.nav.gameplay.title"),
+      href: "/timeline-visualizer",
+    },
+    "/timelines/": {
+      label: t("common.header.nav.gameplay.timelineVisualizer"),
+      group: t("common.header.nav.gameplay.title"),
+      href: "/timeline-visualizer",
+    },
+    "/user/formations": {
+      label: "My Formations",
+    },
+    "/user/timelines": {
+      label: "My Timelines",
+    },
+    "/credits": {
+      label: "Credits",
+    },
+    "/changelog": {
+      label: "Changelog",
+    },
+  };
+}
+
 function useToolBreadcrumb(): BreadcrumbInfo | null {
   const t = useTranslations();
+
   const pathname = usePathname();
 
   return useMemo(() => {
-    const PATH_LABELS: Record<
-      string,
-      {
-        label: string;
-        group?: string;
-        href?: string;
-      }
-    > = {
-      "/bond": {
-        label: t("common.header.nav.gameplay.bond"),
-        group: t("common.header.nav.gameplay.title"),
-      },
-      "/timeline-visualizer": {
-        label: t("common.header.nav.gameplay.timelineVisualizer"),
-        group: t("common.header.nav.gameplay.title"),
-      },
-      "/inventory-management": {
-        label: t("common.header.nav.gameplay.inventoryManagement"),
-        group: t("common.header.nav.gameplay.title"),
-      },
-      "/railroad-puzzle-solver": {
-        label: t("common.header.nav.gameplay.railroadPuzzleSolver"),
-        group: t("common.header.nav.gameplay.title"),
-      },
-      "/raid-score-calculator": {
-        label: t("common.header.nav.gameplay.raidScore"),
-        group: t("common.header.nav.gameplay.title"),
-      },
-      "/inventory-scanner": {
-        label: t("common.header.nav.gameplay.inventoryScanner"),
-        group: t("common.header.nav.gameplay.title"),
-      },
-      "/student-exp-calculator": {
-        label: t("common.header.nav.gameplay.studentExp"),
-        group: t("common.header.nav.gameplay.title"),
-      },
-      "/pvp/search": {
-        label: t("common.header.nav.gameplay.pvpSearch"),
-        group: t("common.header.nav.gameplay.title"),
-      },
-      "/pvp": {
-        label: t("common.header.nav.gameplay.pvp"),
-        group: t("common.header.nav.gameplay.title"),
-      },
-      "/formation-display": {
-        label: t("common.header.nav.misc.formationDisplay"),
-        group: t("common.header.nav.misc.title"),
-      },
-      "/recruitment-tracker": {
-        label: t("common.header.nav.misc.recruitment"),
-        group: t("common.header.nav.misc.title"),
-      },
-      "/rosters": {
-        label: t("common.header.nav.misc.roster"),
-        group: t("common.header.nav.misc.title"),
-      },
-      "/title-generator": {
-        label: t("common.header.nav.misc.titleGenerator"),
-        group: t("common.header.nav.misc.title"),
-      },
-      "/gacha-rate-stats": {
-        label: t("common.header.nav.misc.gachaRateStats"),
-        group: t("common.header.nav.misc.title"),
-      },
-      "/scenario-image-generator": {
-        label: t("common.header.nav.misc.scenarioImageGenerator"),
-        group: t("common.header.nav.misc.title"),
-      },
-      "/global/banners": {
-        label: t("common.header.nav.resouces.glBanners"),
-        group: t("common.header.nav.resouces.title"),
-      },
-      "/global/roadmap": {
-        label: t("common.header.nav.resouces.glRoadmap"),
-        group: t("common.header.nav.resouces.title"),
-      },
-      "/students": {
-        label: t("common.header.nav.resouces.students"),
-        group: t("common.header.nav.resouces.title"),
-      },
-      "/missions": {
-        label: t("common.header.nav.resouces.missions"),
-        group: t("common.header.nav.resouces.title"),
-      },
-      "/games/flappy-peroro": {
-        label: t("common.header.nav.games.flappyPeroro"),
-        group: t("common.header.nav.games.title"),
-      },
-      "/timelines/g/": {
-        label: t("common.header.nav.gameplay.timelineVisualizer"),
-        group: t("common.header.nav.gameplay.title"),
-        href: "/timeline-visualizer",
-      },
-      "/timelines/": {
-        label: t("common.header.nav.gameplay.timelineVisualizer"),
-        group: t("common.header.nav.gameplay.title"),
-        href: "/timeline-visualizer",
-      },
-      "/user/formations": {
-        label: "My Formations",
-      },
-      "/user/timelines": {
-        label: "My Timelines",
-      },
-      "/credits": {
-        label: "Credits",
-      },
-      "/changelog": {
-        label: "Changelog",
-      },
-    };
-
-    const match = Object.entries(PATH_LABELS).find(([path]) =>
+    const match = Object.entries(buildPathLabels(t)).find(([path]) =>
       pathname.startsWith(path),
     );
 
@@ -141,6 +144,7 @@ function useToolBreadcrumb(): BreadcrumbInfo | null {
     }
 
     const [path, { label, group, href }] = match;
+
     return {
       label,
       group,
@@ -153,23 +157,11 @@ function useToolBreadcrumb(): BreadcrumbInfo | null {
 }
 
 function extractTimelineIdFromPath(pathname: string): string | null {
-  const singleMatch = pathname.match(/^\/timelines\/([^/]+)$/);
-
-  if (singleMatch) {
-    return singleMatch[1];
-  }
-
-  return null;
+  return pathname.match(/^\/timelines\/([^/]+)$/)?.[1] ?? null;
 }
 
 function extractTimelineGroupIdFromPath(pathname: string): string | null {
-  const groupMatch = pathname.match(/^\/timelines\/g\/([^/]+)$/);
-
-  if (groupMatch) {
-    return groupMatch[1];
-  }
-
-  return null;
+  return pathname.match(/^\/timelines\/g\/([^/]+)$/)?.[1] ?? null;
 }
 
 function useEditingItemName(): string | null {
@@ -253,31 +245,34 @@ function makeBreadcrumbs(
     ];
   }
 
-  return [
-    ...(tool.group
-      ? [
-          {
-            label: tool.group,
-            href: "/",
-          },
-        ]
-      : []),
+  const breadcrumbs: PageBreadcrumb[] = [];
+
+  if (tool.group) {
+    breadcrumbs.push({
+      label: tool.group,
+      href: "/",
+    });
+  }
+
+  if (!itemName) {
+    breadcrumbs.push({
+      label: tool.label,
+    });
+
+    return breadcrumbs;
+  }
+
+  breadcrumbs.push(
     {
       label: tool.label,
-      ...(itemName
-        ? {
-            href: tool.href,
-          }
-        : {}),
+      href: tool.href,
     },
-    ...(itemName
-      ? [
-          {
-            label: itemName,
-          },
-        ]
-      : []),
-  ];
+    {
+      label: itemName,
+    },
+  );
+
+  return breadcrumbs;
 }
 
 export function useDefaultBreadcrumbs(): PageBreadcrumb[] {
@@ -286,6 +281,8 @@ export function useDefaultBreadcrumbs(): PageBreadcrumb[] {
 
 export function useEditingBreadcrumbs(): PageBreadcrumb[] | null {
   const tool = useToolBreadcrumb();
+
   const itemName = useEditingItemName();
+
   return itemName ? makeBreadcrumbs(tool, itemName) : null;
 }

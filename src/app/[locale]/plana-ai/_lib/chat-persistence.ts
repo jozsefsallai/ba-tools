@@ -1,8 +1,6 @@
 import type { PlanaChatMessage } from "@/lib/ai/message-types";
 import type { Doc } from "~convex/dataModel";
 
-export type { PlanaChatMessage };
-
 export type PlanaBranch = {
   activeIndex: number;
   siblings: PlanaChatMessage[];
@@ -10,23 +8,15 @@ export type PlanaBranch = {
 
 export type PlanaBranches = Record<string, PlanaBranch>;
 
-export type PlanaMessagePart = {
-  type: "text";
-  text: string;
-};
-
 export type PlanaTurnDoc = Doc<"planaTurn">;
+
+export type PlanaMessagePart = PlanaTurnDoc["userParts"][number];
+
+export type { PlanaChatMessage };
 
 export function messageToParts(message: PlanaChatMessage): PlanaMessagePart[] {
   return message.parts
-    .filter(
-      (
-        part,
-      ): part is {
-        type: "text";
-        text: string;
-      } => part.type === "text",
-    )
+    .filter((part): part is PlanaMessagePart => part.type === "text")
     .map((part) => ({
       type: "text" as const,
       text: part.text,
@@ -85,6 +75,7 @@ export function turnsToMessagesAndBranches(turns: PlanaTurnDoc[]): {
   const sortedTurns = [
     ...turns,
   ].sort((left, right) => left.order - right.order);
+
   const messages: PlanaChatMessage[] = [];
   const branches: PlanaBranches = {};
   const turnOrderByUserClientId: Record<string, number> = {};

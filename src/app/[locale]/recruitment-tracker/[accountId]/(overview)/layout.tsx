@@ -12,6 +12,7 @@ export default async function RecruitmentAccountOverviewLayout({
   }>;
 }) {
   const { accountId } = await params;
+
   return (
     <RecruitmentAccountShell accountId={accountId as Id<"recruitmentAccount">}>
       {children}

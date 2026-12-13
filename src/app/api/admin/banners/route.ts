@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createGameBannerSchema } from "@/lib/admin/game-banner-schemas";
+import { jsonError, parseJsonBody } from "@/lib/admin/route-helpers.server";
 import { serializeGameBanner } from "@/lib/admin/serialize-game-banner";
 import { requireContentManager } from "@/lib/auth/require-role";
 import { db } from "@/lib/db";
@@ -9,50 +10,25 @@ export const runtime = "nodejs";
 
 export async function POST(req: Request) {
   const { error } = await requireContentManager();
+
   if (error) {
     return error;
   }
 
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json(
-      {
-        error: "Invalid JSON",
-      },
-      {
-        status: 400,
-      },
-    );
+  const { data, error: bodyError } = await parseJsonBody(
+    req,
+    createGameBannerSchema,
+  );
+
+  if (bodyError) {
+    return bodyError;
   }
 
-  const parsed = createGameBannerSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json(
-      {
-        error: "Invalid payload",
-        details: parsed.error.flatten(),
-      },
-      {
-        status: 400,
-      },
-    );
-  }
-
-  const data = parsed.data;
   const startDate = new Date(data.startDate);
   const endDate = new Date(data.endDate);
 
   if (endDate <= startDate) {
-    return NextResponse.json(
-      {
-        error: "endDate must be after startDate",
-      },
-      {
-        status: 400,
-      },
-    );
+    return jsonError("endDate must be after startDate", 400);
   }
 
   const students = await db.student.findMany({
@@ -64,14 +40,7 @@ export async function POST(req: Request) {
   });
 
   if (students.length !== data.pickupStudentIds.length) {
-    return NextResponse.json(
-      {
-        error: "One or more pickup students were not found",
-      },
-      {
-        status: 400,
-      },
-    );
+    return jsonError("One or more pickup students were not found", 400);
   }
 
   const banner = await db.gameBanner.create({
@@ -93,6 +62,7 @@ export async function POST(req: Request) {
   });
 
   onGameBannersChanged();
+
   return NextResponse.json(serializeGameBanner(banner), {
     status: 201,
   });

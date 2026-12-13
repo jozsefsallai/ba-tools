@@ -14,17 +14,17 @@ export type InventoryManagementPayload = {
   blockedCells: InventoryManagementCoords[];
 };
 
+export type InventoryManagementCellProbability = {
+  total: number;
+  itemTypes: [
+    number,
+    number,
+    number,
+  ];
+};
+
 export type InventoryManagementResult = {
-  result: Array<
-    Array<{
-      total: number;
-      itemTypes: [
-        number,
-        number,
-        number,
-      ];
-    }>
-  > | null;
+  result: InventoryManagementCellProbability[][] | null;
   error: string | null;
 };
 

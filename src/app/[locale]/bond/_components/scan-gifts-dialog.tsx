@@ -21,6 +21,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
+import type { GiftCounts } from "@/lib/bond/gift-utils";
 import {
   isGiftChoiceBox,
   type ScannedGifts,
@@ -34,22 +35,23 @@ const GROUPS = [
 ] as const;
 
 export type CurrentGiftCounts = {
-  gifts: Record<number, number>;
+  gifts: GiftCounts;
   giftBoxes: number;
   inInventory: boolean;
 };
 
-function ScanGifts({
-  items,
-  giftIds,
-  current,
-  onApply,
-}: {
+type ScanGiftsDialogProps = {
   items: ScopedItem[];
-  giftIds: ReadonlySet<number>;
   current: CurrentGiftCounts;
   onApply: (gifts: ScannedGifts) => void;
-}) {
+  children: ReactNode;
+};
+
+type ScanGiftsProps = Omit<ScanGiftsDialogProps, "children"> & {
+  giftIds: ReadonlySet<number>;
+};
+
+function ScanGifts({ items, giftIds, current, onApply }: ScanGiftsProps) {
   const t = useTranslations();
 
   const [confirming, setConfirming] = useState(false);
@@ -107,6 +109,7 @@ function ScanGifts({
             {pending > 0 && (
               <div className="flex flex-col gap-2">
                 <Progress value={(progress / batch.length) * 100} />
+
                 <p className="text-muted-foreground text-sm tabular-nums">
                   {t("tools.inventoryScanner.input.progress", {
                     done: Math.floor(progress),
@@ -186,12 +189,7 @@ export function ScanGiftsDialog({
   current,
   onApply,
   children,
-}: {
-  items: ScopedItem[];
-  current: CurrentGiftCounts;
-  onApply: (gifts: ScannedGifts) => void;
-  children: ReactNode;
-}) {
+}: ScanGiftsDialogProps) {
   const t = useTranslations();
 
   const [open, setOpen] = useState(false);
@@ -213,6 +211,7 @@ export function ScanGiftsDialog({
       >
         <DialogHeader>
           <DialogTitle>{t("tools.bond.scan.title")}</DialogTitle>
+
           <DialogDescription>
             {t("tools.bond.scan.description")}
           </DialogDescription>

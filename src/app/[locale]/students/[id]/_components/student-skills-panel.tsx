@@ -17,7 +17,6 @@ import type {
   StudentSkillsView,
   StudentSkillView,
 } from "@/lib/data/student-skills.server";
-import type { AttackType, SkillEffectCategory } from "@/lib/db/client";
 import {
   SKILL_EFFECT_CATEGORY_CHIP,
   SKILL_EFFECT_CATEGORY_TEXT,
@@ -26,7 +25,9 @@ import {
   parseSkillMarkup,
   type SkillMarkupNode,
 } from "@/lib/skills/skill-markup";
+import { ATTACK_TYPE_COLORS } from "@/lib/type-colors";
 import { cn } from "@/lib/utils";
+import type { AttackType, SkillEffectCategory } from "~prisma";
 
 const EX_MAX_LEVEL = 5;
 const SKILL_MAX_LEVEL = 10;
@@ -39,14 +40,6 @@ const CATEGORY_ORDER: SkillEffectCategory[] = [
   "Special",
 ];
 
-const ICON_BACKGROUNDS: Partial<Record<AttackType, string>> = {
-  Explosion: "bg-type-red",
-  Pierce: "bg-type-yellow",
-  Mystic: "bg-type-blue",
-  Sonic: "bg-type-purple",
-  Chemical: "bg-type-green",
-};
-
 type Effects = StudentSkillsView["effects"];
 
 type ResolvedEffect = {
@@ -57,9 +50,44 @@ type ResolvedEffect = {
 
 type EffectLookup = (id: string) => ResolvedEffect | undefined;
 
+type Unlocks = {
+  weapon: boolean;
+  gear: boolean;
+};
+
+type SkillDescriptionProps = {
+  nodes: SkillMarkupNode[];
+  params: string[];
+  effectFor: EffectLookup;
+};
+
+type SkillCardProps = {
+  skill: StudentSkillView;
+  childSkills: (skill: StudentSkillView) => StudentSkillView[];
+  level: (skill: StudentSkillView) => number;
+  effects: Effects;
+  iconBackground: string;
+  nested?: boolean;
+};
+
+type LevelSliderProps = {
+  label: string;
+  ariaLabel: string;
+  value: number;
+  max: number;
+  onChange: (value: number) => void;
+};
+
+type UnlockSwitchProps = {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+};
+
 function effectLookup(effects: Effects, isFallback: boolean): EffectLookup {
   return (id) => {
     const effect = effects[id];
+
     if (!effect) {
       return undefined;
     }
@@ -71,11 +99,6 @@ function effectLookup(effects: Effects, isFallback: boolean): EffectLookup {
     };
   };
 }
-
-type Unlocks = {
-  weapon: boolean;
-  gear: boolean;
-};
 
 function visibleSkills(
   skills: StudentSkillView[],
@@ -90,7 +113,34 @@ function visibleSkills(
   );
 
   const replaced = new Set(available.map((s) => s.upgradeOfId));
+
   return available.filter((s) => !replaced.has(s.id));
+}
+
+/** The skill's named effects by category, each name once. */
+function groupEffectsByCategory(
+  skill: StudentSkillView,
+  effectFor: EffectLookup,
+) {
+  return CATEGORY_ORDER.map((category) => {
+    const byName = new Map<string, ResolvedEffect>();
+
+    for (const id of skill.effectIds) {
+      const resolved = effectFor(id);
+      const name = resolved?.text?.name;
+
+      if (resolved?.effect.category === category && name && !byName.has(name)) {
+        byName.set(name, resolved);
+      }
+    }
+
+    return {
+      category,
+      effects: [
+        ...byName.values(),
+      ],
+    };
+  }).filter((g) => g.effects.length > 0);
 }
 
 function EffectLabel({
@@ -102,6 +152,7 @@ function EffectLabel({
 }) {
   const effect = resolved?.effect;
   const text = resolved?.text;
+
   const className = cn(
     "font-semibold",
     effect
@@ -154,21 +205,14 @@ function EffectLabel({
   );
 }
 
-function SkillDescription({
-  nodes,
-  params,
-  effectFor,
-}: {
-  nodes: SkillMarkupNode[];
-  params: string[];
-  effectFor: EffectLookup;
-}) {
+function SkillDescription({ nodes, params, effectFor }: SkillDescriptionProps) {
   return nodes.map((node, i) => {
     const key = `${node.kind}-${i}`;
 
     switch (node.kind) {
       case "text":
         return node.text;
+
       case "param":
         return (
           <span
@@ -178,9 +222,11 @@ function SkillDescription({
             {params[node.index]}
           </span>
         );
+
       case "suffix": {
         const value = params[node.index] ?? "";
         const suffix = effectFor(node.id)?.suffix;
+
         return (
           <span key={key} className="text-muted-foreground">
             （
@@ -191,6 +237,7 @@ function SkillDescription({
           </span>
         );
       }
+
       case "effect":
         return (
           <EffectLabel key={key} resolved={effectFor(node.id)}>
@@ -201,6 +248,7 @@ function SkillDescription({
             />
           </EffectLabel>
         );
+
       case "stat":
         return (
           <span key={key} className="font-semibold">
@@ -226,27 +274,7 @@ function EffectChips({
 }) {
   const t = useTranslations();
 
-  const groups = CATEGORY_ORDER.map((category) => {
-    const byName = new Map<string, ResolvedEffect>();
-
-    for (const id of skill.effectIds) {
-      const resolved = effectFor(id);
-      const name = resolved?.text?.name;
-
-      if (resolved?.effect.category === category && name) {
-        if (!byName.has(name)) {
-          byName.set(name, resolved);
-        }
-      }
-    }
-
-    return {
-      category,
-      effects: [
-        ...byName.values(),
-      ],
-    };
-  }).filter((g) => g.effects.length > 0);
+  const groups = groupEffectsByCategory(skill, effectFor);
 
   if (groups.length === 0) {
     return null;
@@ -286,26 +314,28 @@ function SkillCard({
   effects,
   iconBackground,
   nested = false,
-}: {
-  skill: StudentSkillView;
-  childSkills: (skill: StudentSkillView) => StudentSkillView[];
-  level: (skill: StudentSkillView) => number;
-  effects: Effects;
-  iconBackground: string;
-  nested?: boolean;
-}) {
+}: SkillCardProps) {
   const t = useTranslations();
 
   const index = Math.min(level(skill), skill.maxLevel) - 1;
   const template = skill.templates[skill.levelTemplates[index]];
+
   const nodes = useMemo(
     () => (template ? parseSkillMarkup(template) : []),
     [
       template,
     ],
   );
+
   const cost = skill.type === "EX" ? skill.costs[index] : undefined;
-  const showCost = cost !== undefined;
+
+  const costLabel =
+    cost === undefined
+      ? null
+      : t("tools.students.detail.skills.cost", {
+          cost,
+        });
+
   const children = childSkills(skill);
   const effectFor = effectLookup(effects, skill.isFallback);
 
@@ -335,22 +365,17 @@ function SkillCard({
             />
           )}
 
-          {showCost && (
+          {costLabel && (
             <span
-              title={t("tools.students.detail.skills.cost", {
-                cost,
-              })}
+              title={costLabel}
               className={cn(
                 "ring-card absolute -right-2 -bottom-2 flex size-6 items-center justify-center rounded-full text-sm font-bold text-white tabular-nums ring-2",
                 iconBackground,
               )}
             >
               <span aria-hidden>{cost}</span>
-              <span className="sr-only">
-                {t("tools.students.detail.skills.cost", {
-                  cost,
-                })}
-              </span>
+
+              <span className="sr-only">{costLabel}</span>
             </span>
           )}
         </div>
@@ -404,13 +429,7 @@ function LevelSlider({
   value,
   max,
   onChange,
-}: {
-  label: string;
-  ariaLabel: string;
-  value: number;
-  max: number;
-  onChange: (value: number) => void;
-}) {
+}: LevelSliderProps) {
   return (
     <div className="flex items-center gap-3">
       <span className="w-24 shrink-0 text-sm font-semibold tabular-nums">
@@ -431,15 +450,7 @@ function LevelSlider({
   );
 }
 
-function UnlockSwitch({
-  label,
-  checked,
-  onChange,
-}: {
-  label: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-}) {
+function UnlockSwitch({ label, checked, onChange }: UnlockSwitchProps) {
   const id = useId();
 
   return (
@@ -459,7 +470,7 @@ export function StudentSkillsPanel({
 }) {
   const t = useTranslations();
 
-  const iconBackground = ICON_BACKGROUNDS[attackType] ?? "bg-slate-600";
+  const iconBackground = ATTACK_TYPE_COLORS[attackType] ?? "bg-slate-600";
 
   const forms = useMemo(
     () =>
@@ -475,24 +486,36 @@ export function StudentSkillsPanel({
   const hasGearSkills = skills.some((s) => s.requiredGearTier > 0);
 
   const [form, setForm] = useState(forms[0] ?? 0);
+
   const [unlocks, setUnlocks] = useState<Unlocks>({
     weapon: true,
     gear: true,
   });
+
   const [exLevel, setExLevel] = useState(EX_MAX_LEVEL);
   const [skillLevel, setSkillLevel] = useState(SKILL_MAX_LEVEL);
 
   const shown = visibleSkills(skills, form, unlocks);
   const shownIds = new Set(shown.map((s) => s.id));
+
   const topLevel = shown.filter(
     (s) => !s.parentId || !shownIds.has(s.parentId),
   );
 
-  const childSkills = (parent: StudentSkillView) =>
-    shown.filter((s) => s.parentId === parent.id);
+  function childSkills(parent: StudentSkillView) {
+    return shown.filter((s) => s.parentId === parent.id);
+  }
 
-  const level = (skill: StudentSkillView) =>
-    skill.type === "EX" ? exLevel : skillLevel;
+  function level(skill: StudentSkillView) {
+    return skill.type === "EX" ? exLevel : skillLevel;
+  }
+
+  function setUnlock(kind: keyof Unlocks, unlocked: boolean) {
+    setUnlocks((current) => ({
+      ...current,
+      [kind]: unlocked,
+    }));
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -544,12 +567,7 @@ export function StudentSkillsPanel({
               <UnlockSwitch
                 label={t("tools.students.detail.skills.exclusiveWeapon")}
                 checked={unlocks.weapon}
-                onChange={(weapon) =>
-                  setUnlocks((u) => ({
-                    ...u,
-                    weapon,
-                  }))
-                }
+                onChange={(weapon) => setUnlock("weapon", weapon)}
               />
             )}
 
@@ -557,12 +575,7 @@ export function StudentSkillsPanel({
               <UnlockSwitch
                 label={t("tools.students.detail.skills.bondGear")}
                 checked={unlocks.gear}
-                onChange={(gear) =>
-                  setUnlocks((u) => ({
-                    ...u,
-                    gear,
-                  }))
-                }
+                onChange={(gear) => setUnlock("gear", gear)}
               />
             )}
           </div>

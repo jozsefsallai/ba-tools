@@ -34,6 +34,12 @@ export type DirtyStateTrackerContext = {
   options: DirtyStateTrackerProviderOptions;
 };
 
+type SaveableState<T> = [
+  T,
+  React.Dispatch<SetStateAction<T>>,
+  React.Dispatch<SetStateAction<T>>,
+];
+
 export const dirtyStateTrackerContext = createContext<DirtyStateTrackerContext>(
   {
     markDirty: () => {},
@@ -43,6 +49,12 @@ export const dirtyStateTrackerContext = createContext<DirtyStateTrackerContext>(
     options: {},
   },
 );
+
+function resolveStateAction<T>(action: SetStateAction<T>, prev: T): T {
+  return typeof action === "function"
+    ? (action as (prevState: T) => T)(prev)
+    : action;
+}
 
 function equals<T>(a: T, b: T): boolean {
   if (a === b) {
@@ -88,6 +100,7 @@ function equals<T>(a: T, b: T): boolean {
 
     for (let i = 0; i < keysA.length; i++) {
       const key = keysA[i];
+
       if (!Object.hasOwn(b, key)) {
         return false;
       }
@@ -108,17 +121,15 @@ export function useDirtyStateTracker(
     enabled: true,
   },
 ) {
-  const context = useContext(dirtyStateTrackerContext);
-
-  const { isSignedIn } = useAuth();
-
   const {
     markDirty,
     stateRegistry,
     forceUpdateSignal,
     tickForceUpdate,
     options,
-  } = context;
+  } = useContext(dirtyStateTrackerContext);
+
+  const { isSignedIn } = useAuth();
 
   const [mounted, setMounted] = useState(false);
 
@@ -165,12 +176,9 @@ export function useDirtyStateTracker(
       initialState: T | (() => T),
       equalityFn?: (a: T, b: T) => boolean,
       key?: string,
-    ): [
-      T,
-      React.Dispatch<SetStateAction<T>>,
-      React.Dispatch<SetStateAction<T>>,
-    ] => {
+    ): SaveableState<T> => {
       const stateKey = useRef(key ?? Symbol("SaveableState")).current;
+
       const [value, setValue] = useState<T>(initialState);
 
       useEffect(() => {
@@ -203,10 +211,7 @@ export function useDirtyStateTracker(
       const setSaveableValue: React.Dispatch<SetStateAction<T>> = useCallback(
         (newValue) => {
           setValue((prev) => {
-            const resolvedValue =
-              typeof newValue === "function"
-                ? (newValue as (prevState: T) => T)(prev)
-                : newValue;
+            const resolvedValue = resolveStateAction(newValue, prev);
 
             const entry = stateRegistry.get(stateKey);
 
@@ -234,16 +239,14 @@ export function useDirtyStateTracker(
       const setValueUnchecked = useCallback(
         (newValue: SetStateAction<T>) => {
           setValue((prev) => {
-            const resolvedValue =
-              typeof newValue === "function"
-                ? (newValue as (prevState: T) => T)(prev)
-                : newValue;
+            const resolvedValue = resolveStateAction(newValue, prev);
 
             const entry = stateRegistry.get(stateKey);
 
             if (entry) {
               entry.currentValue = resolvedValue;
               entry.lastSavedValue = resolvedValue;
+
               markDirty(stateKey, false);
             }
 

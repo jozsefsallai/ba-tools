@@ -29,7 +29,9 @@ function StudentFavoriteGiftPreview({
   favoriteGiftsByStudentId,
 }: StudentFavoriteGiftPreviewProps) {
   const favorites = favoriteGiftsByStudentId[studentId] ?? [];
+
   const firstGift = favorites[0];
+
   if (!firstGift) {
     return null;
   }
@@ -59,6 +61,7 @@ export function BirthdayCell({
   favoriteGiftsByStudentId,
 }: BirthdayCellProps) {
   const t = useTranslations();
+
   const hasBirthdays = students.length > 0;
   const primaryStudent = students[0];
   const remainingCount = students.length - 1;
@@ -85,6 +88,7 @@ export function BirthdayCell({
               alt={primaryStudent.student.name}
               className="size-8 rounded-full border-2 border-background bg-background object-cover shadow-sm"
             />
+
             {remainingCount > 0 && (
               <span className="absolute -right-1 -bottom-1 rounded-full border bg-background px-1 py-0.5 text-[9px] font-bold leading-none text-muted-foreground">
                 +{remainingCount}
@@ -104,6 +108,7 @@ export function BirthdayCell({
                 )}
               />
             ))}
+
             {desktopRemainingCount > 0 && (
               <span className="ml-1 text-xs font-semibold text-muted-foreground">
                 +{desktopRemainingCount}
@@ -142,6 +147,7 @@ export function BirthdayCell({
             day,
           })}
         </div>
+
         <div className="space-y-2">
           {students.map((row) => (
             <div
@@ -154,6 +160,7 @@ export function BirthdayCell({
                   alt={row.student.name}
                   className="size-10 rounded-full border object-cover"
                 />
+
                 <div className="text-sm">{row.student.name}</div>
               </div>
 

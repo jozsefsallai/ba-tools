@@ -14,10 +14,12 @@ import { track } from "@/lib/analytics/posthog.client";
 
 export function ThemeToggle() {
   const t = useTranslations();
+
   const { setTheme: applyTheme } = useTheme();
 
   function setTheme(theme: "light" | "dark" | "system") {
     applyTheme(theme);
+
     track("theme_changed", {
       theme,
     });
@@ -32,13 +34,16 @@ export function ThemeToggle() {
           <span className="sr-only">{t("common.themeToggle.srOnly")}</span>
         </Button>
       </DropdownMenuTrigger>
+
       <DropdownMenuContent align="end">
         <DropdownMenuItem onClick={() => setTheme("light")}>
           {t("common.themeToggle.light")}
         </DropdownMenuItem>
+
         <DropdownMenuItem onClick={() => setTheme("dark")}>
           {t("common.themeToggle.dark")}
         </DropdownMenuItem>
+
         <DropdownMenuItem onClick={() => setTheme("system")}>
           {t("common.themeToggle.system")}
         </DropdownMenuItem>

@@ -11,6 +11,25 @@ type Position = {
   index: number;
 };
 
+// A back/forward traversal that a guard has to confirm: the browser is first
+// sent back to where it started ("restoring"), the guards are asked
+// ("confirming"), and if they accept, the traversal is made again
+// ("replaying").
+type Traversal = {
+  origin: Position;
+  target: Position;
+  phase: "restoring" | "confirming" | "replaying";
+  confirmStarted: boolean;
+  decision?: boolean;
+};
+
+function stamp(state: unknown, position: Position) {
+  return {
+    ...(state as Record<string, unknown>),
+    [STATE_KEY]: position,
+  };
+}
+
 function readPosition(state: unknown): Position | null {
   if (!state || typeof state !== "object" || !(STATE_KEY in state)) {
     return null;
@@ -49,19 +68,12 @@ export function installNavigationGuardHistory(
   let currentUrl = window.location.href;
   let currentState = history.state;
 
-  let traversal: {
-    origin: Position;
-    target: Position;
-    phase: "restoring" | "confirming" | "replaying";
-    confirmStarted: boolean;
-    decision?: boolean;
-  } | null = null;
+  let traversal: Traversal | null = null;
 
-  function stamp(state: unknown, next: Position) {
-    return {
-      ...(state as Record<string, unknown>),
-      [STATE_KEY]: next,
-    };
+  function arriveAt(next: Position, state: unknown) {
+    position = next;
+    currentUrl = window.location.href;
+    currentState = state;
   }
 
   originalReplace.call(history, stamp(history.state, position), "");
@@ -78,6 +90,7 @@ export function installNavigationGuardHistory(
     }
 
     const current = readPosition(this.state) ?? position;
+
     const next = {
       session: current.session,
       index: current.index + 1,
@@ -85,9 +98,7 @@ export function installNavigationGuardHistory(
 
     originalPush.call(this, stamp(state, next), unused, url);
 
-    position = next;
-    currentUrl = window.location.href;
-    currentState = history.state;
+    arriveAt(next, history.state);
   };
 
   const replace: History["replaceState"] = function (
@@ -101,11 +112,10 @@ export function installNavigationGuardHistory(
     }
 
     const next = readPosition(this.state) ?? position;
+
     originalReplace.call(this, stamp(state, next), unused, url);
 
-    position = next;
-    currentUrl = window.location.href;
-    currentState = history.state;
+    arriveAt(next, history.state);
   };
 
   history.pushState = push;
@@ -113,6 +123,7 @@ export function installNavigationGuardHistory(
 
   function atOrigin() {
     const request = traversal;
+
     if (!request) {
       return;
     }
@@ -134,6 +145,7 @@ export function installNavigationGuardHistory(
         request.decision = accepted;
 
         const current = readPosition(history.state);
+
         if (current?.index === request.origin.index) {
           atOrigin();
         } else if (current?.session === request.origin.session) {
@@ -161,6 +173,7 @@ export function installNavigationGuardHistory(
           session: uuid(),
           index: 0,
         };
+
         originalReplace.call(history, stamp(history.state, position), "");
       }
 
@@ -179,18 +192,14 @@ export function installNavigationGuardHistory(
         next.index === traversal.target.index
       ) {
         traversal = null;
-        position = next;
-        currentUrl = window.location.href;
-        currentState = event.state;
+        arriveAt(next, event.state);
         return;
       }
 
       event.stopImmediatePropagation();
 
       if (next.index === traversal.origin.index) {
-        position = next;
-        currentUrl = window.location.href;
-        currentState = event.state;
+        arriveAt(next, event.state);
         atOrigin();
       } else {
         const destination =
@@ -209,9 +218,7 @@ export function installNavigationGuardHistory(
       isHashOnlyNavigation(currentUrl) ||
       (!controller.hasEnabledGuards() && !controller.isPending())
     ) {
-      position = next;
-      currentUrl = window.location.href;
-      currentState = event.state;
+      arriveAt(next, event.state);
       return;
     }
 

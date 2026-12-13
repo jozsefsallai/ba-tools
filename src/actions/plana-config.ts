@@ -22,6 +22,7 @@ const COOKIE_OPTIONS = {
 export async function savePlanaConfig(input: PlanaConfigInput) {
   const config = planaConfigInputSchema.parse(input);
   const cookieStore = await cookies();
+
   const existing = decodePlanaConfig(
     cookieStore.get(PLANA_CONFIG_COOKIE_KEY)?.value,
   );
@@ -40,9 +41,7 @@ export async function savePlanaConfig(input: PlanaConfigInput) {
       ...config,
       apiKey,
     }),
-    {
-      ...COOKIE_OPTIONS,
-    },
+    COOKIE_OPTIONS,
   );
 }
 
@@ -54,6 +53,7 @@ export async function clearPlanaConfig() {
 
 export async function getPlanaConfigStatus(): Promise<PlanaConfigStatus> {
   const cookieStore = await cookies();
+
   const config = decodePlanaConfig(
     cookieStore.get(PLANA_CONFIG_COOKIE_KEY)?.value,
   );

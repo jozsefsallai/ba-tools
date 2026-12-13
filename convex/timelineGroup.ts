@@ -10,6 +10,7 @@ import type { QueryCtx } from "~convex/server";
 import { query } from "~convex/server";
 import { authenticatedMutation, authenticatedQuery } from "./lib/auth";
 import { notFound } from "./lib/errors";
+import { creatorOf, getOwnDoc } from "./lib/ownership";
 import { assertValidRaid } from "./lib/raid";
 import {
   raidFilters,
@@ -47,6 +48,7 @@ function getPreviewStudentIds(timelines: Doc<"timeline">[]) {
 
 async function getGroupTimelines(ctx: QueryCtx, group: Doc<"timelineGroup">) {
   const docs = await Promise.all(group.timelines.map((id) => ctx.db.get(id)));
+
   return docs.filter(
     (doc): doc is Doc<"timeline"> =>
       doc !== null && doc.userId === group.userId,
@@ -122,12 +124,15 @@ export const searchOwn = authenticatedQuery({
       .withIndex("by_userId", (q) => q.eq("userId", ctx.user._id))
       .order("desc")
       .collect();
+
     const term = (args.search ?? "").toLowerCase();
+
     const matching = all.filter(
       (item) =>
         item.name.toLowerCase().includes(term) ||
         (item.description ?? "").toLowerCase().includes(term),
     );
+
     const cards = await Promise.all(
       matching.map((group) => toGroupCard(ctx, group)),
     );
@@ -143,18 +148,13 @@ export const getOwnById = authenticatedQuery({
     id: v.id("timelineGroup"),
   },
   handler: async (ctx, { id }) => {
-    const timelineGroup = await ctx.db.get(id);
-
-    if (!timelineGroup || timelineGroup.userId !== ctx.user._id) {
-      throw notFound("Timeline group not found");
-    }
-
+    const timelineGroup = await getOwnDoc(ctx, id, "Timeline group not found");
     const timelines = await getGroupTimelines(ctx, timelineGroup);
 
     return {
       ...timelineGroup,
       timelines,
-      inferredRaid: inferGroupRaid(timelines.map((t) => t.raid)),
+      inferredRaid: inferGroupRaid(timelines.map((timeline) => timeline.raid)),
     };
   },
 });
@@ -165,6 +165,7 @@ export const getById = query({
   },
   handler: async (ctx, { id }) => {
     const timelineGroup = await ctx.db.get(id);
+
     if (!timelineGroup) {
       throw notFound("Timeline group not found");
     }
@@ -172,28 +173,32 @@ export const getById = query({
     const owner = await ctx.db.get(timelineGroup.userId);
     const timelines = [];
 
-    for (const t of await getGroupTimelines(ctx, timelineGroup)) {
-      if (t.visibility === "public") {
+    for (const timeline of await getGroupTimelines(ctx, timelineGroup)) {
+      if (timeline.visibility === "public") {
         // The link points at a private formation, and the owner id is
         // internal, so neither is shared here.
         const {
           formationId: _formationId,
           userId: _userId,
           ...publicTimeline
-        } = t;
+        } = timeline;
+
         timelines.push(publicTimeline);
       }
     }
 
     const identity = await ctx.auth.getUserIdentity();
 
-    const inferredRaid = inferGroupRaid(timelines.map((t) => t.raid));
+    const inferredRaid = inferGroupRaid(
+      timelines.map((timeline) => timeline.raid),
+    );
 
     if (timelineGroup.visibility === "public") {
       const isOwn =
         identity !== null &&
         owner !== null &&
         identity.subject === owner.externalId;
+
       const { userId: _userId, ...publicGroup } = timelineGroup;
       const visibleGroup = isOwn ? timelineGroup : publicGroup;
 
@@ -202,11 +207,7 @@ export const getById = query({
           ...visibleGroup,
           timelines,
           inferredRaid,
-          user: {
-            name: owner.name,
-            username: owner.username,
-            avatar: owner.avatar,
-          },
+          user: creatorOf(owner),
           isOwn,
         };
       }
@@ -219,7 +220,7 @@ export const getById = query({
       };
     }
 
-    if (!owner || !identity || owner.externalId !== identity?.subject) {
+    if (!owner || !identity || owner.externalId !== identity.subject) {
       throw notFound("Timeline group not found");
     }
 
@@ -228,11 +229,7 @@ export const getById = query({
         ...timelineGroup,
         timelines,
         inferredRaid,
-        user: {
-          name: owner.name,
-          username: owner.username,
-          avatar: owner.avatar,
-        },
+        user: creatorOf(owner),
         isOwn: true,
       };
     }
@@ -254,7 +251,7 @@ export const create = authenticatedMutation({
   ) => {
     assertValidRaid(raid, "group");
 
-    const id = await ctx.db.insert("timelineGroup", {
+    return await ctx.db.insert("timelineGroup", {
       userId: ctx.user._id,
       name,
       description,
@@ -264,8 +261,6 @@ export const create = authenticatedMutation({
       raid: raid ?? undefined,
       autoName,
     });
-
-    return id;
   },
 });
 
@@ -289,18 +284,10 @@ export const update = authenticatedMutation({
   ) => {
     assertValidRaid(raid, "group");
 
-    const timelineGroup = await ctx.db.get(id);
-    if (!timelineGroup || timelineGroup.userId !== ctx.user._id) {
-      throw notFound("Timeline group not found");
-    }
+    const timelineGroup = await getOwnDoc(ctx, id, "Timeline group not found");
 
-    if (timelines) {
-      for (const timelineId of timelines) {
-        const timeline = await ctx.db.get(timelineId);
-        if (!timeline || timeline.userId !== ctx.user._id) {
-          throw notFound("Timeline not found");
-        }
-      }
+    for (const timelineId of timelines ?? []) {
+      await getOwnDoc(ctx, timelineId, "Timeline not found");
     }
 
     await ctx.db.patch(id, {
@@ -313,6 +300,7 @@ export const update = authenticatedMutation({
       raid: raid === null ? undefined : (raid ?? timelineGroup.raid),
       autoName: autoName ?? timelineGroup.autoName,
     });
+
     return await ctx.db.get(id);
   },
 });
@@ -322,12 +310,9 @@ export const destroy = authenticatedMutation({
     id: v.id("timelineGroup"),
   },
   handler: async (ctx, { id }) => {
-    const timelineGroup = await ctx.db.get(id);
-    if (!timelineGroup || timelineGroup.userId !== ctx.user._id) {
-      throw notFound("Timeline group not found");
-    }
-
+    await getOwnDoc(ctx, id, "Timeline group not found");
     await ctx.db.delete(id);
+
     return true;
   },
 });

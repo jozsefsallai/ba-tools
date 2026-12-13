@@ -4,6 +4,11 @@ type Identified = {
   id: string;
 };
 
+export type Point = {
+  x: number;
+  y: number;
+};
+
 export type DragSlot = {
   id: string;
   left: number;
@@ -18,20 +23,22 @@ export type DropTarget = {
   side: "before" | "after";
 };
 
-function findDropTarget(
-  pointer: {
-    x: number;
-    y: number;
-  },
-  slots: DragSlot[],
-  groupIds: Set<string>,
-): DropTarget | null {
+export type HeldRowBreak = {
+  afterId: string | null;
+  height: number | undefined;
+};
+
+export type BlockSide = "beforeBreak" | "afterBreak";
+
+// Vertical distance counts double, so the nearest slot is preferably on the
+// pointer's row.
+function findNearestSlot(point: Point, slots: DragSlot[]) {
   let nearest: DragSlot | null = null;
   let nearestScore = Number.POSITIVE_INFINITY;
 
   for (const slot of slots) {
-    const dx = Math.max(slot.left - pointer.x, 0, pointer.x - slot.right);
-    const dy = Math.max(slot.top - pointer.y, 0, pointer.y - slot.bottom);
+    const dx = Math.max(slot.left - point.x, 0, point.x - slot.right);
+    const dy = Math.max(slot.top - point.y, 0, point.y - slot.bottom);
 
     const score = dx * dx + 4 * dy * dy;
 
@@ -40,6 +47,16 @@ function findDropTarget(
       nearestScore = score;
     }
   }
+
+  return nearest;
+}
+
+function findDropTarget(
+  pointer: Point,
+  slots: DragSlot[],
+  groupIds: Set<string>,
+): DropTarget | null {
+  const nearest = findNearestSlot(pointer, slots);
 
   if (!nearest || groupIds.has(nearest.id)) {
     return null;
@@ -58,39 +75,28 @@ function findDropTarget(
   };
 }
 
+function isOnRow(slot: DragSlot, lead: DragSlot) {
+  return Math.abs(slot.top - lead.top) < (lead.bottom - lead.top) / 2;
+}
+
+// Off the lead's row, the group drops next to the item nearest the dragged
+// card's center. On the row it moves one neighbor at a time, once the center
+// is more than half that neighbor's width away from the lead's slot.
 export function findStepDropTarget(
-  center: {
-    x: number;
-    y: number;
-  },
+  center: Point,
   slots: DragSlot[],
   groupIds: Set<string>,
   leadId: string,
 ): DropTarget | null {
   const lead = slots.find((slot) => slot.id === leadId);
+
   if (!lead) {
     return findDropTarget(center, slots, groupIds);
   }
 
-  const isOnLeadRow = (slot: DragSlot) =>
-    Math.abs(slot.top - lead.top) < (lead.bottom - lead.top) / 2;
+  const nearest = findNearestSlot(center, slots);
 
-  let nearest: DragSlot | null = null;
-  let nearestScore = Number.POSITIVE_INFINITY;
-
-  for (const slot of slots) {
-    const dx = Math.max(slot.left - center.x, 0, center.x - slot.right);
-    const dy = Math.max(slot.top - center.y, 0, center.y - slot.bottom);
-
-    const score = dx * dx + 4 * dy * dy;
-
-    if (score < nearestScore) {
-      nearest = slot;
-      nearestScore = score;
-    }
-  }
-
-  if (nearest && !isOnLeadRow(nearest)) {
+  if (nearest && !isOnRow(nearest, lead)) {
     return groupIds.has(nearest.id)
       ? null
       : findDropTarget(center, slots, groupIds);
@@ -107,7 +113,7 @@ export function findStepDropTarget(
   if (
     after &&
     !after.isRowBreak &&
-    isOnLeadRow(after) &&
+    isOnRow(after, lead) &&
     center.x > leadCenter + (after.right - after.left) / 2
   ) {
     return {
@@ -119,7 +125,7 @@ export function findStepDropTarget(
   if (
     before &&
     !before.isRowBreak &&
-    isOnLeadRow(before) &&
+    isOnRow(before, lead) &&
     center.x < leadCenter - (before.right - before.left) / 2
   ) {
     return {
@@ -246,13 +252,9 @@ export function haveSameOrder<T extends Identified>(a: T[], b: T[]) {
   return a.length === b.length && a.every((item, i) => item.id === b[i].id);
 }
 
-export type HeldRowBreak = {
-  afterId: string | null;
-  height: number | undefined;
-};
-
-export type BlockSide = "beforeBreak" | "afterBreak";
-
+// Row breaks (vertical separators) in a dragged group stay where they were
+// until the drop, so picking up a group doesn't reflow the rows. Each is held
+// after the last item outside the group that came before it.
 export function getHeldRowBreaks<
   T extends Identified & {
     type: string;
@@ -277,6 +279,8 @@ export function getHeldRowBreaks<
   return breaks;
 }
 
+// Works out the item each held break renders after. With "beforeBreak", group
+// items placed right after a break's item are kept before the break.
 export function placeHeldRowBreaks<T extends Identified>(
   order: T[],
   groupIds: Set<string>,

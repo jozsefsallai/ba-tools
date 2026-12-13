@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
   clearTimeToRaidScore,
+  parseTimeString,
   type RaidDifficultyData,
   type RaidDuration,
   secsToTimeString,
@@ -18,6 +19,7 @@ export type MultiTeamCalculatorProps = {
   difficulty: RaidDifficultyData;
 };
 
+// Reads "sec", "sec.ms" or "min:sec.ms"; null when it isn't a time
 export function MultiTeamCalculator({
   duration,
   difficulty,
@@ -41,7 +43,9 @@ export function MultiTeamCalculator({
         const newClearTimes = [
           ...prev,
         ];
+
         newClearTimes[index] = newClearTime;
+
         return newClearTimes;
       });
     },
@@ -53,48 +57,40 @@ export function MultiTeamCalculator({
       const newClearTimes = [
         ...prev,
       ];
+
       newClearTimes.splice(index, 1);
+
       return newClearTimes;
     });
   }, []);
 
   const totalSecs = useMemo(() => {
-    let clearTimeSecs = 0;
+    let total = 0;
 
     for (const clearTime of clearTimes) {
-      const normalizedClearTime = clearTime.trim();
+      const secs = parseTimeString(clearTime);
 
-      const components = normalizedClearTime.split(":");
-
-      if (components.length === 1) {
-        clearTimeSecs += Number.parseFloat(components[0]);
-      } else if (components.length === 2) {
-        const minutes = Number.parseInt(components[0], 10);
-        const seconds = Number.parseFloat(components[1]);
-        clearTimeSecs += minutes * 60 + seconds;
-      } else {
+      if (secs === null) {
         return 0;
       }
 
-      if (Number.isNaN(clearTimeSecs)) {
-        return 0;
-      }
+      total += secs;
     }
 
-    return clearTimeSecs;
+    return total;
   }, [
     clearTimes,
   ]);
 
-  const formattedTotalTime = useMemo(() => {
-    return secsToTimeString(totalSecs);
-  }, [
-    totalSecs,
-  ]);
+  const formattedTotalTime = useMemo(
+    () => secsToTimeString(totalSecs),
+    [
+      totalSecs,
+    ],
+  );
 
   const score = useMemo(() => {
-    const raidScore = clearTimeToRaidScore(totalSecs, duration, difficulty);
-    return raidScore ?? 0;
+    return clearTimeToRaidScore(totalSecs, duration, difficulty) ?? 0;
   }, [
     totalSecs,
     duration,

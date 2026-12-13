@@ -33,6 +33,7 @@ export function ImportTextTimelineDialog({
   onImport,
 }: ImportTextTimelineDialogProps) {
   const t = useTranslations();
+
   const { students } = useStudents();
 
   const [rawTimeline, setRawTimeline] = useState("");
@@ -46,6 +47,7 @@ export function ImportTextTimelineDialog({
     }
 
     const parsed = parseTimelineFromText(raw, students);
+
     const importedItems: TimelineItem[] = parsed.items.map((item) => ({
       ...item,
       id: uuid(),
@@ -73,6 +75,7 @@ export function ImportTextTimelineDialog({
 
     if (parsed.unresolved.length > 0) {
       const unresolvedNames = Array.from(new Set(parsed.unresolved)).join(", ");
+
       toast.warning(
         t("tools.timeline.import.toasts.warningSkipped", {
           names: unresolvedNames,
@@ -88,6 +91,7 @@ export function ImportTextTimelineDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("tools.timeline.import.dialog.title")}</DialogTitle>
+
           <DialogDescription>
             {t("tools.timeline.import.dialog.description")}
           </DialogDescription>
@@ -112,6 +116,7 @@ export function ImportTextTimelineDialog({
           <DialogContent className="max-h-[80vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>{t("tools.timeline.import.help.title")}</DialogTitle>
+
               <DialogDescription>
                 {t("tools.timeline.import.help.description")}
               </DialogDescription>
@@ -131,6 +136,7 @@ export function ImportTextTimelineDialog({
               <p className="text-sm font-medium">
                 {t("tools.timeline.import.help.exampleLabel")}
               </p>
+
               <pre className="overflow-auto rounded-md bg-muted p-2 text-xs whitespace-pre-wrap">
                 {t("tools.timeline.import.help.example")}
               </pre>

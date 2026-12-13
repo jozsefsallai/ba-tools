@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
+import type { Translate } from "@/i18n/types";
 import {
   HARD_PITY,
   RECRUITMENT_COLORS,
@@ -10,6 +11,32 @@ import {
   SOFT_PITY,
 } from "@/lib/recruitment";
 import { cn } from "@/lib/utils";
+
+type PoolMarkProps = {
+  kind: RecruitmentKind;
+  className?: string;
+};
+
+type ChargeGaugeProps = {
+  kind: RecruitmentKind;
+  value: number;
+  label?: ReactNode;
+  compact?: boolean;
+  className?: string;
+};
+
+type MilestoneProps = {
+  kind: RecruitmentKind;
+  charge: number;
+  reached: boolean;
+  className: string;
+};
+
+type SessionKindLabelProps = {
+  kind: RecruitmentSessionKind;
+  isFestBanner?: boolean;
+  className?: string;
+};
 
 export function poolColors(kind: RecruitmentKind) {
   return kind === "limited"
@@ -23,10 +50,37 @@ export function formatRate(numerator: number, denominator: number) {
     : `${((numerator / denominator) * 100).toFixed(2)}%`;
 }
 
-type PoolMarkProps = {
-  kind: RecruitmentKind;
-  className?: string;
-};
+function chargeHint(value: number, t: Translate) {
+  if (value >= HARD_PITY) {
+    return t("tools.recruitment.atHardPity");
+  }
+
+  if (value < SOFT_PITY) {
+    return t("tools.recruitment.toSoftPity", {
+      count: SOFT_PITY - value,
+    });
+  }
+
+  return t("tools.recruitment.toHardPity", {
+    count: HARD_PITY - value,
+  });
+}
+
+function sessionKindName(
+  kind: RecruitmentSessionKind,
+  isFestBanner: boolean | undefined,
+  t: Translate,
+) {
+  if (kind === "mixed") {
+    return t("tools.recruitment.mixed");
+  }
+
+  if (isFestBanner) {
+    return t("tools.recruitment.festLimited");
+  }
+
+  return t(`tools.recruitment.${kind}`);
+}
 
 /** The colour dot that stands for a banner type. */
 export function PoolMark({ kind, className }: PoolMarkProps) {
@@ -41,14 +95,6 @@ export function PoolMark({ kind, className }: PoolMarkProps) {
   );
 }
 
-type ChargeGaugeProps = {
-  kind: RecruitmentKind;
-  value: number;
-  label?: ReactNode;
-  compact?: boolean;
-  className?: string;
-};
-
 export function ChargeGauge({
   kind,
   value,
@@ -58,16 +104,7 @@ export function ChargeGauge({
 }: ChargeGaugeProps) {
   const t = useTranslations();
 
-  const hint =
-    value >= HARD_PITY
-      ? t("tools.recruitment.atHardPity")
-      : value < SOFT_PITY
-        ? t("tools.recruitment.toSoftPity", {
-            count: SOFT_PITY - value,
-          })
-        : t("tools.recruitment.toHardPity", {
-            count: HARD_PITY - value,
-          });
+  const hint = chargeHint(value, t);
 
   return (
     <div className={cn("flex min-w-0 flex-col gap-2", className)}>
@@ -125,13 +162,6 @@ export function ChargeGauge({
   );
 }
 
-type MilestoneProps = {
-  kind: RecruitmentKind;
-  charge: number;
-  reached: boolean;
-  className: string;
-};
-
 function Milestone({ kind, charge, reached, className }: MilestoneProps) {
   const colors = poolColors(kind);
 
@@ -153,12 +183,6 @@ function Milestone({ kind, charge, reached, className }: MilestoneProps) {
   );
 }
 
-type SessionKindLabelProps = {
-  kind: RecruitmentSessionKind;
-  isFestBanner?: boolean;
-  className?: string;
-};
-
 export function SessionKindLabel({
   kind,
   isFestBanner,
@@ -178,67 +202,7 @@ export function SessionKindLabel({
         {kind !== "permanent" && <PoolMark kind="limited" />}
       </span>
 
-      {kind === "mixed"
-        ? t("tools.recruitment.mixed")
-        : isFestBanner
-          ? t("tools.recruitment.festLimited")
-          : t(`tools.recruitment.${kind}`)}
+      {sessionKindName(kind, isFestBanner, t)}
     </span>
-  );
-}
-
-export type ReadoutItem = {
-  label: ReactNode;
-  value: ReactNode;
-  detail?: ReactNode;
-};
-
-type ReadoutProps = {
-  items: ReadoutItem[];
-  className?: string;
-};
-
-export function Readout({ items, className }: ReadoutProps) {
-  return (
-    <dl className={cn("text-sm", className)}>
-      {items.map((item, index) => (
-        <div
-          key={index}
-          className="flex break-inside-avoid items-baseline justify-between gap-4 border-b py-1.5"
-        >
-          <dt className="text-muted-foreground">{item.label}</dt>
-
-          <dd className="text-right font-medium tabular-nums">
-            {item.detail !== undefined && (
-              <span className="mr-2 text-xs font-normal text-muted-foreground">
-                {item.detail}
-              </span>
-            )}
-
-            {item.value}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-type EmptyStateProps = {
-  title: ReactNode;
-  description?: ReactNode;
-  action?: ReactNode;
-};
-
-export function EmptyState({ title, description, action }: EmptyStateProps) {
-  return (
-    <div className="flex flex-col items-center gap-3 rounded-md border px-4 py-12 text-center">
-      <div className="text-lg font-medium">{title}</div>
-
-      {description && (
-        <p className="max-w-md text-sm text-muted-foreground">{description}</p>
-      )}
-
-      {action}
-    </div>
   );
 }

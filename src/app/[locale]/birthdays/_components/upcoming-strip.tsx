@@ -14,6 +14,7 @@ type UpcomingStripProps = {
 
 export function UpcomingStrip({ students }: UpcomingStripProps) {
   const t = useTranslations();
+
   const now = new Date();
 
   return (
@@ -29,9 +30,11 @@ export function UpcomingStrip({ students }: UpcomingStripProps) {
           const isToday = delta === 0;
           const isTomorrow = delta === 1;
           const isVerySoon = delta <= 3;
+
           let relativeLabel = t("tools.birthdays.upcoming.inDays", {
             count: delta,
           });
+
           if (isToday) {
             relativeLabel = t("tools.birthdays.upcoming.today");
           } else if (isTomorrow) {
@@ -73,11 +76,14 @@ export function UpcomingStrip({ students }: UpcomingStripProps) {
                     isTomorrow && "ring-amber-400",
                   )}
                 />
+
                 <div className="text-sm font-medium">{row.student.name}</div>
               </div>
+
               <div className="text-sm text-muted-foreground">
                 {row.month}/{row.day}
               </div>
+
               <div className="text-xs text-pink-500">{relativeLabel}</div>
             </motion.div>
           );

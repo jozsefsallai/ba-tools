@@ -1,35 +1,39 @@
-export function canonicalPvpTeam<
-  T extends {
-    studentId?: string;
-  },
->(team: T[]): T[] {
+export type TeamMember = {
+  studentId?: string;
+};
+
+function compareStudentIds(a: TeamMember, b: TeamMember) {
+  const left = a.studentId ?? "";
+  const right = b.studentId ?? "";
+
+  if (left < right) {
+    return -1;
+  }
+
+  if (left > right) {
+    return 1;
+  }
+
+  return 0;
+}
+
+export function canonicalPvpTeam<T extends TeamMember>(team: T[]): T[] {
   return [
     ...team.slice(0, 4),
-    ...team.slice(4, 6).sort((a, b) => {
-      const left = a.studentId ?? "";
-      const right = b.studentId ?? "";
-      return left < right ? -1 : left > right ? 1 : 0;
-    }),
+    ...team.slice(4, 6).sort(compareStudentIds),
   ];
 }
 
-// Use this, not getTeamKey, to identify a PvP team.
-export function getPvpTeamKey(
-  team: Array<{
-    studentId?: string;
-  }>,
-) {
+// Use this, not getTeamKey, to identify a PVP team.
+export function getPvpTeamKey(team: TeamMember[]) {
   return getTeamKey(canonicalPvpTeam(team));
 }
 
-export function getTeamKey(
-  team: Array<{
-    studentId?: string;
-  }>,
-) {
+export function getTeamKey(team: TeamMember[]) {
   const input = team
     .map((item) => {
       const studentId = item.studentId ?? "";
+
       return `${studentId.length}:${studentId}`;
     })
     .join("");

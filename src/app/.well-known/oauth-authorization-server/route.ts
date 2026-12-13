@@ -1,6 +1,8 @@
 import { metadataCorsOptionsRequestHandler } from "mcp-handler";
 import { clerkIssuer } from "@/lib/mcp/auth.server";
 
+export const OPTIONS = metadataCorsOptionsRequestHandler();
+
 export async function GET() {
   const response = await fetch(
     `${clerkIssuer()}/.well-known/oauth-authorization-server`,
@@ -18,5 +20,3 @@ export async function GET() {
     },
   });
 }
-
-export const OPTIONS = metadataCorsOptionsRequestHandler();

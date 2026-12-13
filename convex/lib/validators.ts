@@ -1,53 +1,34 @@
 import { v } from "convex/values";
-import {
-  GAME_SERVERS,
-  PVP_SEASONS,
-  RECRUITMENT_GAME_SERVERS,
-} from "@/lib/types";
+import { RECRUITMENT_GAME_SERVERS } from "@/lib/types";
 import {
   formationRow,
   formationStudentItem,
+  formationType,
+  gameServer,
+  giftCount,
   pvpFormationStudentItem,
+  pvpMatchResult,
+  pvpMatchType,
+  pvpPresetMatchType,
+  pvpSeasonNumber,
   raidBoss,
   raidDefenseType,
   raidDifficulty,
   raidInfo,
   raidTerrain,
   raidType,
+  recruitmentPickup,
   rosterItem,
   timelineFormation,
   timelineSeparatorItem,
   timelineStudentItem,
   timelineTextItem,
+  visibility,
 } from "../schema";
-
-const visibility = v.union(v.literal("private"), v.literal("public"));
-
-const gameServer = v.union(...GAME_SERVERS.map((server) => v.literal(server)));
-
-const pvpSeasonNumber = v.union(
-  ...PVP_SEASONS.map((season) => v.literal(season)),
-);
-
-const pvpPresetMatchType = v.union(
-  v.literal("attack"),
-  v.literal("defense"),
-  v.literal("both"),
-);
-
-const pvpMatchType = v.union(v.literal("attack"), v.literal("defense"));
-
-const pvpMatchResult = v.union(v.literal("win"), v.literal("loss"));
 
 export const formationArgs = {
   name: v.optional(v.string()),
-  type: v.optional(
-    v.union(
-      v.literal("normal"),
-      v.literal("finalRestrictionRelease"),
-      v.literal("tacticalRelay"),
-    ),
-  ),
+  type: v.optional(formationType),
   strikers: v.array(formationStudentItem),
   specials: v.array(formationStudentItem),
   rows: v.optional(v.array(formationRow)),
@@ -130,11 +111,6 @@ export const rosterUpdateArgs = {
   students: v.optional(v.array(rosterItem)),
 };
 
-const giftCount = v.object({
-  id: v.number(),
-  count: v.number(),
-});
-
 export const giftInventoryArgs = {
   name: v.optional(v.string()),
   gifts: v.optional(v.array(giftCount)),
@@ -213,13 +189,7 @@ export const recruitmentSessionArgs = {
   limitedStartCharge: v.number(),
   permanentPulls: v.number(),
   limitedPulls: v.number(),
-  pickupsObtained: v.array(
-    v.object({
-      charge: v.number(),
-      studentId: v.string(),
-      kind: v.optional(v.union(v.literal("permanent"), v.literal("limited"))),
-    }),
-  ),
+  pickupsObtained: v.array(recruitmentPickup),
   threeStarCount: v.number(),
   rebateTicketsUsed: v.number(),
   freePulls: v.optional(v.number()),

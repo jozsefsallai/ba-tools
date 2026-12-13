@@ -1,6 +1,8 @@
-import { NextResponse } from "next/server";
 import { TowerEmblem } from "@/app/api/emblem/_components/tower-emblem";
-import { createEmblemResponse } from "@/app/api/emblem/_lib/response";
+import {
+  createEmblemResponse,
+  emblemError,
+} from "@/app/api/emblem/_lib/response";
 import { TOWER_EMBLEM_BOSSES, TOWER_EMBLEM_DEFENSE_TYPES } from "@/lib/emblems";
 import { makeEmblem, processTrailingPart } from "@/lib/emblems.server";
 
@@ -29,14 +31,7 @@ export async function GET(
   );
 
   if (!boss) {
-    return NextResponse.json(
-      {
-        error: "Boss not found.",
-      },
-      {
-        status: 404,
-      },
-    );
+    return emblemError("Boss not found.", 404);
   }
 
   const defenseType = TOWER_EMBLEM_DEFENSE_TYPES.find(
@@ -44,14 +39,7 @@ export async function GET(
   );
 
   if (!defenseType) {
-    return NextResponse.json(
-      {
-        error: "Invalid defense type.",
-      },
-      {
-        status: 400,
-      },
-    );
+    return emblemError("Invalid defense type.", 400);
   }
 
   const {
@@ -61,15 +49,9 @@ export async function GET(
   } = processTrailingPart(rawFloor);
 
   const numberParsedFloor = Number.parseInt(rawFloorWithoutPng, 10);
+
   if (Number.isNaN(numberParsedFloor) || numberParsedFloor < 1) {
-    return NextResponse.json(
-      {
-        error: "Invalid floor",
-      },
-      {
-        status: 400,
-      },
-    );
+    return emblemError("Invalid floor", 400);
   }
 
   const floor = Math.floor(numberParsedFloor / 50) * 50;

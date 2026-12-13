@@ -4,6 +4,19 @@ import { lucideOgIcon, VARIANT_ICONS } from "@/lib/og/lucide.server";
 import type { OgIconName, OgVariant } from "@/lib/og/registry";
 import { boundedText, isJapaneseText } from "@/lib/og/text";
 
+type OgHeadingProps = {
+  children: string;
+  small?: boolean;
+  fontSize?: number;
+};
+
+type ToolOgCardProps = {
+  title: string;
+  description: string;
+  variant: OgVariant;
+  icon?: OgIconName;
+};
+
 export const ogColors = {
   background: "#24252B",
   surface: "#30313A",
@@ -13,6 +26,14 @@ export const ogColors = {
 };
 
 export { boundedText } from "@/lib/og/text";
+
+function headingLength(text: string, small: boolean) {
+  if (isJapaneseText(text)) {
+    return small ? 38 : 30;
+  }
+
+  return small ? 62 : 70;
+}
 
 export function OgFrame({
   children,
@@ -91,11 +112,7 @@ export function OgHeading({
   children,
   small = false,
   fontSize = small ? 48 : 60,
-}: {
-  children: string;
-  small?: boolean;
-  fontSize?: number;
-}) {
+}: OgHeadingProps) {
   return (
     <div
       style={{
@@ -112,10 +129,7 @@ export function OgHeading({
         textOverflow: "ellipsis",
       }}
     >
-      {boundedText(
-        children,
-        isJapaneseText(children) ? (small ? 38 : 30) : small ? 62 : 70,
-      )}
+      {boundedText(children, headingLength(children, small))}
     </div>
   );
 }
@@ -237,12 +251,7 @@ export function ToolOgCard({
   description,
   variant,
   icon,
-}: {
-  title: string;
-  description: string;
-  variant: OgVariant;
-  icon?: OgIconName;
-}) {
+}: ToolOgCardProps) {
   if (variant === "not-found") {
     return <NotFoundOgCard title={title} description={description} />;
   }

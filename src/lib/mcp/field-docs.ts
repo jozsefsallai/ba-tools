@@ -57,6 +57,25 @@ const UE_LEVEL = "Unique Equipment (UE) star level.";
 
 const FROM_PREFERENCE = "Left out on create, this uses the user's preference.";
 
+const FORMATION_TYPE =
+  "`normal` (default, up to 4 strikers and 2 specials per row), `finalRestrictionRelease` (up to 6 strikers and 4 specials per row), or `tacticalRelay` (Simulated Aptitude Test: up to 4 strikers, 2 specials, plus `tcs` slots). When left out, the app detects `normal` or `finalRestrictionRelease` from the slot counts.";
+
+const FORMATION_ROW_GAP = "Space between rows in pixels.";
+
+const FORMATION_OVERLINE =
+  "Draw the colored line above the striker and special groups.";
+
+const FORMATION_NO_ROLE = "Hide the role icon on the student cards.";
+const FORMATION_VERTICAL = "Stack the groups in each row vertically.";
+
+const PVP_MATCH_TEAM =
+  "Exactly six slots in order (four strikers, then two specials), with at least one striker and no student twice.";
+
+const PVP_PRESET_MATCH_TYPE = "What the team is for.";
+
+const PVP_PRESET_TEAM =
+  "Six slots in order (four strikers, then two specials), with at least one student.";
+
 const raidDocs = {
   about:
     "Tags the content with a raid, which also makes it findable by raid. Send `null` to clear it.",
@@ -114,9 +133,6 @@ const formationRowLabelDocs = {
   },
 };
 
-const FORMATION_TYPE =
-  "`normal` (default, up to 4 strikers and 2 specials per row), `finalRestrictionRelease` (up to 6 strikers and 4 specials per row), or `tacticalRelay` (Simulated Aptitude Test: up to 4 strikers, 2 specials, plus `tcs` slots). When left out, the app detects `normal` or `finalRestrictionRelease` from the slot counts.";
-
 const formationRowDocs = {
   strikers: {
     about: "Striker slots, in order.",
@@ -133,12 +149,6 @@ const formationRowDocs = {
   },
   label: formationRowLabelDocs,
 };
-
-const FORMATION_ROW_GAP = "Space between rows in pixels.";
-const FORMATION_OVERLINE =
-  "Draw the colored line above the striker and special groups.";
-const FORMATION_NO_ROLE = "Hide the role icon on the student cards.";
-const FORMATION_VERTICAL = "Stack the groups in each row vertically.";
 
 export const formationDocs: FieldDocs<typeof formationArgs> = {
   name: "Formation name, 1-100 characters.",
@@ -372,7 +382,7 @@ export const userPreferencesDocs: FieldDocs<typeof userPreferencesArgs> = {
     },
   },
   pvp: {
-    about: "PvP tracker settings.",
+    about: "PVP tracker settings.",
     fields: {
       hideEmptyAgendaDays: "Hide agenda days without recorded matches.",
       includeMatchesInStatisticsByDefault:
@@ -433,9 +443,6 @@ const pvpStudentDocs = {
   damage: "Damage the student dealt in this battle.",
 };
 
-const PVP_MATCH_TEAM =
-  "Exactly six slots in order (four strikers, then two specials), with at least one striker and no student twice.";
-
 const pvpMatchDocs = {
   date: "When it was played, as Unix ms.",
   ownRank: "The user's rank at the time.",
@@ -472,11 +479,6 @@ export const pvpMatchCreateDocs: FieldDocs<typeof pvpMatchCreateArgs> = {
 
 export const pvpMatchUpdateDocs: FieldDocs<typeof pvpMatchUpdateArgs> =
   pvpMatchDocs;
-
-const PVP_PRESET_MATCH_TYPE = "What the team is for.";
-
-const PVP_PRESET_TEAM =
-  "Six slots in order (four strikers, then two specials), with at least one student.";
 
 const pvpFormationPresetDocs = {
   name: "Team name.",

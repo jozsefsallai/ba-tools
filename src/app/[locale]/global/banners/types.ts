@@ -26,6 +26,6 @@ export type PublicGameBanner = {
   pickupStudents: PublicBannerStudent[];
 };
 
-export type BannerGroups = Map<string, Array<PublicGameBanner>>;
+export type BannerGroups = Map<string, PublicGameBanner[]>;
 
 export type BannerStudent = PublicBannerStudent;

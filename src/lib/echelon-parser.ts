@@ -1,6 +1,9 @@
 import type { LayoutStudent } from "@/lib/data/layout-students";
+import { clamp } from "@/lib/math";
 import { commandScore } from "@/lib/text-score";
 import type { StarLevel, UELevel } from "@/lib/types";
+
+const TIE_EPSILON = 0.001;
 
 export type EchelonStudentItem = {
   student: LayoutStudent;
@@ -19,7 +22,24 @@ export type EchelonData = {
   specials: EchelonItem[];
 };
 
-const TIE_EPSILON = 0.001;
+export type EchelonBlock = "strikers" | "specials";
+
+export type ParsedEchelonLine = {
+  block: EchelonBlock;
+  input: string;
+  item: EchelonItem;
+  candidates: LayoutStudent[];
+};
+
+type StudentLineFlags = Pick<
+  EchelonStudentItem,
+  "starter" | "starterOrder" | "borrowed"
+>;
+
+type NameAndFlags = {
+  name: string;
+  flags: StudentLineFlags;
+};
 
 function normalizeName(value: string) {
   return value.toLowerCase().trim().replaceAll(".", "");
@@ -64,6 +84,7 @@ function findStudentCandidates(
   }
 
   const topScore = scores.get(matches[0].id) ?? 0;
+
   const tied = matches.filter(
     (student) => topScore - (scores.get(student.id) ?? 0) < TIE_EPSILON,
   );
@@ -85,14 +106,129 @@ function findStudentCandidates(
   return tied;
 }
 
-export type EchelonBlock = "strikers" | "specials";
+// Flags in brackets after the name: S for a starter (with its order as a
+// number), A for a borrowed (assist) student.
+function parseFlags(nameAndFlags: string): NameAndFlags {
+  const flagMatch = nameAndFlags.match(/\[([AS\d]+)\]/i);
 
-export type ParsedEchelonLine = {
-  block: EchelonBlock;
-  input: string;
-  item: EchelonItem;
-  candidates: LayoutStudent[];
-};
+  if (!flagMatch) {
+    return {
+      name: nameAndFlags,
+      flags: {},
+    };
+  }
+
+  const flags = flagMatch[1];
+  const orderMatch = flags.match(/\d+/);
+
+  const parsedOrder = orderMatch
+    ? Number.parseInt(orderMatch[0], 10)
+    : Number.NaN;
+
+  const lineFlags: StudentLineFlags = {
+    starter: /S/i.test(flags),
+    borrowed: /A/i.test(flags),
+    starterOrder: Number.isNaN(parsedOrder)
+      ? undefined
+      : Math.max(1, parsedOrder),
+  };
+
+  return {
+    name: nameAndFlags.replace(flagMatch[0], "").trim(),
+    flags: lineFlags,
+  };
+}
+
+function ueLevelFromWeaponLevel(weaponLevel: number): UELevel {
+  if (weaponLevel <= 30) {
+    return 1;
+  }
+
+  if (weaponLevel <= 40) {
+    return 2;
+  }
+
+  if (weaponLevel <= 50) {
+    return 3;
+  }
+
+  return 4;
+}
+
+// A line reads "Name [flags]: Lv90 5* UE40", every part after the name
+// optional.
+function parseStudentLine(
+  students: LayoutStudent[],
+  rawLine: string,
+): Omit<ParsedEchelonLine, "block"> | null {
+  let line = rawLine.trim();
+
+  if (!line) {
+    return null;
+  }
+
+  const components = line.split(":");
+  const { name, flags } = parseFlags(components[0].trim());
+
+  line = components.slice(1).join(":").trim();
+
+  const candidates = findStudentCandidates(students, name);
+
+  if (candidates.length === 0) {
+    return {
+      input: name,
+      item: null,
+      candidates,
+    };
+  }
+
+  const studentItem: EchelonStudentItem = {
+    student: candidates[0],
+    starter: flags.starter,
+    starterOrder: flags.starterOrder,
+    borrowed: flags.borrowed,
+  };
+
+  const levelMatch = line.match(/^(?:lv|LV)\s*\.?\s*(\d+)/i);
+
+  if (levelMatch) {
+    const level = Number.parseInt(levelMatch[1], 10);
+
+    if (!Number.isNaN(level)) {
+      studentItem.level = clamp(level, 1, 90);
+    }
+
+    line = line.substring(levelMatch[0].length).trim();
+  }
+
+  const starMatch = line.match(/^(\d)\*/);
+
+  if (starMatch) {
+    const starLevel = Number.parseInt(starMatch[1], 10);
+
+    if (!Number.isNaN(starLevel)) {
+      studentItem.starLevel = clamp(starLevel, 1, 5) as StarLevel;
+    }
+
+    line = line.substring(starMatch[0].length).trim();
+  }
+
+  const ueMatch = line.match(/^(?:UE|UW|EW)(\d+)/i);
+
+  if (ueMatch) {
+    const weaponLevel = Number.parseInt(ueMatch[1], 10);
+
+    if (!Number.isNaN(weaponLevel)) {
+      studentItem.ueLevel = ueLevelFromWeaponLevel(weaponLevel);
+    }
+  }
+
+  return {
+    input: name,
+    item: studentItem,
+    candidates,
+  };
+}
 
 export function parseEchelonLines(
   students: LayoutStudent[],
@@ -101,112 +237,6 @@ export function parseEchelonLines(
   const lines: ParsedEchelonLine[] = [];
 
   const [strikerBlock, specialBlock] = raw.split(/\n-{2,}\n/);
-
-  function parseStudentLine(
-    l: string,
-  ): Omit<ParsedEchelonLine, "block"> | null {
-    let line = l.trim();
-    if (!line) {
-      return null;
-    }
-
-    // Name + Flags
-    const components = line.split(":");
-    const nameAndFlags = components[0].trim();
-    line = components.slice(1).join(":").trim();
-
-    // Flags
-    let borrowed: boolean | undefined;
-    let starter: boolean | undefined;
-    let starterOrder: number | undefined;
-
-    const flagMatch = nameAndFlags.match(/\[([AS\d]+)\]/i);
-    let namePart = nameAndFlags;
-
-    if (flagMatch) {
-      const flags = flagMatch[1];
-      starter = /S/i.test(flags);
-      borrowed = /A/i.test(flags);
-      const orderMatch = flags.match(/\d+/);
-      if (orderMatch) {
-        const parsedOrder = Number.parseInt(orderMatch[0], 10);
-        if (!Number.isNaN(parsedOrder)) {
-          starterOrder = Math.max(1, parsedOrder);
-        }
-      }
-
-      namePart = nameAndFlags.replace(flagMatch[0], "").trim();
-    }
-
-    // Student
-    const candidates = findStudentCandidates(students, namePart);
-    if (candidates.length === 0) {
-      return {
-        input: namePart,
-        item: null,
-        candidates,
-      };
-    }
-
-    const studentItem: EchelonStudentItem = {
-      student: candidates[0],
-      starter,
-      starterOrder,
-      borrowed,
-    };
-    // Level
-    const levelMatch = line.match(/^(?:lv|LV)\s*\.?\s*(\d+)/i);
-    if (levelMatch) {
-      const level = Number.parseInt(levelMatch[1], 10);
-
-      if (!Number.isNaN(level)) {
-        studentItem.level = Math.min(Math.max(level, 1), 90);
-      }
-
-      line = line.substring(levelMatch[0].length).trim();
-    }
-
-    // Star Level
-    const starMatch = line.match(/^(\d)\*/);
-    if (starMatch) {
-      const starLevel = Number.parseInt(starMatch[1], 10);
-
-      if (!Number.isNaN(starLevel)) {
-        studentItem.starLevel = Math.min(
-          Math.max(starLevel, 1),
-          5,
-        ) as StarLevel;
-      }
-
-      line = line.substring(starMatch[0].length).trim();
-    }
-
-    // UE Level
-    const ueMatch = line.match(/^(?:UE|UW|EW)(\d+)/i);
-    if (ueMatch) {
-      const ueLevel = Number.parseInt(ueMatch[1], 10);
-
-      if (!Number.isNaN(ueLevel)) {
-        if (ueLevel <= 30) {
-          studentItem.ueLevel = 1;
-        } else if (ueLevel <= 40) {
-          studentItem.ueLevel = 2;
-        } else if (ueLevel <= 50) {
-          studentItem.ueLevel = 3;
-        } else {
-          studentItem.ueLevel = 4;
-        }
-      }
-
-      line = line.substring(ueMatch[0].length).trim();
-    }
-
-    return {
-      input: namePart,
-      item: studentItem,
-      candidates,
-    };
-  }
 
   const blocks: [
     EchelonBlock,
@@ -228,7 +258,8 @@ export function parseEchelonLines(
     }
 
     for (const line of text.split("\n")) {
-      const parsed = parseStudentLine(line);
+      const parsed = parseStudentLine(students, line);
+
       lines.push({
         block,
         input: parsed?.input ?? "",
@@ -239,6 +270,16 @@ export function parseEchelonLines(
   }
 
   return lines;
+}
+
+// A student listed in the wrong block goes where its combat class belongs;
+// empty slots stay in their block.
+function blockForItem(listedIn: EchelonBlock, item: EchelonItem): EchelonBlock {
+  if (listedIn === "strikers") {
+    return item?.student.combatClass === "Support" ? "specials" : "strikers";
+  }
+
+  return item?.student.combatClass === "Main" ? "strikers" : "specials";
 }
 
 export function assembleEchelon(
@@ -252,6 +293,7 @@ export function assembleEchelon(
 
   lines.forEach((line, index) => {
     const chosen = choices.get(index);
+
     const item: EchelonItem =
       line.item && chosen
         ? {
@@ -260,16 +302,7 @@ export function assembleEchelon(
           }
         : line.item;
 
-    const block: EchelonBlock =
-      line.block === "strikers"
-        ? item?.student.combatClass === "Support"
-          ? "specials"
-          : "strikers"
-        : item?.student.combatClass === "Main"
-          ? "strikers"
-          : "specials";
-
-    data[block].push(item);
+    data[blockForItem(line.block, item)].push(item);
   });
 
   return data;

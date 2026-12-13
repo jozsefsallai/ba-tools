@@ -9,9 +9,11 @@ import {
   type IconDebugStudent,
   iconDebugSlotIndices,
 } from "@/lib/pvp/icon-debug-results";
+import type { PvpIconMatch } from "@/lib/pvp/icon-match";
 import { PvpIconMatcher } from "@/lib/pvp/icon-matcher";
 import type { PvpPreparedReport } from "@/lib/pvp/ocr-image";
 import { getScreenshotROIs } from "@/lib/pvp/screenshot";
+import type { PVPScreenshotROIs } from "@/lib/pvp/screenshot-types";
 import type { PvpWorkerResponse } from "@/lib/pvp/worker-types";
 import { buildStudentIconUrlFromId } from "@/lib/url";
 
@@ -25,17 +27,17 @@ function loadImage(
     const image = new Image();
     image.crossOrigin = "anonymous";
 
-    const cleanup = () => {
+    function cleanup() {
       signal.removeEventListener("abort", cancel);
       image.onload = null;
       image.onerror = null;
-    };
+    }
 
-    const cancel = () => {
+    function cancel() {
       cleanup();
       image.src = "";
       reject(new DOMException("Canceled", "AbortError"));
-    };
+    }
 
     image.onload = () => {
       cleanup();
@@ -44,6 +46,7 @@ function loadImage(
 
     image.onerror = () => {
       cleanup();
+
       reject(
         new Error(
           `Unable to load image (check CDN availability and CORS): ${url}`,
@@ -95,10 +98,83 @@ function cover(
   );
 }
 
+function loadFiller(
+  students: readonly IconDebugStudent[],
+  combatClass: IconDebugStudent["combatClass"],
+  preferred: string,
+  signal: AbortSignal,
+) {
+  const student =
+    students.find(
+      (item) => item.id === preferred && item.combatClass === combatClass,
+    ) ?? students.find((item) => item.combatClass === combatClass);
+
+  if (!student) {
+    throw new Error(
+      `No ${combatClass} student available to fill the template.`,
+    );
+  }
+
+  return loadImage(buildStudentIconUrlFromId(student.id), signal);
+}
+
+function teamCase(
+  side: PvpPreparedReport["myUnits"],
+  unit: PvpPreparedReport["myUnits"][number] | undefined,
+  match: PvpIconMatch | undefined,
+): IconDebugCase {
+  if (!unit) {
+    return {
+      error: "Missing slot",
+    };
+  }
+
+  return {
+    crop: unit.icon,
+    match,
+    error:
+      side.length !== 6
+        ? `Segmentation found ${side.length} slots; expected 6.`
+        : undefined,
+  };
+}
+
+// `matches` holds the matched units of both teams in order; `offset` is where
+// this team's start
+function teamCases(
+  side: PvpPreparedReport["myUnits"],
+  matched: PvpPreparedReport["myUnits"],
+  matches: PvpIconMatch[],
+  offset: number,
+  slots: readonly number[],
+): IconDebugCase[] {
+  return Array.from(
+    {
+      length: 6,
+    },
+    (_, index) => {
+      if (!slots.includes(index)) {
+        return {
+          skipped: true,
+        };
+      }
+
+      const unit = side.find((item) => item.sourceIndex === index);
+
+      return teamCase(
+        side,
+        unit,
+        unit && matches[offset + matched.indexOf(unit)],
+      );
+    },
+  );
+}
+
 export class PvpIconDebugRunner {
   private matcher = new PvpIconMatcher();
   private segmentationWorker?: Worker;
   private students = new Map<string, IconDebugStudent>();
+
   private assets?: {
     template: HTMLImageElement;
     background: HTMLImageElement;
@@ -114,29 +190,11 @@ export class PvpIconDebugRunner {
       ]),
     );
 
-    const filler = (
-      combatClass: IconDebugStudent["combatClass"],
-      preferred: string,
-    ) => {
-      const student =
-        students.find(
-          (item) => item.id === preferred && item.combatClass === combatClass,
-        ) ?? students.find((item) => item.combatClass === combatClass);
-
-      if (!student) {
-        throw new Error(
-          `No ${combatClass} student available to fill the template.`,
-        );
-      }
-
-      return loadImage(buildStudentIconUrlFromId(student.id), signal);
-    };
-
     const [report, background, main, support] = await Promise.all([
       loadImage(template.src, signal),
       loadImage(charBg.src, signal),
-      filler("Main", "yuuka"),
-      filler("Support", "hibiki"),
+      loadFiller(students, "Main", "yuuka", signal),
+      loadFiller(students, "Support", "hibiki", signal),
       this.matcher.warmup(),
     ]);
 
@@ -172,6 +230,7 @@ export class PvpIconDebugRunner {
     }
 
     const student = this.students.get(studentId);
+
     if (!student) {
       throw new Error(`Unknown student: ${studentId}`);
     }
@@ -185,12 +244,16 @@ export class PvpIconDebugRunner {
 
     const ctx = context(canvas);
 
+    // The first two cutouts are the representatives, then each team's six
+    // slots. The student fills its own class's slots; the fillers the rest.
     for (const [index, box] of this.assets.cutouts.entries()) {
       const slot = (index - 2) % 6;
+
       const portrait =
         index < 2 || slots.includes(slot)
           ? icon
           : this.assets.fillers[slot < 4 ? "Main" : "Support"];
+
       cover(ctx, this.assets.background, box);
       cover(ctx, portrait, box);
     }
@@ -239,52 +302,14 @@ export class PvpIconDebugRunner {
 
     signal.throwIfAborted();
 
-    const prepared = await new Promise<PvpPreparedReport>((resolve, reject) => {
-      const worker = new Worker(
-        new URL("../../workers/pvp-ocr-image.ts", import.meta.url),
-      );
-
-      this.segmentationWorker = worker;
-
-      const cleanup = () => {
-        signal.removeEventListener("abort", cancel);
-        worker.terminate();
-        this.segmentationWorker = undefined;
-      };
-
-      const cancel = () => {
-        cleanup();
-        reject(new DOMException("Canceled", "AbortError"));
-      };
-
-      worker.onmessage = (
-        event: MessageEvent<PvpWorkerResponse<PvpPreparedReport>>,
-      ) => {
-        cleanup();
-
-        if (event.data.result) {
-          resolve(event.data.result);
-        } else {
-          reject(new Error(event.data.error));
-        }
-      };
-
-      worker.onerror = (event) => {
-        cleanup();
-        reject(new Error(event.message));
-      };
-
-      signal.addEventListener("abort", cancel, {
-        once: true,
-      });
-      worker.postMessage(rois);
-    });
+    const prepared = await this.segment(rois, signal);
 
     signal.throwIfAborted();
 
     const anonymous = recognizePvpAnonymousOpponent(prepared.enemyStudentRep);
 
     const student = this.students.get(studentId);
+
     if (!student) {
       throw new Error(`Unknown student: ${studentId}`);
     }
@@ -318,39 +343,6 @@ export class PvpIconDebugRunner {
 
     signal.throwIfAborted();
 
-    const team = (
-      side: typeof prepared.myUnits,
-      matched: typeof prepared.myUnits,
-      offset: number,
-    ): IconDebugCase[] =>
-      Array.from(
-        {
-          length: 6,
-        },
-        (_, index) => {
-          if (!slots.includes(index)) {
-            return {
-              skipped: true,
-            };
-          }
-
-          const unit = side.find((item) => item.sourceIndex === index);
-
-          return unit
-            ? {
-                crop: unit.icon,
-                match: matches[offset + matched.indexOf(unit)],
-                error:
-                  side.length !== 6
-                    ? `Segmentation found ${side.length} slots; expected 6.`
-                    : undefined,
-              }
-            : {
-                error: "Missing slot",
-              };
-        },
-      );
-
     return {
       studentId,
       representative: {
@@ -358,8 +350,14 @@ export class PvpIconDebugRunner {
         match: anonymous ? undefined : matches[units.length],
         error: anonymous ? "Anonymous representative" : undefined,
       },
-      myTeam: team(prepared.myUnits, myUnits, 0),
-      opponentTeam: team(prepared.enemyUnits, enemyUnits, myUnits.length),
+      myTeam: teamCases(prepared.myUnits, myUnits, matches, 0, slots),
+      opponentTeam: teamCases(
+        prepared.enemyUnits,
+        enemyUnits,
+        matches,
+        myUnits.length,
+        slots,
+      ),
       error:
         !prepared.valid ||
         prepared.myUnits.length !== 6 ||
@@ -367,6 +365,50 @@ export class PvpIconDebugRunner {
           ? `Segmentation: ${prepared.myUnits.length} own / ${prepared.enemyUnits.length} opponent slots; expected 6 each.`
           : undefined,
     };
+  }
+
+  private segment(rois: PVPScreenshotROIs, signal: AbortSignal) {
+    return new Promise<PvpPreparedReport>((resolve, reject) => {
+      const worker = new Worker(
+        new URL("../../workers/pvp-ocr-image.ts", import.meta.url),
+      );
+
+      this.segmentationWorker = worker;
+
+      const cleanup = () => {
+        signal.removeEventListener("abort", cancel);
+        worker.terminate();
+        this.segmentationWorker = undefined;
+      };
+
+      function cancel() {
+        cleanup();
+        reject(new DOMException("Canceled", "AbortError"));
+      }
+
+      worker.onmessage = (
+        event: MessageEvent<PvpWorkerResponse<PvpPreparedReport>>,
+      ) => {
+        cleanup();
+
+        if (event.data.result) {
+          resolve(event.data.result);
+        } else {
+          reject(new Error(event.data.error));
+        }
+      };
+
+      worker.onerror = (event) => {
+        cleanup();
+        reject(new Error(event.message));
+      };
+
+      signal.addEventListener("abort", cancel, {
+        once: true,
+      });
+
+      worker.postMessage(rois);
+    });
   }
 
   dispose() {

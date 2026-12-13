@@ -46,6 +46,7 @@ function Airi({ className }: { className: string }) {
 
 export function AnalyticsConsentBanner() {
   const t = useTranslations();
+
   const { available, consent, setConsent } = useAnalyticsConsent();
 
   if (!available || consent !== "pending") {
@@ -82,6 +83,7 @@ export function AnalyticsConsentBanner() {
 
 export function AnalyticsSettings() {
   const t = useTranslations();
+
   const { available, consent, setConsent } = useAnalyticsConsent();
 
   return (
@@ -118,6 +120,7 @@ export function AnalyticsSettingsDialog({
   return (
     <Dialog>
       <DialogTrigger asChild>{children}</DialogTrigger>
+
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("common.analytics.title")}</DialogTitle>

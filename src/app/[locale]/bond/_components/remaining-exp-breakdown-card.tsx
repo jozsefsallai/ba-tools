@@ -21,6 +21,51 @@ import {
 } from "@/lib/bond/progress";
 import { cn } from "@/lib/utils";
 
+const ALL_BREAKDOWN_KEYS = Object.keys(EXP_VALUES) as ExpSource[];
+
+const BREAKDOWN_ITEMS = [
+  {
+    source: "headpats",
+    image: headpatImage,
+    labelKey: "tools.bond.remaining.headpats",
+  },
+  {
+    source: "likedSSRGifts",
+    image: giftLikedImage,
+    labelKey: "tools.bond.remaining.likedSSR",
+  },
+  {
+    source: "lovedSSRGifts",
+    image: giftLovedImage,
+    labelKey: "tools.bond.remaining.lovedSSR",
+  },
+  {
+    source: "adoredSSRGifts",
+    image: giftAdoredImage,
+    labelKey: "tools.bond.remaining.adoredSSR",
+  },
+  {
+    source: "normalSRGifts",
+    image: giftNormalImage,
+    labelKey: "tools.bond.remaining.normalSR",
+  },
+  {
+    source: "likedSRGifts",
+    image: giftLikedImage,
+    labelKey: "tools.bond.remaining.likedSR",
+  },
+  {
+    source: "lovedSRGifts",
+    image: giftLovedImage,
+    labelKey: "tools.bond.remaining.lovedSR",
+  },
+  {
+    source: "adoredSRGifts",
+    image: giftAdoredImage,
+    labelKey: "tools.bond.remaining.adoredSR",
+  },
+] as const satisfies readonly BreakdownItemConfig[];
+
 export type RemainingExpBreakdownCardProps = {
   currentBond: string;
   targetBond: string | null;
@@ -28,24 +73,30 @@ export type RemainingExpBreakdownCardProps = {
   breakdown: RemainingExpBreakdown;
 };
 
-const ALL_BREAKDOWN_KEYS = Object.keys(EXP_VALUES) as ExpSource[];
-
 type WastedEXPResult = {
   hasWastedEXP: boolean;
   wastedEXPMap: RemainingExpBreakdown;
 };
 
-function BreakdownItem({
-  image,
-  label,
-  count,
-  wasted,
-}: {
+type BreakdownItemConfig = {
+  source: ExpSource;
+  image: StaticImageData;
+  labelKey: string;
+};
+
+type BreakdownGridProps = {
+  counts: RemainingExpBreakdown;
+  wasted?: RemainingExpBreakdown;
+};
+
+type BreakdownItemProps = {
   image: string | StaticImageData;
   label: string;
   count: number;
   wasted: number;
-}) {
+};
+
+function BreakdownItem({ image, label, count, wasted }: BreakdownItemProps) {
   const t = useTranslations();
 
   return (
@@ -55,8 +106,11 @@ function BreakdownItem({
       })}
     >
       <Image src={image} className="size-9" alt={label} />
+
       <span className="text-xs font-semibold">{label}</span>
+
       <span className="text-lg font-bold">{count || "N/A"}</span>
+
       {wasted > 0 && (
         <span className="text-xs text-muted-foreground">
           {t("tools.bond.remaining.wasted", {
@@ -64,6 +118,24 @@ function BreakdownItem({
           })}
         </span>
       )}
+    </div>
+  );
+}
+
+function BreakdownGrid({ counts, wasted }: BreakdownGridProps) {
+  const t = useTranslations();
+
+  return (
+    <div className="grid grid-cols-2 md:grid-cols-4 grid-rows-4 md:grid-rows-2 gap-4">
+      {BREAKDOWN_ITEMS.map(({ source, image, labelKey }) => (
+        <BreakdownItem
+          key={source}
+          image={image}
+          label={t(labelKey)}
+          count={counts[source]}
+          wasted={wasted?.[source] ?? 0}
+        />
+      ))}
     </div>
   );
 }
@@ -84,16 +156,14 @@ export function RemainingExpBreakdownCard({
       wastedEXPMap: emptyBreakdown(),
     };
 
-    ALL_BREAKDOWN_KEYS.forEach((key) => {
-      const count = breakdown[key];
-      const expPerUnit = EXP_VALUES[key];
-      const totalExp = count * expPerUnit;
+    for (const key of ALL_BREAKDOWN_KEYS) {
+      const totalExp = breakdown[key] * EXP_VALUES[key];
 
       if (totalExp >= expNeeded) {
         result.hasWastedEXP = true;
         result.wastedEXPMap[key] = totalExp - expNeeded;
       }
-    });
+    }
 
     return result;
   }, [
@@ -137,63 +207,7 @@ export function RemainingExpBreakdownCard({
           })}
         </div>
 
-        <div className="grid grid-cols-2 md:grid-cols-4 grid-rows-4 md:grid-rows-2 gap-4">
-          <BreakdownItem
-            image={headpatImage}
-            label={t("tools.bond.remaining.headpats")}
-            count={breakdown.headpats}
-            wasted={wastedEXP.wastedEXPMap.headpats}
-          />
-
-          <BreakdownItem
-            image={giftLikedImage}
-            label={t("tools.bond.remaining.likedSSR")}
-            count={breakdown.likedSSRGifts}
-            wasted={wastedEXP.wastedEXPMap.likedSSRGifts}
-          />
-
-          <BreakdownItem
-            image={giftLovedImage}
-            label={t("tools.bond.remaining.lovedSSR")}
-            count={breakdown.lovedSSRGifts}
-            wasted={wastedEXP.wastedEXPMap.lovedSSRGifts}
-          />
-
-          <BreakdownItem
-            image={giftAdoredImage}
-            label={t("tools.bond.remaining.adoredSSR")}
-            count={breakdown.adoredSSRGifts}
-            wasted={wastedEXP.wastedEXPMap.adoredSSRGifts}
-          />
-
-          <BreakdownItem
-            image={giftNormalImage}
-            label={t("tools.bond.remaining.normalSR")}
-            count={breakdown.normalSRGifts}
-            wasted={wastedEXP.wastedEXPMap.normalSRGifts}
-          />
-
-          <BreakdownItem
-            image={giftLikedImage}
-            label={t("tools.bond.remaining.likedSR")}
-            count={breakdown.likedSRGifts}
-            wasted={wastedEXP.wastedEXPMap.likedSRGifts}
-          />
-
-          <BreakdownItem
-            image={giftLovedImage}
-            label={t("tools.bond.remaining.lovedSR")}
-            count={breakdown.lovedSRGifts}
-            wasted={wastedEXP.wastedEXPMap.lovedSRGifts}
-          />
-
-          <BreakdownItem
-            image={giftAdoredImage}
-            label={t("tools.bond.remaining.adoredSR")}
-            count={breakdown.adoredSRGifts}
-            wasted={wastedEXP.wastedEXPMap.adoredSRGifts}
-          />
-        </div>
+        <BreakdownGrid counts={breakdown} wasted={wastedEXP.wastedEXPMap} />
 
         {wastedEXP.hasWastedEXP && <Separator />}
 
@@ -215,63 +229,7 @@ export function RemainingExpBreakdownCard({
               </Label>
             </div>
 
-            <div className="grid grid-cols-2 md:grid-cols-4 grid-rows-4 md:grid-rows-2 gap-4">
-              <BreakdownItem
-                image={headpatImage}
-                label={t("tools.bond.remaining.headpats")}
-                count={optimalBreakdown.headpats}
-                wasted={0}
-              />
-
-              <BreakdownItem
-                image={giftLikedImage}
-                label={t("tools.bond.remaining.likedSSR")}
-                count={optimalBreakdown.likedSSRGifts}
-                wasted={0}
-              />
-
-              <BreakdownItem
-                image={giftLovedImage}
-                label={t("tools.bond.remaining.lovedSSR")}
-                count={optimalBreakdown.lovedSSRGifts}
-                wasted={0}
-              />
-
-              <BreakdownItem
-                image={giftAdoredImage}
-                label={t("tools.bond.remaining.adoredSSR")}
-                count={optimalBreakdown.adoredSSRGifts}
-                wasted={0}
-              />
-
-              <BreakdownItem
-                image={giftNormalImage}
-                label={t("tools.bond.remaining.normalSR")}
-                count={optimalBreakdown.normalSRGifts}
-                wasted={0}
-              />
-
-              <BreakdownItem
-                image={giftLikedImage}
-                label={t("tools.bond.remaining.likedSR")}
-                count={optimalBreakdown.likedSRGifts}
-                wasted={0}
-              />
-
-              <BreakdownItem
-                image={giftLovedImage}
-                label={t("tools.bond.remaining.lovedSR")}
-                count={optimalBreakdown.lovedSRGifts}
-                wasted={0}
-              />
-
-              <BreakdownItem
-                image={giftAdoredImage}
-                label={t("tools.bond.remaining.adoredSR")}
-                count={optimalBreakdown.adoredSRGifts}
-                wasted={0}
-              />
-            </div>
+            <BreakdownGrid counts={optimalBreakdown} />
 
             {paddedExp > expNeeded && (
               <div className="text-xs text-muted-foreground">

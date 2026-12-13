@@ -5,7 +5,7 @@ import {
 import { type Infer, v } from "convex/values";
 import { PVP_COUNTER_RANGES, PVP_SEASONS } from "@/lib/types";
 import { internal } from "~convex/api";
-import type { Doc } from "~convex/dataModel";
+import type { Doc, Id } from "~convex/dataModel";
 import {
   internalAction,
   internalMutation,
@@ -16,27 +16,79 @@ import {
 import { invalid } from "./lib/errors";
 import { rankingIdentity, wilsonInterval } from "./lib/pvpRankings";
 import { getPvpVideoUrl } from "./lib/pvpVideo";
-import { canonicalPvpTeam, getPvpTeamKey, getTeamKey } from "./lib/teamKey";
+import {
+  canonicalPvpTeam,
+  getPvpTeamKey,
+  getTeamKey,
+  type TeamMember,
+} from "./lib/teamKey";
+import { pvpMatchType, pvpSeasonNumber, pvpStatsTeam } from "./schema";
 
-type Team = Array<{
-  studentId?: string;
-}>;
+export const PVP_STATS_REFRESH_INTERVAL_HOURS = 12;
 
-const searchSlotValidator = v.object({
-  studentId: v.optional(v.string()),
-  range: v.optional(v.number()),
-  tank: v.optional(v.boolean()),
-});
+const PVP_STATS_REFRESH_INTERVAL_MS =
+  PVP_STATS_REFRESH_INTERVAL_HOURS * 60 * 60 * 1000;
 
-const searchModeValidator = v.union(v.literal("primary"), v.literal("similar"));
+// A run whose heartbeat is older than this is treated as dead and replaced.
+const STALE_REFRESH_MS = 20 * 60_000;
+
+const BATCH_SIZE = 100;
+const MAX_SEARCH_ROWS_READ = 500;
+const RANKING_BATCH_SIZE = 50;
+
+const DEFENSE_TRAIT_FIELDS = [
+  {
+    studentId: "d1StudentId",
+    range: "d1Range",
+    tank: "d1Tank",
+  },
+  {
+    studentId: "d2StudentId",
+    range: "d2Range",
+    tank: "d2Tank",
+  },
+  {
+    studentId: "d3StudentId",
+    range: "d3Range",
+    tank: "d3Tank",
+  },
+  {
+    studentId: "d4StudentId",
+    range: "d4Range",
+    tank: "d4Tank",
+  },
+] as const;
+
+const ATTACK_STUDENT_FIELDS = [
+  "a1StudentId",
+  "a2StudentId",
+  "a3StudentId",
+  "a4StudentId",
+  "attackS1StudentId",
+  "attackS2StudentId",
+] as const;
+
+const FORMATION_STUDENT_FIELDS = [
+  "s1StudentId",
+  "s2StudentId",
+  "s3StudentId",
+  "s4StudentId",
+  "s5StudentId",
+  "s6StudentId",
+] as const;
+
+const RANKING_INDEX_BY_SORT = {
+  confidence: "by_confidence",
+  battles: "by_total",
+  winRateDesc: "by_rate",
+  winRateAsc: "by_rate",
+} as const;
+
+type Team = TeamMember[];
+
+type PvpSeasonNumber = Infer<typeof pvpSeasonNumber>;
 
 type SearchSlot = Infer<typeof searchSlotValidator>;
-
-const studentMetadataValidator = v.object({
-  studentId: v.string(),
-  range: v.number(),
-  isTank: v.boolean(),
-});
 
 type StudentMetadata = Infer<typeof studentMetadataValidator>;
 
@@ -46,9 +98,41 @@ type StudentApiRecord = {
   combatRole: string;
 };
 
-const seasonNumberValidator = v.union(
-  ...PVP_SEASONS.map((season) => v.literal(season)),
-);
+type SearchAnchor = NonNullable<ReturnType<typeof getSearchAnchor>>;
+
+type RankedAggregatesOptions = {
+  seasonNumber: PvpSeasonNumber;
+  defenseTeamKey?: string;
+  defenseSpecialKey: string;
+  similarityTraits?: {
+    range: number;
+    tank: boolean;
+  }[];
+  anchor: SearchAnchor | null;
+};
+
+type FormationTotals = {
+  seasonNumber: PvpSeasonNumber;
+  role: Infer<typeof pvpMatchType>;
+  formationKey: string;
+  team: Team;
+  wins: number;
+  total: number;
+};
+
+const searchSlotValidator = v.object({
+  studentId: v.optional(v.string()),
+  range: v.optional(v.number()),
+  tank: v.optional(v.boolean()),
+});
+
+const searchModeValidator = v.union(v.literal("primary"), v.literal("similar"));
+
+const studentMetadataValidator = v.object({
+  studentId: v.string(),
+  range: v.number(),
+  isTank: v.boolean(),
+});
 
 function hasStrikerStudent(team: Team) {
   return team.slice(0, 4).some((item) => Boolean(item.studentId));
@@ -140,6 +224,7 @@ function isStudentApiRecord(value: unknown): value is StudentApiRecord {
   }
 
   const record = value as Record<string, unknown>;
+
   return (
     typeof record.id === "string" &&
     typeof record.range === "number" &&
@@ -259,29 +344,6 @@ function getStoredTeam(item: any, side: "attack" | "defense"): Team {
   }));
 }
 
-const defenseTraitFields = [
-  {
-    studentId: "d1StudentId",
-    range: "d1Range",
-    tank: "d1Tank",
-  },
-  {
-    studentId: "d2StudentId",
-    range: "d2Range",
-    tank: "d2Tank",
-  },
-  {
-    studentId: "d3StudentId",
-    range: "d3Range",
-    tank: "d3Tank",
-  },
-  {
-    studentId: "d4StudentId",
-    range: "d4Range",
-    tank: "d4Tank",
-  },
-] as const;
-
 function validSearchTeam(team: SearchSlot[]) {
   const strikerSlots = team.slice(0, 4);
   const specialSlots = team.slice(4);
@@ -296,11 +358,13 @@ function validSearchTeam(team: SearchSlot[]) {
   }
 
   const hasInvalidTank = strikerSlots.some(hasInvalidTankCriterion);
+
   if (hasInvalidTank) {
     return false;
   }
 
   const hasUnsupportedRange = strikerSlots.some(hasUnsupportedRangeCriterion);
+
   if (hasUnsupportedRange) {
     return false;
   }
@@ -315,10 +379,12 @@ function getSearchTeamFilter(q: any, team: SearchSlot[], similar = false) {
     ...canonical.map((slot, index) => {
       if (index >= 4) {
         const field = index === 4 ? "defenseS1StudentId" : "defenseS2StudentId";
+
         return q.eq(q.field(field), slot.studentId);
       }
 
-      const fields = defenseTraitFields[index];
+      const fields = DEFENSE_TRAIT_FIELDS[index];
+
       if (similar && slot.studentId) {
         return q.and(
           q.eq(q.field(fields.range), slot.range),
@@ -329,9 +395,11 @@ function getSearchTeamFilter(q: any, team: SearchSlot[], similar = false) {
       if (slot.studentId) {
         return q.eq(q.field(fields.studentId), slot.studentId);
       }
+
       if (slot.range !== undefined) {
         return q.eq(q.field(fields.range), slot.range);
       }
+
       if (slot.tank === true) {
         return q.eq(q.field(fields.tank), true);
       }
@@ -344,6 +412,7 @@ function getSearchTeamFilter(q: any, team: SearchSlot[], similar = false) {
 function getSearchAnchor(team: SearchSlot[]) {
   for (let index = 0; index < 4; index += 1) {
     const slot = team[index];
+
     if (slot.studentId) {
       return {
         index,
@@ -355,6 +424,7 @@ function getSearchAnchor(team: SearchSlot[]) {
 
   for (let index = 0; index < 4; index += 1) {
     const slot = team[index];
+
     if (!slot.studentId && slot.range !== undefined) {
       return {
         index,
@@ -366,6 +436,7 @@ function getSearchAnchor(team: SearchSlot[]) {
 
   for (let index = 0; index < 4; index += 1) {
     const slot = team[index];
+
     if (!slot.studentId && slot.tank === true) {
       return {
         index,
@@ -378,12 +449,86 @@ function getSearchAnchor(team: SearchSlot[]) {
   return null;
 }
 
-function getTeamValidationError(team: Team, label = "Team") {
-  if (team.length !== 6 || !hasStrikerStudent(team)) {
-    if (team.length !== 6) {
-      return `${label} must contain exactly six positions.`;
-    }
+function anchorField({ index, kind }: SearchAnchor) {
+  const position = index + 1;
 
+  if (kind === "student_id") {
+    return `d${position}StudentId`;
+  }
+
+  return `d${position}${kind === "range" ? "Range" : "Tank"}`;
+}
+
+// The aggregates of a defense search, best first, through the narrowest index
+// the search can use.
+function rankedAggregates(
+  ctx: QueryCtx,
+  {
+    seasonNumber,
+    defenseTeamKey,
+    defenseSpecialKey,
+    similarityTraits,
+    anchor,
+  }: RankedAggregatesOptions,
+): any {
+  const aggregates = ctx.db.query("pvpStatsAggregate");
+
+  if (defenseTeamKey) {
+    return aggregates
+      .withIndex("by_ranking", (q) =>
+        q.eq("seasonNumber", seasonNumber).eq("defenseTeamKey", defenseTeamKey),
+      )
+      .order("desc");
+  }
+
+  if (similarityTraits) {
+    return aggregates
+      .withIndex("by_similarity_ranking", (q) =>
+        q
+          .eq("seasonNumber", seasonNumber)
+          .eq("defenseSpecialTeamKey", defenseSpecialKey)
+          .eq("d1Range", similarityTraits[0].range)
+          .eq("d1Tank", similarityTraits[0].tank)
+          .eq("d2Range", similarityTraits[1].range)
+          .eq("d2Tank", similarityTraits[1].tank)
+          .eq("d3Range", similarityTraits[2].range)
+          .eq("d3Tank", similarityTraits[2].tank)
+          .eq("d4Range", similarityTraits[3].range)
+          .eq("d4Tank", similarityTraits[3].tank),
+      )
+      .order("desc");
+  }
+
+  if (anchor) {
+    const indexName = `by_d${anchor.index + 1}_${anchor.kind}_ranking`;
+    const fieldName = anchorField(anchor);
+
+    // The index is picked at runtime, which the typed query builder can't follow.
+    return (aggregates as any)
+      .withIndex(indexName, (q: any) =>
+        q
+          .eq("seasonNumber", seasonNumber)
+          .eq("defenseSpecialTeamKey", defenseSpecialKey)
+          .eq(fieldName, anchor.value),
+      )
+      .order("desc");
+  }
+
+  return aggregates
+    .withIndex("by_special_ranking", (q) =>
+      q
+        .eq("seasonNumber", seasonNumber)
+        .eq("defenseSpecialTeamKey", defenseSpecialKey),
+    )
+    .order("desc");
+}
+
+function getTeamValidationError(team: Team, label = "Team") {
+  if (team.length !== 6) {
+    return `${label} must contain exactly six positions.`;
+  }
+
+  if (!hasStrikerStudent(team)) {
     return `${label} must contain at least one striker.`;
   }
 
@@ -400,6 +545,7 @@ function isValidTeam(team: Team) {
 
 export function validatePvpTeam(team: Team, label = "Team") {
   const error = getTeamValidationError(team, label);
+
   if (error) {
     throw invalid(error);
   }
@@ -430,13 +576,14 @@ export function normalizeMatchForStats(
   const defenseTeam = canonicalPvpTeam(
     match.matchType === "attack" ? match.opponentTeam : match.ownTeam,
   );
+
   const attackWon =
     match.matchType === "attack"
       ? match.result === "win"
       : match.result === "loss";
 
   return {
-    seasonNumber: seasonNumber as (typeof PVP_SEASONS)[number],
+    seasonNumber: seasonNumber as PvpSeasonNumber,
     attackTeam: toStudentIdTeam(attackTeam),
     defenseTeam: toStudentIdTeam(defenseTeam),
     attackTeamKey: getTeamKey(attackTeam),
@@ -445,25 +592,14 @@ export function normalizeMatchForStats(
   };
 }
 
-async function upsertPending(ctx: any, match: any, season: any) {
-  const normalized = normalizeMatchForStats(match, season?.seasonNumber);
+async function upsertPending(
+  ctx: MutationCtx,
+  value: Omit<Doc<"pvpStatsPending">, "_id" | "_creationTime">,
+) {
   const existing = await ctx.db
     .query("pvpStatsPending")
-    .withIndex("by_matchId", (q: any) => q.eq("matchId", match._id))
+    .withIndex("by_matchId", (q) => q.eq("matchId", value.matchId))
     .unique();
-
-  const value = normalized
-    ? {
-        matchId: match._id,
-        queuedAt: Date.now(),
-        remove: false,
-        ...normalized,
-      }
-    : {
-        matchId: match._id,
-        queuedAt: Date.now(),
-        remove: true,
-      };
 
   if (existing) {
     await ctx.db.patch(existing._id, value);
@@ -472,41 +608,48 @@ async function upsertPending(ctx: any, match: any, season: any) {
   }
 }
 
-export async function queueMatchStats(ctx: any, match: any) {
+export async function queueMatchStats(
+  ctx: MutationCtx,
+  match: Doc<"pvpMatchRecord">,
+) {
   const season = await ctx.db.get(match.seasonId);
+
   await queueMatchStatsForSeason(ctx, match, season);
 }
 
 export async function queueMatchStatsForSeason(
-  ctx: any,
-  match: any,
-  season: any,
+  ctx: MutationCtx,
+  match: Doc<"pvpMatchRecord">,
+  season: Doc<"pvpSeason"> | null,
 ) {
-  await upsertPending(ctx, match, season);
+  const normalized = normalizeMatchForStats(match, season?.seasonNumber);
+
+  await upsertPending(ctx, {
+    matchId: match._id,
+    queuedAt: Date.now(),
+    remove: normalized === null,
+    ...normalized,
+  });
 }
 
-export async function queueMatchRemoval(ctx: any, matchId: any) {
-  const existing = await ctx.db
-    .query("pvpStatsPending")
-    .withIndex("by_matchId", (q: any) => q.eq("matchId", matchId))
-    .unique();
-  const value = {
+export async function queueMatchRemoval(
+  ctx: MutationCtx,
+  matchId: Id<"pvpMatchRecord">,
+) {
+  await upsertPending(ctx, {
     matchId,
     queuedAt: Date.now(),
     remove: true,
-  };
-
-  if (existing) {
-    await ctx.db.patch(existing._id, value);
-  } else {
-    await ctx.db.insert("pvpStatsPending", value);
-  }
+  });
 }
 
-export async function queueSeasonRebuild(ctx: any, seasonId: any) {
+export async function queueSeasonRebuild(
+  ctx: MutationCtx,
+  seasonId: Id<"pvpSeason">,
+) {
   const existing = await ctx.db
     .query("pvpStatsRebuild")
-    .withIndex("by_seasonId", (q: any) => q.eq("seasonId", seasonId))
+    .withIndex("by_seasonId", (q) => q.eq("seasonId", seasonId))
     .unique();
 
   if (existing) {
@@ -520,10 +663,13 @@ export async function queueSeasonRebuild(ctx: any, seasonId: any) {
   }
 }
 
-async function removeContribution(ctx: any, contribution: any) {
+async function removeContribution(
+  ctx: MutationCtx,
+  contribution: Doc<"pvpStatsContribution">,
+) {
   const aggregate = await ctx.db
     .query("pvpStatsAggregate")
-    .withIndex("by_matchup", (q: any) =>
+    .withIndex("by_matchup", (q) =>
       q
         .eq("seasonNumber", contribution.seasonNumber)
         .eq("defenseTeamKey", contribution.defenseTeamKey)
@@ -555,16 +701,14 @@ async function removeContribution(ctx: any, contribution: any) {
 }
 
 async function adjustSummary(
-  ctx: any,
-  seasonNumber: (typeof PVP_SEASONS)[number],
+  ctx: MutationCtx,
+  seasonNumber: PvpSeasonNumber,
   totalMatchesDelta: number,
   clearsDelta: number,
 ) {
   const existing = await ctx.db
     .query("pvpStatsSummary")
-    .withIndex("by_seasonNumber", (q: any) =>
-      q.eq("seasonNumber", seasonNumber),
-    )
+    .withIndex("by_seasonNumber", (q) => q.eq("seasonNumber", seasonNumber))
     .unique();
 
   if (!existing && totalMatchesDelta < 0) {
@@ -572,28 +716,12 @@ async function adjustSummary(
   }
 
   if (!existing) {
-    const aggregates = await ctx.db
-      .query("pvpStatsAggregate")
-      .withIndex("by_seasonNumber", (q: any) =>
-        q.eq("seasonNumber", seasonNumber),
-      )
-      .collect();
-    const totalMatches = aggregates.reduce(
-      (total: number, aggregate: any) => total + aggregate.total,
-      0,
-    );
-    const clears = aggregates.reduce(
-      (total: number, aggregate: any) => total + aggregate.wins,
-      0,
-    );
+    const summary = await getAggregateSummary(ctx, seasonNumber);
 
-    if (totalMatches > 0) {
-      await ctx.db.insert("pvpStatsSummary", {
-        seasonNumber,
-        totalMatches,
-        clears,
-      });
+    if (summary.totalMatches > 0) {
+      await ctx.db.insert("pvpStatsSummary", summary);
     }
+
     return;
   }
 
@@ -601,9 +729,8 @@ async function adjustSummary(
   const clears = existing.clears + clearsDelta;
 
   if (totalMatches <= 0) {
-    if (existing) {
-      await ctx.db.delete(existing._id);
-    }
+    await ctx.db.delete(existing._id);
+
     return;
   }
 
@@ -613,41 +740,40 @@ async function adjustSummary(
   });
 }
 
-async function getAggregateSummary(ctx: any, seasonNumber: any) {
+async function getAggregateSummary(
+  ctx: QueryCtx,
+  seasonNumber: PvpSeasonNumber,
+) {
   const aggregates = await ctx.db
     .query("pvpStatsAggregate")
-    .withIndex("by_seasonNumber", (q: any) =>
-      q.eq("seasonNumber", seasonNumber),
-    )
+    .withIndex("by_seasonNumber", (q) => q.eq("seasonNumber", seasonNumber))
     .collect();
 
   return {
     seasonNumber,
     totalMatches: aggregates.reduce(
-      (total: number, aggregate: any) => total + aggregate.total,
+      (total, aggregate) => total + aggregate.total,
       0,
     ),
-    clears: aggregates.reduce(
-      (total: number, aggregate: any) => total + aggregate.wins,
-      0,
-    ),
+    clears: aggregates.reduce((total, aggregate) => total + aggregate.wins, 0),
   };
 }
 
 async function addContribution(
-  ctx: any,
+  ctx: MutationCtx,
   value: any,
   metadata: Map<string, StudentMetadata>,
 ) {
   const aggregate = await ctx.db
     .query("pvpStatsAggregate")
-    .withIndex("by_matchup", (q: any) =>
+    .withIndex("by_matchup", (q) =>
       q
         .eq("seasonNumber", value.seasonNumber)
         .eq("defenseTeamKey", value.defenseTeamKey)
         .eq("attackTeamKey", value.attackTeamKey),
     )
     .unique();
+
   const total = (aggregate?.total ?? 0) + 1;
   const wins = (aggregate?.wins ?? 0) + (value.attackWon ? 1 : 0);
 
@@ -679,14 +805,15 @@ async function addContribution(
   await adjustSummary(ctx, value.seasonNumber, 1, value.attackWon ? 1 : 0);
 }
 
+// The normalized fields are set on every pending entry that isn't a removal.
 async function processPending(
-  ctx: any,
+  ctx: MutationCtx,
   pending: any,
   metadata: Map<string, StudentMetadata>,
 ) {
   const contribution = await ctx.db
     .query("pvpStatsContribution")
-    .withIndex("by_matchId", (q: any) => q.eq("matchId", pending.matchId))
+    .withIndex("by_matchId", (q) => q.eq("matchId", pending.matchId))
     .unique();
 
   if (contribution) {
@@ -708,7 +835,7 @@ async function processPending(
 
     await addContribution(ctx, value, metadata);
 
-    const match = await ctx.db.get(pending.matchId);
+    const match = await ctx.db.get(pending.matchId as Id<"pvpMatchRecord">);
 
     await ctx.db.insert("pvpStatsContribution", {
       matchId: pending.matchId,
@@ -723,40 +850,42 @@ async function processPending(
   await ctx.db.delete(pending._id);
 }
 
-async function processRebuild(ctx: any, rebuild: any) {
+async function processRebuild(
+  ctx: MutationCtx,
+  rebuild: Doc<"pvpStatsRebuild">,
+) {
   const season = await ctx.db.get(rebuild.seasonId);
+
   if (!season?.seasonNumber) {
     await ctx.db.delete(rebuild._id);
+
     return false;
   }
 
   const page = await ctx.db
     .query("pvpMatchRecord")
-    .withIndex("by_seasonId", (q: any) => q.eq("seasonId", rebuild.seasonId))
+    .withIndex("by_seasonId", (q) => q.eq("seasonId", rebuild.seasonId))
     .paginate({
-      numItems: 100,
+      numItems: BATCH_SIZE,
       cursor: rebuild.cursor ?? null,
     });
 
   for (const match of page.page) {
-    await upsertPending(ctx, match, season);
+    await queueMatchStatsForSeason(ctx, match, season);
   }
 
   if (page.isDone) {
     await ctx.db.delete(rebuild._id);
+
     return false;
   }
 
   await ctx.db.patch(rebuild._id, {
     cursor: page.continueCursor,
   });
+
   return true;
 }
-
-export const PVP_STATS_REFRESH_INTERVAL_HOURS = 12;
-
-const PVP_STATS_REFRESH_INTERVAL_MS =
-  PVP_STATS_REFRESH_INTERVAL_HOURS * 60 * 60 * 1000;
 
 async function getRefreshDoc(
   ctx: QueryCtx,
@@ -781,6 +910,7 @@ async function patchStatus(
   value: Partial<Omit<Doc<"pvpStatsStatus">, "_id" | "_creationTime" | "key">>,
 ) {
   const status = await getStatusDoc(ctx);
+
   const next = {
     ...value,
     refreshRunId: undefined,
@@ -812,11 +942,13 @@ async function fetchStudentMetadata(): Promise<StudentMetadata[] | null> {
 
   try {
     const response = await fetch(source);
+
     if (!response.ok) {
       throw new Error(`Student metadata request failed: ${response.status}`);
     }
 
     const value = await response.json();
+
     if (!Array.isArray(value)) {
       throw new Error("Invalid student metadata payload");
     }
@@ -864,12 +996,13 @@ export const start = internalMutation({
     if (
       refresh?.refreshPhase &&
       refresh.refreshRunId &&
-      now - (refresh.refreshHeartbeatAt ?? 0) < 20 * 60_000
+      now - (refresh.refreshHeartbeatAt ?? 0) < STALE_REFRESH_MS
     ) {
       return;
     }
 
     const previousRunAt = Number.parseInt(refresh?.refreshRunId ?? "0", 10);
+
     const refreshRunId = String(Math.max(now, previousRunAt + 1)).padStart(
       16,
       "0",
@@ -904,6 +1037,7 @@ export const prepareRun = internalMutation({
   },
   handler: async (ctx, { refreshRunId, students }) => {
     const refresh = await getRefreshDoc(ctx);
+
     if (
       !refresh ||
       refresh.refreshRunId !== refreshRunId ||
@@ -1018,7 +1152,7 @@ export const processStatsBatch = internalMutation({
 
     if (students.length > 0 && status?.traitsReady !== true) {
       const page = await ctx.db.query("pvpStatsAggregate").paginate({
-        numItems: 100,
+        numItems: BATCH_SIZE,
         cursor: aggregateCursor ?? null,
       });
 
@@ -1051,6 +1185,7 @@ export const processStatsBatch = internalMutation({
 
     const rebuild = await ctx.db.query("pvpStatsRebuild").first();
     let rebuildHasMore = false;
+
     if (rebuild) {
       rebuildHasMore = await processRebuild(ctx, rebuild);
     }
@@ -1059,7 +1194,7 @@ export const processStatsBatch = internalMutation({
       .query("pvpStatsPending")
       .withIndex("by_queuedAt")
       .order("asc")
-      .take(100);
+      .take(BATCH_SIZE);
 
     for (const item of pending) {
       await processPending(ctx, item, metadata);
@@ -1070,12 +1205,14 @@ export const processStatsBatch = internalMutation({
     const anotherRebuild = await ctx.db.query("pvpStatsRebuild").first();
 
     const hasMore =
-      pending.length === 100 || rebuildHasMore || Boolean(anotherRebuild);
+      pending.length === BATCH_SIZE ||
+      rebuildHasMore ||
+      Boolean(anotherRebuild);
 
     if (hasMore) {
       console.info("[pvpStats] batch has more work", {
         processed: pending.length,
-        pendingBacklogAtLeast: pending.length === 100 ? 100 : 0,
+        pendingBacklogAtLeast: pending.length === BATCH_SIZE ? BATCH_SIZE : 0,
         rebuildHasMore,
         anotherRebuild: Boolean(anotherRebuild),
       });
@@ -1164,7 +1301,7 @@ export const processStats = internalAction({
 
 export const search = query({
   args: {
-    seasonNumber: seasonNumberValidator,
+    seasonNumber: pvpSeasonNumber,
     defenseTeam: v.array(searchSlotValidator),
     excludedStudentIds: v.array(v.string()),
     matchMode: v.optional(searchModeValidator),
@@ -1191,6 +1328,7 @@ export const search = query({
     const excluded = [
       ...new Set(excludedStudentIds.filter(Boolean)),
     ];
+
     const similarMetadataComplete = hasCompleteSimilarityMetadata(defenseTeam);
 
     const concreteTeam = defenseTeam.map((slot) =>
@@ -1213,72 +1351,27 @@ export const search = query({
       tank: slot.studentId ? slot.tank === true : false,
     }));
 
-    let aggregateQuery: any;
-
-    if (exact && defenseTeamKey) {
-      aggregateQuery = ctx.db
-        .query("pvpStatsAggregate")
-        .withIndex("by_ranking", (q: any) =>
-          q
-            .eq("seasonNumber", seasonNumber)
-            .eq("defenseTeamKey", defenseTeamKey),
-        )
-        .order("desc");
-    } else if (matchMode === "similar" && similarityIndexable) {
-      aggregateQuery = ctx.db
-        .query("pvpStatsAggregate")
-        .withIndex("by_similarity_ranking", (q: any) =>
-          q
-            .eq("seasonNumber", seasonNumber)
-            .eq("defenseSpecialTeamKey", defenseSpecialKey)
-            .eq("d1Range", similarityTraits[0].range)
-            .eq("d1Tank", similarityTraits[0].tank)
-            .eq("d2Range", similarityTraits[1].range)
-            .eq("d2Tank", similarityTraits[1].tank)
-            .eq("d3Range", similarityTraits[2].range)
-            .eq("d3Tank", similarityTraits[2].tank)
-            .eq("d4Range", similarityTraits[3].range)
-            .eq("d4Tank", similarityTraits[3].tank),
-        )
-        .order("desc");
-    } else {
-      if (anchor) {
-        const indexName = `by_d${anchor.index + 1}_${anchor.kind}_ranking`;
-
-        const fieldName =
-          anchor.kind === "student_id"
-            ? `d${anchor.index + 1}StudentId`
-            : `d${anchor.index + 1}${anchor.kind === "range" ? "Range" : "Tank"}`;
-
-        const aggregateTable: any = ctx.db.query("pvpStatsAggregate");
-
-        aggregateQuery = aggregateTable
-          .withIndex(indexName, (q: any) =>
-            q
-              .eq("seasonNumber", seasonNumber)
-              .eq("defenseSpecialTeamKey", defenseSpecialKey)
-              .eq(fieldName, anchor.value),
-          )
-          .order("desc");
-      } else {
-        aggregateQuery = ctx.db
-          .query("pvpStatsAggregate")
-          .withIndex("by_special_ranking", (q: any) =>
-            q
-              .eq("seasonNumber", seasonNumber)
-              .eq("defenseSpecialTeamKey", defenseSpecialKey),
-          )
-          .order("desc");
-      }
-    }
+    const aggregates = rankedAggregates(ctx, {
+      seasonNumber,
+      defenseTeamKey,
+      defenseSpecialKey,
+      similarityTraits:
+        matchMode === "similar" && similarityIndexable
+          ? similarityTraits
+          : undefined,
+      anchor,
+    });
 
     // Exclusions can reject most of an indexed range. Bound the scan even
     // for exact searches so filtering cannot exceed transaction read limits.
-    const rowsReadLimit = Math.min(paginationOpts.maximumRowsRead ?? 500, 500);
+    const rowsReadLimit = Math.min(
+      paginationOpts.maximumRowsRead ?? MAX_SEARCH_ROWS_READ,
+      MAX_SEARCH_ROWS_READ,
+    );
 
     // Filter before pagination so page size counts matching defenses, rather
     // than candidates that the client would have to discard and page past.
-    aggregateQuery = aggregateQuery.filter((q: any) =>
+    const matching = aggregates.filter((q: any) =>
       q.and(
         exact
           ? q.eq(q.field("defenseTeamKey"), defenseTeamKey)
@@ -1290,19 +1383,14 @@ export const search = query({
           ? q.not(getSearchTeamFilter(q, excludeDefenseTeam))
           : q.eq(true, true),
         ...excluded.flatMap((studentId) =>
-          [
-            "a1StudentId",
-            "a2StudentId",
-            "a3StudentId",
-            "a4StudentId",
-            "attackS1StudentId",
-            "attackS2StudentId",
-          ].map((field) => q.neq(q.field(field), studentId)),
+          ATTACK_STUDENT_FIELDS.map((field) =>
+            q.neq(q.field(field), studentId),
+          ),
         ),
       ),
     );
 
-    const page = await aggregateQuery.paginate({
+    const page = await matching.paginate({
       ...paginationOpts,
       maximumRowsRead: rowsReadLimit,
     });
@@ -1325,17 +1413,9 @@ export const search = query({
 
 export const getMatchVideos = query({
   args: {
-    seasonNumber: seasonNumberValidator,
-    attackTeam: v.array(
-      v.object({
-        studentId: v.optional(v.string()),
-      }),
-    ),
-    defenseTeam: v.array(
-      v.object({
-        studentId: v.optional(v.string()),
-      }),
-    ),
+    seasonNumber: pvpSeasonNumber,
+    attackTeam: pvpStatsTeam,
+    defenseTeam: pvpStatsTeam,
     paginationOpts: paginationOptsValidator,
   },
   returns: paginationResultValidator(v.string()),
@@ -1411,7 +1491,7 @@ export const getStatus = query({
 
 export const getSummary = query({
   args: {
-    seasonNumber: seasonNumberValidator,
+    seasonNumber: pvpSeasonNumber,
   },
   handler: async (ctx, { seasonNumber }) => {
     const summary = await ctx.db
@@ -1441,23 +1521,11 @@ export const processRankingBatch = internalMutation({
     }
 
     const page = await ctx.db.query("pvpStatsAggregate").paginate({
-      numItems: 50,
+      numItems: RANKING_BATCH_SIZE,
       cursor: cursor ?? null,
     });
 
-    const totals = new Map<
-      string,
-      {
-        seasonNumber: Doc<"pvpStatsAggregate">["seasonNumber"];
-        role: "attack" | "defense";
-        formationKey: string;
-        team: Array<{
-          studentId?: string;
-        }>;
-        wins: number;
-        total: number;
-      }
-    >();
+    const totals = new Map<string, FormationTotals>();
 
     for (const aggregate of page.page) {
       for (const role of [
@@ -1469,6 +1537,7 @@ export const processRankingBatch = internalMutation({
 
         const wins =
           role === "attack" ? aggregate.wins : aggregate.total - aggregate.wins;
+
         const previous = totals.get(key);
 
         totals.set(key, {
@@ -1564,6 +1633,7 @@ export const cleanupRankingSnapshots = internalMutation({
     const refresh = await getRefreshDoc(ctx);
 
     const publishedSnapshot = status?.rankingsSnapshot;
+
     if (!publishedSnapshot) {
       return;
     }
@@ -1610,8 +1680,8 @@ export const getRankingsSnapshot = query({
 export const listEffectiveTeams = query({
   args: {
     snapshot: v.string(),
-    seasonNumber: seasonNumberValidator,
-    role: v.union(v.literal("attack"), v.literal("defense")),
+    seasonNumber: pvpSeasonNumber,
+    role: pvpMatchType,
     excludedStudentIds: v.array(v.string()),
     minimumBattles: v.number(),
     sort: v.union(
@@ -1640,20 +1710,13 @@ export const listEffectiveTeams = query({
       };
     }
 
-    const index =
-      args.sort === "confidence"
-        ? "by_confidence"
-        : args.sort === "battles"
-          ? "by_total"
-          : "by_rate";
-
     const excluded = [
       ...new Set(args.excludedStudentIds.filter(Boolean)),
     ];
 
     const page = await ctx.db
       .query("pvpStatsFormation")
-      .withIndex(index, (q) =>
+      .withIndex(RANKING_INDEX_BY_SORT[args.sort], (q) =>
         q
           .eq("snapshot", args.snapshot)
           .eq("seasonNumber", args.seasonNumber)
@@ -1666,16 +1729,9 @@ export const listEffectiveTeams = query({
           ...excluded.map((id) =>
             q.not(
               q.or(
-                ...(
-                  [
-                    "s1StudentId",
-                    "s2StudentId",
-                    "s3StudentId",
-                    "s4StudentId",
-                    "s5StudentId",
-                    "s6StudentId",
-                  ] as const
-                ).map((field) => q.eq(q.field(field), id)),
+                ...FORMATION_STUDENT_FIELDS.map((field) =>
+                  q.eq(q.field(field), id),
+                ),
               ),
             ),
           ),
@@ -1685,8 +1741,8 @@ export const listEffectiveTeams = query({
         ...args.paginationOpts,
         numItems: Math.min(args.paginationOpts.numItems, 20),
         maximumRowsRead: Math.min(
-          args.paginationOpts.maximumRowsRead ?? 500,
-          500,
+          args.paginationOpts.maximumRowsRead ?? MAX_SEARCH_ROWS_READ,
+          MAX_SEARCH_ROWS_READ,
         ),
       });
 

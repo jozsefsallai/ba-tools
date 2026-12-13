@@ -5,6 +5,8 @@ import { StudentCard } from "@/components/common/student-card";
 import type { StarLevel, Student, UELevel } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
+const SM_QUERY = "(min-width: 640px)";
+
 type RosterItemStudentIconProps = {
   student: Student;
   level: number;
@@ -14,9 +16,11 @@ type RosterItemStudentIconProps = {
 };
 
 function subscribe(onStoreChange: () => void) {
-  const sm = window.matchMedia("(min-width: 640px)");
-  sm.addEventListener("change", onStoreChange);
-  return () => sm.removeEventListener("change", onStoreChange);
+  const query = window.matchMedia(SM_QUERY);
+
+  query.addEventListener("change", onStoreChange);
+
+  return () => query.removeEventListener("change", onStoreChange);
 }
 
 function getIsSmOrAbove() {
@@ -24,7 +28,16 @@ function getIsSmOrAbove() {
     return true;
   }
 
-  return window.matchMedia("(min-width: 640px)").matches;
+  return window.matchMedia(SM_QUERY).matches;
+}
+
+// Below sm the card is scaled down with a transform instead.
+function cardZoom(isSmOrAbove: boolean, featured: boolean) {
+  if (!isSmOrAbove) {
+    return 1;
+  }
+
+  return featured ? 0.95 : 0.85;
 }
 
 function useIsSmOrAbove() {
@@ -39,7 +52,7 @@ export function RosterItemStudentIcon({
   featured = false,
 }: RosterItemStudentIconProps) {
   const isSmOrAbove = useIsSmOrAbove();
-  const zoom = isSmOrAbove ? (featured ? 0.95 : 0.85) : 1;
+  const zoom = cardZoom(isSmOrAbove, featured);
 
   return (
     <div

@@ -2,18 +2,20 @@ import type { ScreenshotState } from "@/app/[locale]/inventory-scanner/_lib/entr
 import type { Rect } from "@/lib/inventory-scan/types";
 import { cn } from "@/lib/utils";
 
+type ScanCropProps = {
+  screenshot: ScreenshotState;
+  rect: Rect;
+  width: number;
+  className?: string;
+};
+
 /** The part of a screenshot that shows an item. */
 export function ScanCrop({
   screenshot,
   rect,
   width,
   className,
-}: {
-  screenshot: ScreenshotState;
-  rect: Rect;
-  width: number;
-  className?: string;
-}) {
+}: ScanCropProps) {
   if (!screenshot.result) {
     return null;
   }

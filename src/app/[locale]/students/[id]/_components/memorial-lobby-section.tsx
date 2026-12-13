@@ -11,15 +11,17 @@ import {
   type ResolvedMemorialLobbyManifest,
 } from "@/lib/student-spine";
 
+type MemorialLobbySectionProps = {
+  studentId: string;
+  posterUrl: string;
+  memorobiLevel: number;
+};
+
 export function MemorialLobbySection({
   studentId,
   posterUrl,
   memorobiLevel,
-}: {
-  studentId: string;
-  posterUrl: string;
-  memorobiLevel: number;
-}) {
+}: MemorialLobbySectionProps) {
   const t = useTranslations();
 
   const [manifest, setManifest] =
@@ -54,6 +56,7 @@ export function MemorialLobbySection({
         {memorobiLevel > 0 && (
           <p className="text-muted-foreground inline-flex items-center gap-1.5 text-sm">
             <img src={bondIcon.src} alt="" aria-hidden className="size-4" />
+
             {t("tools.students.detail.fields.memorobiValue", {
               level: memorobiLevel,
             })}

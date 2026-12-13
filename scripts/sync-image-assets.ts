@@ -90,7 +90,20 @@ if (
   console.error(
     "Pass one of --dev-names <devName,devName,...>, --all or --no-students.",
   );
+
   process.exit(1);
+}
+
+async function resolveStudents() {
+  if (values["no-students"]) {
+    return [];
+  }
+
+  if (values.all) {
+    return resolveAllImageStudents();
+  }
+
+  return resolveImageStudents(devNames);
 }
 
 const { extractImageAssets } = await loadMxDataSync();
@@ -99,11 +112,7 @@ const spineSprites = !values["no-spine-sprites"];
 
 const result = await extractImageAssets({
   sqlcipherKey,
-  students: values["no-students"]
-    ? []
-    : values.all
-      ? await resolveAllImageStudents()
-      : await resolveImageStudents(devNames),
+  students: await resolveStudents(),
   outDir: values.out,
   cacheDir,
   logger,

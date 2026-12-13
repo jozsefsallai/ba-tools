@@ -1,60 +1,5 @@
 import type { Messages } from "@/i18n/types";
 
-type MessagePath<T> = {
-  [K in keyof T & string]: T[K] extends string
-    ? K
-    : T[K] extends object
-      ? `${K}.${MessagePath<T[K]>}`
-      : never;
-}[keyof T & string];
-
-export type OgVariant =
-  | "home"
-  | "formation"
-  | "timeline"
-  | "bond"
-  | "probability"
-  | "progress"
-  | "railway"
-  | "chat"
-  | "birthday"
-  | "banner"
-  | "game"
-  | "scene"
-  | "inventory"
-  | "not-found";
-
-export type OgIconName =
-  | "heart"
-  | "list-ordered"
-  | "grid-2x2"
-  | "train-track"
-  | "calculator"
-  | "clipboard-minus"
-  | "swords"
-  | "users"
-  | "id-card"
-  | "square-text"
-  | "rectangle-ellipsis"
-  | "dices"
-  | "book-open-text"
-  | "message-circle-heart"
-  | "gem"
-  | "cake"
-  | "gamepad"
-  | "shield";
-
-type OgText = {
-  message: MessagePath<Messages>;
-};
-
-export type OgCardDefinition = {
-  title: OgText;
-  description: OgText;
-  variant: OgVariant;
-  icon?: OgIconName;
-};
-
 export const OG_DESIGN_VERSION = "7";
 
 const HOME_CARD = {
@@ -591,6 +536,61 @@ export const OG_CARDS = {
     variant: "home",
   },
 } as const satisfies Record<string, OgCardDefinition>;
+
+type MessagePath<T> = {
+  [K in keyof T & string]: T[K] extends string
+    ? K
+    : T[K] extends object
+      ? `${K}.${MessagePath<T[K]>}`
+      : never;
+}[keyof T & string];
+
+export type OgVariant =
+  | "home"
+  | "formation"
+  | "timeline"
+  | "bond"
+  | "probability"
+  | "progress"
+  | "railway"
+  | "chat"
+  | "birthday"
+  | "banner"
+  | "game"
+  | "scene"
+  | "inventory"
+  | "not-found";
+
+export type OgIconName =
+  | "heart"
+  | "list-ordered"
+  | "grid-2x2"
+  | "train-track"
+  | "calculator"
+  | "clipboard-minus"
+  | "swords"
+  | "users"
+  | "id-card"
+  | "square-text"
+  | "rectangle-ellipsis"
+  | "dices"
+  | "book-open-text"
+  | "message-circle-heart"
+  | "gem"
+  | "cake"
+  | "gamepad"
+  | "shield";
+
+type OgText = {
+  message: MessagePath<Messages>;
+};
+
+export type OgCardDefinition = {
+  title: OgText;
+  description: OgText;
+  variant: OgVariant;
+  icon?: OgIconName;
+};
 
 export type OgCardKey = keyof typeof OG_CARDS;
 

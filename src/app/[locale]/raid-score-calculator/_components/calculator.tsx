@@ -16,9 +16,11 @@ type CalculatorMode = "single" | "multi";
 
 export function RaidScoreCalculator() {
   const t = useTranslations();
+
   const format = useFormatter();
 
   const [duration, setDuration] = useState<RaidDuration>(180);
+
   const [difficulty, setDifficulty] = useState<RaidDifficultyData>(
     RAID_DIFFICULTY_DATA[0],
   );
@@ -96,6 +98,7 @@ export function RaidScoreCalculator() {
           <TabsTrigger value="single">
             {t("tools.raidScore.mode.single.title")}
           </TabsTrigger>
+
           <TabsTrigger value="multi">
             {t("tools.raidScore.mode.multi.title")}
           </TabsTrigger>

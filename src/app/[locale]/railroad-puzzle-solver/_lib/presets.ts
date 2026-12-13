@@ -1,16 +1,21 @@
-import type { Grid, RailPieceCountMap, Tile, TileState } from "./types";
-
-type RailroadPuzzlePresetBuilderOpts = {
-  name: string;
-  grid: number[][];
-  specialTiles: Tile[];
-  defaultAvailableRails: RailPieceCountMap;
-};
+import type {
+  Grid,
+  RailPieceCountMap,
+  Tile,
+  TileState,
+} from "@/app/[locale]/railroad-puzzle-solver/_lib/types";
 
 export type RailroadPuzzlePreset = {
   name: string;
   grid: Grid;
   defaultAvailableRails: RailPieceCountMap;
+};
+
+// `grid` holds tile type numbers (see `magicNumberToTileType`); the start, goal
+// and station tiles' details come from `specialTiles`.
+type RailroadPuzzlePresetBuilderOpts = Omit<RailroadPuzzlePreset, "grid"> & {
+  grid: number[][];
+  specialTiles: Tile[];
 };
 
 function magicNumberToTileType(num: number): TileState["type"] {
@@ -55,7 +60,9 @@ function buildPreset(
               type: cellType,
             },
           });
+
           break;
+
         case "START":
         case "GOAL":
         case "STATION": {

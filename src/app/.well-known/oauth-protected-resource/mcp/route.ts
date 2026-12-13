@@ -4,6 +4,8 @@ import {
 } from "mcp-handler";
 import { clerkIssuer } from "@/lib/mcp/auth.server";
 
+export const OPTIONS = metadataCorsOptionsRequestHandler();
+
 export function GET(req: Request) {
   return protectedResourceHandler({
     authServerUrls: [
@@ -11,5 +13,3 @@ export function GET(req: Request) {
     ],
   })(req);
 }
-
-export const OPTIONS = metadataCorsOptionsRequestHandler();

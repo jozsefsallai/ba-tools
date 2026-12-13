@@ -469,11 +469,11 @@
         "description": "ブルーアーカイブの便利なツール。"
       },
       "pvp-icon-debug": {
-        "title": "PvP 生徒アイコン確認",
+        "title": "PVP 生徒アイコン確認",
         "description": "生徒アイコンを確認。"
       },
       "pvp-screenshot-debug": {
-        "title": "PvP スクリーンショット確認",
+        "title": "PVP スクリーンショット確認",
         "description": "スクリーンショット認識を確認。"
       },
       "raid-score-calculator": {

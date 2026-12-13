@@ -7,8 +7,9 @@ import { usePathname } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 
 export function AppMain({ children }: PropsWithChildren) {
-  const pathname = usePathname();
   const locale = useLocale();
+
+  const pathname = usePathname();
   const isPlanaAi = pathname.startsWith("/plana-ai");
 
   return (

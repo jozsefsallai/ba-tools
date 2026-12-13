@@ -1,11 +1,13 @@
-import { NextResponse } from "next/server";
 import { FavorEmblem } from "@/app/api/emblem/_components/favor-emblem";
-import { createEmblemResponse } from "@/app/api/emblem/_lib/response";
+import {
+  createEmblemResponse,
+  emblemError,
+} from "@/app/api/emblem/_lib/response";
 import { getCachedEmblemStudent } from "@/lib/emblem-student.server";
 import {
   FAVOR_EMBLEM_EXTRA_ARONA,
   FAVOR_EMBLEM_EXTRA_PLANA,
-  type FavorEmblemExtra,
+  FAVOR_EMBLEM_RANKS,
   type FavorEmblemRank,
 } from "@/lib/emblems";
 import { makeEmblem, processTrailingPart } from "@/lib/emblems.server";
@@ -14,6 +16,18 @@ type RouteParams = {
   student: string;
   rank: string;
 };
+
+async function findStudent(name: string) {
+  if (name === "arona" || name === "Arona") {
+    return FAVOR_EMBLEM_EXTRA_ARONA;
+  }
+
+  if (name === "plana" || name === "Plana") {
+    return FAVOR_EMBLEM_EXTRA_PLANA;
+  }
+
+  return await getCachedEmblemStudent(name);
+}
 
 export async function GET(
   req: Request,
@@ -26,30 +40,10 @@ export async function GET(
   const { student: rawStudent, rank: rawRank } = await params;
   const nameOverride = new URL(req.url).searchParams.get("name") ?? undefined;
 
-  const finalRawStudent = rawStudent;
-
-  let student:
-    | Awaited<ReturnType<typeof getCachedEmblemStudent>>
-    | FavorEmblemExtra
-    | null;
-
-  if (finalRawStudent === "arona" || finalRawStudent === "Arona") {
-    student = FAVOR_EMBLEM_EXTRA_ARONA;
-  } else if (finalRawStudent === "plana" || finalRawStudent === "Plana") {
-    student = FAVOR_EMBLEM_EXTRA_PLANA;
-  } else {
-    student = await getCachedEmblemStudent(finalRawStudent);
-  }
+  const student = await findStudent(rawStudent);
 
   if (!student) {
-    return NextResponse.json(
-      {
-        error: "Student not found.",
-      },
-      {
-        status: 404,
-      },
-    );
+    return emblemError("Student not found.", 404);
   }
 
   const {
@@ -60,21 +54,8 @@ export async function GET(
 
   const rank = Number.parseInt(rawRankWithoutPng, 10) as FavorEmblemRank;
 
-  if (
-    ![
-      20,
-      50,
-      100,
-    ].includes(rank)
-  ) {
-    return NextResponse.json(
-      {
-        error: "Invalid favor emblem rank.",
-      },
-      {
-        status: 400,
-      },
-    );
+  if (!FAVOR_EMBLEM_RANKS.some(({ id }) => id === rank)) {
+    return emblemError("Invalid favor emblem rank.", 400);
   }
 
   const output = await makeEmblem(

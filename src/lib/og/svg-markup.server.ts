@@ -30,15 +30,17 @@ const SKIPPED = new Set([
   "dangerouslySetInnerHTML",
 ]);
 
-const escapeXml = (value: string) =>
-  value
+function escapeXml(value: string) {
+  return value
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
 
-const kebab = (name: string) =>
-  name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+function kebab(name: string) {
+  return name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+}
 
 function attributeName(name: string) {
   if (name === "className") {

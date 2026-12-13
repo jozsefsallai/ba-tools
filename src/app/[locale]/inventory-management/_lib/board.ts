@@ -4,12 +4,13 @@ export const BOARD_WIDTH = 9;
 export const BOARD_HEIGHT = 5;
 export const BOARD_CELLS = BOARD_WIDTH * BOARD_HEIGHT;
 
-export type ItemIndex = 0 | 1 | 2;
 export const ITEM_INDEXES: ItemIndex[] = [
   0,
   1,
   2,
 ];
+
+export type ItemIndex = 0 | 1 | 2;
 
 export type CellCoords = {
   x: number;
@@ -68,18 +69,21 @@ export function openedCells(board: BoardState): CellCoords[] {
   ];
 }
 
+export function coversCell(placed: PlacedItem, x: number, y: number) {
+  return (
+    x >= placed.x &&
+    x < placed.x + placed.width &&
+    y >= placed.y &&
+    y < placed.y + placed.height
+  );
+}
+
 export function placedItemAt(
   board: BoardState,
   x: number,
   y: number,
 ): PlacedItem | undefined {
-  return board.placedItems.find(
-    (placed) =>
-      x >= placed.x &&
-      x < placed.x + placed.width &&
-      y >= placed.y &&
-      y < placed.y + placed.height,
-  );
+  return board.placedItems.find((placed) => coversCell(placed, x, y));
 }
 
 export function canPlace(board: BoardState, candidate: PlacedItem) {
@@ -131,16 +135,12 @@ export function setCellsEmpty(
 }
 
 export function placeItem(board: BoardState, placed: PlacedItem): BoardState {
+  const { count } = board.items[placed.item];
+
   return {
-    ...board,
-    items: board.items.map((item, index) =>
-      index === placed.item
-        ? {
-            ...item,
-            count: Math.max(item.count - 1, 0),
-          }
-        : item,
-    ) as BoardState["items"],
+    ...updateItem(board, placed.item, {
+      count: Math.max(count - 1, 0),
+    }),
     emptyCells: setCellsEmpty(board, placedItemCells(placed), false).emptyCells,
     placedItems: [
       ...board.placedItems,
@@ -153,16 +153,12 @@ export function removePlacedItem(
   board: BoardState,
   placed: PlacedItem,
 ): BoardState {
+  const { count } = board.items[placed.item];
+
   return {
-    ...board,
-    items: board.items.map((item, index) =>
-      index === placed.item
-        ? {
-            ...item,
-            count: item.count + 1,
-          }
-        : item,
-    ) as BoardState["items"],
+    ...updateItem(board, placed.item, {
+      count: count + 1,
+    }),
     placedItems: board.placedItems.filter((other) => other !== placed),
   };
 }

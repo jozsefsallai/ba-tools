@@ -2,6 +2,7 @@ import type { Student } from "@/lib/types";
 
 export function buildCDNUrl(key: string) {
   const base = process.env.NEXT_PUBLIC_IMAGE_CDN_URL?.replace(/\/+$/, "");
+
   return `${base}/${key}`;
 }
 

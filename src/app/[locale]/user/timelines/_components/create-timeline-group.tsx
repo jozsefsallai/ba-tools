@@ -5,18 +5,15 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
 import { MarkdownTips } from "@/components/common/markdown-tips";
+import {
+  ShowCreatorField,
+  VisibilityField,
+} from "@/components/common/visibility-fields";
 import { RaidDetailsForm } from "@/components/raid/raid-details-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useAutoName } from "@/hooks/use-auto-name";
 import { useRouter } from "@/i18n/navigation";
@@ -24,6 +21,9 @@ import { track } from "@/lib/analytics/posthog.client";
 import type { RaidInfo } from "@/lib/raid-info";
 import type { RoadmapRaidItem } from "@/lib/roadmap/types";
 import { api } from "~convex/api";
+import type { Doc } from "~convex/dataModel";
+
+type GroupVisibility = Doc<"timelineGroup">["visibility"];
 
 export type CreateTimelineGroupProps = {
   roadmapRaids: RoadmapRaidItem[];
@@ -33,9 +33,14 @@ export function CreateTimelineGroup({
   roadmapRaids,
 }: CreateTimelineGroupProps) {
   const t = useTranslations();
+
+  const router = useRouter();
+
+  const createMutation = useMutation(api.timelineGroup.create);
+
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [visibility, setVisibility] = useState<"private" | "public">("private");
+  const [visibility, setVisibility] = useState<GroupVisibility>("private");
   const [showCreator, setShowCreator] = useState(false);
 
   const [raid, setRaid] = useState<RaidInfo | undefined>(undefined);
@@ -48,17 +53,15 @@ export function CreateTimelineGroup({
     setAutoName,
   });
 
-  const router = useRouter();
-
-  const createMutation = useMutation(api.timelineGroup.create);
-
   async function handleCreate() {
+    const savedShowCreator = visibility === "public" && showCreator;
+
     try {
       const newGroup = await createMutation({
         name,
         description: description.length > 0 ? description : undefined,
         visibility,
-        showCreator: visibility === "public" ? showCreator : false,
+        showCreator: savedShowCreator,
         raid,
         autoName: autoName || undefined,
       });
@@ -67,11 +70,12 @@ export function CreateTimelineGroup({
         is_new: true,
         timeline_count: 0,
         visibility,
-        show_creator: visibility === "public" ? showCreator : false,
+        show_creator: savedShowCreator,
         raid_type: raid?.type ?? null,
       });
 
       toast.success(t("tools.myTimelines.createGroup.toasts.success"));
+
       router.push(`/user/timelines/${newGroup}`);
     } catch (err) {
       console.error("Failed to create timeline group", err);
@@ -87,6 +91,7 @@ export function CreateTimelineGroup({
 
       <div className="flex flex-col gap-2">
         <Label htmlFor="name">{t("common.name")}</Label>
+
         <Input
           id="name"
           value={name}
@@ -98,6 +103,7 @@ export function CreateTimelineGroup({
       <div className="flex flex-col gap-2">
         <Label htmlFor="description">
           {t("common.description")}
+
           <small className="text-muted-foreground text-xs">
             {t("common.supportsMarkdown")}
           </small>
@@ -116,46 +122,17 @@ export function CreateTimelineGroup({
         <MarkdownTips />
       </div>
 
-      <div className="flex gap-2 items-center">
-        <Label className="shrink-0">{t("common.visibility")}</Label>
-
-        <Select
-          value={visibility}
-          onValueChange={(val) => setVisibility(val as "public" | "private")}
-        >
-          <SelectTrigger>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="private">{t("common.private")}</SelectItem>
-            <SelectItem value="public">{t("common.public")}</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
+      <VisibilityField value={visibility} onChange={setVisibility} />
 
       {visibility === "public" && (
-        <div className="flex gap-2 items-center">
-          <Label className="shrink-0">{t("common.showCreator")}</Label>
-
-          <Select
-            value={showCreator ? "yes" : "no"}
-            onValueChange={(val) => setShowCreator(val === "yes")}
-          >
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="no">{t("common.no")}</SelectItem>
-              <SelectItem value="yes">{t("common.yes")}</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+        <ShowCreatorField value={showCreator} onChange={setShowCreator} />
       )}
 
       <Card>
         <CardContent className="flex flex-col gap-4">
           <div className="flex flex-col gap-1">
             <h3 className="font-semibold">{t("tools.raidDetails.title")}</h3>
+
             <p className="text-sm text-muted-foreground">
               {t("tools.raidDetails.emptyDescription")}
             </p>

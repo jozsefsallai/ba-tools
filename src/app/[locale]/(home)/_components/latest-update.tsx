@@ -5,6 +5,7 @@ import { Link } from "@/i18n/navigation";
 
 export async function LatestUpdate() {
   const t = await getTranslations();
+
   const latest = CHANGELOG[0];
 
   if (!latest) {

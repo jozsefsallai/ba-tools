@@ -1,37 +1,14 @@
 import { paginationOptsValidator } from "convex/server";
-import { v } from "convex/values";
-import type { Id } from "./_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { type Infer, v } from "convex/values";
+import type { Doc, Id } from "~convex/dataModel";
+import type { MutationCtx, QueryCtx } from "~convex/server";
 import { authenticatedMutation, authenticatedQuery } from "./lib/auth";
 import { invalid, notFound } from "./lib/errors";
+import { getOwnDoc } from "./lib/ownership";
 import { planaAssistantPart, planaMessagePart } from "./schema";
 
 const CHAT_TITLE_MAX_LENGTH = 60;
 const CHAT_SEARCH_LIMIT = 30;
-
-function deriveChatTitle(
-  parts: {
-    type: "text";
-    text: string;
-  }[],
-) {
-  const text = parts
-    .filter((part) => part.type === "text")
-    .map((part) => part.text)
-    .join("")
-    .trim()
-    .replace(/\s+/g, " ");
-
-  if (!text) {
-    return "New chat";
-  }
-
-  if (text.length <= CHAT_TITLE_MAX_LENGTH) {
-    return text;
-  }
-
-  return `${text.slice(0, CHAT_TITLE_MAX_LENGTH - 1)}...`;
-}
 
 function clampChatTitle(title: string) {
   const trimmed = title.trim().replace(/\s+/g, " ");
@@ -41,22 +18,31 @@ function clampChatTitle(title: string) {
     : `${trimmed.slice(0, CHAT_TITLE_MAX_LENGTH - 1)}...`;
 }
 
-async function getOwnedChat(
-  ctx: QueryCtx | MutationCtx,
-  chatId: Id<"planaChat">,
-  userId: Id<"users">,
-) {
-  const chat = await ctx.db.get(chatId);
+function deriveChatTitle(parts: Infer<typeof planaMessagePart>[]) {
+  const text = parts
+    .filter((part) => part.type === "text")
+    .map((part) => part.text)
+    .join("");
 
-  if (!chat || chat.userId !== userId) {
-    throw notFound("Chat not found.");
-  }
+  return clampChatTitle(text) || "New chat";
+}
 
-  return chat;
+function chatSummary({ _id, title, updatedAt }: Doc<"planaChat">) {
+  return {
+    _id,
+    title,
+    updatedAt,
+  };
+}
+
+async function touchChat(ctx: MutationCtx, chatId: Id<"planaChat">) {
+  await ctx.db.patch(chatId, {
+    updatedAt: Date.now(),
+  });
 }
 
 async function getOwnedTurn(
-  ctx: QueryCtx | MutationCtx,
+  ctx: QueryCtx,
   chatId: Id<"planaChat">,
   userId: Id<"users">,
   order: number,
@@ -88,11 +74,7 @@ export const listChatsPaginated = authenticatedQuery({
 
     return {
       ...result,
-      page: result.page.map(({ _id, title, updatedAt }) => ({
-        _id,
-        title,
-        updatedAt,
-      })),
+      page: result.page.map(chatSummary),
     };
   },
 });
@@ -109,11 +91,7 @@ export const listRecentChats = authenticatedQuery({
       .take(limit + 1);
 
     return {
-      chats: chats.slice(0, limit).map(({ _id, title, updatedAt }) => ({
-        _id,
-        title,
-        updatedAt,
-      })),
+      chats: chats.slice(0, limit).map(chatSummary),
       hasMore: chats.length > limit,
     };
   },
@@ -164,7 +142,7 @@ export const assertChatOwner = authenticatedQuery({
     chatId: v.id("planaChat"),
   },
   handler: async (ctx, { chatId }) => {
-    await getOwnedChat(ctx, chatId, ctx.user._id);
+    await getOwnDoc(ctx, chatId, "Chat not found.");
 
     return null;
   },
@@ -182,11 +160,7 @@ export const searchChats = authenticatedQuery({
       )
       .take(CHAT_SEARCH_LIMIT);
 
-    return chats.map(({ _id, title, updatedAt }) => ({
-      _id,
-      title,
-      updatedAt,
-    }));
+    return chats.map(chatSummary);
   },
 });
 
@@ -197,6 +171,7 @@ export const createChatWithTurn = authenticatedMutation({
   },
   handler: async (ctx, { userClientId, userParts }) => {
     const now = Date.now();
+
     const chatId = await ctx.db.insert("planaChat", {
       userId: ctx.user._id,
       title: deriveChatTitle(userParts),
@@ -224,7 +199,7 @@ export const appendTurn = authenticatedMutation({
     userParts: v.array(planaMessagePart),
   },
   handler: async (ctx, { chatId, userClientId, userParts }) => {
-    await getOwnedChat(ctx, chatId, ctx.user._id);
+    await getOwnDoc(ctx, chatId, "Chat not found.");
 
     const latestTurn = await ctx.db
       .query("planaTurn")
@@ -244,9 +219,7 @@ export const appendTurn = authenticatedMutation({
       assistantVariants: [],
     });
 
-    await ctx.db.patch(chatId, {
-      updatedAt: Date.now(),
-    });
+    await touchChat(ctx, chatId);
 
     return nextOrder;
   },
@@ -261,6 +234,7 @@ export const completeAssistantVariant = authenticatedMutation({
   },
   handler: async (ctx, { chatId, turnOrder, clientId, parts }) => {
     const turn = await getOwnedTurn(ctx, chatId, ctx.user._id, turnOrder);
+
     const existingIndex = turn.assistantVariants.findIndex(
       (variant) => variant.clientId === clientId,
     );
@@ -292,9 +266,7 @@ export const completeAssistantVariant = authenticatedMutation({
       });
     }
 
-    await ctx.db.patch(chatId, {
-      updatedAt: Date.now(),
-    });
+    await touchChat(ctx, chatId);
 
     return {
       isFirstReply:
@@ -313,6 +285,7 @@ export const editTurn = authenticatedMutation({
   },
   handler: async (ctx, { chatId, order, userParts }) => {
     const turn = await getOwnedTurn(ctx, chatId, ctx.user._id, order);
+
     const laterTurns = await ctx.db
       .query("planaTurn")
       .withIndex("by_chatId_order", (q) =>
@@ -330,9 +303,7 @@ export const editTurn = authenticatedMutation({
       selectedVariantIndex: 0,
     });
 
-    await ctx.db.patch(chatId, {
-      updatedAt: Date.now(),
-    });
+    await touchChat(ctx, chatId);
   },
 });
 
@@ -364,7 +335,7 @@ export const rewindFromTurn = authenticatedMutation({
     fromOrder: v.number(),
   },
   handler: async (ctx, { chatId, fromOrder }) => {
-    await getOwnedChat(ctx, chatId, ctx.user._id);
+    await getOwnDoc(ctx, chatId, "Chat not found.");
 
     const turnsToDelete = await ctx.db
       .query("planaTurn")
@@ -377,6 +348,7 @@ export const rewindFromTurn = authenticatedMutation({
     }
 
     const keptTurn = await getOwnedTurn(ctx, chatId, ctx.user._id, fromOrder);
+
     const trimmedVariants = keptTurn.assistantVariants.slice(
       0,
       keptTurn.selectedVariantIndex + 1,
@@ -386,9 +358,7 @@ export const rewindFromTurn = authenticatedMutation({
       assistantVariants: trimmedVariants,
     });
 
-    await ctx.db.patch(chatId, {
-      updatedAt: Date.now(),
-    });
+    await touchChat(ctx, chatId);
   },
 });
 
@@ -397,7 +367,7 @@ export const deleteChat = authenticatedMutation({
     chatId: v.id("planaChat"),
   },
   handler: async (ctx, { chatId }) => {
-    await getOwnedChat(ctx, chatId, ctx.user._id);
+    await getOwnDoc(ctx, chatId, "Chat not found.");
 
     const turns = await ctx.db
       .query("planaTurn")
@@ -418,7 +388,7 @@ export const renameChat = authenticatedMutation({
     title: v.string(),
   },
   handler: async (ctx, { chatId, title }) => {
-    await getOwnedChat(ctx, chatId, ctx.user._id);
+    await getOwnDoc(ctx, chatId, "Chat not found.");
 
     const nextTitle = clampChatTitle(title);
 
@@ -439,7 +409,7 @@ export const setGeneratedTitle = authenticatedMutation({
     title: v.string(),
   },
   handler: async (ctx, { chatId, title }) => {
-    const chat = await getOwnedChat(ctx, chatId, ctx.user._id);
+    const chat = await getOwnDoc(ctx, chatId, "Chat not found.");
     const nextTitle = clampChatTitle(title);
 
     if (chat.titleIsCustom || !nextTitle) {

@@ -47,6 +47,7 @@ import {
   calculateRecruitmentStats,
   compareWithSparkSystem,
   normalizeRecruitmentSession,
+  onlyPulledKind,
   type RecruitmentSessionInput,
   type ResolvedPickupCharge,
   resolvePickupCharges,
@@ -110,8 +111,28 @@ const SAVE_ERROR_KEYS = [
   ],
 ] as const;
 
+const EMPTY_PICKUP: PickupDraft = {
+  charge: "",
+  studentId: "",
+  calculated: true,
+  totalPulls: "",
+  chargeAfter: "",
+};
+
+type DeleteSessionDialogProps = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onConfirm: () => void;
+};
+
+type RecruitmentSessionEditorProps = {
+  accountId: Id<"recruitmentAccount">;
+  sessionId?: Id<"recruitmentSession">;
+};
+
 function saveErrorKey(error: unknown) {
   const message = getErrorMessage(error);
+
   const match = SAVE_ERROR_KEYS.find(([fragment]) =>
     message.includes(fragment),
   );
@@ -123,24 +144,12 @@ function numberOrUndefined(value: NumericInputValue | undefined) {
   return value === "" ? undefined : value;
 }
 
-const EMPTY_PICKUP: PickupDraft = {
-  charge: "",
-  studentId: "",
-  calculated: true,
-  totalPulls: "",
-  chargeAfter: "",
-};
-
-type RecruitmentSessionEditorProps = {
-  accountId: Id<"recruitmentAccount">;
-  sessionId?: Id<"recruitmentSession">;
-};
-
 export function RecruitmentSessionEditor({
   accountId,
   sessionId,
 }: RecruitmentSessionEditorProps) {
   const t = useTranslations();
+
   const router = useRouter();
 
   const accountResult = useQuery(api.recruitment.getAccount, {
@@ -163,10 +172,13 @@ export function RecruitmentSessionEditor({
   const [name, setName] = useState("");
   const [date, setDate] = useState(() => new Date());
   const [isFestBanner, setIsFestBanner] = useState(false);
+
   const [permanentStartCharge, setPermanentStartCharge] =
     useState<NumericInputValue>(0);
+
   const [limitedStartCharge, setLimitedStartCharge] =
     useState<NumericInputValue>(0);
+
   const [permanentPulls, setPermanentPulls] = useState<NumericInputValue>(0);
   const [limitedPulls, setLimitedPulls] = useState<NumericInputValue>(0);
   const [threeStarCount, setThreeStarCount] = useState<NumericInputValue>(0);
@@ -193,11 +205,13 @@ export function RecruitmentSessionEditor({
       setThreeStarCount(sessionResult.threeStarCount);
       setFreePulls(normalized.freePulls);
       setPreviousTickets(sessionResult.rebateTicketsFromPreviousSession);
+
       setUnusedTickets(
         sessionResult.rebateTicketsUsed === undefined
           ? 0
           : usableRebateTickets(normalized) - sessionResult.rebateTicketsUsed,
       );
+
       setPickups(normalized.pickupsObtained);
 
       return;
@@ -247,12 +261,7 @@ export function RecruitmentSessionEditor({
     }
 
     // When only one banner type was pulled on, every pick-up came from it.
-    const onlyPool =
-      limitedPulls > 0 && permanentPulls === 0
-        ? "limited"
-        : permanentPulls > 0 && limitedPulls === 0
-          ? "permanent"
-          : undefined;
+    const onlyPool = onlyPulledKind(permanentPulls, limitedPulls);
 
     return resolvePickupCharges(
       {
@@ -525,6 +534,7 @@ export function RecruitmentSessionEditor({
       }
 
       toast.success(t("tools.recruitment.toasts.sessionSaved"));
+
       track("recruitment_session_saved", {
         is_new: !sessionId,
         fest_banner: session.isFestBanner,
@@ -534,6 +544,7 @@ export function RecruitmentSessionEditor({
         three_star_count: session.threeStarCount,
         pickups_obtained: session.pickupsObtained.length,
       });
+
       router.push(accountPath);
     } catch (error) {
       toast.error(t(saveErrorKey(error)));
@@ -592,6 +603,7 @@ export function RecruitmentSessionEditor({
         >
           <Link href={accountPath}>
             <ChevronLeftIcon />
+
             {t("common.backTo", {
               destination: accountResult.account.name,
             })}
@@ -807,32 +819,43 @@ export function RecruitmentSessionEditor({
         onApply={applyImport}
       />
 
-      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {t("tools.recruitment.confirmDeleteTitle")}
-            </DialogTitle>
-
-            <DialogDescription>
-              {t("tools.recruitment.confirmDeleteDescription")}
-            </DialogDescription>
-          </DialogHeader>
-
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setDeleteDialogOpen(false)}
-            >
-              {t("common.cancel")}
-            </Button>
-
-            <Button variant="destructive" onClick={remove}>
-              {t("common.delete")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <DeleteSessionDialog
+        open={deleteDialogOpen}
+        onOpenChange={setDeleteDialogOpen}
+        onConfirm={remove}
+      />
     </div>
+  );
+}
+
+function DeleteSessionDialog({
+  open,
+  onOpenChange,
+  onConfirm,
+}: DeleteSessionDialogProps) {
+  const t = useTranslations();
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t("tools.recruitment.confirmDeleteTitle")}</DialogTitle>
+
+          <DialogDescription>
+            {t("tools.recruitment.confirmDeleteDescription")}
+          </DialogDescription>
+        </DialogHeader>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            {t("common.cancel")}
+          </Button>
+
+          <Button variant="destructive" onClick={onConfirm}>
+            {t("common.delete")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

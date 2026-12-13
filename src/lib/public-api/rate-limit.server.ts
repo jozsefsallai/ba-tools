@@ -4,6 +4,7 @@ import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 import type { NextRequest } from "next/server";
 import { deploymentEnvironment } from "@/lib/deployment";
+import { ApiError } from "@/lib/public-api/response";
 
 export const RATE_LIMITS = {
   /** Public endpoints, and requests with a missing or invalid key, per IP. */
@@ -54,6 +55,7 @@ export async function rateLimit(
   identifier: string,
 ): Promise<RateLimitState | undefined> {
   const limiter = getLimiter(tier);
+
   if (!limiter) {
     return undefined;
   }
@@ -70,6 +72,7 @@ export async function rateLimit(
     };
   } catch (error) {
     console.error("[public-api] rate limiter unavailable", error);
+
     return undefined;
   }
 }
@@ -88,4 +91,15 @@ export function rateLimitHeaders(state: RateLimitState) {
     "X-RateLimit-Remaining": String(Math.max(0, state.remaining)),
     "X-RateLimit-Reset": String(Math.ceil(state.reset / 1000)),
   };
+}
+
+export function retryAfterSeconds(state: RateLimitState) {
+  return Math.max(1, Math.ceil((state.reset - Date.now()) / 1000));
+}
+
+export function rateLimitedError(retryAfter: number) {
+  return new ApiError(
+    "RATE_LIMITED",
+    `Too many requests. Try again in ${retryAfter} seconds.`,
+  );
 }

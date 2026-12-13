@@ -26,6 +26,7 @@ export function RenameGiftInventoryDialog({
   children,
 }: RenameGiftInventoryDialogProps) {
   const t = useTranslations();
+
   const [name, setName] = useState(current);
 
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -50,6 +51,7 @@ export function RenameGiftInventoryDialog({
           <DialogTitle>
             {t("common.dialogs.renameGiftInventory.title")}
           </DialogTitle>
+
           <DialogDescription>
             {t("common.dialogs.renameGiftInventory.description")}
           </DialogDescription>

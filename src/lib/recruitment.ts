@@ -34,10 +34,27 @@ export const RECRUITMENT_COLORS = {
   labelText: "#858585",
 } as const;
 
-/** A session that breaks a recruitment rule. The message is safe to show to callers. */
-export class RecruitmentValidationError extends Error {
-  name = "RecruitmentValidationError";
-}
+export const SPARK_COST = 200;
+export const SPARK_PICKUP_RATE = 0.007;
+export const THREE_STAR_RATE = 0.03;
+export const FEST_THREE_STAR_RATE = 0.06;
+
+const NEGLIGIBLE_CHANCE = 1e-18;
+
+const UNLIKELY_OUTCOME = 1e-14;
+
+const MAX_TRACKED_PICKUPS = 30;
+
+const PENDING: ResolvedPickupCharge = {
+  status: "pending",
+};
+
+const CLASSIFICATION_COUNTERS = {
+  beforeSoftPity: "naturalPickups",
+  softWin: "softWinPickups",
+  afterSoftPity: "softLossPickups",
+  hardPity: "hardPityPickups",
+} as const satisfies Record<PickupClassification, keyof AggregateBucket>;
 
 export type RecruitmentKind = "permanent" | "limited";
 export type RecruitmentSessionKind = RecruitmentKind | "mixed";
@@ -130,10 +147,145 @@ export type RecruitmentStats = {
   pickupClassifications: ComputedPickup[];
 };
 
+type RebateTicketSources = {
+  totalPulls: number;
+  freePulls: number;
+  ticketsFromPreviousSession: number;
+};
+
 type StudentAvailability = {
   isLimitedJP?: boolean;
   isFestJP?: boolean;
 };
+
+type OddsTargets = {
+  pickups: number;
+  threeStars: number;
+};
+
+type Outcomes = Float64Array;
+
+export type RecruitmentOdds = {
+  pickups: number;
+  threeStars: number;
+  combined: number;
+};
+
+export type SparkComparisonSession = {
+  session: RecruitmentSessionRecord;
+  pulls: number;
+};
+
+export type StudentCounts = {
+  pickups: number;
+  threeStars: number;
+};
+
+export type SparkSystemExpectation = {
+  sessionCount: number;
+  pickupCount: number;
+  threeStarCount: number;
+  pulls: number;
+  ratePulls: {
+    regular: number;
+    fest: number;
+  };
+  sparks: number;
+  sparkExpected: StudentCounts;
+  chargeExpected: StudentCounts;
+};
+
+type PoolPlay = readonly [
+  startCharge: number,
+  pulls: number,
+  threeStarRate: number,
+];
+
+export type SparkSystemComparison = SparkSystemExpectation & {
+  neededPickups: number;
+  neededThreeStars: number;
+  sparkOdds: RecruitmentOdds;
+  chargeOdds: RecruitmentOdds;
+};
+
+export type PickupChargeEntry = {
+  kind?: RecruitmentKind;
+  charge?: number;
+  totalPulls?: number;
+  chargeAfter?: number;
+  calculated: boolean;
+};
+
+export type PickupChargeError =
+  | "outOfOrder"
+  | "exceedsSessionPulls"
+  | "noPullsLeft"
+  | "aboveHardPity"
+  | "invalidNumbers";
+
+export type ResolvedPickupCharge =
+  | {
+      status: "ok";
+      charge: number;
+    }
+  | {
+      status: "pending";
+    }
+  | {
+      status: "error";
+      error: PickupChargeError;
+    };
+
+type PoolPulls = {
+  startCharge: number;
+  pulls: number;
+};
+
+/** What the pick-ups resolved so far have used up of one banner type's pulls. */
+type PoolProgress = {
+  chargeSum: number;
+  lastTotalPulls: number;
+  blocked: boolean;
+};
+
+export type AggregateBucket = {
+  sessionCount: number;
+  totalPulls: number;
+  paidPulls: number;
+  totalThreeStars: number;
+  totalPickups: number;
+  rebatePulls: number;
+  freePulls?: number;
+  pyroxenesSaved: number;
+  softPityWins: number;
+  softPityLosses: number;
+  hardPities: number;
+  naturalPickups: number;
+  softWinPickups: number;
+  softLossPickups: number;
+  hardPityPickups: number;
+  pickupChargeHistogram: number[];
+};
+
+export type AggregateBucketKey = RecruitmentKind | "fest";
+export type AccountAggregates = Record<AggregateBucketKey, AggregateBucket>;
+
+/** One banner type's part of a session, as it is added to an aggregate bucket. */
+type PoolContribution = {
+  pulls: number;
+  threeStars: number;
+  paidPulls: number;
+  rebatePulls: number;
+  freePulls: number;
+  pyroxenesSaved: number;
+  stats: PoolStats;
+  pickups: ComputedPickup[];
+};
+
+/** A session that breaks a recruitment rule. The message is safe to show to callers. */
+export class RecruitmentValidationError extends Error {
+  name = "RecruitmentValidationError";
+}
 
 export function pickupPoolKind(student: StudentAvailability): RecruitmentKind {
   return student.isLimitedJP || student.isFestJP ? "limited" : "permanent";
@@ -194,32 +346,58 @@ export function toStoredSessionFields(input: RecruitmentSessionInput) {
   };
 }
 
+/** When only one banner type was pulled on, every pick-up came from it. */
+export function onlyPulledKind(
+  permanentPulls: number,
+  limitedPulls: number,
+): RecruitmentKind | undefined {
+  if (limitedPulls > 0 && permanentPulls === 0) {
+    return "limited";
+  }
+
+  if (permanentPulls > 0 && limitedPulls === 0) {
+    return "permanent";
+  }
+
+  return undefined;
+}
+
+/**
+ * The pulls on each banner type. Sessions saved before they were tracked
+ * apart only have the total, on the session's own banner type.
+ */
+function sessionPulls(session: RecruitmentSessionRecord) {
+  if (session.permanentPulls != null || session.limitedPulls != null) {
+    return {
+      permanentPulls: session.permanentPulls ?? 0,
+      limitedPulls: session.limitedPulls ?? 0,
+    };
+  }
+
+  const totalPulls = session.totalPulls ?? 0;
+
+  if (session.kind === "limited") {
+    return {
+      permanentPulls: 0,
+      limitedPulls: totalPulls,
+    };
+  }
+
+  return {
+    permanentPulls: totalPulls,
+    limitedPulls: 0,
+  };
+}
+
 export function normalizeRecruitmentSession(
   session: RecruitmentSessionRecord,
 ): RecruitmentSessionInput {
   const isLimited = session.kind === "limited";
-  const hasSplit =
-    session.permanentPulls != null || session.limitedPulls != null;
-
-  const permanentPulls = hasSplit
-    ? (session.permanentPulls ?? 0)
-    : isLimited
-      ? 0
-      : (session.totalPulls ?? 0);
-
-  const limitedPulls = hasSplit
-    ? (session.limitedPulls ?? 0)
-    : isLimited
-      ? (session.totalPulls ?? 0)
-      : 0;
+  const { permanentPulls, limitedPulls } = sessionPulls(session);
 
   const defaultKind =
     fallbackPickupKind(session.kind) ??
-    (limitedPulls > 0 && permanentPulls === 0
-      ? "limited"
-      : permanentPulls > 0 && limitedPulls === 0
-        ? "permanent"
-        : undefined);
+    onlyPulledKind(permanentPulls, limitedPulls);
 
   return {
     permanentStartCharge:
@@ -281,6 +459,7 @@ function calculatePoolStats(
 
   for (const [index, pickup] of pickups.entries()) {
     const cycleStart = index === 0 ? startCharge : 0;
+
     consumedPulls += pickup.charge - cycleStart;
 
     if (pickup.charge === SOFT_PITY) {
@@ -326,11 +505,7 @@ export function usableRebateTicketsFor({
   totalPulls,
   freePulls,
   ticketsFromPreviousSession,
-}: {
-  totalPulls: number;
-  freePulls: number;
-  ticketsFromPreviousSession: number;
-}): number {
+}: RebateTicketSources): number {
   return Math.max(
     0,
     Math.min(
@@ -344,6 +519,7 @@ export function calculateRecruitmentStats(
   session: RecruitmentSessionRecord,
 ): RecruitmentStats {
   const input = normalizeRecruitmentSession(session);
+
   validateRecruitmentSession(input);
 
   const totalPulls = totalPullsOf(input);
@@ -422,16 +598,23 @@ export function calculateRecruitmentStats(
   };
 }
 
-export const SPARK_COST = 200;
-export const SPARK_PICKUP_RATE = 0.007;
-export const THREE_STAR_RATE = 0.03;
-export const FEST_THREE_STAR_RATE = 0.06;
+/** The chance that the pull that brings the charge to `charge` is the pick-up. */
+function pickupChanceAt(charge: number): number {
+  if (charge >= HARD_PITY) {
+    return 1;
+  }
 
-const NEGLIGIBLE_CHANCE = 1e-18;
+  if (charge === SOFT_PITY) {
+    return 0.5;
+  }
 
-const UNLIKELY_OUTCOME = 1e-14;
+  return SPARK_PICKUP_RATE;
+}
 
-const MAX_TRACKED_PICKUPS = 30;
+/** The chance that a pull that isn't the pick-up is another 3★ student. */
+function offRateChanceOf(threeStarRate: number): number {
+  return (threeStarRate - SPARK_PICKUP_RATE) / (1 - SPARK_PICKUP_RATE);
+}
 
 function logFactorials(max: number): number[] {
   const table = [
@@ -463,13 +646,6 @@ function binomialProbability(
       (pulls - hits) * Math.log(1 - chance),
   );
 }
-
-type OddsTargets = {
-  pickups: number;
-  threeStars: number;
-};
-
-type Outcomes = Float64Array;
 
 function emptyOutcomes(targets: OddsTargets): Outcomes {
   return new Float64Array((targets.pickups + 1) * (targets.threeStars + 1));
@@ -533,8 +709,8 @@ function flatRateOutcomes(
   targets: OddsTargets,
 ): Outcomes {
   const outcomes = emptyOutcomes(targets);
-  const offRateChance =
-    (threeStarRate - SPARK_PICKUP_RATE) / (1 - SPARK_PICKUP_RATE);
+
+  const offRateChance = offRateChanceOf(threeStarRate);
 
   for (let pickups = 0; pickups <= pulls; pickups++) {
     const chance = binomialProbability(
@@ -574,8 +750,9 @@ function chargeOutcomes(
   const pickupSize = Math.min(pulls, MAX_TRACKED_PICKUPS) + 1;
   const lossSize = pickupSize + 1;
 
-  const stateIndex = (pickups: number, losses: number, charge: number) =>
-    (pickups * lossSize + losses) * chargeSize + charge;
+  function stateIndex(pickups: number, losses: number, charge: number) {
+    return (pickups * lossSize + losses) * chargeSize + charge;
+  }
 
   let current = new Float64Array(pickupSize * lossSize * chargeSize);
   let next = new Float64Array(current.length);
@@ -606,12 +783,7 @@ function chargeOutcomes(
 
           const newCharge = charge + 1;
 
-          const pickupChance =
-            newCharge >= HARD_PITY
-              ? 1
-              : newCharge === SOFT_PITY
-                ? 0.5
-                : SPARK_PICKUP_RATE;
+          const pickupChance = pickupChanceAt(newCharge);
 
           next[stateIndex(morePickups, losses, 0)] += chance * pickupChance;
 
@@ -636,8 +808,8 @@ function chargeOutcomes(
   }
 
   const outcomes = emptyOutcomes(targets);
-  const offRateChance =
-    (threeStarRate - SPARK_PICKUP_RATE) / (1 - SPARK_PICKUP_RATE);
+
+  const offRateChance = offRateChanceOf(threeStarRate);
 
   for (let pickups = 0; pickups <= mostPickups; pickups++) {
     for (let losses = 0; losses <= pickups + 1; losses++) {
@@ -666,12 +838,6 @@ function chargeOutcomes(
 
   return outcomes;
 }
-
-export type RecruitmentOdds = {
-  pickups: number;
-  threeStars: number;
-  combined: number;
-};
 
 function likelyOutcomes(targets: OddsTargets, outcomes: Outcomes) {
   const threeStarSize = targets.threeStars + 1;
@@ -746,16 +912,6 @@ function oddsOfReaching(
   };
 }
 
-export type SparkComparisonSession = {
-  session: RecruitmentSessionRecord;
-  pulls: number;
-};
-
-export type StudentCounts = {
-  pickups: number;
-  threeStars: number;
-};
-
 function chargeExpectation(
   startCharge: number,
   pulls: number,
@@ -780,12 +936,7 @@ function chargeExpectation(
 
       const newCharge = charge + 1;
 
-      const pickupChance =
-        newCharge >= HARD_PITY
-          ? 1
-          : newCharge === SOFT_PITY
-            ? 0.5
-            : SPARK_PICKUP_RATE;
+      const pickupChance = pickupChanceAt(newCharge);
 
       pickups += chance * pickupChance;
       next[0] += chance * pickupChance;
@@ -805,34 +956,13 @@ function chargeExpectation(
     ];
   }
 
-  const offRateChance =
-    (threeStarRate - SPARK_PICKUP_RATE) / (1 - SPARK_PICKUP_RATE);
+  const offRateChance = offRateChanceOf(threeStarRate);
 
   return {
     pickups,
     threeStars: pickups + losses + (pulls - pickups - losses) * offRateChance,
   };
 }
-
-export type SparkSystemExpectation = {
-  sessionCount: number;
-  pickupCount: number;
-  threeStarCount: number;
-  pulls: number;
-  ratePulls: {
-    regular: number;
-    fest: number;
-  };
-  sparks: number;
-  sparkExpected: StudentCounts;
-  chargeExpected: StudentCounts;
-};
-
-type PoolPlay = readonly [
-  startCharge: number,
-  pulls: number,
-  threeStarRate: number,
-];
 
 function poolsPlayed(input: RecruitmentSessionInput): PoolPlay[] {
   const pools: PoolPlay[] = [
@@ -892,6 +1022,7 @@ export function expectWithSparkSystem(
     );
 
     expectation.ratePulls.regular += split.permanent;
+
     expectation.ratePulls[input.isFestBanner ? "fest" : "regular"] +=
       split.limited;
 
@@ -919,13 +1050,6 @@ export function expectWithSparkSystem(
 
   return expectation;
 }
-
-export type SparkSystemComparison = SparkSystemExpectation & {
-  neededPickups: number;
-  neededThreeStars: number;
-  sparkOdds: RecruitmentOdds;
-  chargeOdds: RecruitmentOdds;
-};
 
 export function compareWithSparkSystem(
   entries: SparkComparisonSession[],
@@ -997,65 +1121,21 @@ export function compareWithSparkSystem(
   };
 }
 
-export type PickupChargeEntry = {
-  kind?: RecruitmentKind;
-  charge?: number;
-  totalPulls?: number;
-  chargeAfter?: number;
-  calculated: boolean;
-};
-
-export type PickupChargeError =
-  | "outOfOrder"
-  | "exceedsSessionPulls"
-  | "noPullsLeft"
-  | "aboveHardPity"
-  | "invalidNumbers";
-
-export type ResolvedPickupCharge =
-  | {
-      status: "ok";
-      charge: number;
-    }
-  | {
-      status: "pending";
-    }
-  | {
-      status: "error";
-      error: PickupChargeError;
-    };
-
-type PoolPulls = {
-  startCharge: number;
-  pulls: number;
-};
-
-/** What the pick-ups resolved so far have used up of one banner type's pulls. */
-type PoolProgress = {
-  chargeSum: number;
-  lastTotalPulls: number;
-  blocked: boolean;
-};
-
-const PENDING: ResolvedPickupCharge = {
-  status: "pending",
-};
+function emptyPoolProgress(): PoolProgress {
+  return {
+    chargeSum: 0,
+    lastTotalPulls: 0,
+    blocked: false,
+  };
+}
 
 export function resolvePickupCharges(
   pools: Record<RecruitmentKind, PoolPulls>,
   pickups: PickupChargeEntry[],
 ): ResolvedPickupCharge[] {
   const progress: Record<RecruitmentKind, PoolProgress> = {
-    permanent: {
-      chargeSum: 0,
-      lastTotalPulls: 0,
-      blocked: false,
-    },
-    limited: {
-      chargeSum: 0,
-      lastTotalPulls: 0,
-      blocked: false,
-    },
+    permanent: emptyPoolProgress(),
+    limited: emptyPoolProgress(),
   };
 
   return pickups.map((pickup) => {
@@ -1068,6 +1148,7 @@ export function resolvePickupCharges(
 
     if (resolved.status !== "ok") {
       pool.blocked = true;
+
       return resolved;
     }
 
@@ -1079,6 +1160,13 @@ export function resolvePickupCharges(
 
     return resolved;
   });
+}
+
+function pickupChargeError(error: PickupChargeError): ResolvedPickupCharge {
+  return {
+    status: "error",
+    error,
+  };
 }
 
 function resolvePickupCharge(
@@ -1107,11 +1195,6 @@ function resolvePickupCharge(
     return PENDING;
   }
 
-  const fail = (error: PickupChargeError): ResolvedPickupCharge => ({
-    status: "error",
-    error,
-  });
-
   if (
     !Number.isInteger(totalPulls) ||
     totalPulls < 1 ||
@@ -1119,26 +1202,26 @@ function resolvePickupCharge(
     chargeAfter < 0 ||
     chargeAfter > HARD_PITY
   ) {
-    return fail("invalidNumbers");
+    return pickupChargeError("invalidNumbers");
   }
 
   if (totalPulls < progress.lastTotalPulls) {
-    return fail("outOfOrder");
+    return pickupChargeError("outOfOrder");
   }
 
   if (totalPulls > pool.pulls) {
-    return fail("exceedsSessionPulls");
+    return pickupChargeError("exceedsSessionPulls");
   }
 
   const charge =
     pool.startCharge + totalPulls - progress.chargeSum - chargeAfter;
 
   if (charge < 1) {
-    return fail("noPullsLeft");
+    return pickupChargeError("noPullsLeft");
   }
 
   if (charge > HARD_PITY) {
-    return fail("aboveHardPity");
+    return pickupChargeError("aboveHardPity");
   }
 
   return {
@@ -1162,28 +1245,6 @@ export function classifyPickup(charge: number): PickupClassification {
 
   return "beforeSoftPity";
 }
-
-export type AggregateBucket = {
-  sessionCount: number;
-  totalPulls: number;
-  paidPulls: number;
-  totalThreeStars: number;
-  totalPickups: number;
-  rebatePulls: number;
-  freePulls?: number;
-  pyroxenesSaved: number;
-  softPityWins: number;
-  softPityLosses: number;
-  hardPities: number;
-  naturalPickups: number;
-  softWinPickups: number;
-  softLossPickups: number;
-  hardPityPickups: number;
-  pickupChargeHistogram: number[];
-};
-
-export type AggregateBucketKey = RecruitmentKind | "fest";
-export type AccountAggregates = Record<AggregateBucketKey, AggregateBucket>;
 
 export function emptyAggregateBucket(): AggregateBucket {
   return {
@@ -1275,25 +1336,6 @@ function splitByPullShare(
   };
 }
 
-const CLASSIFICATION_COUNTERS = {
-  beforeSoftPity: "naturalPickups",
-  softWin: "softWinPickups",
-  afterSoftPity: "softLossPickups",
-  hardPity: "hardPityPickups",
-} as const satisfies Record<PickupClassification, keyof AggregateBucket>;
-
-/** One banner type's part of a session, as it is added to an aggregate bucket. */
-type PoolContribution = {
-  pulls: number;
-  threeStars: number;
-  paidPulls: number;
-  rebatePulls: number;
-  freePulls: number;
-  pyroxenesSaved: number;
-  stats: PoolStats;
-  pickups: ComputedPickup[];
-};
-
 function applyPoolToBucket(
   bucket: AggregateBucket,
   factor: 1 | -1,
@@ -1326,27 +1368,31 @@ export function applySessionToAggregates(
   const input = normalizeRecruitmentSession(session);
   const result = cloneAggregates(aggregates);
 
-  const split = (total: number) =>
-    splitByPullShare(total, input.permanentPulls, input.limitedPulls);
+  function split(total: number) {
+    return splitByPullShare(total, input.permanentPulls, input.limitedPulls);
+  }
 
   const offRateThreeStars = split(
     Math.max(0, input.threeStarCount - input.pickupsObtained.length),
   );
+
   const paidPulls = split(stats.paidPulls);
   const rebatePulls = split(stats.rebatePulls);
   const freePulls = split(stats.freePulls);
   const pyroxenesSaved = split(stats.pyroxenesSaved);
 
-  const contributionOf = (kind: RecruitmentKind): PoolContribution => ({
-    pulls: kind === "permanent" ? input.permanentPulls : input.limitedPulls,
-    threeStars: stats.pools[kind].pickupCount + offRateThreeStars[kind],
-    paidPulls: paidPulls[kind],
-    rebatePulls: rebatePulls[kind],
-    freePulls: freePulls[kind],
-    pyroxenesSaved: pyroxenesSaved[kind],
-    stats: stats.pools[kind],
-    pickups: pickupsForKind(stats.pickupClassifications, kind),
-  });
+  function contributionOf(kind: RecruitmentKind): PoolContribution {
+    return {
+      pulls: kind === "permanent" ? input.permanentPulls : input.limitedPulls,
+      threeStars: stats.pools[kind].pickupCount + offRateThreeStars[kind],
+      paidPulls: paidPulls[kind],
+      rebatePulls: rebatePulls[kind],
+      freePulls: freePulls[kind],
+      pyroxenesSaved: pyroxenesSaved[kind],
+      stats: stats.pools[kind],
+      pickups: pickupsForKind(stats.pickupClassifications, kind),
+    };
+  }
 
   if (input.permanentPulls > 0) {
     applyPoolToBucket(result.permanent, direction, contributionOf("permanent"));

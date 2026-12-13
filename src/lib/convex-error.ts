@@ -13,7 +13,9 @@ export function getErrorMessage(error: unknown): string {
         }
       | string
       | undefined;
+
     const message = typeof data === "string" ? data : data?.message;
+
     if (message) {
       return message;
     }

@@ -3,14 +3,15 @@
 import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
 import { type PropsWithChildren, useMemo } from "react";
+import {
+  GIFT_AFFINITY_IMAGES,
+  GIFT_AFFINITY_LABEL_KEYS,
+} from "@/app/[locale]/bond/_components/gift-info";
 import type {
   GiftWithStudents,
   StudentWithGifts,
 } from "@/app/[locale]/bond/_lib/types";
-import giftAdoredImage from "@/assets/images/gift_adored.png";
-import giftLikedImage from "@/assets/images/gift_liked.png";
 import giftLovedImage from "@/assets/images/gift_loved.png";
-import giftNormalImage from "@/assets/images/gift_normal.png";
 import { ItemCard } from "@/components/common/item-card";
 import { Button } from "@/components/ui/button";
 import {
@@ -32,54 +33,37 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { getGiftAffinity, getGiftExpValue } from "@/lib/bond/gift-utils";
+import {
+  type GiftCounts,
+  getGiftAffinity,
+  getGiftExpValue,
+} from "@/lib/bond/gift-utils";
 
 export type GiftBreakdownProps = PropsWithChildren<{
   gifts: GiftWithStudents[];
-  allocatedCounts: Record<number, number>;
+  allocatedCounts: GiftCounts;
   allocatedBoxCount: number;
   selectedStudent: StudentWithGifts;
   exp: number;
 }>;
 
-function GiftRow({
-  gift,
-  count,
-  selectedStudent,
-}: {
+type GiftRowProps = {
   gift: GiftWithStudents;
   count: number;
   selectedStudent: StudentWithGifts;
-}) {
+};
+
+function GiftRow({ gift, count, selectedStudent }: GiftRowProps) {
   const t = useTranslations();
+
   const locale = useLocale();
 
   const affinity = getGiftAffinity(gift, selectedStudent);
   const exp = getGiftExpValue(gift, selectedStudent);
 
-  const giftName = useMemo(() => {
-    switch (locale) {
-      case "en":
-        return gift.name;
-      case "ja":
-        return gift.nameJP;
-    }
-  }, [
-    gift,
-    locale,
-  ]);
-
-  const giftDescription = useMemo(() => {
-    switch (locale) {
-      case "en":
-        return gift.description;
-      case "ja":
-        return gift.descriptionJP;
-    }
-  }, [
-    gift,
-    locale,
-  ]);
+  const isJapanese = locale === "ja";
+  const giftName = isJapanese ? gift.nameJP : gift.name;
+  const giftDescription = isJapanese ? gift.descriptionJP : gift.description;
 
   return (
     <TableRow className="table table-fixed w-full">
@@ -95,37 +79,11 @@ function GiftRow({
 
       <TableCell>
         <div className="flex items-center gap-1">
-          {affinity === "adored" && (
-            <Image
-              src={giftAdoredImage}
-              alt={t("tools.bond.item.adored")}
-              className="size-6"
-            />
-          )}
-
-          {affinity === "loved" && (
-            <Image
-              src={giftLovedImage}
-              alt={t("tools.bond.item.loved")}
-              className="size-6"
-            />
-          )}
-
-          {affinity === "liked" && (
-            <Image
-              src={giftLikedImage}
-              alt={t("tools.bond.item.liked")}
-              className="size-6"
-            />
-          )}
-
-          {affinity === "normal" && (
-            <Image
-              src={giftNormalImage}
-              alt={t("tools.bond.item.normal")}
-              className="size-6"
-            />
-          )}
+          <Image
+            src={GIFT_AFFINITY_IMAGES[affinity]}
+            alt={t(GIFT_AFFINITY_LABEL_KEYS[affinity])}
+            className="size-6"
+          />
 
           {exp}
         </div>
@@ -148,12 +106,13 @@ export function GiftBreakdown({
 }: GiftBreakdownProps) {
   const t = useTranslations();
 
-  const giftsWithCounts = useMemo(() => {
-    return gifts.filter((gift) => (allocatedCounts[gift.id] ?? 0) > 0);
-  }, [
-    gifts,
-    allocatedCounts,
-  ]);
+  const giftsWithCounts = useMemo(
+    () => gifts.filter((gift) => (allocatedCounts[gift.id] ?? 0) > 0),
+    [
+      gifts,
+      allocatedCounts,
+    ],
+  );
 
   return (
     <Dialog>
@@ -226,6 +185,7 @@ export function GiftBreakdown({
               <TableCell colSpan={3} className="text-right font-bold">
                 {t("tools.bond.breakdown.total")}
               </TableCell>
+
               <TableCell>{exp}</TableCell>
             </TableRow>
           </TableFooter>

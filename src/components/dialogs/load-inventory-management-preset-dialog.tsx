@@ -36,65 +36,70 @@ export type LoadInventoryManagementPresetDialogProps = PropsWithChildren<{
   onFinish: (id: string, roundIndex: number) => void;
 }>;
 
+function buildRoundName(round: InventoryManagementPreset["rounds"][number]) {
+  return round
+    .map((item, idx) => (
+      <Fragment key={idx}>
+        <strong>{item.count}x</strong> {item.name}{" "}
+        <strong>
+          {item.width}x{item.height}
+        </strong>
+      </Fragment>
+    ))
+    .reduce((acc, curr) => (
+      <Fragment key={acc.key}>
+        {acc} / {curr}
+      </Fragment>
+    ));
+}
+
 export function LoadInventoryPresetDialog({
   children,
   onFinish,
 }: LoadInventoryManagementPresetDialogProps) {
   const t = useTranslations();
+
   const [selectedPreset, setSelectedPreset] =
     useState<InventoryManagementPreset | null>(null);
+
   const [selectedRound, setSelectedRound] = useState<number | null>(null);
 
   const [copiedPermalink, setCopiedPermalink] = useState(false);
 
   const closeRef = useRef<HTMLButtonElement>(null);
 
-  function onPresetSelected(preset: InventoryManagementPreset | null) {
-    setSelectedRound(null);
-    setSelectedPreset(preset);
-  }
+  const permalink = useMemo(() => {
+    if (!selectedPreset) {
+      return null;
+    }
 
-  function onRoundSelected(round: number | null) {
-    setSelectedRound(round);
-  }
+    const url = new URL(window.location.href);
+
+    url.searchParams.set("preset", selectedPreset.id);
+
+    if (selectedRound !== null) {
+      url.searchParams.set("round", String(selectedRound + 1));
+    }
+
+    return url.toString();
+  }, [
+    selectedPreset,
+    selectedRound,
+  ]);
 
   function handlePresetSelected(name: string) {
-    if (name === "_null") {
-      onPresetSelected(null);
-    } else {
-      onPresetSelected(
-        inventoryManagementPresets.find((preset) => preset.name === name) ??
-          null,
-      );
-    }
+    setSelectedRound(null);
+
+    setSelectedPreset(
+      inventoryManagementPresets.find((preset) => preset.name === name) ?? null,
+    );
   }
 
   function handleRoundSelected(round: string) {
-    if (round === "_null") {
-      onRoundSelected(null);
-    } else {
-      onRoundSelected(Number(round));
-    }
+    setSelectedRound(round === "_null" ? null : Number(round));
   }
 
-  function buildRoundName(round: InventoryManagementPreset["rounds"][number]) {
-    return round
-      .map((item, idx) => (
-        <Fragment key={idx}>
-          <strong>{item.count}x</strong> {item.name}{" "}
-          <strong>
-            {item.width}x{item.height}
-          </strong>
-        </Fragment>
-      ))
-      .reduce((acc, curr) => (
-        <Fragment key={acc.key}>
-          {acc} / {curr}
-        </Fragment>
-      ));
-  }
-
-  function onPresetItemConfirmed() {
+  function handleConfirm() {
     if (!selectedPreset || selectedRound === null) {
       return;
     }
@@ -110,24 +115,6 @@ export function LoadInventoryPresetDialog({
       setSelectedRound(null);
     }
   }
-
-  const permalink = useMemo(() => {
-    if (!selectedPreset) {
-      return null;
-    }
-
-    const url = new URL(window.location.href);
-    url.searchParams.set("preset", selectedPreset.id);
-
-    if (selectedRound !== null) {
-      url.searchParams.set("round", String(selectedRound + 1));
-    }
-
-    return url.toString();
-  }, [
-    selectedPreset,
-    selectedRound,
-  ]);
 
   async function handleCopyPermalink() {
     if (!permalink || copiedPermalink) {
@@ -228,7 +215,7 @@ export function LoadInventoryPresetDialog({
 
           <Button
             type="submit"
-            onClick={onPresetItemConfirmed}
+            onClick={handleConfirm}
             disabled={selectedRound === null}
           >
             {t("tools.inventoryManagement.presetDialog.loadPresetData")}

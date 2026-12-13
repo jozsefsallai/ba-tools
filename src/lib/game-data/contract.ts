@@ -8,17 +8,29 @@ import type {
 } from "~prisma";
 import type { NameOverrides, SeedStudentInput } from "../../trigger/lib/common";
 
-export interface SyncLogger {
+export type SyncLogger = {
   info(message: string, meta?: Record<string, unknown>): void;
   warn(message: string, meta?: Record<string, unknown>): void;
   error(message: string, meta?: Record<string, unknown>): void;
-}
+};
 
-export type {
-  NameOverride,
-  NameOverrides,
-  StudentLocale,
-} from "../../trigger/lib/common";
+/** Where a sync reads the JP and Global game files from. */
+type GameFilesOptions = {
+  /** JP SQLCipher key; fetched from the JP gateway when omitted. */
+  sqlcipherKey?: string;
+  /** Global SQLCipher key; fetched from the Nexon gateway when omitted. */
+  globalSqlcipherKey?: string;
+  /** Nexon gateway region used to fetch the Global key (`na` by default). */
+  globalRegion?: string;
+  cacheDir: string;
+  logger?: SyncLogger;
+};
+
+type GameVersions = {
+  jp: string;
+  /** `null` when Global couldn't be loaded (see `warnings`). */
+  global: string | null;
+};
 
 export type NewStudent = Omit<
   SeedStudentInput,
@@ -28,50 +40,49 @@ export type NewStudent = Omit<
   baseVariantId: string | null;
 };
 
-export interface ExistingStudents {
+export type ExistingStudents = {
   devNames: string[];
   characterIds: number[];
   maxDefaultOrder: number;
-}
+};
 
-export interface ListNewStudentsOptions {
+export type ListNewStudentsOptions = {
   sqlcipherKey?: string;
   existing: ExistingStudents;
   cacheDir: string;
   logger?: SyncLogger;
-}
+};
 
-export interface ListNewStudentsResult {
+export type ListNewStudentsResult = {
   gameVersion: string;
   students: NewStudent[];
-}
+};
 
-export interface ListFavorItemsOptions {
-  sqlcipherKey?: string;
-  cacheDir: string;
-  logger?: SyncLogger;
-}
+export type ListFavorItemsOptions = Pick<
+  GameFilesOptions,
+  "sqlcipherKey" | "cacheDir" | "logger"
+>;
 
-export interface FavorItem {
+export type FavorItem = {
   /** Item id, the same as SchaleDB's and the `Gift` table's. */
   id: number;
   /** `Tag` enum names, spelled like SchaleDB's (`BC`, `iM`). */
   tags: string[];
-}
+};
 
-export interface ListFavorItemsResult {
+export type ListFavorItemsResult = {
   gameVersion: string;
   items: FavorItem[];
-}
+};
 
-export interface ImageStudent {
+export type ImageStudent = {
   devName: string;
   characterId: number;
   pathName: string;
-}
+};
 
 /** A playable student, as the sprite links see them. */
-export interface SpriteStudent extends ImageStudent {
+export type SpriteStudent = ImageStudent & {
   /**
    * The family's base student's `pathName` (the `baseVariantId`, or the
    * student's own id). A family's students and non-playable variants are
@@ -82,13 +93,13 @@ export interface SpriteStudent extends ImageStudent {
   firstNameJP: string;
   /** Release order (`defaultOrder`); a family's students are listed in it. */
   order: number;
-}
+};
 
 /**
  * A reviewed scenario skeleton, keyed by its lowercased name without `_spr`
  * (`np0186`).
  */
-export interface SpriteVariantOverride {
+export type SpriteVariantOverride = {
   /**
    * The family it belongs to, for skeletons the names don't tell apart
    * (Shiroko and Shiroko＊Terror); `null` leaves it out of the gallery.
@@ -96,9 +107,9 @@ export interface SpriteVariantOverride {
   family?: string | null;
   /** Hidden until the viewer reveals it. */
   spoiler?: boolean;
-}
+};
 
-export interface ExtractImageAssetsOptions {
+export type ExtractImageAssetsOptions = {
   sqlcipherKey?: string;
   students: ImageStudent[];
   outDir: string;
@@ -133,14 +144,14 @@ export interface ExtractImageAssetsOptions {
    * run, or after adding overrides), without rendering the students.
    */
   allSpriteVariants?: boolean;
-}
+};
 
 /**
  * `v2/images/students/spine/<pathName>/manifest.json` for a student, and
  * `v2/images/students/spine/_other/<id>/manifest.json` for a non-playable
  * variant (`id` being its skeleton's lowercased name without `_spr`).
  */
-export interface StudentSpriteManifest {
+export type StudentSpriteManifest = {
   /** 2 added `face`, 3 `related`, `spoiler` and `thumbnails`. */
   version: 1 | 2 | 3;
   gameVersion: string;
@@ -174,9 +185,9 @@ export interface StudentSpriteManifest {
   };
   /** A non-playable variant that gives away the story. */
   spoiler?: boolean;
-}
+};
 
-export interface MemorialLobbySkeleton {
+export type MemorialLobbySkeleton = {
   name: string;
   /**
    * `main` is the character, `background` the scenery behind it and `scene`
@@ -208,27 +219,27 @@ export interface MemorialLobbySkeleton {
   }[];
   /** Whether the skeleton is shown before the timeline switches it. */
   active?: boolean;
-}
+};
 
-export interface MemorialLobbyTransform {
+export type MemorialLobbyTransform = {
   x: number;
   y: number;
   /** Degrees, counterclockwise. */
   rotation: number;
   scaleX: number;
   scaleY: number;
-}
+};
 
-export interface MemorialLobbyPoint {
+export type MemorialLobbyPoint = {
   x: number;
   y: number;
-}
+};
 
 /**
  * A clip of the game's lobby clip system (`spineClipPool`): an animation with
  * the track it plays on and what happens around it.
  */
-export interface MemorialLobbyClip {
+export type MemorialLobbyClip = {
   animation: string;
   track: number;
   loop: boolean;
@@ -254,9 +265,9 @@ export interface MemorialLobbyClip {
   };
   /** Touches are ignored while the clip plays. */
   blocksTouch: boolean;
-}
+};
 
-export interface MemorialLobbyController {
+export type MemorialLobbyController = {
   /** The skeleton the clips play on. */
   skeleton: string;
   clips: MemorialLobbyClip[];
@@ -264,14 +275,14 @@ export interface MemorialLobbyController {
   idle: number[];
   /** Indices of the clips played at random times over the idle. */
   randomIdle: number[];
-}
+};
 
 /**
- * A spot that reacts to touches: a box (`HairPatIK`, `EyeIK`, `PinchIK`, …)
+ * A spot that reacts to touches: a box (`HairPatIK`, `EyeIK`, `PinchIK`, ...)
  * that, while pressed, drags a bone towards the pointer within limits and
  * plays a clip.
  */
-export interface MemorialLobbyTouchArea {
+export type MemorialLobbyTouchArea = {
   /** The game object's name, e.g. `HairPatIK` or `EyeIK`. */
   name: string;
   kind: "pat" | "look" | "pinch" | "poke" | "hand" | "body" | "other";
@@ -294,10 +305,10 @@ export interface MemorialLobbyTouchArea {
   /** Indices into the controller's clips. */
   clip: number | null;
   endClip: number | null;
-}
+};
 
 /** An animation the intro timeline plays on a skeleton. */
-export interface MemorialLobbyTimelineClip {
+export type MemorialLobbyTimelineClip = {
   skeleton: string;
   track: number;
   animation: string;
@@ -309,16 +320,16 @@ export interface MemorialLobbyTimelineClip {
   mixDuration: number;
   /** Keeps playing after the clip's end (the idle loop the intro hands over to). */
   holdAfterEnd: boolean;
-}
+};
 
-export interface MemorialLobbyActivation {
+export type MemorialLobbyActivation = {
   skeleton: string;
   /** Visibility changes, in time order. */
   keys: {
     time: number;
     active: boolean;
   }[];
-}
+};
 
 /**
  * Where a skeleton is over the intro, in the main skeleton's resting
@@ -326,29 +337,29 @@ export interface MemorialLobbyActivation {
  * Each key holds until the next: intros swap skeletons in and out of view by
  * moving them off screen.
  */
-export interface MemorialLobbyTimelineTransform {
+export type MemorialLobbyTimelineTransform = {
   skeleton: string;
   keys: ({
     time: number;
   } & MemorialLobbyTransform)[];
-}
+};
 
 /** The intro: a Unity timeline the game plays when the lobby opens. */
-export interface MemorialLobbyTimeline {
+export type MemorialLobbyTimeline = {
   duration: number;
   /** When the lobby's buttons (and touches) come back, if the timeline says. */
   interactiveAt: number | null;
   clips: MemorialLobbyTimelineClip[];
   activations: MemorialLobbyActivation[];
   transforms: MemorialLobbyTimelineTransform[];
-}
+};
 
 /**
  * A particle system setting that can vary (Unity's MinMaxCurve): a constant,
  * a random value between two constants, or a curve over a 0–1 time (the
  * particle's age, or the system's loop for emission) times `scale`,
  * optionally random between two curves. Curves are flat key lists:
- * `[time, value, inSlope, outSlope, …]`; a slope of ±1e9 is a step.
+ * `[time, value, inSlope, outSlope, ...]`; a slope of ±1e9 is a step.
  */
 export type MemorialLobbyCurve =
   | number
@@ -369,13 +380,13 @@ export type MemorialLobbyColor = [
   a: number,
 ];
 
-/** Color keys `[time, r, g, b, …]` and alpha keys `[time, a, …]`. */
-export interface MemorialLobbyGradient {
+/** Color keys `[time, r, g, b, ...]` and alpha keys `[time, a, ...]`. */
+export type MemorialLobbyGradient = {
   colors: number[];
   alphas: number[];
   /** Keys hold until the next one instead of blending. */
   fixed?: true;
-}
+};
 
 /** Unity's MinMaxGradient. */
 export type MemorialLobbyColorValue =
@@ -412,7 +423,7 @@ export type MemorialLobbyVector = [
  * A Unity particle system, with the modules lobbies use. Distances are in the
  * effect's own space, times in seconds and angles in radians unless noted.
  */
-export interface MemorialLobbyParticleSystem {
+export type MemorialLobbyParticleSystem = {
   duration: number;
   looping: boolean;
   /** Starts as if it had already run for a loop. */
@@ -477,7 +488,7 @@ export interface MemorialLobbyParticleSystem {
     /**
      * Unity's ParticleSystemShapeType: 0 sphere, 2 hemisphere, 4 cone,
      * 5 box, 8 cone volume, 10 circle, 12 edge, 15 box shell, 16 box edge,
-     * 17 donut, 18 rectangle, …
+     * 17 donut, 18 rectangle, ...
      */
     type: number;
     position: MemorialLobbyVector;
@@ -584,13 +595,13 @@ export interface MemorialLobbyParticleSystem {
     /** Index into the lobby's materials. */
     material: number | null;
   };
-}
+};
 
 /**
  * Something drawn besides the skeletons: a particle system or a textured
  * mesh (Hanako's fountain), following a bone or a skeleton.
  */
-export interface MemorialLobbyEffect {
+export type MemorialLobbyEffect = {
   /** The game object's name. */
   name: string;
   /** The skeleton it follows, and the bone, if any. */
@@ -611,13 +622,13 @@ export interface MemorialLobbyEffect {
     mesh: number;
     material: number | null;
   };
-}
+};
 
 /**
  * A material of an effect: its shader, which lobbies' effects shaders take
  * textures, colors and numbers from, as the game sets them.
  */
-export interface MemorialLobbyMaterial {
+export type MemorialLobbyMaterial = {
   name: string;
   /** E.g. `DSFX/FX_SHADER_Additive_0`. */
   shader: string;
@@ -645,22 +656,22 @@ export interface MemorialLobbyMaterial {
   >;
   colors: Record<string, MemorialLobbyColor>;
   floats: Record<string, number>;
-}
+};
 
-export interface MemorialLobbyMesh {
+export type MemorialLobbyMesh = {
   name: string;
-  /** `[x, y, z, …]` */
+  /** `[x, y, z, ...]` */
   positions: number[];
-  /** `[u, v, …]` */
+  /** `[u, v, ...]` */
   uvs: number[];
-  /** `[r, g, b, a, …]`, 0–1. */
+  /** `[r, g, b, a, ...]`, 0–1. */
   colors: number[] | null;
   /** Triangles. */
   indices: number[];
-}
+};
 
 /** What the lobby's Unity prefab adds to its skeletons. */
-export interface MemorialLobbyScene {
+export type MemorialLobbyScene = {
   /** The game's 2732x2048 screen, in the main skeleton's coordinates (y up). */
   camera: {
     x: number;
@@ -676,10 +687,10 @@ export interface MemorialLobbyScene {
    * from the manifest for its size; absent for lobbies without effects.
    */
   effects?: string;
-}
+};
 
 /** A lobby's effects and what they draw with. */
-export interface MemorialLobbyEffects {
+export type MemorialLobbyEffects = {
   version: 1;
   effects: MemorialLobbyEffect[];
   materials: MemorialLobbyMaterial[];
@@ -695,17 +706,17 @@ export interface MemorialLobbyEffects {
       active: boolean;
     }[];
   }[];
-}
+};
 
-export interface MemorialLobby {
+export type MemorialLobby = {
   id: number;
   prefab: string;
   skeletons: MemorialLobbySkeleton[];
   /** Absent when the lobby's prefab couldn't be read. */
   scene?: MemorialLobbyScene;
-}
+};
 
-export interface MemorialLobbyManifest {
+export type MemorialLobbyManifest = {
   /**
    * 4 adds spawned prefabs, Control clips, ring buffers and 3D rotations to
    * effects; 3 adds effects; 2 has scene data without them.
@@ -713,19 +724,19 @@ export interface MemorialLobbyManifest {
   version: 2 | 3 | 4;
   gameVersion: string;
   lobbies: MemorialLobby[];
-}
+};
 
-export interface ExtractedImage {
+export type ExtractedImage = {
   key: string;
   path: string;
-}
+};
 
-export interface ExtractImageAssetsResult {
+export type ExtractImageAssetsResult = {
   gameVersion: string;
   files: ExtractedImage[];
   missing: string[];
   warnings: string[];
-}
+};
 
 export type SkillLocale = "en" | "jp" | "kr" | "tw" | "th";
 
@@ -750,11 +761,11 @@ export type StudentSkillSource = "Default" | "Form" | "SelectEx" | "Additional";
 
 /**
  * A skill's name and description in one locale. Templates use this markup:
- * `{p:N}` parameter N (`params[level - 1][N]`), `{e:EFFECT}…{/e}` an effect,
- * `{s:STAT}…{/s}` a stat, `{d:EFFECT:N}` an effect's suffix (its `suffix` with
+ * `{p:N}` parameter N (`params[level - 1][N]`), `{e:EFFECT}...{/e}` an effect,
+ * `{s:STAT}...{/s}` a stat, `{d:EFFECT:N}` an effect's suffix (its `suffix` with
  * parameter N); `{{` is a literal `{`.
  */
-export interface SkillTextData {
+export type SkillTextData = {
   name: string;
   /** Distinct description templates; empty when the skill has no description. */
   templates: string[];
@@ -764,9 +775,9 @@ export interface SkillTextData {
   params: string[][];
   /** For `SelectEx` skills, when the card offers it ("When used on an enemy"). */
   useCondition: string | null;
-}
+};
 
-export interface StudentSkillData {
+export type StudentSkillData = {
   /** `${studentId}:${groupId}` */
   id: string;
   /** `Student.id` */
@@ -802,18 +813,18 @@ export interface StudentSkillData {
   stats: string[];
   effectIds: string[];
   texts: Partial<Record<SkillLocale, SkillTextData>>;
-}
+};
 
-export interface SkillEffectTextData {
+export type SkillEffectTextData = {
   name: string;
   description: string | null;
-  /** E.g. `[0]秒間持続`, where `[0]` is the `{d:…}` parameter. */
+  /** E.g. `[0]秒間持続`, where `[0]` is the `{d:...}` parameter. */
   suffix: string | null;
   /** `false` for names that come from `effectNames` rather than the game. */
   isOfficial: boolean;
-}
+};
 
-export interface SkillEffectData {
+export type SkillEffectData = {
   /** The effect key (`Buff_StatChange_AttackPower`) when known, else `0x` + its hash. */
   id: string;
   /** xxHash32 of the effect key. */
@@ -823,43 +834,34 @@ export interface SkillEffectData {
   iconName: string | null;
   filterable: boolean;
   texts: Partial<Record<SkillLocale, SkillEffectTextData>>;
-}
+};
 
-export interface SkillStudent {
+export type SkillStudent = {
   /** `Student.id` */
   pathName: string;
   characterId: number;
   devName: string;
-}
+};
 
-export interface ExtractStudentSkillsOptions {
+export type ExtractStudentSkillsOptions = GameFilesOptions & {
   students: SkillStudent[];
-  sqlcipherKey?: string;
-  globalSqlcipherKey?: string;
-  /** Nexon gateway region used to fetch the Global key (`na` by default). */
-  globalRegion?: string;
-  cacheDir: string;
-  logger?: SyncLogger;
   /**
    * Effect names for locales the game has no glossary for yet, by icon name
    * (`Buff_ATK`). They are used to mark effects in those descriptions.
    */
   effectNames?: Partial<Record<SkillLocale, Record<string, string>>>;
-}
+};
 
-export interface ExtractStudentSkillsResult {
-  gameVersion: {
-    jp: string;
-    global: string | null;
-  };
+export type ExtractStudentSkillsResult = {
+  gameVersion: GameVersions;
   effects: SkillEffectData[];
   skills: StudentSkillData[];
   missing: string[];
   warnings: string[];
-}
+};
 
 /** One episode of a student's relationship (bond) story. */
-export interface BondStoryEpisodeData {
+export type BondStoryEpisodeData = {
   /** `${studentId}:${episode}` */
   id: string;
   /** `Student.id` */
@@ -879,29 +881,20 @@ export interface BondStoryEpisodeData {
   unlocksMemoryLobby: boolean;
   /** The episode is the bond gear's: it opens at the rank the gear unlocks at. */
   unlocksBondGear: boolean;
-}
+};
 
-export interface ExtractBondStoriesOptions {
+export type ExtractBondStoriesOptions = GameFilesOptions & {
   students: SkillStudent[];
-  sqlcipherKey?: string;
-  globalSqlcipherKey?: string;
-  /** Nexon gateway region used to fetch the Global key (`na` by default). */
-  globalRegion?: string;
-  cacheDir: string;
-  logger?: SyncLogger;
-}
+};
 
-export interface ExtractBondStoriesResult {
-  gameVersion: {
-    jp: string;
-    global: string | null;
-  };
+export type ExtractBondStoriesResult = {
+  gameVersion: GameVersions;
   /** By student, in episode order. */
   episodes: BondStoryEpisodeData[];
   /** devNames of students without a relationship story. */
   missing: string[];
   warnings: string[];
-}
+};
 
 export type StoryType = "main" | "group" | "mini" | "event" | "bond";
 
@@ -941,12 +934,12 @@ export type StoryLine =
     };
 
 /** A stretch of story in one place, split on title cards, locations and backgrounds. */
-export interface StoryScene {
+export type StoryScene = {
   location: string | null;
   lines: StoryLine[];
-}
+};
 
-export interface StoryEpisode {
+export type StoryEpisode = {
   /** E.g. `main:3:4:12`, `main:100:2:ev821:3`, `event:801:4`, `bond:10000:2`. */
   id: string;
   type: StoryType;
@@ -971,9 +964,9 @@ export interface StoryEpisode {
   /** Student, for bond stories. */
   characterId: number | null;
   scenes: StoryScene[];
-}
+};
 
-export interface ExtractStoriesOptions {
+export type ExtractStoriesOptions = {
   /** Global SQLCipher key; fetched from the Nexon gateway when omitted. */
   globalSqlcipherKey?: string;
   /** Nexon gateway region used to fetch the Global key (`na` by default). */
@@ -982,9 +975,9 @@ export interface ExtractStoriesOptions {
   storyTypes?: StoryType[];
   cacheDir: string;
   logger?: SyncLogger;
-}
+};
 
-export interface ExtractStoriesResult {
+export type ExtractStoriesResult = {
   gameVersion: string;
   episodes: StoryEpisode[];
   /** Script groups with text that no story table points to. */
@@ -994,13 +987,13 @@ export interface ExtractStoriesResult {
     sampleGroupIds: number[];
   };
   warnings: string[];
-}
+};
 
 /** A period in UTC, as ISO 8601 strings. */
-export interface ContentPeriod {
+export type ContentPeriod = {
   start: string;
   end: string;
-}
+};
 
 export type UpcomingRaidKind =
   | "raid"
@@ -1009,17 +1002,17 @@ export type UpcomingRaidKind =
   | "timeAttackDungeon";
 
 /** One of the three bosses of a Grand Assault season. */
-export interface UpcomingRaidRoom {
+export type UpcomingRaidRoom = {
   /** E.g. `Goz_Indoor_HeavyArmor`. */
   bossGroup: string;
   /** The game's `ArmorType` names, e.g. `HeavyArmor`. */
   armorTypes: string[];
   hasTorment: boolean;
   hasLunatic: boolean;
-}
+};
 
 /** A Total Assault, Grand Assault, Final Restriction Release or Joint Firing Drill season. */
-export interface UpcomingRaid {
+export type UpcomingRaid = {
   kind: UpcomingRaidKind;
   /** The JP season id; Global numbers its seasons differently. */
   seasonId: number;
@@ -1047,11 +1040,11 @@ export interface UpcomingRaid {
    * game files hold a copy of the last season until the next one is announced.
    */
   tentative: boolean;
-}
+};
 
 export type UpcomingEventKind = "event" | "rerun" | "permanent" | "mini";
 
-export interface UpcomingEvent {
+export type UpcomingEvent = {
   /** `EventContentId` */
   id: number;
   /** For reruns and permanent copies, the original event; otherwise `null`. */
@@ -1066,14 +1059,14 @@ export interface UpcomingEvent {
   rewardCharacterIds: number[];
   jp: ContentPeriod;
   global: ContentPeriod | null;
-}
+};
 
-export interface UpcomingChapterPart {
+export type UpcomingChapterPart = {
   openDate: string;
   episodeCount: number;
-}
+};
 
-export interface UpcomingChapter {
+export type UpcomingChapter = {
   /** `{ModeType}_{SubType}_{VolumeId}_{ChapterId}`, e.g. `Main_Series2_3_1`. */
   id: string;
   /** `Main`, `SpecialOperation`, `Sub`, `Mini` or `Prologue`. */
@@ -1103,54 +1096,42 @@ export interface UpcomingChapter {
    * `episodeCount` growing.
    */
   globalParts: UpcomingChapterPart[];
-}
+};
 
-export interface ExtractUpcomingContentOptions {
-  /** JP SQLCipher key; fetched from the JP gateway when omitted. */
-  sqlcipherKey?: string;
-  /** Global SQLCipher key; fetched from the Nexon gateway when omitted. */
-  globalSqlcipherKey?: string;
-  /** Nexon gateway region used to fetch the Global key (`na` by default). */
-  globalRegion?: string;
+export type ExtractUpcomingContentOptions = GameFilesOptions & {
   /** Leaves out seasons and events that started before this; a year ago by default. */
   since?: Date;
   /** How many chapters to keep per mode type (10 by default). */
   chapterLimit?: number;
-  cacheDir: string;
-  logger?: SyncLogger;
-}
+};
 
-export interface ExtractUpcomingContentResult {
-  gameVersion: {
-    jp: string;
-    /** `null` when Global couldn't be loaded (see `warnings`). */
-    global: string | null;
-  };
+export type ExtractUpcomingContentResult = {
+  gameVersion: GameVersions;
   /** Oldest first within a kind. */
   raids: UpcomingRaid[];
   /** Oldest first. */
   events: UpcomingEvent[];
   chapters: UpcomingChapter[];
   warnings: string[];
-}
+};
 
-export interface JpMaintenance {
+export type JpMaintenance = {
   start: string;
   end: string;
   /** Whether the maintenance window covers the current time. */
   ongoing: boolean;
-}
+};
 
-export interface GetJpMaintenanceOptions {
-  cacheDir: string;
-  logger?: SyncLogger;
-}
+export type GetJpMaintenanceOptions = Pick<
+  GameFilesOptions,
+  "cacheDir" | "logger"
+>;
 
 /** A hex on a mission's map, in cube coordinates (`z` is `-x - y`). */
-export interface HexCoord {
+export type HexCoord = {
   x: number;
   y: number;
-}
+};
 
 /** `CampaignUnitExcel.AIMoveType`. */
 export type MissionEnemyAi = "None" | "Guard" | "Pursuit";
@@ -1158,7 +1139,7 @@ export type MissionEnemyAi = "None" | "Guard" | "Pursuit";
 export type MissionEnemyGrade = "Grade1" | "Grade2" | "Grade3" | "Boss";
 
 /** An enemy on a mission's map (`hexaUnitList`). */
-export interface MissionMapUnit extends HexCoord {
+export type MissionMapUnit = HexCoord & {
   /** The map's own id for the unit, which events refer to. */
   entityId: number;
   /** `CampaignUnitExcel.Id` */
@@ -1169,18 +1150,18 @@ export interface MissionMapUnit extends HexCoord {
   grade: MissionEnemyGrade;
   /**
    * The attack types of the enemies the unit's battle spawns (`Explosion`,
-   * `Pierce`, …), the most common first. From the battle's stage file, or the
+   * `Pierce`, ...), the most common first. From the battle's stage file, or the
    * ground's `EnemyBulletType` when the stage names no enemies.
    */
   attackTypes: string[];
   /**
-   * The armor types of those enemies (`LightArmor`, `Unarmed`, …), the most
+   * The armor types of those enemies (`LightArmor`, `Unarmed`, ...), the most
    * common first. A battle can mix them: 10-2H's first has Light and Special.
    */
   armorTypes: string[];
   /** The unit's model (`SchoolGirl01_Sukeban_SMG`). */
   prefab: string;
-}
+};
 
 /** `CampaignStrategyObjectExcel.StrategyObjectType`, the ones mission maps use. */
 export type MissionObjectType =
@@ -1205,7 +1186,7 @@ export type MissionObjectType =
   | "SwitchMovableWhenToggleOn";
 
 /** A strategy object on a mission's map (`hexaStrageyList`). */
-export interface MissionMapObject extends HexCoord {
+export type MissionMapObject = HexCoord & {
   entityId: number;
   /** `CampaignStrategyObjectExcel.Id` */
   objectId: number;
@@ -1227,7 +1208,7 @@ export interface MissionMapObject extends HexCoord {
   buffId?: number;
   /** The object goes away once used. */
   disposable: boolean;
-}
+};
 
 export type MissionMapCondition =
   | {
@@ -1286,43 +1267,43 @@ export type MissionMapCommand =
     };
 
 /** A scripted event: once every condition has held, its commands run. */
-export interface MissionMapEvent {
+export type MissionMapEvent = {
   id: number;
   name: string;
   conditions: MissionMapCondition[];
   commands: MissionMapCommand[];
-}
+};
 
 /**
  * A mission's hexamap (`TableBundles/HexaMap.zip`, `strategymap_<id>.json`). Tiles
  * are all listed, including ones events show later; units and objects only appear
  * once an event spawns them (the start event spawns most).
  */
-export interface MissionMapData {
+export type MissionMapData = {
   tiles: HexCoord[];
   units: MissionMapUnit[];
   objects: MissionMapObject[];
   events: MissionMapEvent[];
-}
+};
 
-export interface MissionParcel {
+export type MissionParcel = {
   /** `Item`, `Equipment` or `Currency` for mission drops. */
   parcelType: ParcelType;
   parcelId: number;
   amount: number;
-}
+};
 
 export type MissionRewardTag = "FirstClear" | "Default" | "Rare" | "ThreeStar";
 
 /** A drop (`CampaignStageRewardExcel`). Random drop groups (`GachaGroup`) are left out. */
-export interface MissionRewardData extends MissionParcel {
+export type MissionRewardData = MissionParcel & {
   tag: MissionRewardTag;
   /** 0 to 1. */
   probability: number;
-}
+};
 
 /** A main story mission (`CampaignStageExcel`). */
-export interface MissionData {
+export type MissionData = {
   id: number;
   /** The area (chapter) number. */
   chapter: number;
@@ -1347,7 +1328,7 @@ export interface MissionData {
   map: MissionMapData;
   /** Whether Global's files have the mission. */
   isReleasedGlobal: boolean;
-}
+};
 
 /** An item (`ItemExcel`), equipment piece (`EquipmentExcel`) or currency (`CurrencyExcel`). */
 export type GameItemData = {
@@ -1371,46 +1352,29 @@ export type GameItemData = {
     }
 );
 
-export interface ExtractGameItemsOptions {
-  sqlcipherKey?: string;
-  globalSqlcipherKey?: string;
-  /** Nexon gateway region used to fetch the Global key (`na` by default). */
-  globalRegion?: string;
-  cacheDir: string;
-  logger?: SyncLogger;
-}
+export type ExtractGameItemsOptions = GameFilesOptions;
 
-export interface ExtractGameItemsResult {
+export type ExtractGameItemsResult = {
   gameVersion: {
     jp: string;
     global: string;
   };
   /** By parcel type and id. */
   items: GameItemData[];
-}
+};
 
-export interface ExtractMissionsOptions {
-  sqlcipherKey?: string;
-  globalSqlcipherKey?: string;
-  /** Nexon gateway region used to fetch the Global key (`na` by default). */
-  globalRegion?: string;
-  cacheDir: string;
-  logger?: SyncLogger;
-}
+export type ExtractMissionsOptions = GameFilesOptions;
 
-export interface ExtractMissionsResult {
-  gameVersion: {
-    jp: string;
-    global: string | null;
-  };
+export type ExtractMissionsResult = {
+  gameVersion: GameVersions;
   /** By area, difficulty and number. */
   missions: MissionData[];
   /** The items and equipment the missions drop. */
   items: GameItemData[];
   warnings: string[];
-}
+};
 
-export interface DataSyncModule {
+export type DataSyncModule = {
   listNewStudents(
     options: ListNewStudentsOptions,
   ): Promise<ListNewStudentsResult>;
@@ -1451,4 +1415,10 @@ export interface DataSyncModule {
   getJpMaintenance(
     options: GetJpMaintenanceOptions,
   ): Promise<JpMaintenance | null>;
-}
+};
+
+export type {
+  NameOverride,
+  NameOverrides,
+  StudentLocale,
+} from "../../trigger/lib/common";

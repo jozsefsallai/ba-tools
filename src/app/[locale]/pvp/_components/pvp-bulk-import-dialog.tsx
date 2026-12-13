@@ -1,10 +1,12 @@
 "use client";
 
 import { useMutation } from "convex/react";
+import type { FunctionArgs } from "convex/server";
 import { FileJsonIcon, UploadIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type DragEvent, useRef, useState } from "react";
 import { toast } from "sonner";
+import { STRIKER_SLOTS } from "@/app/[locale]/pvp/_lib/team";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -19,6 +21,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { useStudents } from "@/hooks/use-students";
+import type { Translate } from "@/i18n/types";
 import { track } from "@/lib/analytics/posthog.client";
 import type { LayoutStudent } from "@/lib/data/layout-students";
 import { orderStudentsByFuzzyNameQuery } from "@/lib/student-search-query";
@@ -26,16 +29,24 @@ import { api } from "~convex/api";
 import type { Id } from "~convex/dataModel";
 
 const IMPORT_BATCH_SIZE = 100;
+const TEAM_SIZE = 6;
+const ROWS_PER_YIELD = 10;
 
-type ImportedMatch = {
-  attackTeam: Array<{
-    studentId?: string;
-  }>;
-  defenseTeam: Array<{
-    studentId?: string;
-  }>;
-  attackWins: boolean;
-  videoUrl?: string;
+type ImportedMatch = FunctionArgs<
+  typeof api.pvp.bulkImportMatches
+>["matches"][number];
+
+type ImportedTeam = ImportedMatch["attackTeam"];
+
+type ImportValidation = {
+  errors: string[];
+  unresolved: Map<string, Set<number>>;
+  duplicateRows: Set<number>;
+  matches: ImportedMatch[];
+};
+
+export type PVPBulkImportDialogProps = {
+  seasonId: Id<"pvpSeason">;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -55,22 +66,226 @@ function resolveStudent(
     : undefined;
 }
 
+function createStudentResolver(students: LayoutStudent[]) {
+  const cache = new Map<string, LayoutStudent | undefined>();
+
+  return function resolveImportedStudent(
+    value: string,
+    combatClass: LayoutStudent["combatClass"],
+  ) {
+    const query = value.trim().split(".").join("");
+    const cacheKey = `${combatClass}:${query}`;
+
+    if (!cache.has(cacheKey)) {
+      cache.set(cacheKey, resolveStudent(students, query, combatClass));
+    }
+
+    return cache.get(cacheKey);
+  };
+}
+
 function yieldToBrowser() {
   return new Promise<void>((resolve) => {
     window.setTimeout(resolve, 0);
   });
 }
 
-export type PVPBulkImportDialogProps = {
-  seasonId: Id<"pvpSeason">;
-};
+async function validateImport(
+  file: File,
+  students: LayoutStudent[],
+  t: Translate,
+): Promise<ImportValidation> {
+  const validation: ImportValidation = {
+    errors: [],
+    unresolved: new Map(),
+    duplicateRows: new Set(),
+    matches: [],
+  };
+
+  const { errors, unresolved, duplicateRows } = validation;
+  const resolveImportedStudent = createStudentResolver(students);
+
+  function resolveTeam(values: unknown[], label: string, row: number) {
+    const team: ImportedTeam = [];
+    const ids = new Set<string>();
+
+    let hasStriker = false;
+    let valid = true;
+
+    for (const [slot, item] of values.entries()) {
+      if (item === null) {
+        team.push({});
+        continue;
+      }
+
+      if (typeof item !== "string" || !item.trim()) {
+        errors.push(
+          t("tools.pvp.bulkImport.invalidStudentValue", {
+            row,
+            slot: slot + 1,
+          }),
+        );
+
+        valid = false;
+        team.push({});
+        continue;
+      }
+
+      const isStriker = slot < STRIKER_SLOTS;
+
+      const student = resolveImportedStudent(
+        item,
+        isStriker ? "Main" : "Support",
+      );
+
+      if (!student) {
+        const key = item.trim();
+        const rows = unresolved.get(key) ?? new Set<number>();
+
+        rows.add(row);
+        unresolved.set(key, rows);
+        valid = false;
+        team.push({});
+        continue;
+      }
+
+      if (isStriker) {
+        hasStriker = true;
+      }
+
+      if (ids.has(student.id)) {
+        duplicateRows.add(row);
+        valid = false;
+      }
+
+      ids.add(student.id);
+
+      team.push({
+        studentId: student.id,
+      });
+    }
+
+    if (!hasStriker) {
+      errors.push(
+        t("tools.pvp.bulkImport.missingStriker", {
+          row,
+          label,
+        }),
+      );
+
+      valid = false;
+    }
+
+    return {
+      team,
+      valid,
+    };
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(await file.text());
+
+    if (!Array.isArray(parsed)) {
+      errors.push(t("tools.pvp.bulkImport.rootMustBeArray"));
+
+      return validation;
+    }
+
+    for (const [index, value] of parsed.entries()) {
+      if (index > 0 && index % ROWS_PER_YIELD === 0) {
+        await yieldToBrowser();
+      }
+
+      const row = index + 1;
+
+      if (!isRecord(value)) {
+        errors.push(
+          t("tools.pvp.bulkImport.invalidRow", {
+            row,
+          }),
+        );
+
+        continue;
+      }
+
+      const { attack, defense, attackWins, videoUrl } = value;
+
+      if (
+        !Array.isArray(attack) ||
+        attack.length !== TEAM_SIZE ||
+        !Array.isArray(defense) ||
+        defense.length !== TEAM_SIZE
+      ) {
+        errors.push(
+          t("tools.pvp.bulkImport.invalidFormation", {
+            row,
+          }),
+        );
+
+        continue;
+      }
+
+      if (typeof attackWins !== "boolean") {
+        errors.push(
+          t("tools.pvp.bulkImport.invalidResult", {
+            row,
+          }),
+        );
+
+        continue;
+      }
+
+      if (videoUrl !== undefined && typeof videoUrl !== "string") {
+        errors.push(
+          t("tools.pvp.bulkImport.invalidVideoUrl", {
+            row,
+          }),
+        );
+
+        continue;
+      }
+
+      const attackTeam = resolveTeam(attack, "attack", row);
+      const defenseTeam = resolveTeam(defense, "defense", row);
+
+      if (attackTeam.valid && defenseTeam.valid) {
+        validation.matches.push({
+          attackTeam: attackTeam.team,
+          defenseTeam: defenseTeam.team,
+          attackWins,
+          videoUrl: videoUrl || undefined,
+        });
+      }
+    }
+  } catch {
+    errors.push(t("tools.pvp.bulkImport.invalidJson"));
+  }
+
+  return validation;
+}
+
+function WarningList({ title, items }: { title: string; items: string[] }) {
+  return (
+    <div className="rounded-md border border-amber-400/60 bg-amber-400/10 p-3 text-sm text-foreground">
+      <p className="font-semibold text-amber-200">{title}</p>
+
+      <ul className="mt-2 max-h-40 list-disc overflow-y-auto pl-5 text-foreground/90">
+        {items.map((item, index) => (
+          <li key={`${item}-${index}`}>{item}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 export function PVPBulkImportDialog({ seasonId }: PVPBulkImportDialogProps) {
   const t = useTranslations();
+
   const { students } = useStudents();
+
   const importMatches = useMutation(api.pvp.bulkImportMatches);
   const clearSeasonMatches = useMutation(api.pvp.clearSeasonMatches);
-  const inputRef = useRef<HTMLInputElement>(null);
+
   const [open, setOpen] = useState(false);
   const [fileName, setFileName] = useState<string>();
   const [matches, setMatches] = useState<ImportedMatch[]>([]);
@@ -83,6 +298,8 @@ export function PVPBulkImportDialog({ seasonId }: PVPBulkImportDialogProps) {
   const [isClearing, setIsClearing] = useState(false);
   const [replaceExisting, setReplaceExisting] = useState(false);
 
+  const inputRef = useRef<HTMLInputElement>(null);
+
   function reset() {
     setFileName(undefined);
     setMatches([]);
@@ -94,6 +311,7 @@ export function PVPBulkImportDialog({ seasonId }: PVPBulkImportDialogProps) {
     setIsImporting(false);
     setIsClearing(false);
     setReplaceExisting(false);
+
     if (inputRef.current) {
       inputRef.current.value = "";
     }
@@ -116,181 +334,21 @@ export function PVPBulkImportDialog({ seasonId }: PVPBulkImportDialogProps) {
       setValidationErrors([
         t("tools.pvp.bulkImport.studentsUnavailable"),
       ]);
+
       setIsValidating(false);
+
       return;
     }
 
-    const errors: string[] = [];
-    const unresolved = new Map<string, Set<number>>();
-    const resolved: ImportedMatch[] = [];
-    const duplicateRows = new Set<number>();
-    const resolutionCache = new Map<string, LayoutStudent | undefined>();
-
-    const resolveImportedStudent = (
-      value: string,
-      combatClass: LayoutStudent["combatClass"],
-    ) => {
-      const query = value.trim().split(".").join("");
-      const cacheKey = `${combatClass}:${query}`;
-
-      if (!resolutionCache.has(cacheKey)) {
-        resolutionCache.set(
-          cacheKey,
-          resolveStudent(students, query, combatClass),
-        );
-      }
-
-      return resolutionCache.get(cacheKey);
-    };
-
-    try {
-      const parsed: unknown = JSON.parse(await file.text());
-
-      if (!Array.isArray(parsed)) {
-        errors.push(t("tools.pvp.bulkImport.rootMustBeArray"));
-      } else {
-        for (const [index, value] of parsed.entries()) {
-          if (index > 0 && index % 10 === 0) {
-            await yieldToBrowser();
-          }
-
-          const row = index + 1;
-          if (!isRecord(value)) {
-            errors.push(
-              t("tools.pvp.bulkImport.invalidRow", {
-                row,
-              }),
-            );
-            continue;
-          }
-
-          const attack = value.attack;
-          const defense = value.defense;
-          const attackWins = value.attackWins;
-          const videoUrl = value.videoUrl;
-
-          if (
-            !Array.isArray(attack) ||
-            attack.length !== 6 ||
-            !Array.isArray(defense) ||
-            defense.length !== 6
-          ) {
-            errors.push(
-              t("tools.pvp.bulkImport.invalidFormation", {
-                row,
-              }),
-            );
-            continue;
-          }
-
-          if (typeof attackWins !== "boolean") {
-            errors.push(
-              t("tools.pvp.bulkImport.invalidResult", {
-                row,
-              }),
-            );
-            continue;
-          }
-
-          if (videoUrl !== undefined && typeof videoUrl !== "string") {
-            errors.push(
-              t("tools.pvp.bulkImport.invalidVideoUrl", {
-                row,
-              }),
-            );
-            continue;
-          }
-
-          const resolveTeam = (values: unknown[], label: string) => {
-            const team: Array<{
-              studentId?: string;
-            }> = [];
-            let hasStriker = false;
-            const ids = new Set<string>();
-            let valid = true;
-
-            for (const [slot, item] of values.entries()) {
-              if (item === null) {
-                team.push({});
-                continue;
-              }
-
-              if (typeof item !== "string" || !item.trim()) {
-                errors.push(
-                  t("tools.pvp.bulkImport.invalidStudentValue", {
-                    row,
-                    slot: slot + 1,
-                  }),
-                );
-                valid = false;
-                team.push({});
-                continue;
-              }
-
-              const student = resolveImportedStudent(
-                item,
-                slot < 4 ? "Main" : "Support",
-              );
-
-              if (!student) {
-                const key = item.trim();
-                const rows = unresolved.get(key) ?? new Set<number>();
-                rows.add(row);
-                unresolved.set(key, rows);
-                valid = false;
-                team.push({});
-                continue;
-              }
-
-              if (slot < 4) {
-                hasStriker = true;
-              }
-
-              if (ids.has(student.id)) {
-                duplicateRows.add(row);
-                valid = false;
-              }
-
-              ids.add(student.id);
-              team.push({
-                studentId: student.id,
-              });
-            }
-
-            if (!hasStriker) {
-              errors.push(
-                t("tools.pvp.bulkImport.missingStriker", {
-                  row,
-                  label,
-                }),
-              );
-              valid = false;
-            }
-
-            return {
-              team,
-              valid,
-            };
-          };
-
-          const attackTeam = resolveTeam(attack, "attack");
-          const defenseTeam = resolveTeam(defense, "defense");
-
-          if (attackTeam.valid && defenseTeam.valid) {
-            resolved.push({
-              attackTeam: attackTeam.team,
-              defenseTeam: defenseTeam.team,
-              attackWins,
-              videoUrl: videoUrl || undefined,
-            });
-          }
-        }
-      }
-    } catch {
-      errors.push(t("tools.pvp.bulkImport.invalidJson"));
-    }
+    const {
+      errors,
+      unresolved,
+      duplicateRows,
+      matches: validMatches,
+    } = await validateImport(file, students, t);
 
     setValidationErrors(errors);
+
     setUnresolvedStudents(
       [
         ...unresolved.entries(),
@@ -303,8 +361,13 @@ export function PVPBulkImportDialog({ seasonId }: PVPBulkImportDialogProps) {
         }),
       ),
     );
+
     setIgnoredDuplicateRows(duplicateRows.size);
-    setMatches(errors.length === 0 && unresolved.size === 0 ? resolved : []);
+
+    setMatches(
+      errors.length === 0 && unresolved.size === 0 ? validMatches : [],
+    );
+
     setIsValidating(false);
   }
 
@@ -348,6 +411,7 @@ export function PVPBulkImportDialog({ seasonId }: PVPBulkImportDialogProps) {
             seasonId,
             cursor,
           });
+
           cursor = page.isDone ? undefined : page.continueCursor;
         } while (cursor);
 
@@ -356,10 +420,12 @@ export function PVPBulkImportDialog({ seasonId }: PVPBulkImportDialogProps) {
 
       for (let index = 0; index < matches.length; index += IMPORT_BATCH_SIZE) {
         const batch = matches.slice(index, index + IMPORT_BATCH_SIZE);
+
         await importMatches({
           seasonId,
           matches: batch,
         });
+
         setProcessed(Math.min(index + batch.length, matches.length));
       }
 
@@ -385,20 +451,22 @@ export function PVPBulkImportDialog({ seasonId }: PVPBulkImportDialogProps) {
     }
   }
 
+  function handleOpenChange(nextOpen: boolean) {
+    if (isImporting) {
+      return;
+    }
+
+    setOpen(nextOpen);
+
+    if (!nextOpen) {
+      reset();
+    }
+  }
+
   const progress = matches.length > 0 ? (processed / matches.length) * 100 : 0;
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(nextOpen) => {
-        if (!isImporting) {
-          setOpen(nextOpen);
-          if (!nextOpen) {
-            reset();
-          }
-        }
-      }}
-    >
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         <Button variant="outline">
           <UploadIcon />
@@ -409,6 +477,7 @@ export function PVPBulkImportDialog({ seasonId }: PVPBulkImportDialogProps) {
       <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{t("tools.pvp.bulkImport.title")}</DialogTitle>
+
           <DialogDescription>
             {t("tools.pvp.bulkImport.description")}
           </DialogDescription>
@@ -440,6 +509,7 @@ export function PVPBulkImportDialog({ seasonId }: PVPBulkImportDialogProps) {
               <p className="truncate text-sm font-medium">
                 {fileName ?? t("tools.pvp.bulkImport.chooseFile")}
               </p>
+
               <p className="text-xs text-muted-foreground">
                 {fileName
                   ? t("tools.pvp.bulkImport.replaceFile")
@@ -453,31 +523,17 @@ export function PVPBulkImportDialog({ seasonId }: PVPBulkImportDialogProps) {
           {isValidating && <p>{t("tools.pvp.bulkImport.validating")}</p>}
 
           {validationErrors.length > 0 && (
-            <div className="rounded-md border border-amber-400/60 bg-amber-400/10 p-3 text-sm text-foreground">
-              <p className="font-semibold text-amber-200">
-                {t("tools.pvp.bulkImport.validationFailed")}
-              </p>
-
-              <ul className="mt-2 max-h-40 list-disc overflow-y-auto pl-5 text-foreground/90">
-                {validationErrors.map((error, index) => (
-                  <li key={`${error}-${index}`}>{error}</li>
-                ))}
-              </ul>
-            </div>
+            <WarningList
+              title={t("tools.pvp.bulkImport.validationFailed")}
+              items={validationErrors}
+            />
           )}
 
           {unresolvedStudents.length > 0 && (
-            <div className="rounded-md border border-amber-400/60 bg-amber-400/10 p-3 text-sm text-foreground">
-              <p className="font-semibold text-amber-200">
-                {t("tools.pvp.bulkImport.unresolvedTitle")}
-              </p>
-
-              <ul className="mt-2 max-h-40 list-disc overflow-y-auto pl-5 text-foreground/90">
-                {unresolvedStudents.map((student) => (
-                  <li key={student}>{student}</li>
-                ))}
-              </ul>
-            </div>
+            <WarningList
+              title={t("tools.pvp.bulkImport.unresolvedTitle")}
+              items={unresolvedStudents}
+            />
           )}
 
           {ignoredDuplicateRows > 0 && (

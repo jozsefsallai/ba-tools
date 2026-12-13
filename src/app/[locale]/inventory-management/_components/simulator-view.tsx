@@ -14,7 +14,14 @@ import {
 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import {
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 import {
   Board,
@@ -59,6 +66,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { track } from "@/lib/analytics/posthog.client";
 import {
   type AoiInventoryData,
+  type AoiInventoryDataSlot,
   type AoiInventorySlot,
   aoiInventoryStorage,
 } from "@/lib/storage/aoi-inventory";
@@ -77,14 +85,43 @@ const SLOTS: AoiInventorySlot[] = [
   "slot3",
 ];
 
+// The spinner only shows when a calculation takes longer than this.
+const CALCULATING_INDICATOR_DELAY_MS = 150;
+
 type Snapshot = {
   board: BoardState;
   presetId: string | null;
   roundIndex: number;
 };
 
+type ShownItemsMenuProps = {
+  shownItems: ItemIndex[];
+  itemNames: string[];
+  onChange: Dispatch<SetStateAction<ItemIndex[]>>;
+};
+
+type SlotMenuProps = {
+  icon: ReactNode;
+  label: string;
+  saveData: AoiInventoryData | null;
+  savedOnly?: boolean;
+  onSelect: (slot: AoiInventorySlot) => void;
+};
+
+function findPreset(id: string | null | undefined) {
+  if (!id) {
+    return undefined;
+  }
+
+  return inventoryManagementPresets.find((preset) => preset.id === id);
+}
+
+function presetRound(preset: InventoryManagementPreset, roundIndex: number) {
+  return preset.rounds[Math.min(roundIndex, preset.rounds.length - 1)];
+}
+
 function presetBoard(preset: InventoryManagementPreset, roundIndex: number) {
-  const round = preset.rounds[Math.min(roundIndex, preset.rounds.length - 1)];
+  const round = presetRound(preset, roundIndex);
 
   return emptyBoard(
     round.map(({ width, height, count }) => ({
@@ -93,6 +130,53 @@ function presetBoard(preset: InventoryManagementPreset, roundIndex: number) {
       count,
     })) as BoardState["items"],
   );
+}
+
+function initialSnapshot(): Snapshot {
+  const lastPreset =
+    inventoryManagementPresets[inventoryManagementPresets.length - 1];
+
+  return {
+    board: presetBoard(lastPreset, 0),
+    presetId: null,
+    roundIndex: 0,
+  };
+}
+
+function savedBoard(saved: AoiInventoryDataSlot): BoardState {
+  const placedItems = saved.placedItems ?? [];
+
+  const covered = new Set(
+    placedItems.flatMap(placedItemCells).map((cell) => cellKey(cell.x, cell.y)),
+  );
+
+  return {
+    items: [
+      saved.first,
+      saved.second,
+      saved.third,
+    ],
+    emptyCells: saved.blockedCells.filter(
+      (cell) => !covered.has(cellKey(cell.x, cell.y)),
+    ),
+    placedItems,
+  };
+}
+
+function parseSlotParam(slotParam: string | null) {
+  const slot = slotParam ? Number.parseInt(slotParam, 10) : Number.NaN;
+
+  if (slot >= 1 && slot <= SLOTS.length) {
+    return SLOTS[slot - 1];
+  }
+
+  return undefined;
+}
+
+function parseRoundParam(roundParam: string | null) {
+  const round = roundParam ? Number.parseInt(roundParam, 10) : Number.NaN;
+
+  return round >= 1 ? round - 1 : 0;
 }
 
 function isTyping(target: EventTarget | null) {
@@ -107,26 +191,128 @@ function isTyping(target: EventTarget | null) {
   );
 }
 
+function ShownItemsMenu({
+  shownItems,
+  itemNames,
+  onChange,
+}: ShownItemsMenuProps) {
+  const t = useTranslations();
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="outline"
+          size="sm"
+          className="max-w-56 min-w-0"
+          title={t("tools.inventoryManagement.displayedItems")}
+          aria-label={t("tools.inventoryManagement.displayedItems")}
+        >
+          <EyeIcon />
+
+          <span className="truncate">
+            {shownItems.length === ITEM_INDEXES.length
+              ? t("tools.inventoryManagement.chances.all")
+              : shownItems.map((index) => index + 1).join(" + ")}
+          </span>
+
+          <ChevronDownIcon className="opacity-50" />
+        </Button>
+      </DropdownMenuTrigger>
+
+      <DropdownMenuContent align="end">
+        <DropdownMenuLabel>
+          {t("tools.inventoryManagement.displayedItems")}
+        </DropdownMenuLabel>
+
+        {ITEM_INDEXES.map((index) => (
+          <DropdownMenuCheckboxItem
+            key={index}
+            checked={shownItems.includes(index)}
+            // At least one item stays shown.
+            disabled={shownItems.length === 1 && shownItems[0] === index}
+            onSelect={(event) => event.preventDefault()}
+            onCheckedChange={(checked) =>
+              onChange((current) =>
+                ITEM_INDEXES.filter((other) =>
+                  other === index ? checked : current.includes(other),
+                ),
+              )
+            }
+          >
+            <span
+              className="size-3 shrink-0 rounded-[3px]"
+              style={{
+                backgroundColor: `var(--item-${index})`,
+              }}
+              aria-hidden="true"
+            />
+
+            {itemNames[index]}
+          </DropdownMenuCheckboxItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function SlotMenu({
+  icon,
+  label,
+  saveData,
+  savedOnly = false,
+  onSelect,
+}: SlotMenuProps) {
+  const t = useTranslations();
+
+  function slotLabel(slot: AoiInventorySlot, index: number) {
+    const saved = saveData?.[slot];
+
+    if (!saved) {
+      return t("tools.inventoryManagement.slotEmpty", {
+        number: index + 1,
+      });
+    }
+
+    return t("tools.inventoryManagement.slotLastSave", {
+      number: index + 1,
+      time: formatDistanceToNow(saved.savedAt, {
+        addSuffix: true,
+      }),
+    });
+  }
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon-sm" aria-label={label} title={label}>
+          {icon}
+        </Button>
+      </DropdownMenuTrigger>
+
+      <DropdownMenuContent align="end">
+        {SLOTS.map((slot, index) => (
+          <DropdownMenuItem
+            key={slot}
+            disabled={savedOnly && !saveData?.[slot]}
+            onSelect={() => onSelect(slot)}
+          >
+            {slotLabel(slot, index)}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 export function InventoryManagementSimulatorView({
   recommendedPresetIds = [],
 }: {
   recommendedPresetIds?: string[];
 }) {
   const t = useTranslations();
-  const [ready, setReady] = useState(false);
-  const [initError, setInitError] = useState<string | null>(null);
-  const workerRef = useRef<Worker | null>(null);
 
   const searchParams = useSearchParams();
-
-  const presetParam = searchParams.get("preset");
-  const roundParam = searchParams.get("round");
-  const slotParam = searchParams.get("slot");
-  const presetFromSearchParams = presetParam
-    ? inventoryManagementPresets.find(
-        (candidate) => candidate.id === presetParam,
-      )
-    : undefined;
 
   const {
     state: snapshot,
@@ -135,30 +321,18 @@ export function InventoryManagementSimulatorView({
     redo,
     canUndo,
     canRedo,
-  } = useHistory<Snapshot>(() => {
-    const lastPreset =
-      inventoryManagementPresets[inventoryManagementPresets.length - 1];
+  } = useHistory<Snapshot>(initialSnapshot);
 
-    return {
-      board: presetBoard(lastPreset, 0),
-      presetId: null,
-      roundIndex: 0,
-    };
-  });
-
-  const { board } = snapshot;
-
-  const preset = snapshot.presetId
-    ? (inventoryManagementPresets.find((p) => p.id === snapshot.presetId) ??
-      null)
-    : null;
-
+  const [ready, setReady] = useState(false);
+  const [initError, setInitError] = useState<string | null>(null);
   const [held, setHeld] = useState<HeldItem | null>(null);
   const [shownItems, setShownItems] = useState<ItemIndex[]>(ITEM_INDEXES);
-
   const [results, setResults] = useState<Probabilities | undefined>();
   const [calculationError, setCalculationError] = useState<string | null>(null);
   const [calculating, setCalculating] = useState(false);
+  const [saveData, setSaveData] = useState<AoiInventoryData | null>(null);
+
+  const workerRef = useRef<Worker | null>(null);
 
   const requestsRef = useRef({
     sent: 0,
@@ -166,37 +340,36 @@ export function InventoryManagementSimulatorView({
     startedAt: 0,
   });
 
-  const [saveData, setSaveData] = useState<AoiInventoryData | null>(null);
+  const snapshotRef = useRef(snapshot);
+  snapshotRef.current = snapshot;
 
-  const itemNames = ITEM_INDEXES.map((index) => {
-    const presetName =
-      preset?.rounds[Math.min(snapshot.roundIndex, preset.rounds.length - 1)]?.[
-        index
-      ]?.name;
+  const ingestRef = useRef(ingestSimulationResult);
+  ingestRef.current = ingestSimulationResult;
 
-    return (
-      presetName ??
-      [
-        t("tools.inventoryManagement.firstItem"),
-        t("tools.inventoryManagement.secondItem"),
-        t("tools.inventoryManagement.thirdItem"),
-      ][index]
-    );
-  });
+  const presetParam = searchParams.get("preset");
+  const roundParam = searchParams.get("round");
+  const slotParam = searchParams.get("slot");
+  const presetFromSearchParams = findPreset(presetParam);
 
-  const recommendedPresets = recommendedPresetIds.flatMap((id) => {
-    const match = inventoryManagementPresets.find(
-      (candidate) => candidate.id === id,
-    );
+  const { board } = snapshot;
+  const preset = findPreset(snapshot.presetId) ?? null;
+  const round = preset ? presetRound(preset, snapshot.roundIndex) : undefined;
 
-    return match
-      ? [
-          match,
-        ]
-      : [];
-  });
+  const defaultItemNames = [
+    t("tools.inventoryManagement.firstItem"),
+    t("tools.inventoryManagement.secondItem"),
+    t("tools.inventoryManagement.thirdItem"),
+  ];
 
-  const updateBoard = (update: (board: BoardState) => BoardState) =>
+  const itemNames = ITEM_INDEXES.map(
+    (index) => round?.[index]?.name ?? defaultItemNames[index],
+  );
+
+  const recommendedPresets = recommendedPresetIds.flatMap(
+    (id) => findPreset(id) ?? [],
+  );
+
+  function updateBoard(update: (board: BoardState) => BoardState) {
     setSnapshot((current) => {
       const next = update(current.board);
 
@@ -207,6 +380,7 @@ export function InventoryManagementSimulatorView({
             board: next,
           };
     });
+  }
 
   useEffect(() => {
     if (held && board.items[held.item].count === 0) {
@@ -240,44 +414,25 @@ export function InventoryManagementSimulatorView({
     slot: AoiInventorySlot,
     source: "button" | "url" = "button",
   ) {
-    const data = aoiInventoryStorage.get();
+    const saved = aoiInventoryStorage.get()?.[slot];
 
-    const saved = data?.[slot];
     if (!saved) {
       toast.warning(t("tools.inventoryManagement.toasts.noSavedData"));
       return;
     }
 
-    const placedItems = saved.placedItems ?? [];
-
-    const covered = new Set(
-      placedItems
-        .flatMap(placedItemCells)
-        .map((cell) => cellKey(cell.x, cell.y)),
-    );
-
-    const savedPreset = saved.presetId
-      ? inventoryManagementPresets.find((p) => p.id === saved.presetId)
-      : undefined;
+    const savedPreset = findPreset(saved.presetId);
 
     setSnapshot(() => ({
-      board: {
-        items: [
-          saved.first,
-          saved.second,
-          saved.third,
-        ],
-        emptyCells: saved.blockedCells.filter(
-          (cell) => !covered.has(cellKey(cell.x, cell.y)),
-        ),
-        placedItems,
-      },
+      board: savedBoard(saved),
       presetId: savedPreset?.id ?? null,
       roundIndex: savedPreset ? (saved.roundIndex ?? 0) : 0,
     }));
+
     setHeld(null);
 
     toast.success(t("tools.inventoryManagement.toasts.dataLoaded"));
+
     track("inventory_layout_loaded", {
       slot,
       source,
@@ -300,10 +455,12 @@ export function InventoryManagementSimulatorView({
       ...(aoiInventoryStorage.get() ?? {}),
       [slot]: slotData,
     };
+
     aoiInventoryStorage.set(next);
     setSaveData(next);
 
     toast.success(t("tools.inventoryManagement.toasts.dataSaved"));
+
     track("inventory_layout_saved", {
       slot,
     });
@@ -314,7 +471,8 @@ export function InventoryManagementSimulatorView({
     roundIndex: number,
     source: "recommended" | "dialog" | "next_round" | "url" = "dialog",
   ) {
-    const loaded = inventoryManagementPresets.find((p) => p.id === id);
+    const loaded = findPreset(id);
+
     if (!loaded) {
       toast.error(t("tools.inventoryManagement.toasts.presetNotFound"));
       return;
@@ -339,6 +497,7 @@ export function InventoryManagementSimulatorView({
         round: roundIndex + 1,
       }),
     );
+
     track("inventory_preset_loaded", {
       preset_id: loaded.id,
       round_index: roundIndex,
@@ -428,6 +587,7 @@ export function InventoryManagementSimulatorView({
     }
 
     const requests = requestsRef.current;
+
     requests.sent++;
     requests.startedAt = performance.now();
 
@@ -435,7 +595,7 @@ export function InventoryManagementSimulatorView({
       if (requests.received < requests.sent) {
         setCalculating(true);
       }
-    }, 150);
+    }, CALCULATING_INDICATOR_DELAY_MS);
 
     workerRef.current.postMessage({
       type: "simulate_inventory_management",
@@ -456,8 +616,10 @@ export function InventoryManagementSimulatorView({
     error,
   }: InventoryManagementResult) {
     const requests = requestsRef.current;
+
     requests.received++;
 
+    // Only the latest request's result is shown.
     if (requests.received < requests.sent) {
       return;
     }
@@ -489,14 +651,9 @@ export function InventoryManagementSimulatorView({
     });
   }
 
-  const snapshotRef = useRef(snapshot);
-  snapshotRef.current = snapshot;
-
-  const ingestRef = useRef(ingestSimulationResult);
-  ingestRef.current = ingestSimulationResult;
-
   useEffect(() => {
     const worker = createNativeModulesWorker();
+
     workerRef.current = worker;
 
     worker.addEventListener(
@@ -533,35 +690,20 @@ export function InventoryManagementSimulatorView({
   }, []);
 
   useEffect(() => {
-    const parsedSlotParam = slotParam
-      ? Number.parseInt(slotParam, 10)
-      : undefined;
+    const slot = parseSlotParam(slotParam);
 
-    if (
-      parsedSlotParam &&
-      !Number.isNaN(parsedSlotParam) &&
-      parsedSlotParam >= 1 &&
-      parsedSlotParam <= 3
-    ) {
-      handleLoad(`slot${parsedSlotParam}` as AoiInventorySlot, "url");
+    if (slot) {
+      handleLoad(slot, "url");
       return;
     }
 
-    if (!presetFromSearchParams) {
-      return;
+    if (presetFromSearchParams) {
+      handlePresetLoaded(
+        presetFromSearchParams.id,
+        parseRoundParam(roundParam),
+        "url",
+      );
     }
-
-    let roundIndex = 0;
-
-    if (roundParam) {
-      const parsedRoundParam = Number.parseInt(roundParam, 10);
-
-      if (!Number.isNaN(parsedRoundParam) && parsedRoundParam >= 1) {
-        roundIndex = parsedRoundParam - 1;
-      }
-    }
-
-    handlePresetLoaded(presetFromSearchParams.id, roundIndex, "url");
   }, [
     presetParam,
     roundParam,
@@ -581,33 +723,6 @@ export function InventoryManagementSimulatorView({
   }
 
   const unopened = BOARD_CELLS - openedCells(board).length;
-
-  function slotLabel(slot: AoiInventorySlot, index: number) {
-    const saved = saveData?.[slot];
-
-    return saved
-      ? t("tools.inventoryManagement.slotLastSave", {
-          number: index + 1,
-          time: formatDistanceToNow(saved.savedAt, {
-            addSuffix: true,
-          }),
-        })
-      : t("tools.inventoryManagement.slotEmpty", {
-          number: index + 1,
-        });
-  }
-
-  const loadPresetButton = (
-    <LoadInventoryPresetDialog
-      onFinish={(id, roundIndex) =>
-        handlePresetLoaded(id, roundIndex, "dialog")
-      }
-    >
-      <Button variant="outline" size="sm">
-        {t("tools.inventoryManagement.loadPreset")}
-      </Button>
-    </LoadInventoryPresetDialog>
-  );
 
   return (
     <div
@@ -669,7 +784,16 @@ export function InventoryManagementSimulatorView({
                 </Button>
               </ConfirmDialog>
             )}
-            {loadPresetButton}
+
+            <LoadInventoryPresetDialog
+              onFinish={(id, roundIndex) =>
+                handlePresetLoaded(id, roundIndex, "dialog")
+              }
+            >
+              <Button variant="outline" size="sm">
+                {t("tools.inventoryManagement.loadPreset")}
+              </Button>
+            </LoadInventoryPresetDialog>
           </div>
         </div>
 
@@ -688,61 +812,11 @@ export function InventoryManagementSimulatorView({
           </p>
 
           <div className="flex flex-wrap items-center gap-1">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="max-w-56 min-w-0"
-                  title={t("tools.inventoryManagement.displayedItems")}
-                  aria-label={t("tools.inventoryManagement.displayedItems")}
-                >
-                  <EyeIcon />
-
-                  <span className="truncate">
-                    {shownItems.length === ITEM_INDEXES.length
-                      ? t("tools.inventoryManagement.chances.all")
-                      : shownItems.map((index) => index + 1).join(" + ")}
-                  </span>
-
-                  <ChevronDownIcon className="opacity-50" />
-                </Button>
-              </DropdownMenuTrigger>
-
-              <DropdownMenuContent align="end">
-                <DropdownMenuLabel>
-                  {t("tools.inventoryManagement.displayedItems")}
-                </DropdownMenuLabel>
-
-                {ITEM_INDEXES.map((index) => (
-                  <DropdownMenuCheckboxItem
-                    key={index}
-                    checked={shownItems.includes(index)}
-                    // At least one item stays shown.
-                    disabled={
-                      shownItems.length === 1 && shownItems[0] === index
-                    }
-                    onSelect={(event) => event.preventDefault()}
-                    onCheckedChange={(checked) =>
-                      setShownItems((current) =>
-                        ITEM_INDEXES.filter((other) =>
-                          other === index ? checked : current.includes(other),
-                        ),
-                      )
-                    }
-                  >
-                    <span
-                      className="size-3 shrink-0 rounded-[3px]"
-                      style={{
-                        backgroundColor: `var(--item-${index})`,
-                      }}
-                      aria-hidden="true"
-                    />
-                    {itemNames[index]}
-                  </DropdownMenuCheckboxItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <ShownItemsMenu
+              shownItems={shownItems}
+              itemNames={itemNames}
+              onChange={setShownItems}
+            />
 
             <Button
               variant="ghost"
@@ -766,54 +840,20 @@ export function InventoryManagementSimulatorView({
               <Redo2Icon />
             </Button>
 
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t("tools.inventoryManagement.load")}
-                  title={t("tools.inventoryManagement.load")}
-                >
-                  <FolderOpenIcon />
-                </Button>
-              </DropdownMenuTrigger>
+            <SlotMenu
+              icon={<FolderOpenIcon />}
+              label={t("tools.inventoryManagement.load")}
+              saveData={saveData}
+              savedOnly
+              onSelect={(slot) => handleLoad(slot)}
+            />
 
-              <DropdownMenuContent align="end">
-                {SLOTS.map((slot, index) => (
-                  <DropdownMenuItem
-                    key={slot}
-                    disabled={!saveData?.[slot]}
-                    onSelect={() => handleLoad(slot)}
-                  >
-                    {slotLabel(slot, index)}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t("tools.inventoryManagement.save")}
-                  title={t("tools.inventoryManagement.save")}
-                >
-                  <SaveIcon />
-                </Button>
-              </DropdownMenuTrigger>
-
-              <DropdownMenuContent align="end">
-                {SLOTS.map((slot, index) => (
-                  <DropdownMenuItem
-                    key={slot}
-                    onSelect={() => handleSave(slot)}
-                  >
-                    {slotLabel(slot, index)}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <SlotMenu
+              icon={<SaveIcon />}
+              label={t("tools.inventoryManagement.save")}
+              saveData={saveData}
+              onSelect={handleSave}
+            />
 
             <Button variant="ghost" size="sm" onClick={handleReset}>
               <EraserIcon />

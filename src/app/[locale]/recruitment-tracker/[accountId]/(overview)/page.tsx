@@ -9,6 +9,7 @@ export default async function RecruitmentAccountPage({
   }>;
 }) {
   const { accountId } = await params;
+
   return (
     <RecruitmentAccountView accountId={accountId as Id<"recruitmentAccount">} />
   );

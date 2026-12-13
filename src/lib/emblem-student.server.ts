@@ -2,13 +2,12 @@ import "server-only";
 
 import { unstable_cache } from "next/cache";
 import { db } from "@/lib/db";
+import type { Student } from "~prisma";
 
-export type EmblemStudent = {
-  id: string;
-  devName: string;
-  firstName: string;
-  lastName: string;
-};
+export type EmblemStudent = Pick<
+  Student,
+  "id" | "devName" | "firstName" | "lastName"
+>;
 
 export function getCachedEmblemStudent(rawStudent: string) {
   const finalRawStudent =

@@ -2,6 +2,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { logger, type Task, task } from "@trigger.dev/sdk";
+import type { ExtractMissionsResult } from "../lib/game-data/contract";
 import {
   type SaveMissionsResult,
   saveMissions,
@@ -11,10 +12,7 @@ import { retryOnLargerMachine } from "./lib/retry";
 import { type SyncMissionsPayload, syncMissionsPayload } from "./schemas";
 
 export type SyncMissionsResult = {
-  gameVersion: {
-    jp: string;
-    global: string | null;
-  };
+  gameVersion: ExtractMissionsResult["gameVersion"];
   dryRun: boolean;
   extracted: {
     missions: number;
@@ -40,6 +38,7 @@ export const syncMissionsTask: Task<
     const { extractMissions } = await loadMxDataSync();
 
     const workDir = await mkdtemp(join(tmpdir(), "mx-data-sync-"));
+
     const result = await extractMissions({
       sqlcipherKey,
       globalSqlcipherKey,

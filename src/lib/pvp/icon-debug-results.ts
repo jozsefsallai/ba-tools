@@ -4,22 +4,6 @@ import type { Student } from "@/lib/types";
 
 export type IconDebugStudent = Pick<Student, "id" | "combatClass">;
 
-export function iconDebugSlotIndices(
-  combatClass: IconDebugStudent["combatClass"],
-): readonly number[] {
-  return combatClass === "Main"
-    ? [
-        0,
-        1,
-        2,
-        3,
-      ]
-    : [
-        4,
-        5,
-      ];
-}
-
 export type Cutout = {
   x: number;
   y: number;
@@ -41,6 +25,22 @@ export type IconDebugResult = {
   opponentTeam: IconDebugCase[];
   error?: string;
 };
+
+export function iconDebugSlotIndices(
+  combatClass: IconDebugStudent["combatClass"],
+): readonly number[] {
+  return combatClass === "Main"
+    ? [
+        0,
+        1,
+        2,
+        3,
+      ]
+    : [
+        4,
+        5,
+      ];
+}
 
 export function findTemplateCutouts(image: PvpPixelImage): Cutout[] {
   const { width, height, pixels } = image;
@@ -156,8 +156,8 @@ export function failedIconDebugResult(
 ): IconDebugResult {
   const slots = iconDebugSlotIndices(combatClass);
 
-  const team = () =>
-    Array.from(
+  function team() {
+    return Array.from(
       {
         length: 6,
       },
@@ -170,6 +170,7 @@ export function failedIconDebugResult(
               skipped: true,
             },
     );
+  }
 
   return {
     studentId,

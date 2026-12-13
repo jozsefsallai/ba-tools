@@ -19,6 +19,7 @@ export async function loadMxDataSync(): Promise<DataSyncModule> {
     console.error(
       "The private mx-data-sync submodule is not available (see AGENTS.md).",
     );
+
     process.exit(1);
   }
 

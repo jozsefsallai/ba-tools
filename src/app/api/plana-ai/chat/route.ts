@@ -13,15 +13,13 @@ import {
   streamPlanaResponse,
 } from "@/lib/ai/chat";
 import { classifyPlanaError } from "@/lib/ai/errors";
-import type { PlanaChatMessage, PlanaSavedTool } from "@/lib/ai/message-types";
+import type { PlanaChatMessage } from "@/lib/ai/message-types";
 import { canAccessPlanaAi } from "@/lib/ai/plana-access";
 import { getPlanaProvider, PlanaNotConfiguredError } from "@/lib/ai/providers";
 import { isPlanaToolPart, toolPartToSaved } from "@/lib/ai/tool-parts";
 import { userMutation, userQuery } from "@/lib/public-api/convex.server";
 import { api } from "~convex/api";
-import type { Id } from "~convex/dataModel";
-
-export const runtime = "nodejs";
+import type { Doc, Id } from "~convex/dataModel";
 
 type ChatRequest = {
   chatId?: Id<"planaChat">;
@@ -32,13 +30,9 @@ type ChatRequest = {
 };
 
 type StoredPart =
-  | {
-      type: "text";
-      text: string;
-    }
-  | ({
-      type: "tool";
-    } & PlanaSavedTool);
+  Doc<"planaTurn">["assistantVariants"][number]["parts"][number];
+
+export const runtime = "nodejs";
 
 function toStoredParts(message: PlanaChatMessage) {
   return message.parts.flatMap((part): StoredPart[] => {
@@ -109,11 +103,13 @@ export async function POST(req: NextRequest) {
     const provider = await getPlanaProvider();
     const me = await userQuery(userId, api.users.getMe, {}).catch(() => null);
     const senseiName = getSenseiDisplayName(me ?? user);
-    let markFinished = () => {};
-    const finished = new Promise<void>((resolve) => {
-      markFinished = resolve;
-    });
 
+    const { promise: finished, resolve: markFinished } =
+      Promise.withResolvers<void>();
+
+    // The reply is saved in onFinish, which also runs after a Stop or a closed
+    // tab: consumeSseStream reads the stream to the end without the browser,
+    // and after() keeps the function alive until the save is done.
     after(() => finished);
 
     const stream = createUIMessageStream<PlanaChatMessage>({
@@ -198,6 +194,7 @@ export async function POST(req: NextRequest) {
     }
 
     console.error("Error streaming Plana AI response:", error);
+
     return new Response("generic", {
       status: 500,
     });

@@ -1,8 +1,8 @@
-export interface IStorage<T> {
+export type IStorage<T> = {
   get(): T | null;
   set(data: T): void;
   clear(): void;
-}
+};
 
 export class Storage<T> implements IStorage<T> {
   private key: string;
@@ -17,6 +17,7 @@ export class Storage<T> implements IStorage<T> {
     }
 
     const data = localStorage.getItem(this.key);
+
     return data ? JSON.parse(data) : null;
   }
 

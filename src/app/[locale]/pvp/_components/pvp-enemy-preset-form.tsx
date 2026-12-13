@@ -15,6 +15,16 @@ import type { LayoutStudent } from "@/lib/data/layout-students";
 import { api } from "~convex/api";
 import type { Doc, Id } from "~convex/dataModel";
 
+function saveLabelKey(saving: boolean, isEditing: boolean) {
+  if (saving) {
+    return "tools.pvp.presets.saving";
+  }
+
+  return isEditing
+    ? "tools.pvp.presets.saveChanges"
+    : "tools.pvp.presets.create";
+}
+
 export function PVPEnemyPresetForm({
   seasonId,
   preset,
@@ -23,7 +33,9 @@ export function PVPEnemyPresetForm({
   preset?: Doc<"pvpEnemyPreset">;
 }) {
   const t = useTranslations();
+
   const router = useRouter();
+
   const { studentMap } = useStudents();
 
   const create = useMutation(api.pvp.createEnemyPreset);
@@ -32,6 +44,8 @@ export function PVPEnemyPresetForm({
   const [name, setName] = useState(preset?.name ?? "");
   const [studentRep, setStudentRep] = useState<LayoutStudent>();
   const [saving, setSaving] = useState(false);
+
+  const presetsHref = `/pvp/${seasonId}/presets/opponents`;
 
   useEffect(() => {
     if (preset?.opponentStudentRepId) {
@@ -68,7 +82,7 @@ export function PVPEnemyPresetForm({
         has_representative: !!studentRep,
       });
 
-      router.push(`/pvp/${seasonId}/presets/opponents`);
+      router.push(presetsHref);
     } finally {
       setSaving(false);
     }
@@ -79,10 +93,11 @@ export function PVPEnemyPresetForm({
       <div>
         <div className="flex items-center gap-4">
           <Button variant="outline" size="sm" asChild>
-            <Link href={`/pvp/${seasonId}/presets/opponents`}>
+            <Link href={presetsHref}>
               <ChevronLeftIcon />
             </Link>
           </Button>
+
           <h1 className="text-xl font-bold">
             {preset
               ? t("tools.pvp.presets.editEnemy")
@@ -106,6 +121,7 @@ export function PVPEnemyPresetForm({
 
         <div className="flex flex-col gap-1">
           <Label>{t("tools.pvp.presets.studentRep")}</Label>
+
           <StudentPicker onStudentSelected={setStudentRep}>
             <Button variant="outline" className="w-full justify-start">
               {studentRep?.name ?? t("tools.pvp.presets.selectStudent")}
@@ -115,19 +131,12 @@ export function PVPEnemyPresetForm({
       </div>
 
       <div className="flex justify-end gap-2">
-        <Button
-          variant="outline"
-          onClick={() => router.push(`/pvp/${seasonId}/presets/opponents`)}
-        >
+        <Button variant="outline" onClick={() => router.push(presetsHref)}>
           {t("tools.pvp.presets.cancel")}
         </Button>
 
         <Button disabled={!name.trim() || saving} onClick={() => void save()}>
-          {saving
-            ? t("tools.pvp.presets.saving")
-            : preset
-              ? t("tools.pvp.presets.saveChanges")
-              : t("tools.pvp.presets.create")}
+          {t(saveLabelKey(saving, !!preset))}
         </Button>
       </div>
     </div>

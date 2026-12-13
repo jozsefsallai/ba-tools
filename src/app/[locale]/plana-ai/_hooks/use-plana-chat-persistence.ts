@@ -105,15 +105,7 @@ export function usePlanaChatPersistence({
   ]);
 
   useEffect(() => {
-    if (!chatId) {
-      hydratedChatIdRef.current = null;
-      loadedTurnsRef.current = [];
-      loadedTurnsSignatureRef.current = "";
-      turnOrderByUserClientIdRef.current = {};
-      return;
-    }
-
-    if (hydratedChatIdRef.current !== chatId) {
+    if (!chatId || hydratedChatIdRef.current !== chatId) {
       hydratedChatIdRef.current = null;
       loadedTurnsRef.current = [];
       loadedTurnsSignatureRef.current = "";
@@ -126,12 +118,9 @@ export function usePlanaChatPersistence({
   useEffect(() => {
     if (turnsStatus === "LoadingMore") {
       loadingMoreHistoryRef.current = true;
-      isLoadingMoreRef.current = true;
     }
 
-    if (turnsStatus !== "LoadingMore") {
-      isLoadingMoreRef.current = false;
-    }
+    isLoadingMoreRef.current = turnsStatus === "LoadingMore";
   }, [
     turnsStatus,
   ]);
@@ -157,6 +146,7 @@ export function usePlanaChatPersistence({
     loadedTurnsRef.current = mergedTurns;
 
     const isInitialHydration = hydratedChatIdRef.current !== chatId;
+
     const isPrepend =
       loadingMoreHistoryRef.current && turnsStatus !== "LoadingMore";
 
@@ -186,9 +176,11 @@ export function usePlanaChatPersistence({
         if (viewport && previousScrollHeight) {
           viewport.scrollTop +=
             viewport.scrollHeight - Number.parseInt(previousScrollHeight, 10);
+
           delete viewport.dataset.previousScrollHeight;
         }
       });
+
       return;
     }
 
@@ -218,14 +210,9 @@ export function usePlanaChatPersistence({
     }
 
     const sentinel = topSentinelRef.current;
-
-    if (!sentinel) {
-      return;
-    }
-
     const viewport = viewportRef.current;
 
-    if (!viewport) {
+    if (!sentinel || !viewport) {
       return;
     }
 
@@ -266,21 +253,19 @@ export function usePlanaChatPersistence({
     viewportRef,
   ]);
 
-  const prepareOutgoingUserMessage = useCallback((text: string) => {
-    const userClientId = generateId();
-    const userParts = [
-      {
-        type: "text" as const,
-        text,
-      },
-    ];
-
-    return {
-      id: userClientId,
-      parts: userParts,
+  const prepareOutgoingUserMessage = useCallback(
+    (text: string) => ({
+      id: generateId(),
+      parts: [
+        {
+          type: "text" as const,
+          text,
+        },
+      ],
       role: "user" as const,
-    };
-  }, []);
+    }),
+    [],
+  );
 
   const persistOutgoingUserMessage = useCallback(
     async (userMessage: PlanaChatMessage) => {
@@ -293,11 +278,14 @@ export function usePlanaChatPersistence({
           userClientId,
           userParts,
         });
+
         chatIdRef.current = activeChatId;
         turnOrderByUserClientIdRef.current[userClientId] = 0;
         hydratedChatIdRef.current = activeChatId;
+
         replaceChatUrl?.(activeChatId);
         notifyChatActivity?.(activeChatId);
+
         return;
       }
 
@@ -308,6 +296,7 @@ export function usePlanaChatPersistence({
         userClientId,
         userParts,
       });
+
       turnOrderByUserClientIdRef.current[userClientId] = turnOrder;
     },
     [

@@ -13,6 +13,7 @@ export async function StudentVariantsSection({
   const locale = await getLocale();
 
   const base = student.baseVariant;
+
   const relatives = base
     ? [
         base,

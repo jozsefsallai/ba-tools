@@ -47,6 +47,7 @@ async function getBannerEntry(banner: RawBanner): Promise<string> {
   ];
 
   const extraNames = await getStudentNames(extra);
+
   if (extraNames) {
     output += `-# ※ ${extraNames} also available for recruitment.\n`;
   }
@@ -68,12 +69,14 @@ async function getRegionBlocks(
   date: Date,
 ): Promise<string[]> {
   const announcementDate = getAnnouncementDate(date);
+
   const heading =
     kind === "Global"
       ? `🌐 **${announcementDate} - New global banners:**\n`
       : `🇯🇵 **${announcementDate} - New JP banners:**\n`;
 
   const entries: string[] = [];
+
   for (const banner of banners) {
     entries.push(await getBannerEntry(banner));
   }

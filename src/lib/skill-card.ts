@@ -1,9 +1,3 @@
-export type SkillCardVariantData = {
-  id: string;
-  name: string;
-  image: string | null;
-};
-
 export const DEFAULT_SKILL_CARD_VARIANT = "default";
 
 const LEGACY_VARIANT_IDS: Record<string, Record<string, string>> = {
@@ -36,6 +30,12 @@ const LEGACY_VARIANT_IDS: Record<string, Record<string, string>> = {
   },
 };
 
+export type SkillCardVariantData = {
+  id: string;
+  name: string;
+  image: string | null;
+};
+
 export function findSkillCardVariant(
   variants: SkillCardVariantData[] | undefined,
   studentId: string,
@@ -46,5 +46,6 @@ export function findSkillCardVariant(
   }
 
   const id = LEGACY_VARIANT_IDS[studentId]?.[variantId] ?? variantId;
+
   return variants.find((v) => v.id === id);
 }

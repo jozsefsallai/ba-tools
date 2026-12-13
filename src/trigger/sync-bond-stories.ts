@@ -6,16 +6,14 @@ import {
   type SaveBondStoriesResult,
   saveBondStories,
 } from "../lib/game-data/bond-stories.server";
+import type { ExtractBondStoriesResult } from "../lib/game-data/contract";
 import { resolveSkillStudents } from "../lib/game-data/student-skills.server";
 import { loadMxDataSync } from "./lib/mx-data-sync";
 import { retryOnLargerMachine } from "./lib/retry";
 import { type SyncBondStoriesPayload, syncBondStoriesPayload } from "./schemas";
 
 export type SyncBondStoriesResult = {
-  gameVersion: {
-    jp: string;
-    global: string | null;
-  };
+  gameVersion: ExtractBondStoriesResult["gameVersion"];
   dryRun: boolean;
   extracted: {
     episodes: number;
@@ -39,6 +37,7 @@ export const syncBondStoriesTask: Task<
     const { extractBondStories } = await loadMxDataSync();
 
     const workDir = await mkdtemp(join(tmpdir(), "mx-data-sync-"));
+
     const result = await extractBondStories({
       sqlcipherKey,
       globalSqlcipherKey,

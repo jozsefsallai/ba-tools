@@ -7,6 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { MarkdownTips } from "@/components/common/markdown-tips";
 import { StudentPicker } from "@/components/common/student-picker";
+import { VisibilityField } from "@/components/common/visibility-fields";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -29,21 +30,25 @@ import {
 } from "@/lib/friend-code";
 import { GAME_SERVER_NAMES, GAME_SERVERS, type GameServer } from "@/lib/types";
 import { api } from "~convex/api";
+import type { Doc } from "~convex/dataModel";
+
+type RosterVisibility = Doc<"roster">["visibility"];
 
 export function CreateRoster() {
   const t = useTranslations();
 
+  const router = useRouter();
+
+  const createMutation = useMutation(api.roster.create);
+
   const [name, setName] = useState("");
   const [introduction, setIntroduction] = useState("");
-  const [visibility, setVisibility] = useState<"private" | "public">("private");
+  const [visibility, setVisibility] = useState<RosterVisibility>("private");
   const [accountLevel, setAccountLevel] = useState<number>(1);
   const [studentRep, setStudentRep] = useState<LayoutStudent | null>(null);
   const [gameServer, setGameServer] = useState<GameServer>("JP");
   const [friendCode, setFriendCode] = useState("");
 
-  const router = useRouter();
-
-  const createMutation = useMutation(api.roster.create);
   const friendCodeValid = isValidFriendCode(friendCode);
 
   async function handleCreate() {
@@ -57,7 +62,7 @@ export function CreateRoster() {
         introduction: introduction.length > 0 ? introduction : undefined,
         visibility,
         accountLevel,
-        studentRepId: studentRep ? studentRep.id : undefined,
+        studentRepId: studentRep?.id,
         gameServer,
         friendCode,
       });
@@ -76,6 +81,7 @@ export function CreateRoster() {
       });
 
       toast.success(t("tools.roster.create.toasts.success"));
+
       router.push(`/rosters/edit/${id}`);
     } catch (err) {
       console.error("Failed to create roster", err);
@@ -106,6 +112,7 @@ export function CreateRoster() {
       <div className="flex flex-col gap-2">
         <Label htmlFor="introduction">
           {t("common.introduction")}
+
           <small className="text-muted-foreground text-xs">
             {t("common.optionalSupportsMarkdown")}
           </small>
@@ -122,22 +129,7 @@ export function CreateRoster() {
         <MarkdownTips />
       </div>
 
-      <div className="flex gap-2 items-center">
-        <Label className="shrink-0">{t("common.visibility")}</Label>
-
-        <Select
-          value={visibility}
-          onValueChange={(val) => setVisibility(val as "public" | "private")}
-        >
-          <SelectTrigger>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="private">{t("common.private")}</SelectItem>
-            <SelectItem value="public">{t("common.public")}</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
+      <VisibilityField value={visibility} onChange={setVisibility} />
 
       <div className="flex flex-col gap-2">
         <Label htmlFor="accountLevel">{t("common.accountLevel")}</Label>
@@ -160,7 +152,7 @@ export function CreateRoster() {
 
         <div>
           <StudentPicker
-            onStudentSelected={(student) => setStudentRep(student)}
+            onStudentSelected={setStudentRep}
             className="w-[200px] md:w-[350px]"
           >
             <Button variant="outline">
@@ -187,6 +179,7 @@ export function CreateRoster() {
           <SelectTrigger>
             <SelectValue />
           </SelectTrigger>
+
           <SelectContent>
             {GAME_SERVERS.map((server) => (
               <SelectItem key={server} value={server}>

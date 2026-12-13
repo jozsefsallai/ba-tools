@@ -40,20 +40,6 @@ export const CHANGELOG_SCOPES = {
   api: "API",
 } as const;
 
-type ChangelogScope = (typeof CHANGELOG_SCOPES)[keyof typeof CHANGELOG_SCOPES];
-
-export type Change = {
-  scope?: ChangelogScope;
-  description: ReactNode;
-};
-
-export type ChangelogItemData = {
-  date: string;
-  features: Change[];
-  fixes: Change[];
-  changes: Change[];
-};
-
 export const CHANGELOG: ChangelogItemData[] = [
   {
     date: "December 13, 2026",
@@ -2322,3 +2308,17 @@ export const CHANGELOG: ChangelogItemData[] = [
     changes: [],
   },
 ];
+
+type ChangelogScope = (typeof CHANGELOG_SCOPES)[keyof typeof CHANGELOG_SCOPES];
+
+export type Change = {
+  scope?: ChangelogScope;
+  description: ReactNode;
+};
+
+export type ChangelogItemData = {
+  date: string;
+  features: Change[];
+  fixes: Change[];
+  changes: Change[];
+};

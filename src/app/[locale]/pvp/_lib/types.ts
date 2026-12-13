@@ -6,6 +6,7 @@ import type {
   StarLevel,
   UELevel,
 } from "@/lib/types";
+import type { Doc } from "~convex/dataModel";
 
 export type {
   PVPFormationPresetType,
@@ -29,12 +30,10 @@ export type PVPFormationStudentItem = {
       };
 };
 
-export type PVPFormationStudentRecord = {
-  studentId?: string;
-  level?: number;
-  starLevel?: StarLevel;
-  ueLevel?: UELevel;
-};
+export type PVPFormationStudentRecord = Omit<
+  Doc<"pvpMatchRecord">["ownTeam"][number],
+  "damage"
+>;
 
 export type PVPEnemyTeam = {
   teamKey: string;

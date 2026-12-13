@@ -27,6 +27,7 @@ import { FallbackImage } from "@/components/common/fallback-image";
 import { Button } from "@/components/ui/button";
 import { useStudents } from "@/hooks/use-students";
 import { track } from "@/lib/analytics/posthog.client";
+import { clamp } from "@/lib/math";
 import {
   fetchRelatedSpriteGroups,
   fetchStudentSprites,
@@ -37,13 +38,25 @@ import {
 import { buildStudentDefaultSpriteUrl } from "@/lib/url";
 import { cn } from "@/lib/utils";
 
+const DEFAULT_SPRITE_KEY = "00";
+
+const OVERLAY_CLASS =
+  "opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100";
+
+const OVERLAY_BUTTON_CLASS = "bg-background/80 rounded-full backdrop-blur";
+
+const OVERLAY_ENTER_CLASS = "animate-in fade-in zoom-in-75 duration-300";
+
+/** Gallery tiles fade in one after another, up to this many steps. */
+const GALLERY_STAGGER_STEPS = 12;
+
+const GALLERY_STAGGER_MS = 25;
+
 type StudentSpriteCarouselProps = {
   studentId: string;
   name: string;
   fallbackSrc: string;
 };
-
-const DEFAULT_SPRITE_KEY = "00";
 
 /** Where the face sits in the sprites, to frame wide ones around the head. */
 type SpriteFraming = {
@@ -62,6 +75,37 @@ type SpriteItem = {
   groupIndex: number;
   spoiler: boolean;
   framing: SpriteFraming | null;
+};
+
+type OwnSprites = {
+  group: SpriteGroup;
+  related: StudentSpriteManifest["related"];
+};
+
+type DragStart = {
+  startX: number;
+  startScroll: number;
+};
+
+type GalleryGroup = {
+  key: string;
+  label: string;
+  sets: {
+    id: string;
+    items: {
+      item: SpriteItem;
+      idx: number;
+    }[];
+  }[];
+};
+
+type SpriteGalleryProps = {
+  groups: GalleryGroup[];
+  open: boolean;
+  index: number;
+  fallbackSrc: string;
+  isHidden: (item: SpriteItem) => boolean;
+  onSelect: (index: number) => void;
 };
 
 function getDefaultGroup(studentId: string): SpriteGroup {
@@ -110,6 +154,7 @@ function buildItems(groups: SpriteGroup[], studentId: string): SpriteItem[] {
   return groups.flatMap((group, groupIndex) =>
     group.sets.flatMap((set) => {
       const framing = getFraming(set);
+
       return orderedSprites(set).map((sprite) => ({
         // The student's own keys stay plain, as before related sprites existed
         key: set.id === studentId ? sprite : `${set.id}/${sprite}`,
@@ -125,11 +170,9 @@ function buildItems(groups: SpriteGroup[], studentId: string): SpriteItem[] {
   );
 }
 
-async function fetchOwnSprites(studentId: string): Promise<{
-  group: SpriteGroup;
-  related: StudentSpriteManifest["related"];
-}> {
+async function fetchOwnSprites(studentId: string): Promise<OwnSprites> {
   const manifest = await fetchStudentSprites(studentId);
+
   if (!manifest || manifest.sprites.length === 0) {
     return {
       group: getDefaultGroup(studentId),
@@ -152,6 +195,29 @@ async function fetchOwnSprites(studentId: string): Promise<{
   };
 }
 
+/** The carousel's sprites grouped like the manifest, for the gallery. */
+function buildGalleryGroups(
+  groups: SpriteGroup[],
+  sprites: SpriteItem[],
+  groupLabel: (group: SpriteGroup) => string,
+): GalleryGroup[] {
+  const indexed = sprites.map((item, idx) => ({
+    item,
+    idx,
+  }));
+
+  return groups.map((group, groupIndex) => ({
+    key: group.kind === "others" ? "others" : group.studentId,
+    label: groupLabel(group),
+    sets: group.sets.map((set) => ({
+      id: set.id,
+      items: indexed.filter(
+        ({ item }) => item.groupIndex === groupIndex && item.setId === set.id,
+      ),
+    })),
+  }));
+}
+
 function getFramedStyle({ focusX, aspect }: SpriteFraming): CSSProperties {
   const width = `(100cqh * ${aspect})`;
   const gap = `(100cqw - ${width})`;
@@ -167,17 +233,11 @@ function slideWidth(scroller: HTMLElement) {
     : scroller.clientWidth;
 }
 
-const OVERLAY_CLASS =
-  "opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100";
-
-const OVERLAY_BUTTON_CLASS = "bg-background/80 rounded-full backdrop-blur";
-
-const OVERLAY_ENTER_CLASS = "animate-in fade-in zoom-in-75 duration-300";
-
 async function fetchSpriteAsPng(url: string) {
   const response = await fetch(url, {
     cache: "no-store",
   });
+
   if (!response.ok) {
     throw new Error(`Failed to fetch ${url}: ${response.status}`);
   }
@@ -199,6 +259,88 @@ async function fetchSpriteAsPng(url: string) {
   });
 }
 
+function SpriteGallery({
+  groups,
+  open,
+  index,
+  fallbackSrc,
+  isHidden,
+  onSelect,
+}: SpriteGalleryProps) {
+  return (
+    <div
+      aria-hidden={!open}
+      className={cn(
+        "bg-card absolute inset-0 z-10 overflow-y-auto p-3 pt-14 transition-all duration-300 ease-out motion-reduce:transition-none",
+        open
+          ? "visible scale-100 opacity-100"
+          : "invisible scale-105 opacity-0",
+      )}
+    >
+      <div className="flex flex-col gap-5">
+        {groups.map((group) => (
+          <section key={group.key} className="flex flex-col gap-2">
+            {groups.length > 1 && (
+              <h3 className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+                {group.label}
+              </h3>
+            )}
+
+            {group.sets.map((set) => (
+              <div
+                key={set.id}
+                className="grid grid-cols-3 gap-2 [&+&]:border-t [&+&]:border-dashed [&+&]:pt-2"
+              >
+                {set.items.map(({ item, idx }) => {
+                  const hidden = isHidden(item);
+                  const delay = `${Math.min(idx, GALLERY_STAGGER_STEPS) * GALLERY_STAGGER_MS}ms`;
+
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      tabIndex={open ? 0 : -1}
+                      onClick={() => onSelect(idx)}
+                      aria-current={idx === index}
+                      aria-label={`${group.label} ${idx + 1}`}
+                      style={{
+                        transitionDelay: open
+                          ? `${delay}, ${delay}, 0ms`
+                          : undefined,
+                      }}
+                      className={cn(
+                        "bg-muted/40 hover:bg-muted relative aspect-[3/4] overflow-hidden rounded-lg border transition-[opacity,translate,background-color] duration-300 ease-out motion-reduce:transition-none",
+                        idx === index && "ring-primary ring-2",
+                        open ? "opacity-100" : "translate-y-3 opacity-0",
+                      )}
+                    >
+                      <FallbackImage
+                        src={item.thumbnailUrl}
+                        fallbackSrc={idx === 0 ? fallbackSrc : undefined}
+                        alt=""
+                        draggable={false}
+                        loading="lazy"
+                        className={cn(
+                          "pointer-events-none absolute inset-0 h-full w-full object-contain p-1",
+                          hidden && "opacity-60 blur-lg",
+                        )}
+                      />
+
+                      {hidden && (
+                        <EyeOffIcon className="text-muted-foreground absolute inset-0 m-auto size-5" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function StudentSpriteCarousel({
   studentId,
   name,
@@ -211,10 +353,37 @@ export function StudentSpriteCarousel({
   const [groups, setGroups] = useState<SpriteGroup[]>(() => [
     getDefaultGroup(studentId),
   ]);
+
   const [isManifestLoaded, setIsManifestLoaded] = useState(false);
+
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
+
+  const [index, setIndex] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const [isGalleryOpen, setIsGalleryOpen] = useState(false);
+  const [hasOpenedGallery, setHasOpenedGallery] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const scrollerRef = useRef<HTMLElement>(null);
+  const dragRef = useRef<DragStart | null>(null);
+
+  const sprites = useMemo(
+    () => buildItems(groups, studentId),
+    [
+      groups,
+      studentId,
+    ],
+  );
+
+  const total = sprites.length;
+  const current = sprites[index] ?? sprites[0];
+  const galleryGroups = buildGalleryGroups(groups, sprites, groupLabel);
+
+  const galleryLabel = isGalleryOpen
+    ? t("tools.students.detail.sprite.closeGallery")
+    : t("tools.students.detail.sprite.gallery");
 
   useEffect(() => {
     let cancelled = false;
@@ -222,6 +391,7 @@ export function StudentSpriteCarousel({
     setGroups([
       getDefaultGroup(studentId),
     ]);
+
     setRevealed(new Set());
 
     fetchOwnSprites(studentId)
@@ -233,6 +403,7 @@ export function StudentSpriteCarousel({
         setGroups([
           group,
         ]);
+
         setIsManifestLoaded(true);
 
         if (!related) {
@@ -240,6 +411,7 @@ export function StudentSpriteCarousel({
         }
 
         const relatedGroups = await fetchRelatedSpriteGroups(related);
+
         if (!cancelled && relatedGroups.length > 0) {
           setGroups([
             group,
@@ -249,6 +421,7 @@ export function StudentSpriteCarousel({
       })
       .catch((err) => {
         console.error("Failed to load sprite manifest", err);
+
         if (!cancelled) {
           setIsManifestLoaded(true);
         }
@@ -260,14 +433,6 @@ export function StudentSpriteCarousel({
   }, [
     studentId,
   ]);
-
-  const sprites = useMemo(
-    () => buildItems(groups, studentId),
-    [
-      groups,
-      studentId,
-    ],
-  );
 
   function groupLabel(group: SpriteGroup) {
     if (group.kind === "others") {
@@ -281,52 +446,24 @@ export function StudentSpriteCarousel({
     return studentMap[group.studentId]?.name ?? group.studentId;
   }
 
-  const isHidden = (item: SpriteItem) =>
-    item.spoiler && !revealed.has(item.setId);
+  function isHidden(item: SpriteItem) {
+    return item.spoiler && !revealed.has(item.setId);
+  }
 
   function reveal(setId: string) {
     setRevealed((current) => new Set(current).add(setId));
   }
 
-  const scrollerRef = useRef<HTMLElement>(null);
-  const dragRef = useRef<{
-    startX: number;
-    startScroll: number;
-  } | null>(null);
-
-  const [index, setIndex] = useState(0);
-  const [isDragging, setIsDragging] = useState(false);
-  const [isGalleryOpen, setIsGalleryOpen] = useState(false);
-  const [hasOpenedGallery, setHasOpenedGallery] = useState(false);
-  const [copied, setCopied] = useState(false);
-
-  const total = sprites.length;
-  const current = sprites[index] ?? sprites[0];
-
-  const galleryGroups = groups.map((group, groupIndex) => ({
-    key: group.kind === "others" ? "others" : group.studentId,
-    label: groupLabel(group),
-    sets: group.sets.map((set) => ({
-      id: set.id,
-      items: sprites
-        .map((item, idx) => ({
-          item,
-          idx,
-        }))
-        .filter(
-          ({ item }) => item.groupIndex === groupIndex && item.setId === set.id,
-        ),
-    })),
-  }));
-
   const scrollToIndex = useCallback(
     (target: number, behavior: ScrollBehavior = "smooth") => {
       const scroller = scrollerRef.current;
+
       if (!scroller) {
         return;
       }
 
-      const clamped = Math.min(Math.max(target, 0), total - 1);
+      const clamped = clamp(target, 0, total - 1);
+
       scroller.scrollTo({
         left: clamped * slideWidth(scroller),
         behavior,
@@ -344,6 +481,7 @@ export function StudentSpriteCarousel({
     }
 
     setHasOpenedGallery(true);
+
     requestAnimationFrame(() =>
       requestAnimationFrame(() => setIsGalleryOpen(true)),
     );
@@ -368,10 +506,12 @@ export function StudentSpriteCarousel({
     }
 
     toast.success(t("tools.students.detail.sprite.copied"));
+
     track("student_sprite_copied", {
       student_id: studentId,
       variant: current.key,
     });
+
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }
@@ -379,11 +519,18 @@ export function StudentSpriteCarousel({
   function handleScroll() {
     const scroller = scrollerRef.current;
     const width = scroller ? slideWidth(scroller) : 0;
+
     if (!scroller || width === 0) {
       return;
     }
 
     setIndex(Math.round(scroller.scrollLeft / width));
+  }
+
+  function handleEscape(event: KeyboardEvent<HTMLElement>) {
+    if (event.key === "Escape" && isGalleryOpen) {
+      setIsGalleryOpen(false);
+    }
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -404,6 +551,7 @@ export function StudentSpriteCarousel({
     }
 
     const scroller = scrollerRef.current;
+
     if (!scroller) {
       return;
     }
@@ -412,6 +560,7 @@ export function StudentSpriteCarousel({
       startX: event.clientX,
       startScroll: scroller.scrollLeft,
     };
+
     scroller.setPointerCapture(event.pointerId);
     setIsDragging(true);
   }
@@ -419,6 +568,7 @@ export function StudentSpriteCarousel({
   function handlePointerMove(event: PointerEvent<HTMLElement>) {
     const drag = dragRef.current;
     const scroller = scrollerRef.current;
+
     if (!drag || !scroller) {
       return;
     }
@@ -429,6 +579,7 @@ export function StudentSpriteCarousel({
   function handlePointerUp(event: PointerEvent<HTMLElement>) {
     const drag = dragRef.current;
     const scroller = scrollerRef.current;
+
     if (!drag || !scroller) {
       return;
     }
@@ -455,11 +606,7 @@ export function StudentSpriteCarousel({
     // biome-ignore lint/a11y/noStaticElementInteractions: Escape closes the gallery while focus is anywhere inside the carousel
     <div
       className="group bg-card relative h-[60svh] overflow-hidden rounded-2xl border lg:sticky lg:top-16 lg:h-[calc(100svh-5rem)]"
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && isGalleryOpen) {
-          setIsGalleryOpen(false);
-        }
-      }}
+      onKeyDown={handleEscape}
     >
       <section
         ref={scrollerRef}
@@ -513,9 +660,11 @@ export function StudentSpriteCarousel({
               {hidden && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
                   <EyeOffIcon className="text-muted-foreground size-6" />
+
                   <p className="text-sm font-medium">
                     {t("tools.students.detail.sprite.spoiler")}
                   </p>
+
                   <Button
                     variant="outline"
                     size="sm"
@@ -541,73 +690,14 @@ export function StudentSpriteCarousel({
       )}
 
       {hasOpenedGallery && (
-        <div
-          aria-hidden={!isGalleryOpen}
-          className={cn(
-            "bg-card absolute inset-0 z-10 overflow-y-auto p-3 pt-14 transition-all duration-300 ease-out motion-reduce:transition-none",
-            isGalleryOpen
-              ? "visible scale-100 opacity-100"
-              : "invisible scale-105 opacity-0",
-          )}
-        >
-          <div className="flex flex-col gap-5">
-            {galleryGroups.map((group) => (
-              <section key={group.key} className="flex flex-col gap-2">
-                {galleryGroups.length > 1 && (
-                  <h3 className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
-                    {group.label}
-                  </h3>
-                )}
-
-                {group.sets.map((set) => (
-                  <div
-                    key={set.id}
-                    className="grid grid-cols-3 gap-2 [&+&]:border-t [&+&]:border-dashed [&+&]:pt-2"
-                  >
-                    {set.items.map(({ item, idx }) => (
-                      <button
-                        key={item.key}
-                        type="button"
-                        tabIndex={isGalleryOpen ? 0 : -1}
-                        onClick={() => selectFromGallery(idx)}
-                        aria-current={idx === index}
-                        aria-label={`${group.label} ${idx + 1}`}
-                        style={{
-                          transitionDelay: isGalleryOpen
-                            ? `${Math.min(idx, 12) * 25}ms, ${Math.min(idx, 12) * 25}ms, 0ms`
-                            : undefined,
-                        }}
-                        className={cn(
-                          "bg-muted/40 hover:bg-muted relative aspect-[3/4] overflow-hidden rounded-lg border transition-[opacity,translate,background-color] duration-300 ease-out motion-reduce:transition-none",
-                          idx === index && "ring-primary ring-2",
-                          isGalleryOpen
-                            ? "opacity-100"
-                            : "translate-y-3 opacity-0",
-                        )}
-                      >
-                        <FallbackImage
-                          src={item.thumbnailUrl}
-                          fallbackSrc={idx === 0 ? fallbackSrc : undefined}
-                          alt=""
-                          draggable={false}
-                          loading="lazy"
-                          className={cn(
-                            "pointer-events-none absolute inset-0 h-full w-full object-contain p-1",
-                            isHidden(item) && "opacity-60 blur-lg",
-                          )}
-                        />
-
-                        {isHidden(item) && (
-                          <EyeOffIcon className="text-muted-foreground absolute inset-0 m-auto size-5" />
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                ))}
-              </section>
-            ))}
-          </div>
-        </div>
+        <SpriteGallery
+          groups={galleryGroups}
+          open={isGalleryOpen}
+          index={index}
+          fallbackSrc={fallbackSrc}
+          isHidden={isHidden}
+          onSelect={selectFromGallery}
+        />
       )}
 
       <div
@@ -641,6 +731,7 @@ export function StudentSpriteCarousel({
               title={t("tools.students.detail.sprite.copy")}
             >
               {copied ? <CheckIcon /> : <CopyIcon />}
+
               <span className="sr-only">
                 {t("tools.students.detail.sprite.copy")}
               </span>
@@ -665,6 +756,7 @@ export function StudentSpriteCarousel({
                 title={t("tools.students.detail.sprite.open")}
               >
                 <ExternalLinkIcon />
+
                 <span className="sr-only">
                   {t("tools.students.detail.sprite.open")}
                 </span>
@@ -680,11 +772,7 @@ export function StudentSpriteCarousel({
             className={OVERLAY_BUTTON_CLASS}
             aria-pressed={isGalleryOpen}
             onClick={toggleGallery}
-            title={
-              isGalleryOpen
-                ? t("tools.students.detail.sprite.closeGallery")
-                : t("tools.students.detail.sprite.gallery")
-            }
+            title={galleryLabel}
           >
             {isGalleryOpen ? (
               <XIcon key="close" className="animate-in spin-in-90 fade-in" />
@@ -694,11 +782,8 @@ export function StudentSpriteCarousel({
                 className="animate-in spin-in-90 fade-in"
               />
             )}
-            <span className="sr-only">
-              {isGalleryOpen
-                ? t("tools.students.detail.sprite.closeGallery")
-                : t("tools.students.detail.sprite.gallery")}
-            </span>
+
+            <span className="sr-only">{galleryLabel}</span>
           </Button>
         )}
       </div>
@@ -717,6 +802,7 @@ export function StudentSpriteCarousel({
             )}
           >
             <ChevronLeftIcon />
+
             <span className="sr-only">
               {t("tools.students.detail.sprite.previous")}
             </span>
@@ -734,6 +820,7 @@ export function StudentSpriteCarousel({
             )}
           >
             <ChevronRightIcon />
+
             <span className="sr-only">
               {t("tools.students.detail.sprite.next")}
             </span>

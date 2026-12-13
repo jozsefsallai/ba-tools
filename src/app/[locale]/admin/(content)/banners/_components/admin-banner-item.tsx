@@ -1,4 +1,5 @@
 "use client";
+
 import { useDraggable } from "@dnd-kit/core";
 import { GripVerticalIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -13,6 +14,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+const COLLAPSED_STUDENT_COUNT = 3;
+
 export type AdminBannerItemProps = {
   banner: AdminBanner;
   onUpdated: (banner: AdminBanner) => void;
@@ -25,10 +28,7 @@ export function AdminBannerItem({
   onDeleted,
 }: AdminBannerItemProps) {
   const t = useTranslations();
-  const [expanded, setExpanded] = useState(false);
-  const students = expanded
-    ? banner.pickupStudents
-    : banner.pickupStudents.slice(0, 3);
+
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging } =
     useDraggable({
       id: banner.id,
@@ -38,6 +38,16 @@ export function AdminBannerItem({
       },
     });
 
+  const [expanded, setExpanded] = useState(false);
+
+  const students = expanded
+    ? banner.pickupStudents
+    : banner.pickupStudents.slice(0, COLLAPSED_STUDENT_COUNT);
+
+  const isFest =
+    !banner.isSelectablePickup &&
+    banner.pickupStudents.some((student) => student.isFestGlobal);
+
   async function handleDelete() {
     try {
       await deleteAdminBanner(banner.id);
@@ -45,6 +55,7 @@ export function AdminBannerItem({
       toast.success(t("tools.admin.banners.toasts.deleteSuccess"));
     } catch (err) {
       console.error(err);
+
       toast.error(
         err instanceof Error
           ? err.message
@@ -52,10 +63,6 @@ export function AdminBannerItem({
       );
     }
   }
-
-  const isFest =
-    !banner.isSelectablePickup &&
-    banner.pickupStudents.some((student) => student.isFestGlobal);
 
   return (
     <div
@@ -84,6 +91,7 @@ export function AdminBannerItem({
 
         <div className="flex-1 text-center text-xs font-semibold wrap-anywhere">
           {banner.name}
+
           {banner.isSelectablePickup && (
             <div>{t("static.banners.item.selectablePickup")}</div>
           )}
@@ -161,7 +169,7 @@ export function AdminBannerItem({
           </div>
         ))}
 
-        {banner.pickupStudents.length > 3 && (
+        {banner.pickupStudents.length > COLLAPSED_STUDENT_COUNT && (
           <Button
             type="button"
             className="mb-3 w-full"

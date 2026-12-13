@@ -22,6 +22,7 @@ export function ExportTimelineDataDialog({
   children,
 }: ExportTimelineDataDialogProps) {
   const t = useTranslations();
+
   const [json, setJson] = useState("");
 
   function handleOpenChange(open: boolean) {
@@ -41,6 +42,7 @@ export function ExportTimelineDataDialog({
           <DialogTitle>
             {t("common.dialogs.exportTimelineData.title")}
           </DialogTitle>
+
           <DialogDescription>
             {t("common.dialogs.exportTimelineData.description")}
           </DialogDescription>

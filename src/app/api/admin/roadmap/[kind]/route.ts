@@ -7,13 +7,13 @@ import {
 import { roadmapInputSchemas } from "@/lib/roadmap/schemas";
 import type { EditableRoadmapKind } from "@/lib/roadmap/types";
 
-export const runtime = "nodejs";
-
 type RouteContext = {
   params: Promise<{
     kind: string;
   }>;
 };
+
+export const runtime = "nodejs";
 
 export async function POST(req: Request, context: RouteContext) {
   const { kind } = await context.params;
@@ -24,6 +24,7 @@ export async function POST(req: Request, context: RouteContext) {
     const item = await createRoadmapItem(roadmapKind, input);
 
     invalidateRoadmapCache();
+
     return NextResponse.json(item, {
       status: 201,
     });

@@ -7,6 +7,7 @@ export function SignedOutRedirect({ children }: PropsWithChildren) {
   return (
     <>
       <Show when="signed-in">{children}</Show>
+
       <Show when="signed-out">
         <RedirectToSignIn />
       </Show>

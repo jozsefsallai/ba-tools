@@ -27,11 +27,13 @@ async function scan(
 
   const bitmap =
     file instanceof ImageBitmap ? file : await createImageBitmap(file);
+
   const scale = Math.min(1, MAX_WIDTH / bitmap.width);
   const width = Math.round(bitmap.width * scale);
   const height = Math.round(bitmap.height * scale);
 
   const canvas = new OffscreenCanvas(width, height);
+
   const context = canvas.getContext("2d", {
     willReadFrequently: true,
   });
@@ -70,6 +72,7 @@ async function scan(
 self.onmessage = async ({ data }: MessageEvent<InventoryScanRequest>) => {
   if (data.kind === "init") {
     templates = buildIconTemplates(data.catalog.icons, data.templates);
+
     return;
   }
 

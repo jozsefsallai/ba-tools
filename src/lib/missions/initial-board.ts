@@ -1,4 +1,4 @@
-import type { MissionMapData } from "@/lib/game-data/contract";
+import type { HexCoord, MissionMapData } from "@/lib/game-data/contract";
 import type { MissionSnapshot, MissionSolutions } from "@/lib/missions/solver";
 
 export function initialBoard(
@@ -15,12 +15,6 @@ export function initialBoard(
     };
   }
 
-  const hidden = map.events
-    .filter((e) => e.conditions.some((c) => c.type === "start"))
-    .flatMap((e) =>
-      e.commands.flatMap((c) => (c.type === "hideTiles" ? c.tiles : [])),
-    );
-
   return {
     echelons: [],
     enemies: map.units.map((u) => ({
@@ -28,8 +22,17 @@ export function initialBoard(
       y: u.y,
       entityId: u.entityId,
     })),
-    hidden,
+    hidden: startHiddenTiles(map),
     objects: map.objects.map((o) => o.entityId),
     switches: {},
   };
+}
+
+/** The tiles the map's start event hides, which later events show. */
+export function startHiddenTiles(map: MissionMapData): HexCoord[] {
+  return map.events
+    .filter((e) => e.conditions.some((c) => c.type === "start"))
+    .flatMap((e) =>
+      e.commands.flatMap((c) => (c.type === "hideTiles" ? c.tiles : [])),
+    );
 }

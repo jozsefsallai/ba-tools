@@ -4,8 +4,10 @@ import {
   type StudentStorageItem,
   studentStorage,
 } from "@/lib/storage/students";
+import { ROSTER_EXCLUDED_DEV_NAME } from "@/lib/student-utils";
 import type { StarLevel, UELevel } from "@/lib/types";
 
+// Only the parts of Justin's planner export that rosters import and export.
 export type JustinPlannerCharacterStats = {
   level: string;
   ue_level: string;
@@ -25,7 +27,6 @@ export type JustinPlannerCharacterStats = {
   ue: number;
 };
 
-// This is a partial implementation
 export type JustinPlannerCharacterData = {
   id: string;
   name: string;
@@ -33,7 +34,6 @@ export type JustinPlannerCharacterData = {
   target: JustinPlannerCharacterStats;
 };
 
-// This is a partial implementation.
 export type JustinPlannerExportData = {
   exportVersion: 2;
   characters: JustinPlannerCharacterData[];
@@ -54,17 +54,15 @@ export function justinToStudentStorageItems(
       continue;
     }
 
-    const id = student.id;
+    const { star, ue } = chara.current;
     const level = Number.parseInt(chara.current.level, 10);
-    const starLevel = chara.current.star === 0 ? undefined : chara.current.star;
-    const ueLevel = chara.current.ue === 0 ? undefined : chara.current.ue;
     const bond = Number.parseInt(chara.current.bond, 10);
 
     items.push({
-      id,
+      id: student.id,
       level: Number.isNaN(level) ? undefined : level,
-      starLevel: starLevel === undefined ? undefined : (starLevel as StarLevel),
-      ueLevel: ueLevel === undefined ? undefined : (ueLevel as UELevel),
+      starLevel: star === 0 ? undefined : (star as StarLevel),
+      ueLevel: ue === 0 ? undefined : (ue as UELevel),
       bond: Number.isNaN(bond) ? undefined : bond,
     });
   }
@@ -107,6 +105,7 @@ function createDefaultRosterItem(student: LayoutStudent): RosterItem {
 
 function parseJustinStat(value: string, fallback: number): number {
   const parsed = Number.parseInt(value, 10);
+
   return Number.isNaN(parsed) ? fallback : parsed;
 }
 
@@ -116,6 +115,7 @@ function justinStatsToRosterFields(
 ): Omit<RosterItem, "student"> {
   const starLevel =
     stats.star === 0 ? defaults.starLevel : (stats.star as StarLevel);
+
   const ueLevel = stats.ue === 0 ? null : (stats.ue as UELevel);
 
   return {
@@ -172,7 +172,7 @@ export function justinToRosterItems(
       (s) => s.schaleDbId === Number.parseInt(chara.id, 10),
     );
 
-    if (!student || student.devName === "CH0258_02") {
+    if (!student || student.devName === ROSTER_EXCLUDED_DEV_NAME) {
       continue;
     }
 

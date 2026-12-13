@@ -27,25 +27,7 @@ import type {
   ScenarioType,
 } from "~prisma";
 
-export type SuggestionDateSource = "global" | "projected" | "none";
-
-export type RoadmapSuggestion = {
-  /** `${kind}:${id in the game files}` */
-  id: string;
-  kind: EditableRoadmapKind;
-  input: AnyRoadmapInput;
-  dateSource: SuggestionDateSource;
-  /** When it ran on JP; `null` for stories. */
-  jpStartDate: string | null;
-  /** A JP season that only repeats the one before it and may still change. */
-  tentative: boolean;
-  /** The game's name for a boss the roadmap doesn't know yet. */
-  unknownBoss: string | null;
-  /** `true` when only the Japanese name is known. */
-  untranslated: boolean;
-};
-
-// RaidBossGroupType
+// Keyed by the game's RaidBossGroupType names.
 const RAID_BOSSES_BY_GAME_NAME: Record<string, RaidBoss> = {
   Binah: "Binah",
   Chesed: "Chesed",
@@ -97,20 +79,29 @@ const DEFAULT_GLOBAL_DELAY_MS = 104 * DAY_MS;
 
 const MINUTE_MS = 60 * 1000;
 
-function known<T extends string>(values: string[], options: readonly T[]): T[] {
-  return values.filter((value): value is T =>
-    (options as readonly string[]).includes(value),
-  );
-}
+// The game files number the final volume 100.
+const FINAL_VOLUME_ID = 100;
 
-const time = (date: string) => new Date(date).getTime();
+// Content that started on Global within this long is still suggested.
+const RECENT_MS = 14 * DAY_MS;
 
-/** Roadmap items end on the minute (`18:59:00`), the game on its last second. */
-const toMinute = (ms: number) =>
-  new Date(Math.floor(ms / MINUTE_MS) * MINUTE_MS).toISOString();
+export type SuggestionDateSource = "global" | "projected" | "none";
 
-const isForever = (period: ContentPeriod) =>
-  new Date(period.end).getUTCFullYear() >= 2099;
+export type RoadmapSuggestion = {
+  /** `${kind}:${id in the game files}` */
+  id: string;
+  kind: EditableRoadmapKind;
+  input: AnyRoadmapInput;
+  dateSource: SuggestionDateSource;
+  /** When it ran on JP; `null` for stories. */
+  jpStartDate: string | null;
+  /** A JP season that only repeats the one before it and may still change. */
+  tentative: boolean;
+  /** The game's name for a boss the roadmap doesn't know yet. */
+  unknownBoss: string | null;
+  /** `true` when only the Japanese name is known. */
+  untranslated: boolean;
+};
 
 type Dates = {
   startDate: string;
@@ -127,6 +118,46 @@ type Anchor = {
   jpStart: string;
 };
 
+type RaidInput = Omit<RoadmapInput<"raid">, "startDate" | "endDate">;
+
+type RaidSeason = {
+  raid: UpcomingRaid;
+  input: RaidInput;
+};
+
+type DatedContent = Pick<UpcomingRaid, "jp" | "global">;
+
+type AnchorMatch = {
+  anchor: Anchor | null;
+  anchorIndex: number;
+};
+
+/** A batch of a chapter's episodes that is released together. */
+type ChapterPart = {
+  episodeCount: number;
+  /** When it opens on Global; `null` when only JP has it. */
+  openDate: string | null;
+};
+
+function known<T extends string>(values: string[], options: readonly T[]): T[] {
+  return values.filter((value): value is T =>
+    (options as readonly string[]).includes(value),
+  );
+}
+
+function time(date: string) {
+  return new Date(date).getTime();
+}
+
+/** Roadmap items end on the minute (`18:59:00`), the game on its last second. */
+function toMinute(ms: number) {
+  return new Date(Math.floor(ms / MINUTE_MS) * MINUTE_MS).toISOString();
+}
+
+function isForever(period: ContentPeriod) {
+  return new Date(period.end).getUTCFullYear() >= 2099;
+}
+
 function median(values: number[]): number | null {
   if (values.length === 0) {
     return null;
@@ -135,16 +166,12 @@ function median(values: number[]): number | null {
   const sorted = [
     ...values,
   ].sort((a, b) => a - b);
+
   return sorted[Math.floor(sorted.length / 2)];
 }
 
 /** How far Global runs behind JP, from the content both servers' files date. */
-export function globalDelay(
-  items: {
-    jp: ContentPeriod;
-    global: ContentPeriod | null;
-  }[],
-): number {
+export function globalDelay(items: DatedContent[]): number {
   return (
     median(
       items.flatMap((item) =>
@@ -165,19 +192,12 @@ export function globalDelay(
  * by the usual delay.
  */
 function resolveDates(
-  item: {
-    jp: ContentPeriod;
-    global: ContentPeriod | null;
-  },
+  item: DatedContent,
   anchor: Anchor | null,
   delay: number,
 ): Dates {
   const source = item.global ?? item.jp;
-  const offset = item.global
-    ? 0
-    : anchor
-      ? time(anchor.startDate) - time(anchor.jpStart)
-      : delay;
+  const offset = dateOffset(item, anchor, delay);
 
   return {
     startDate: toMinute(time(source.start) + offset),
@@ -188,11 +208,21 @@ function resolveDates(
   };
 }
 
+function dateOffset(item: DatedContent, anchor: Anchor | null, delay: number) {
+  if (item.global) {
+    return 0;
+  }
+
+  if (anchor) {
+    return time(anchor.startDate) - time(anchor.jpStart);
+  }
+
+  return delay;
+}
+
 function sameSet(a: readonly string[], b: readonly string[]) {
   return a.length === b.length && a.every((value) => b.includes(value));
 }
-
-type RaidInput = Omit<RoadmapInput<"raid">, "startDate" | "endDate">;
 
 function raidInput(raid: UpcomingRaid): RaidInput {
   const type = RAID_TYPES_BY_KIND[raid.kind];
@@ -219,7 +249,7 @@ function raidInput(raid: UpcomingRaid): RaidInput {
           )[0] ?? null)
         : null,
     attackTypes: known(raid.attackTypes, ATTACK_TYPES),
-    // a Grand Assault has an armor type per room instead
+    // A Grand Assault has an armor type per room instead.
     defenseTypes: type === "EliminateRaid" ? [] : defenseTypes,
     terrains: known(raid.terrains, TERRAINS),
     rooms: raid.rooms.map((room) => ({
@@ -273,6 +303,49 @@ function hasUnknownBoss(input: RaidInput) {
 }
 
 /**
+ * The newest roadmap item that is one of the cached seasons. Bosses come back,
+ * so of the seasons it could be, it is the one Global would be running around
+ * the item's date.
+ */
+function findRaidAnchor(
+  items: RoadmapRaidItem[],
+  seasons: RaidSeason[],
+  delay: number,
+): AnchorMatch {
+  for (const item of items) {
+    function distance(raid: UpcomingRaid) {
+      return Math.abs(time(raid.jp.start) + delay - time(item.startDate));
+    }
+
+    let index = -1;
+
+    seasons.forEach(({ raid, input }, candidate) => {
+      if (
+        isSameRaid(item, input) &&
+        (index < 0 || distance(raid) < distance(seasons[index].raid))
+      ) {
+        index = candidate;
+      }
+    });
+
+    if (index >= 0) {
+      return {
+        anchor: {
+          startDate: item.startDate,
+          jpStart: seasons[index].raid.jp.start,
+        },
+        anchorIndex: index,
+      };
+    }
+  }
+
+  return {
+    anchor: null,
+    anchorIndex: -1,
+  };
+}
+
+/**
  * The seasons that come after the newest one on the roadmap, per raid type.
  * `raids` are the cached seasons of one roadmap kind, oldest first within a
  * type; `existing` is every roadmap item of that kind.
@@ -283,6 +356,7 @@ export function suggestRaids(
   existing: RoadmapRaidItem[],
 ): RoadmapSuggestion[] {
   const delay = globalDelay(raids);
+
   const byStart = [
     ...existing,
   ].sort((a, b) => time(b.startDate) - time(a.startDate));
@@ -292,42 +366,17 @@ export function suggestRaids(
   for (const raidKind of new Set(raids.map((raid) => raid.kind))) {
     const seasons = raids
       .filter((raid) => raid.kind === raidKind)
-      .map((raid) => ({
-        raid,
-        input: raidInput(raid),
-      }));
+      .map(
+        (raid): RaidSeason => ({
+          raid,
+          input: raidInput(raid),
+        }),
+      );
+
     const type = RAID_TYPES_BY_KIND[raidKind];
     const items = byStart.filter((item) => item.type === type);
 
-    // The newest roadmap item that is one of the cached seasons. Bosses come
-    // back, so of the seasons it could be, it is the one Global would be
-    // running around the item's date.
-    let anchor: Anchor | null = null;
-    let anchorIndex = -1;
-
-    for (const item of items) {
-      const distance = (raid: UpcomingRaid) =>
-        Math.abs(time(raid.jp.start) + delay - time(item.startDate));
-      let index = -1;
-
-      seasons.forEach(({ raid, input }, candidate) => {
-        if (
-          isSameRaid(item, input) &&
-          (index < 0 || distance(raid) < distance(seasons[index].raid))
-        ) {
-          index = candidate;
-        }
-      });
-
-      if (index >= 0) {
-        anchor = {
-          startDate: item.startDate,
-          jpStart: seasons[index].raid.jp.start,
-        };
-        anchorIndex = index;
-        break;
-      }
-    }
+    const { anchor, anchorIndex } = findRaidAnchor(items, seasons, delay);
 
     const latestStart = items[0] ? time(items[0].startDate) : null;
 
@@ -336,10 +385,10 @@ export function suggestRaids(
       const start = time(dates.startDate);
 
       // Without an anchor every cached season is a candidate, so leave out
-      // the ones the roadmap has moved past
+      // the ones the roadmap has moved past.
       if (
         (latestStart !== null && start <= latestStart) ||
-        (latestStart === null && start < Date.now() - 14 * DAY_MS)
+        (latestStart === null && start < Date.now() - RECENT_MS)
       ) {
         continue;
       }
@@ -368,7 +417,8 @@ export function suggestRaids(
 
 function eventName(event: UpcomingEvent) {
   const name = event.nameEn ?? event.nameJp ?? "";
-  // the recurring mini event is told apart by its run
+
+  // The recurring mini event is told apart by its run.
   return event.season === null ? name : `[S${event.season}] ${name}`;
 }
 
@@ -389,6 +439,10 @@ function eventInternalIds(event: UpcomingEvent) {
   ].map(String);
 }
 
+function eventKey(internalId: string, type: EventRunType) {
+  return `${internalId.trim()}:${type}`;
+}
+
 /**
  * The events that came after the newest roadmap event on JP. `students` maps
  * the game's character ids to student ids, for the welfare student.
@@ -399,15 +453,14 @@ export function suggestEvents(
   students: Map<number, string>,
 ): RoadmapSuggestion[] {
   const delay = globalDelay(events);
-  const key = (internalId: string, type: EventRunType) =>
-    `${internalId.trim()}:${type}`;
 
   const onRoadmap = new Map<string, RoadmapEventItem>();
+
   for (const item of existing) {
-    const itemKey = key(item.internalId, item.type);
+    const itemKey = eventKey(item.internalId, item.type);
     const seen = onRoadmap.get(itemKey);
 
-    // a rerun of a rerun reuses the id: the newest one is where the roadmap is
+    // A rerun of a rerun reuses the id: the newest one is where the roadmap is.
     if (!seen || time(item.startDate) > time(seen.startDate)) {
       onRoadmap.set(itemKey, item);
     }
@@ -419,13 +472,13 @@ export function suggestEvents(
     type: EVENT_TYPES_BY_KIND[event.kind],
   }));
 
-  // The newest JP event that is on the roadmap
+  // The newest JP event that is on the roadmap.
   let anchor: Anchor | null = null;
   let anchorIndex = -1;
 
   for (const [index, { event, internalIds, type }] of candidates.entries()) {
     const item = internalIds
-      .map((id) => onRoadmap.get(key(id, type)))
+      .map((id) => onRoadmap.get(eventKey(id, type)))
       .find((match) => match !== undefined);
 
     if (item) {
@@ -433,6 +486,7 @@ export function suggestEvents(
         startDate: item.startDate,
         jpStart: event.jp.start,
       };
+
       anchorIndex = index;
     }
   }
@@ -442,10 +496,11 @@ export function suggestEvents(
     .filter(
       ({ event }) =>
         anchor !== null ||
-        time(event.jp.start) + delay >= Date.now() - 14 * DAY_MS,
+        time(event.jp.start) + delay >= Date.now() - RECENT_MS,
     )
     .map(({ event, internalIds, type }): RoadmapSuggestion => {
       const dates = resolveDates(event, anchor, delay);
+
       const studentId = event.rewardCharacterIds
         .map((id) => students.get(id))
         .find((id) => id !== undefined);
@@ -470,7 +525,9 @@ export function suggestEvents(
     });
 }
 
-const normalize = (value: string) => value.trim().toLowerCase();
+function normalize(value: string) {
+  return value.trim().toLowerCase();
+}
 
 /**
  * The ids a chapter may be saved under: the game's
@@ -493,8 +550,17 @@ function chapterInternalId(chapter: UpcomingChapter) {
     : chapter.id;
 }
 
-// The game files number the final volume 100
-const FINAL_VOLUME_ID = 100;
+function volumeLabel(chapter: UpcomingChapter) {
+  if (chapter.modeType === "SpecialOperation") {
+    return "EX";
+  }
+
+  if (chapter.displayVolumeId) {
+    return chapter.displayVolumeId;
+  }
+
+  return chapter.volumeId === FINAL_VOLUME_ID ? "F" : String(chapter.volumeId);
+}
 
 /**
  * Where a main story chapter is in the story, the way the game numbers it:
@@ -514,22 +580,10 @@ export function chapterLabel(
     return null;
   }
 
-  const volume =
-    chapter.modeType === "SpecialOperation"
-      ? "EX"
-      : chapter.displayVolumeId ||
-        (chapter.volumeId === FINAL_VOLUME_ID ? "F" : String(chapter.volumeId));
-  const label = `Act ${act}, Volume ${volume}, Chapter ${chapter.chapterId}`;
+  const label = `Act ${act}, Volume ${volumeLabel(chapter)}, Chapter ${chapter.chapterId}`;
 
   return part === null ? label : `${label}, Part ${part}`;
 }
-
-/** A batch of a chapter's episodes that is released together. */
-type ChapterPart = {
-  episodeCount: number;
-  /** When it opens on Global; `null` when only JP has it. */
-  openDate: string | null;
-};
 
 /**
  * The parts a chapter comes out in. Global dates every episode, so its parts
@@ -541,6 +595,7 @@ function chapterParts(chapter: UpcomingChapter): ChapterPart[] {
     episodeCount: part.episodeCount,
     openDate: part.openDate,
   }));
+
   const dated = parts.reduce((sum, part) => sum + part.episodeCount, 0);
 
   if (chapter.episodeCount > dated) {
@@ -551,6 +606,41 @@ function chapterParts(chapter: UpcomingChapter): ChapterPart[] {
   }
 
   return parts;
+}
+
+// `..., Chapter 1` and `..., Chapter 1, Part 2`, but not `..., Chapter 10`.
+function matchesLabel(value: string | null, label: string | null) {
+  return (
+    label !== null &&
+    value !== null &&
+    (normalize(value) === normalize(label) ||
+      normalize(value).startsWith(`${normalize(label)},`))
+  );
+}
+
+function storyItemsOf(chapter: UpcomingChapter, existing: RoadmapStoryItem[]) {
+  const ids = chapterIds(chapter);
+
+  const names = [
+    chapter.nameEn,
+    chapter.nameJp,
+  ].flatMap((name) =>
+    name === null
+      ? []
+      : [
+          normalize(name),
+        ],
+  );
+
+  const label = chapterLabel(chapter);
+
+  return existing.filter(
+    (item) =>
+      ids.includes(normalize(item.internalId)) ||
+      names.includes(normalize(item.name)) ||
+      matchesLabel(item.label, label) ||
+      matchesLabel(item.name, label),
+  );
 }
 
 /**
@@ -565,35 +655,6 @@ export function suggestStories(
   existing: RoadmapStoryItem[],
   fallbackStartDate: string,
 ): RoadmapSuggestion[] {
-  const itemsOf = (chapter: UpcomingChapter) => {
-    const ids = chapterIds(chapter);
-    const names = [
-      chapter.nameEn,
-      chapter.nameJp,
-    ].flatMap((name) =>
-      name === null
-        ? []
-        : [
-            normalize(name),
-          ],
-    );
-    const label = chapterLabel(chapter);
-    const numbered = (value: string | null) =>
-      label !== null &&
-      value !== null &&
-      // `…, Chapter 1` and `…, Chapter 1, Part 2`, but not `…, Chapter 10`
-      (normalize(value) === normalize(label) ||
-        normalize(value).startsWith(`${normalize(label)},`));
-
-    return existing.filter(
-      (item) =>
-        ids.includes(normalize(item.internalId)) ||
-        names.includes(normalize(item.name)) ||
-        numbered(item.label) ||
-        numbered(item.name),
-    );
-  };
-
   const suggestions: RoadmapSuggestion[] = [];
 
   for (const [mode, type] of Object.entries(SCENARIO_TYPES_BY_MODE)) {
@@ -602,30 +663,33 @@ export function suggestStories(
       .sort((a, b) => a.order - b.order)
       .map((chapter) => ({
         chapter,
-        items: itemsOf(chapter),
+        items: storyItemsOf(chapter, existing),
       }));
+
     const anchorIndex = ordered.findLastIndex(({ items }) => items.length > 0);
 
     for (const [index, { chapter, items }] of ordered.entries()) {
-      // chapters before the newest one on the roadmap came out before it began
+      // Chapters before the newest one on the roadmap came out before it began.
       if (items.length === 0 && index < anchorIndex) {
         continue;
       }
 
       const covered = items.reduce((sum, item) => sum + item.episodeCount, 0);
 
-      // without episode counts there is no telling which parts are on it
+      // Without episode counts there is no telling which parts are on it.
       if (items.length > 0 && covered <= 0) {
         continue;
       }
 
       const parts = chapterParts(chapter);
       const numbered = parts.length > 1 || items.length > 0;
+
       let released = 0;
       let suggested = 0;
 
       for (const [partIndex, part] of parts.entries()) {
         const start = released;
+
         released += part.episodeCount;
 
         if (released <= covered) {
@@ -633,12 +697,13 @@ export function suggestStories(
         }
 
         const number = items.length > 0 ? items.length + suggested : partIndex;
+
         suggested++;
 
-        // already out on Global, so it only precedes a roadmap that starts later
+        // Already out on Global, so it only precedes a roadmap that starts later.
         if (
           part.openDate !== null &&
-          time(part.openDate) < Date.now() - 14 * DAY_MS
+          time(part.openDate) < Date.now() - RECENT_MS
         ) {
           continue;
         }
@@ -655,7 +720,7 @@ export function suggestStories(
             label: chapterLabel(chapter, numbered ? number + 1 : null),
             internalId: chapterInternalId(chapter),
             type,
-            // a roadmap item may end partway through a part
+            // A roadmap item may end partway through a part.
             episodeCount: released - Math.max(start, covered),
           },
           dateSource: part.openDate ? "global" : "none",

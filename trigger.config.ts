@@ -7,6 +7,10 @@ import { prismaExtension } from "@trigger.dev/build/extensions/prisma";
 import { defineConfig } from "@trigger.dev/sdk/v3";
 import { defaultRetry } from "./src/trigger/lib/retry";
 
+type PackageJson = {
+  dependencies?: Record<string, string>;
+};
+
 // The mx-data-sync submodule is optional. Without it, certain tasks get a stub
 // and abort
 const mxDataSyncEntry = resolve("vendor/mx-data-sync/src/index.ts");
@@ -15,20 +19,24 @@ const mxDataSyncStub = resolve("src/trigger/lib/mx-data-sync-stub.ts");
 const mxSpineWorker = resolve("vendor/mx-data-sync/src/assets/spine-worker.ts");
 const mxSpineWorkerBundle = "mx-spine-worker.mjs";
 
-// Some of mx-asset-sync's runtime dependencies ship WASM, which can't be
+const mxDataSyncPackages = readMxDataSyncPackages();
+
+// Some of mx-data-sync's runtime dependencies ship WASM, which can't be
 // bundled, so they are installed in the deployed image at the versions the
 // submodule pins
-const mxDataSyncPackages = existsSync(mxDataSyncEntry)
-  ? Object.entries(
-      (
-        JSON.parse(
-          readFileSync(resolve("vendor/mx-data-sync/package.json"), "utf8"),
-        ) as {
-          dependencies?: Record<string, string>;
-        }
-      ).dependencies ?? {},
-    ).map(([name, version]) => `${name}@${version}`)
-  : [];
+function readMxDataSyncPackages() {
+  if (!existsSync(mxDataSyncEntry)) {
+    return [];
+  }
+
+  const packageJson = JSON.parse(
+    readFileSync(resolve("vendor/mx-data-sync/package.json"), "utf8"),
+  ) as PackageJson;
+
+  return Object.entries(packageJson.dependencies ?? {}).map(
+    ([name, version]) => `${name}@${version}`,
+  );
+}
 
 export default defineConfig({
   project: "proj_kziwfrqkxqojvirsmuio",
@@ -72,6 +80,7 @@ export default defineConfig({
           );
 
           const outdir = build.initialOptions.outdir;
+
           if (!existsSync(mxSpineWorker) || !outdir) {
             return;
           }

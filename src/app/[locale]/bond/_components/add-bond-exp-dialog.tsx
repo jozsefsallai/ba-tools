@@ -20,6 +20,7 @@ export type AddBondExpDialogProps = PropsWithChildren<{
 
 export function AddBondExpDialog({ onAdd, children }: AddBondExpDialogProps) {
   const t = useTranslations();
+
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");
 
@@ -28,6 +29,7 @@ export function AddBondExpDialog({ onAdd, children }: AddBondExpDialogProps) {
 
   function handleOpenChange(next: boolean) {
     setOpen(next);
+
     if (next) {
       setValue("");
     }
@@ -35,9 +37,11 @@ export function AddBondExpDialog({ onAdd, children }: AddBondExpDialogProps) {
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
+
     if (!valid) {
       return;
     }
+
     onAdd(exp);
     setOpen(false);
   }
@@ -50,6 +54,7 @@ export function AddBondExpDialog({ onAdd, children }: AddBondExpDialogProps) {
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <DialogHeader>
             <DialogTitle>{t("tools.bond.student.addExp.title")}</DialogTitle>
+
             <DialogDescription>
               {t("tools.bond.student.addExp.description")}
             </DialogDescription>

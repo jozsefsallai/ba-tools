@@ -1,6 +1,6 @@
 import { logger, type Task, task } from "@trigger.dev/sdk";
 import { db } from "../lib/db";
-import type { SkillType } from "../lib/db/client";
+import type { SkillType, Student } from "../lib/db/client";
 import {
   fetchStudentsData,
   fetchStudentsDataJP,
@@ -9,16 +9,94 @@ import {
   fetchStudentsDataTW,
   type NameOverride,
   type RawEffect,
+  type RawExSkill,
+  type RawPassiveSkill,
   type RawStudentData,
   type RawStudentSkillsData,
   type SeedStudentInput,
   StudentLimitedType,
+  type StudentLocale,
 } from "./lib/common";
 import { type SeedStudentsPayload, seedStudentsPayload } from "./schemas";
 
 const KNOCKBACK_RE = /<kb:(\d+)>/g;
 const BUFFNAME_RE = /<([bcds])*:([a-zA-Z0-9_]+)>/g;
 const PARAMS_RE = /<\?(\d)+>/g;
+
+const BASE_VARIANT_OVERRIDES: Record<string, string> = {
+  shunling_swimsuit: "shun",
+};
+
+const EMPTY_NAME: NameOverride = {
+  name: "",
+  firstName: "",
+  lastName: "",
+};
+
+// Names SchaleDB gets wrong or leaves ambiguous, by locale. TH reuses the
+// Japanese ones.
+const NAME_FIXES: Record<
+  StudentLocale,
+  {
+    dealer: string;
+    tank: string;
+    shunlingSwimsuit: string;
+  }
+> = {
+  en: {
+    dealer: "Dealer",
+    tank: "Tank",
+    shunlingSwimsuit: "Shunling (Swimsuit)",
+  },
+  jp: {
+    dealer: "アタッカー",
+    tank: "タンク",
+    shunlingSwimsuit: "シュエリン（水着）",
+  },
+  kr: {
+    dealer: "딜러",
+    tank: "탱커",
+    shunlingSwimsuit: "슈에링(수영복)",
+  },
+  tw: {
+    dealer: "輸出",
+    tank: "坦克",
+    shunlingSwimsuit: "小旬（泳裝）",
+  },
+  th: {
+    dealer: "アタッカー",
+    tank: "タンク",
+    shunlingSwimsuit: "シュエリン（水着）",
+  },
+};
+
+type StudentNameSource = Pick<RawStudentData, "PathName" | "Name">;
+
+type StudentNames = Pick<
+  Student,
+  | "name"
+  | "firstName"
+  | "lastName"
+  | "nameJP"
+  | "firstNameJP"
+  | "lastNameJP"
+  | "nameKR"
+  | "firstNameKR"
+  | "lastNameKR"
+  | "nameTW"
+  | "firstNameTW"
+  | "lastNameTW"
+  | "nameTH"
+  | "firstNameTH"
+  | "lastNameTH"
+>;
+
+type SchaleDbLocales = {
+  jp: Record<string, RawStudentData>;
+  kr: Record<string, RawStudentData>;
+  tw: Record<string, RawStudentData>;
+  th: Record<string, RawStudentData>;
+};
 
 function kindToLocalizeKey(kind: string): string {
   switch (kind) {
@@ -33,6 +111,12 @@ function kindToLocalizeKey(kind: string): string {
     default:
       throw new Error(`Unknown buff kind: ${kind}`);
   }
+}
+
+function levelNote(firstValueIndex: number) {
+  return firstValueIndex < 4
+    ? `(level ${firstValueIndex + 1} and above)`
+    : `(level ${firstValueIndex + 1})`;
 }
 
 function serializeSkillDescription(
@@ -64,19 +148,18 @@ function serializeSkillDescription(
     const lowerBound = knockbackEffect.Scale[0];
     const upperBound = knockbackEffect.Scale[knockbackEffect.Scale.length - 1];
 
-    const paramString =
-      lowerBound === upperBound
-        ? `**${lowerBound * 2} units**`
-        : `**${lowerBound * 2}~${upperBound * 2} units**`;
-
-    return paramString;
+    return lowerBound === upperBound
+      ? `**${lowerBound * 2} units**`
+      : `**${lowerBound * 2}~${upperBound * 2} units**`;
   });
 
   output = output.replace(PARAMS_RE, (_, idx) => {
     const paramValue = params[Number.parseInt(idx, 10) - 1];
+
     const lowerBound = paramValue.find(
       (v) => typeof v !== "undefined" && v !== null,
     );
+
     const upperBound = paramValue[paramValue.length - 1];
 
     if (lowerBound === "") {
@@ -84,21 +167,17 @@ function serializeSkillDescription(
         (v) => typeof v !== "undefined" && v !== null && v !== "",
       );
 
-      const paramString = ` **${upperBound.trim()} ${firstValueIndex < 4 ? `(level ${firstValueIndex + 1} and above)` : `(level ${firstValueIndex + 1})`}**`;
-      return paramString;
+      return ` **${upperBound.trim()} ${levelNote(firstValueIndex)}**`;
     }
 
-    const paramString =
-      lowerBound === upperBound
-        ? `**${lowerBound}**`
-        : `**${lowerBound}~${upperBound}**`;
-    return paramString;
+    return lowerBound === upperBound
+      ? `**${lowerBound}**`
+      : `**${lowerBound}~${upperBound}**`;
   });
 
   // TODO: make the descriptions localizable
   output = output.replace(BUFFNAME_RE, (_, kind, name) => {
-    const prefix = kindToLocalizeKey(kind);
-    return `buffName.${prefix}_${name}`;
+    return `buffName.${kindToLocalizeKey(kind)}_${name}`;
   });
 
   return output;
@@ -124,7 +203,27 @@ function serializeCost(cost?: number[]): string | null {
 
   const min = uniqueCosts[0];
   const max = uniqueCosts[uniqueCosts.length - 1];
+
   return `${min}~${max}`;
+}
+
+function toSkillRow(
+  studentId: string,
+  skill: RawExSkill | RawPassiveSkill,
+  type: SkillType,
+  cost: string | null,
+) {
+  return {
+    name: skill.Name,
+    description: serializeSkillDescription(
+      skill.Desc,
+      skill.Parameters,
+      skill.Effects,
+    ),
+    type,
+    cost,
+    studentId,
+  };
 }
 
 async function seedSkills(studentId: string, skillData: RawStudentSkillsData) {
@@ -132,63 +231,94 @@ async function seedSkills(studentId: string, skillData: RawStudentSkillsData) {
 
   await db.skill.createMany({
     data: [
-      {
-        name: Ex.Name,
-        description: serializeSkillDescription(
-          Ex.Desc,
-          Ex.Parameters,
-          Ex.Effects,
-        ),
-        type: "EX",
-        cost: serializeCost(Ex.Cost),
-        studentId,
-      },
-      ...(Ex.ExtraSkills ?? []).map((extraSkill) => ({
-        name: extraSkill.Name,
-        description: serializeSkillDescription(
-          extraSkill.Desc,
-          extraSkill.Parameters,
-          extraSkill.Effects,
-        ),
-        type: "EX" as SkillType,
-        cost: serializeCost(extraSkill.Cost),
-        studentId,
-      })),
-      {
-        name: Public.Name,
-        description: serializeSkillDescription(
-          Public.Desc,
-          Public.Parameters,
-          Public.Effects,
-        ),
-        type: "Basic",
-        cost: null,
-        studentId,
-      },
-      {
-        name: Passive.Name,
-        description: serializeSkillDescription(
-          Passive.Desc,
-          Passive.Parameters,
-          Passive.Effects,
-        ),
-        type: "Enhanced",
-        cost: null,
-        studentId,
-      },
-      {
-        name: ExtraPassive.Name,
-        description: serializeSkillDescription(
-          ExtraPassive.Desc,
-          ExtraPassive.Parameters,
-          ExtraPassive.Effects,
-        ),
-        type: "Sub",
-        cost: null,
-        studentId,
-      },
+      toSkillRow(studentId, Ex, "EX", serializeCost(Ex.Cost)),
+      ...(Ex.ExtraSkills ?? []).map((extraSkill) =>
+        toSkillRow(studentId, extraSkill, "EX", serializeCost(extraSkill.Cost)),
+      ),
+      toSkillRow(studentId, Public, "Basic", null),
+      toSkillRow(studentId, Passive, "Enhanced", null),
+      toSkillRow(studentId, ExtraPassive, "Sub", null),
     ],
   });
+}
+
+function isLimited(type: StudentLimitedType) {
+  return (
+    type === StudentLimitedType.Limited || type === StudentLimitedType.Fest
+  );
+}
+
+function studentFields(
+  data: SeedStudentInput,
+  names: StudentNames,
+  searchTags: string[],
+) {
+  return {
+    devName: data.DevName,
+    schaleDbId: data.Id,
+    defaultOrder: data.DefaultOrder,
+    ...names,
+    school: data.School,
+    club: data.Club,
+    age: data.CharacterAge,
+    birthday: data.Birthday,
+    introduction: data.ProfileIntroduction,
+    hobbies: data.Hobby,
+    voiceActor: data.CharacterVoice,
+    illustrator: data.Illustrator,
+    designer: data.Designer,
+    height: data.CharHeightMetric,
+    memorobiLevel: data.MemoryLobby.length > 0 ? data.MemoryLobby[0] : 0,
+    attackType: data.BulletType,
+    defenseType: data.ArmorType,
+    combatClass: data.SquadType,
+    combatRole: data.TacticRole,
+    combatPosition: data.Position,
+    streetBattleAdaptation: data.StreetBattleAdaptation,
+    outdoorBattleAdaptation: data.OutdoorBattleAdaptation,
+    indoorBattleAdaptation: data.IndoorBattleAdaptation,
+    usesCover: data.Cover,
+    weaponType: data.WeaponType,
+    rarity: data.StarGrade,
+    isReleasedJP: data.IsReleased[0],
+    isReleasedGlobal: data.IsReleased[1],
+    isReleasedCN: data.IsReleased[2],
+    isLimitedJP: isLimited(data.IsLimited[0]),
+    isLimitedGlobal: isLimited(data.IsLimited[1]),
+    isLimitedCN: isLimited(data.IsLimited[2]),
+    isWelfareJP: data.IsLimited[0] === StudentLimitedType.Welfare,
+    isWelfareGlobal: data.IsLimited[1] === StudentLimitedType.Welfare,
+    isWelfareCN: data.IsLimited[2] === StudentLimitedType.Welfare,
+    isFestJP: data.IsLimited[0] === StudentLimitedType.Fest,
+    isFestGlobal: data.IsLimited[1] === StudentLimitedType.Fest,
+    isFestCN: data.IsLimited[2] === StudentLimitedType.Fest,
+    isArchiveJP: data.IsLimited[0] === StudentLimitedType.Archive,
+    isArchiveGlobal: data.IsLimited[1] === StudentLimitedType.Archive,
+    isArchiveCN: data.IsLimited[2] === StudentLimitedType.Archive,
+    searchTags,
+    equipment: data.Equipment,
+    hasBondGearJP: data.Gear?.Released?.[0] ?? false,
+    hasBondGearGlobal: data.Gear?.Released?.[1] ?? false,
+    hasBondGearCN: data.Gear?.Released?.[2] ?? false,
+    stability: data.StabilityPoint ?? 0,
+    atkLevel1: data.AttackPower1 ?? 0,
+    atkLevel100: data.AttackPower100 ?? 0,
+    maxHPLevel1: data.MaxHP1 ?? 0,
+    maxHPLevel100: data.MaxHP100 ?? 0,
+    defLevel1: data.DefensePower1 ?? 0,
+    defLevel100: data.DefensePower100 ?? 0,
+    healLevel1: data.HealPower1 ?? 0,
+    healLevel100: data.HealPower100 ?? 0,
+    evasion: data.DodgePoint ?? 0,
+    accuracy: data.AccuracyPoint ?? 0,
+    crit: data.CriticalPoint ?? 0,
+    critDamagePercent: data.CriticalDamageRate ?? 0,
+    ammoCount: data.AmmoCount ?? 0,
+    ammoCost: data.AmmoCost ?? 0,
+    range: data.Range ?? 0,
+    sightRange: data.SightPoint ?? 0,
+    regenCost: data.RegenCost ?? 0,
+  };
 }
 
 function sortAltsLast(isAlt: (student: SeedStudentInput) => boolean) {
@@ -196,16 +326,13 @@ function sortAltsLast(isAlt: (student: SeedStudentInput) => boolean) {
     Number(isAlt(a)) - Number(isAlt(b));
 }
 
-const BASE_VARIANT_OVERRIDES: Record<string, string> = {
-  shunling_swimsuit: "shun",
-};
-
 function findBaseVariantId(
   alt: SeedStudentInput,
   students: SeedStudentInput[],
   isAlt: (student: SeedStudentInput) => boolean,
 ): string | null {
   const override = BASE_VARIANT_OVERRIDES[alt.PathName];
+
   if (override) {
     return override;
   }
@@ -225,127 +352,30 @@ function findBaseVariantId(
   return base;
 }
 
-type StudentNameSource = Pick<RawStudentData, "PathName" | "Name">;
-
-function getStudentName(student: StudentNameSource): string {
-  if (student.PathName === "hoshino_battle_dealer") {
-    return `${student.Name} / Dealer`;
-  }
-
-  if (student.PathName === "hoshino_battle_tank") {
-    return `${student.Name} / Tank`;
-  }
-
-  if (student.PathName === "shunling_swimsuit") {
-    return "Shunling (Swimsuit)";
-  }
-
-  return student.Name;
-}
-
-function getStudentNameJP(student?: StudentNameSource): string {
+function getStudentName(
+  student: StudentNameSource | undefined,
+  locale: StudentLocale,
+): string {
   if (!student) {
     return "";
   }
 
-  if (student.PathName === "hoshino_battle_dealer") {
-    return `${student.Name} / アタッカー`;
-  }
+  const fixes = NAME_FIXES[locale];
 
-  if (student.PathName === "hoshino_battle_tank") {
-    return `${student.Name} / タンク`;
-  }
+  switch (student.PathName) {
+    case "hoshino_battle_dealer":
+      return `${student.Name} / ${fixes.dealer}`;
 
-  if (student.PathName === "shunling_swimsuit") {
-    return "シュエリン（水着）";
-  }
+    case "hoshino_battle_tank":
+      return `${student.Name} / ${fixes.tank}`;
 
-  return student.Name;
+    case "shunling_swimsuit":
+      return fixes.shunlingSwimsuit;
+
+    default:
+      return student.Name;
+  }
 }
-
-function getStudentNameKR(student?: StudentNameSource): string {
-  if (!student) {
-    return "";
-  }
-
-  if (student.PathName === "hoshino_battle_dealer") {
-    return `${student.Name} / 딜러`;
-  }
-
-  if (student.PathName === "hoshino_battle_tank") {
-    return `${student.Name} / 탱커`;
-  }
-
-  if (student.PathName === "shunling_swimsuit") {
-    return "슈에링(수영복)";
-  }
-
-  return student.Name;
-}
-
-function getStudentNameTW(student?: StudentNameSource): string {
-  if (!student) {
-    return "";
-  }
-
-  if (student.PathName === "hoshino_battle_dealer") {
-    return `${student.Name} / 輸出`;
-  }
-
-  if (student.PathName === "hoshino_battle_tank") {
-    return `${student.Name} / 坦克`;
-  }
-
-  if (student.PathName === "shunling_swimsuit") {
-    return "小旬（泳裝）";
-  }
-
-  return student.Name;
-}
-
-function getStudentNameTH(student?: StudentNameSource): string {
-  if (!student) {
-    return "";
-  }
-
-  if (student.PathName === "hoshino_battle_dealer") {
-    return `${student.Name} / アタッカー`;
-  }
-
-  if (student.PathName === "hoshino_battle_tank") {
-    return `${student.Name} / タンク`;
-  }
-
-  if (student.PathName === "shunling_swimsuit") {
-    return "シュエリン（水着）";
-  }
-
-  return student.Name;
-}
-
-type StudentNames = {
-  name: string;
-  firstName: string;
-  lastName: string;
-  nameJP: string;
-  firstNameJP: string;
-  lastNameJP: string;
-  nameKR: string;
-  firstNameKR: string;
-  lastNameKR: string;
-  nameTW: string;
-  firstNameTW: string;
-  lastNameTW: string;
-  nameTH: string;
-  firstNameTH: string;
-  lastNameTH: string;
-};
-
-const EMPTY_NAME: NameOverride = {
-  name: "",
-  firstName: "",
-  lastName: "",
-};
 
 function namesFromOverrides(data: SeedStudentInput): StudentNames {
   const fallback: NameOverride = {
@@ -353,6 +383,7 @@ function namesFromOverrides(data: SeedStudentInput): StudentNames {
     firstName: data.PersonalName,
     lastName: data.FamilyName,
   };
+
   const overrides = data.__nameOverrides ?? {};
   const en = overrides.en ?? fallback;
   const jp = overrides.jp ?? fallback;
@@ -379,13 +410,6 @@ function namesFromOverrides(data: SeedStudentInput): StudentNames {
   };
 }
 
-type SchaleDbLocales = {
-  jp: Record<string, RawStudentData>;
-  kr: Record<string, RawStudentData>;
-  tw: Record<string, RawStudentData>;
-  th: Record<string, RawStudentData>;
-};
-
 function namesFromSchaleDb(
   data: SeedStudentInput,
   locales: SchaleDbLocales,
@@ -396,19 +420,19 @@ function namesFromSchaleDb(
   const th = locales.th[data.Id];
 
   return {
-    name: getStudentName(data),
+    name: getStudentName(data, "en"),
     firstName: data.PersonalName,
     lastName: data.FamilyName,
-    nameJP: getStudentNameJP(jp),
+    nameJP: getStudentName(jp, "jp"),
     firstNameJP: jp?.PersonalName ?? "",
     lastNameJP: jp?.FamilyName ?? "",
-    nameKR: getStudentNameKR(kr),
+    nameKR: getStudentName(kr, "kr"),
     firstNameKR: kr?.PersonalName ?? "",
     lastNameKR: kr?.FamilyName ?? "",
-    nameTW: getStudentNameTW(tw),
+    nameTW: getStudentName(tw, "tw"),
     firstNameTW: tw?.PersonalName ?? "",
     lastNameTW: tw?.FamilyName ?? "",
-    nameTH: getStudentNameTH(th),
+    nameTH: getStudentName(th, "th"),
     firstNameTH: th?.PersonalName ?? "",
     lastNameTH: th?.FamilyName ?? "",
   };
@@ -462,19 +486,26 @@ async function seedStudents(provided?: SeedStudentInput[]) {
         th: await fetchStudentsDataTH(),
       };
 
-  const isAlt = (student: SeedStudentInput) =>
-    provided ? Boolean(student.baseVariantId) : student.Name.includes("(");
+  function isAlt(student: SeedStudentInput) {
+    return provided
+      ? Boolean(student.baseVariantId)
+      : student.Name.includes("(");
+  }
 
   const rawStudents: SeedStudentInput[] = [
     ...(provided ?? Object.values(await fetchStudentsData())),
   ].sort(sortAltsLast(isAlt));
 
-  for await (const data of rawStudents) {
-    const baseVariantId = provided
-      ? (data.baseVariantId ?? null)
-      : isAlt(data)
-        ? findBaseVariantId(data, rawStudents, isAlt)
-        : null;
+  function baseVariantIdOf(data: SeedStudentInput) {
+    if (provided) {
+      return data.baseVariantId ?? null;
+    }
+
+    return isAlt(data) ? findBaseVariantId(data, rawStudents, isAlt) : null;
+  }
+
+  for (const data of rawStudents) {
+    const baseVariantId = baseVariantIdOf(data);
 
     const names = locales
       ? namesFromSchaleDb(data, locales)
@@ -484,78 +515,7 @@ async function seedStudents(provided?: SeedStudentInput[]) {
       ? searchTagsFromSchaleDb(data, locales)
       : searchTagsFromOverrides(data);
 
-    const fields = {
-      devName: data.DevName,
-      schaleDbId: data.Id,
-      defaultOrder: data.DefaultOrder,
-      ...names,
-      school: data.School,
-      club: data.Club,
-      age: data.CharacterAge,
-      birthday: data.Birthday,
-      introduction: data.ProfileIntroduction,
-      hobbies: data.Hobby,
-      voiceActor: data.CharacterVoice,
-      illustrator: data.Illustrator,
-      designer: data.Designer,
-      height: data.CharHeightMetric,
-      memorobiLevel: data.MemoryLobby.length > 0 ? data.MemoryLobby[0] : 0,
-      attackType: data.BulletType,
-      defenseType: data.ArmorType,
-      combatClass: data.SquadType,
-      combatRole: data.TacticRole,
-      combatPosition: data.Position,
-      streetBattleAdaptation: data.StreetBattleAdaptation,
-      outdoorBattleAdaptation: data.OutdoorBattleAdaptation,
-      indoorBattleAdaptation: data.IndoorBattleAdaptation,
-      usesCover: data.Cover,
-      weaponType: data.WeaponType,
-      rarity: data.StarGrade,
-      isReleasedJP: data.IsReleased[0],
-      isReleasedGlobal: data.IsReleased[1],
-      isReleasedCN: data.IsReleased[2],
-      isLimitedJP:
-        data.IsLimited[0] === StudentLimitedType.Limited ||
-        data.IsLimited[0] === StudentLimitedType.Fest,
-      isLimitedGlobal:
-        data.IsLimited[1] === StudentLimitedType.Limited ||
-        data.IsLimited[1] === StudentLimitedType.Fest,
-      isLimitedCN:
-        data.IsLimited[2] === StudentLimitedType.Limited ||
-        data.IsLimited[2] === StudentLimitedType.Fest,
-      isWelfareJP: data.IsLimited[0] === StudentLimitedType.Welfare,
-      isWelfareGlobal: data.IsLimited[1] === StudentLimitedType.Welfare,
-      isWelfareCN: data.IsLimited[2] === StudentLimitedType.Welfare,
-      isFestJP: data.IsLimited[0] === StudentLimitedType.Fest,
-      isFestGlobal: data.IsLimited[1] === StudentLimitedType.Fest,
-      isFestCN: data.IsLimited[2] === StudentLimitedType.Fest,
-      isArchiveJP: data.IsLimited[0] === StudentLimitedType.Archive,
-      isArchiveGlobal: data.IsLimited[1] === StudentLimitedType.Archive,
-      isArchiveCN: data.IsLimited[2] === StudentLimitedType.Archive,
-      searchTags,
-      equipment: data.Equipment,
-      hasBondGearJP: data.Gear?.Released?.[0] ?? false,
-      hasBondGearGlobal: data.Gear?.Released?.[1] ?? false,
-      hasBondGearCN: data.Gear?.Released?.[2] ?? false,
-      stability: data.StabilityPoint ?? 0,
-      atkLevel1: data.AttackPower1 ?? 0,
-      atkLevel100: data.AttackPower100 ?? 0,
-      maxHPLevel1: data.MaxHP1 ?? 0,
-      maxHPLevel100: data.MaxHP100 ?? 0,
-      defLevel1: data.DefensePower1 ?? 0,
-      defLevel100: data.DefensePower100 ?? 0,
-      healLevel1: data.HealPower1 ?? 0,
-      healLevel100: data.HealPower100 ?? 0,
-      evasion: data.DodgePoint ?? 0,
-      accuracy: data.AccuracyPoint ?? 0,
-      crit: data.CriticalPoint ?? 0,
-      critDamagePercent: data.CriticalDamageRate ?? 0,
-      ammoCount: data.AmmoCount ?? 0,
-      ammoCost: data.AmmoCost ?? 0,
-      range: data.Range ?? 0,
-      sightRange: data.SightPoint ?? 0,
-      regenCost: data.RegenCost ?? 0,
-    };
+    const fields = studentFields(data, names, searchTags);
 
     const existing = await db.student.findUnique({
       where: {
@@ -610,6 +570,7 @@ export const seedStudentsTask: Task<
   id: "seed-students",
   run: async (payload) => {
     const { students } = seedStudentsPayload.parse(payload ?? {});
+
     await seedStudents(students as SeedStudentInput[] | undefined);
     logger.info("All students seeded successfully.");
   },

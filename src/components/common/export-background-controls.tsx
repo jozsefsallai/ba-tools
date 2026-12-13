@@ -51,6 +51,7 @@ export function ExportBackgroundControls({
           checked={transparentBackground}
           onCheckedChange={onTransparentBackgroundChange}
         />
+
         <Label htmlFor={transparentId}>{labels.transparentBackground}</Label>
       </div>
 
@@ -62,6 +63,7 @@ export function ExportBackgroundControls({
         <Label htmlFor={colorId} className="shrink-0">
           {labels.backgroundColor}
         </Label>
+
         <Input
           id={colorId}
           type="color"
@@ -80,6 +82,7 @@ export function ExportBackgroundControls({
         <Label htmlFor={opacityId} className="shrink-0">
           {labels.backgroundOpacity}
         </Label>
+
         <Slider
           id={opacityId}
           min={0}
@@ -92,6 +95,7 @@ export function ExportBackgroundControls({
           onValueChange={([value]) => onBackgroundOpacityChange(value)}
           className="w-28"
         />
+
         <span className="text-sm text-muted-foreground w-10 tabular-nums">
           {backgroundOpacity}%
         </span>

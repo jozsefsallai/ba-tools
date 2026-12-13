@@ -13,10 +13,11 @@ import { AccountDialog } from "@/app/[locale]/recruitment-tracker/_components/ac
 import {
   ChargeGauge,
   formatRate,
-  Readout,
 } from "@/app/[locale]/recruitment-tracker/_components/shared";
 import type { SessionWithStats } from "@/app/[locale]/recruitment-tracker/_components/types";
+import { LinkTabs } from "@/components/common/link-tabs";
 import { MessageBox } from "@/components/common/message-box";
+import { Readout } from "@/components/common/readout";
 import { Button } from "@/components/ui/button";
 import {
   Tooltip,
@@ -26,9 +27,13 @@ import {
 } from "@/components/ui/tooltip";
 import { Link, usePathname } from "@/i18n/navigation";
 import { GAME_SERVER_NAMES } from "@/lib/types";
-import { cn } from "@/lib/utils";
 import { api } from "~convex/api";
 import type { Id } from "~convex/dataModel";
+
+type RecruitmentAccountShellProps = {
+  accountId: Id<"recruitmentAccount">;
+  children: ReactNode;
+};
 
 function sumSessions(sessions: SessionWithStats[]) {
   const totals = {
@@ -48,22 +53,19 @@ function sumSessions(sessions: SessionWithStats[]) {
   return totals;
 }
 
-type RecruitmentAccountShellProps = {
-  accountId: Id<"recruitmentAccount">;
-  children: ReactNode;
-};
-
 export function RecruitmentAccountShell({
   accountId,
   children,
 }: RecruitmentAccountShellProps) {
   const t = useTranslations();
+
   const pathname = usePathname();
-  const [editOpen, setEditOpen] = useState(false);
 
   const result = useQuery(api.recruitment.getAccount, {
     accountId,
   });
+
+  const [editOpen, setEditOpen] = useState(false);
 
   if (result === undefined) {
     return <MessageBox>{t("common.loading")}</MessageBox>;
@@ -104,6 +106,7 @@ export function RecruitmentAccountShell({
         >
           <Link href="/recruitment-tracker">
             <ChevronLeftIcon />
+
             {t("common.backTo", {
               destination: t("tools.recruitment.title"),
             })}
@@ -206,23 +209,7 @@ export function RecruitmentAccountShell({
         />
       </div>
 
-      <nav className="flex gap-1 border-b">
-        {tabs.map((tab) => (
-          <Link
-            key={tab.href}
-            href={tab.href}
-            aria-current={tab.active ? "page" : undefined}
-            className={cn(
-              "-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors",
-              tab.active
-                ? "border-primary text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {tab.label}
-          </Link>
-        ))}
-      </nav>
+      <LinkTabs tabs={tabs} />
 
       {children}
 

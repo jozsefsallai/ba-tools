@@ -48,12 +48,14 @@ export function TimelineFormationPicker({
   className,
 }: TimelineFormationPickerProps) {
   const t = useTranslations();
+
   const { studentMap } = useStudents();
 
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
 
   const listRef = useRef<HTMLDivElement>(null);
+
   const { results, status, loadMore } = useFormationSearch(search, open);
 
   useEffect(() => {

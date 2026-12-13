@@ -19,6 +19,7 @@ export function CopyTextTimelineButton({ items }: CopyTextTimelineButtonProps) {
   async function copyToClipboard() {
     const output = serializeTimelineToText(items);
     await navigator.clipboard.writeText(output);
+
     track("timeline_text_copied", {
       source: "view",
       item_count: items.length,
@@ -33,6 +34,7 @@ export function CopyTextTimelineButton({ items }: CopyTextTimelineButtonProps) {
   return (
     <Button variant="outline" onClick={copyToClipboard} disabled={copied}>
       <CopyIcon />
+
       {copied
         ? t("tools.timeline.copy.copied")
         : t("tools.timeline.copy.button")}

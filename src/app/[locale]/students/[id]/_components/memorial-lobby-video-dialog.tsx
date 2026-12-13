@@ -41,7 +41,10 @@ import {
   estimateRenderTime,
   estimateVideoSize,
 } from "@/lib/memorial-lobby/record";
-import type { ResolvedMemorialLobby } from "@/lib/memorial-lobby/renderer";
+import type {
+  MemorialLobbyRenderer,
+  ResolvedMemorialLobby,
+} from "@/lib/memorial-lobby/renderer";
 
 const WIDTHS = [
   2048,
@@ -50,6 +53,7 @@ const WIDTHS = [
   1024,
   800,
 ];
+
 const DEFAULT_WIDTH = 1440;
 
 const FRAME_RATES = [
@@ -57,15 +61,17 @@ const FRAME_RATES = [
   30,
   60,
 ];
+
 const DEFAULT_FRAME_RATE = 60;
 
 const MAX_LOOPS = 20;
 
 const SLOW_RENDER_SECONDS = 60;
 
-type Size = {
-  width: number;
-  height: number;
+type Size = NonNullable<MemorialLobbyRenderer["nativeSize"]>;
+
+type SizeOption = Size & {
+  native: boolean;
 };
 
 type MemorialLobbyVideoDialogProps = {
@@ -75,21 +81,52 @@ type MemorialLobbyVideoDialogProps = {
   lobbyIndex: number;
   lobbyCount: number;
   animation: string | null;
-  playbackLength: {
-    intro: number;
-    loop: number;
-  };
-  nativeSize: Size | null;
+  playbackLength: MemorialLobbyRenderer["playbackLength"];
+  nativeSize: MemorialLobbyRenderer["nativeSize"];
   studentId?: string;
 };
 
 function formatLength(seconds: number) {
   const total = Math.round(seconds);
+
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 }
 
 function sizeKey({ width, height }: Size) {
   return `${width}x${height}`;
+}
+
+function listSizeOptions(nativeSize: Size | null): SizeOption[] {
+  const scaled = WIDTHS.filter(
+    (width) => !nativeSize || width < nativeSize.width,
+  ).map((width) => ({
+    width,
+    height: (width / 4) * 3,
+    native: false,
+  }));
+
+  if (!nativeSize) {
+    return scaled;
+  }
+
+  return [
+    {
+      ...nativeSize,
+      native: true,
+    },
+    ...scaled,
+  ];
+}
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 export function MemorialLobbyVideoDialog({
@@ -104,30 +141,10 @@ export function MemorialLobbyVideoDialog({
   studentId,
 }: MemorialLobbyVideoDialogProps) {
   const t = useTranslations();
+
   const format = useFormatter();
 
-  const animationLabel =
-    animation ?? t("tools.students.detail.memorialLobby.sequence");
-
-  const sizes: (Size & {
-    native: boolean;
-  })[] = [
-    ...(nativeSize
-      ? [
-          {
-            ...nativeSize,
-            native: true,
-          },
-        ]
-      : []),
-    ...WIDTHS.filter((width) => !nativeSize || width < nativeSize.width).map(
-      (width) => ({
-        width,
-        height: (width / 4) * 3,
-        native: false,
-      }),
-    ),
-  ];
+  const sizes = listSizeOptions(nativeSize);
 
   const [sizeValue, setSizeValue] = useState(() =>
     sizeKey(
@@ -135,19 +152,23 @@ export function MemorialLobbyVideoDialog({
     ),
   );
 
-  const size = sizes.find((s) => sizeKey(s) === sizeValue) ?? sizes[0];
-
   const [fps, setFps] = useState(DEFAULT_FRAME_RATE);
   const [loopsInput, setLoopsInput] = useState<NumericInputValue>(1);
+  const [confirming, setConfirming] = useState(false);
+  const [progress, setProgress] = useState<number | null>(null);
+
+  const abortRef = useRef<AbortController | null>(null);
+
+  const animationLabel =
+    animation ?? t("tools.students.detail.memorialLobby.sequence");
+
+  const size = sizes.find((s) => sizeKey(s) === sizeValue) ?? sizes[0];
 
   const loops = Math.min(
     MAX_LOOPS,
     Math.max(1, Math.floor(Number(loopsInput) || 1)),
   );
 
-  const [confirming, setConfirming] = useState(false);
-  const [progress, setProgress] = useState<number | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
   const recording = progress !== null;
 
   useEffect(() => {
@@ -209,14 +230,7 @@ export function MemorialLobbyVideoDialog({
         animation ?? "sequence",
       ].join("-");
 
-      const url = URL.createObjectURL(blob);
-
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `${name}${extension}`;
-      link.click();
-
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      downloadBlob(blob, `${name}${extension}`);
 
       toast.success(t("tools.students.detail.memorialLobby.video.done"));
 
@@ -296,18 +310,15 @@ export function MemorialLobbyVideoDialog({
               <SelectContent>
                 {sizes.map((s) => (
                   <SelectItem key={sizeKey(s)} value={sizeKey(s)}>
-                    {s.native
-                      ? t(
-                          "tools.students.detail.memorialLobby.video.nativeSize",
-                          {
-                            width: s.width,
-                            height: s.height,
-                          },
-                        )
-                      : t("tools.students.detail.memorialLobby.video.size", {
-                          width: s.width,
-                          height: s.height,
-                        })}
+                    {t(
+                      s.native
+                        ? "tools.students.detail.memorialLobby.video.nativeSize"
+                        : "tools.students.detail.memorialLobby.video.size",
+                      {
+                        width: s.width,
+                        height: s.height,
+                      },
+                    )}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -391,6 +402,7 @@ export function MemorialLobbyVideoDialog({
             disabled={recording || !size}
           >
             <DownloadIcon />
+
             {recording
               ? t("tools.students.detail.memorialLobby.video.recording")
               : t("tools.students.detail.memorialLobby.video.download")}

@@ -6,33 +6,17 @@ export const SKILL_TARGETS = [
   "Striker",
 ] as const;
 
-export type SkillTarget = (typeof SKILL_TARGETS)[number];
+// Skill descriptions don't say whom their effects reach, so it's read from the
+// Japanese text, where the target comes before the effect: 「味方全体の攻撃力を
+// 増加」. Clauses are split by line breaks and "/"; one starting with さらに
+// ("additionally") reaches back into the clause before it for its target.
 
-export type SkillTextEffect = {
-  id: string;
-  side: "ally" | "enemy";
-  jpName: string | null;
-};
+// Damage is "...分のダメージ" (damage of N% of ATK), but not ダメージ量, 率, 抵抗 or
+// 上限, which are stats an effect changes.
+const DAMAGE = /分の(?:[^、/\n]|\{\/[es]\})*?ダメージ(?!量|率|抵抗|上限)/g;
 
-export type SkillTextTargets = {
-  effects: Map<string, Set<SkillTarget> | null>;
-  damage: Set<SkillTarget> | null;
-};
-
-type Pattern = {
-  regex: RegExp;
-  targets: (match: RegExpExecArray) => SkillTarget[];
-};
-
-const countTarget = (count: string | undefined): SkillTarget[] =>
-  count && Number(count) > 1
-    ? [
-        "Area",
-      ]
-    : [
-        "Single",
-      ];
-
+// Phrases naming whom an effect reaches. The one ending nearest the effect
+// wins; on a tie the longer phrase, then the one listed first.
 const ALLY_PATTERNS: Pattern[] = [
   {
     regex: /自身とスペシャル生徒/g,
@@ -108,8 +92,43 @@ const ENEMY_PATTERNS: Pattern[] = [
   },
 ];
 
-const DAMAGE = /分の(?:[^、/\n]|\{\/[es]\})*?ダメージ(?!量|率|抵抗|上限)/g;
+export type SkillTarget = (typeof SKILL_TARGETS)[number];
 
+export type SkillTextEffect = {
+  id: string;
+  side: "ally" | "enemy";
+  jpName: string | null;
+};
+
+export type SkillTextTargets = {
+  effects: Map<string, Set<SkillTarget> | null>;
+  damage: Set<SkillTarget> | null;
+};
+
+type Pattern = {
+  regex: RegExp;
+  targets: (match: RegExpExecArray) => SkillTarget[];
+};
+
+type PatternMatch = {
+  start: number;
+  end: number;
+  priority: number;
+  targets: SkillTarget[];
+};
+
+/** 味方1人 or 敵1人 is a single target, two or more an area. */
+function countTarget(count: string | undefined): SkillTarget[] {
+  return count && Number(count) > 1
+    ? [
+        "Area",
+      ]
+    : [
+        "Single",
+      ];
+}
+
+/** Drops parenthesized notes, nested ones included. */
 function stripNotes(text: string): string {
   let previous: string;
   let result = text;
@@ -122,6 +141,7 @@ function stripNotes(text: string): string {
   return result;
 }
 
+/** The newline or "/" ending the clause before `position` (not `{/e}`'s). */
 function lineBoundaryBefore(text: string, position: number): number {
   for (let i = position - 1; i >= 0; i--) {
     if (text[i] === "\n" || (text[i] === "/" && text[i - 1] !== "{")) {
@@ -132,6 +152,7 @@ function lineBoundaryBefore(text: string, position: number): number {
   return -1;
 }
 
+/** Where the clause at `position` starts, reaching back over さらに clauses. */
 function chainStart(text: string, position: number): number {
   let start = position;
 
@@ -143,6 +164,7 @@ function chainStart(text: string, position: number): number {
     }
 
     const line = text.slice(boundary + 1, position).trimStart();
+
     if (!line.startsWith("さらに") || boundary === 0) {
       return boundary + 1;
     }
@@ -159,14 +181,9 @@ function lastTarget(
 ): SkillTarget[] | null {
   const window = text.slice(from, to);
 
-  let best: {
-    end: number;
-    start: number;
-    priority: number;
-    targets: SkillTarget[];
-  } | null = null;
+  let best: PatternMatch | null = null;
 
-  patterns.forEach((pattern, priority) => {
+  for (const [priority, pattern] of patterns.entries()) {
     pattern.regex.lastIndex = 0;
 
     for (
@@ -192,17 +209,13 @@ function lastTarget(
         };
       }
     }
-  });
+  }
 
-  return (
-    (
-      best as {
-        targets: SkillTarget[];
-      } | null
-    )?.targets ?? null
-  );
+  return best?.targets ?? null;
 }
 
+// An ally effect with no target in its clause is the student's own; an enemy
+// one takes the last enemy named anywhere before it, else a single enemy.
 function targetsAt(
   text: string,
   position: number,
@@ -226,9 +239,15 @@ function targetsAt(
   );
 }
 
-const escapeRegExp = (value: string) =>
-  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 
+/**
+ * Where the description mentions the effect: its `{e:...}` tag, else for stat
+ * changes the `{s:Stat}...{/s}を` it changes, for healing 分の回復, else its
+ * Japanese name without the 増加/減少/... ending.
+ */
 function effectPositions(text: string, effect: SkillTextEffect): number[] {
   const tag = `{e:${effect.id}}`;
 

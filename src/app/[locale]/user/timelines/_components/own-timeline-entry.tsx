@@ -29,6 +29,8 @@ import { preventTouchContextMenu, TOUCH_DRAG_CLASS } from "@/lib/dnd-mobile";
 import { api } from "~convex/api";
 import type { Id } from "~convex/dataModel";
 
+const DELETE_CONFIRM_MS = 5000;
+
 export type OwnTimelineEntryProps = {
   entry: FunctionReturnType<typeof api.timeline.getOwn>[number];
   onWantsToDeleteFromGroup?: (id: Id<"timeline">) => void;
@@ -53,13 +55,13 @@ export function OwnTimelineEntry({
 
       setTimeout(() => {
         setDeleteConfirm(false);
-      }, 5000);
+      }, DELETE_CONFIRM_MS);
 
       return;
     }
 
     await destroyMutation({
-      id: entry._id as Id<"timeline">,
+      id: entry._id,
     });
 
     track("timeline_deleted", {
@@ -132,6 +134,7 @@ export function OwnTimelineEntry({
                 }}
               >
                 <Trash2Icon />
+
                 {deleteConfirm
                   ? t("tools.myTimelines.editGroup.clickAgainToConfirm")
                   : t("tools.myTimelines.editGroup.deleteTimeline")}

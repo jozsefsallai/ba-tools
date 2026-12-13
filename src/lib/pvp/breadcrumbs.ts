@@ -1,15 +1,18 @@
-import type { useTranslations } from "next-intl";
-import type { Messages } from "@/i18n/types";
+import type { Messages, Translate } from "@/i18n/types";
 import type { PageBreadcrumb } from "@/lib/breadcrumbs";
 
-type RankingLabel = keyof Messages["tools"]["pvp"]["rankings"];
-type Translate = ReturnType<typeof useTranslations<never>>;
-
-const publicPages: Record<string, RankingLabel> = {
+const PUBLIC_PAGES: Record<string, RankingLabel> = {
   search: "counterBreadcrumb",
   "most-effective-teams": "title",
   "icon-debug": "iconDebugBreadcrumb",
   "screenshot-debug": "screenshotDebugBreadcrumb",
+};
+
+type RankingLabel = keyof Messages["tools"]["pvp"]["rankings"];
+
+type PvpBreadcrumbNames = {
+  seasonName: string | null;
+  opponentName: string | null;
 };
 
 function pvpBreadcrumbRoute(pathname: string) {
@@ -19,20 +22,30 @@ function pvpBreadcrumbRoute(pathname: string) {
     return null;
   }
 
-  const seasonId = parts[1] && !publicPages[parts[1]] ? parts[1] : undefined;
+  const seasonId = parts[1] && !PUBLIC_PAGES[parts[1]] ? parts[1] : undefined;
+
   return {
     parts,
     seasonId,
   };
 }
 
+function matchBreadcrumbLabel(action: string | undefined): RankingLabel {
+  if (action === "new") {
+    return "newMatchBreadcrumb";
+  }
+
+  if (action === "import") {
+    return "importBreadcrumb";
+  }
+
+  return "editMatchBreadcrumb";
+}
+
 export function buildPvpBreadcrumbs(
   pathname: string,
   t: Translate,
-  names?: {
-    seasonName: string | null;
-    opponentName: string | null;
-  },
+  names?: PvpBreadcrumbNames,
 ): PageBreadcrumb[] | null {
   const route = pvpBreadcrumbRoute(pathname);
 
@@ -53,11 +66,13 @@ export function buildPvpBreadcrumbs(
     },
   ];
 
-  const rankLabel = (key: RankingLabel) => t(`tools.pvp.rankings.${key}`);
+  function rankLabel(key: RankingLabel) {
+    return t(`tools.pvp.rankings.${key}`);
+  }
 
-  if (parts[1] && publicPages[parts[1]]) {
+  if (parts[1] && PUBLIC_PAGES[parts[1]]) {
     crumbs.push({
-      label: rankLabel(publicPages[parts[1]]),
+      label: rankLabel(PUBLIC_PAGES[parts[1]]),
     });
   } else if (seasonId) {
     const seasonPath = `/pvp/${seasonId}`;
@@ -105,17 +120,12 @@ export function buildPvpBreadcrumbs(
       }
     } else if (parts[2] === "match") {
       crumbs.push({
-        label: rankLabel(
-          parts[3] === "new"
-            ? "newMatchBreadcrumb"
-            : parts[3] === "import"
-              ? "importBreadcrumb"
-              : "editMatchBreadcrumb",
-        ),
+        label: rankLabel(matchBreadcrumbLabel(parts[3])),
       });
     }
   }
 
+  // The current page's crumb isn't a link
   return crumbs.map((crumb, index) =>
     index === crumbs.length - 1
       ? {

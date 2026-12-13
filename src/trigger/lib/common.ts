@@ -17,12 +17,6 @@ const STUDENTS_TABLE_KR = "https://schaledb.com/data/kr/students.min.json";
 const STUDENTS_TABLE_TW = "https://schaledb.com/data/tw/students.min.json";
 const STUDENTS_TABLE_TH = "https://schaledb.com/data/th/students.min.json";
 
-type PerServerAttribute<T> = [
-  jp: T,
-  global: T,
-  cn: T,
-];
-
 export enum StudentLimitedType {
   Permanent = 0,
   Limited = 1,
@@ -30,6 +24,12 @@ export enum StudentLimitedType {
   Fest = 3,
   Archive = 4,
 }
+
+type PerServerAttribute<T> = [
+  jp: T,
+  global: T,
+  cn: T,
+];
 
 export type RawEffect = {
   Type: string;
@@ -60,7 +60,7 @@ export type RawStudentSkillsData = {
 };
 
 export type RawGearData = {
-  Released?: PerServerAttribute<boolean>; // JP, Global, CN
+  Released?: PerServerAttribute<boolean>;
   StatType?: string;
   StatValue?: number[];
   Name?: string;
@@ -72,7 +72,7 @@ export type RawGearData = {
 export type RawStudentData = {
   Id: number;
   DefaultOrder: number;
-  IsReleased: PerServerAttribute<boolean>; // JP, Global, CN
+  IsReleased: PerServerAttribute<boolean>;
   PathName: string;
   DevName: string;
   Name: string;
@@ -144,37 +144,30 @@ export type SeedStudentInput = Omit<RawStudentData, "Skills"> & {
   __nameOverrides?: NameOverrides;
 };
 
-export async function fetchStudentsData(): Promise<
-  Record<string, RawStudentData>
-> {
-  const response = await axios.get(STUDENTS_TABLE);
+async function fetchStudentsTable(
+  url: string,
+): Promise<Record<string, RawStudentData>> {
+  const response = await axios.get(url);
+
   return response.data;
 }
 
-export async function fetchStudentsDataJP(): Promise<
-  Record<string, RawStudentData>
-> {
-  const response = await axios.get(STUDENTS_TABLE_JP);
-  return response.data;
+export function fetchStudentsData() {
+  return fetchStudentsTable(STUDENTS_TABLE);
 }
 
-export async function fetchStudentsDataKR(): Promise<
-  Record<string, RawStudentData>
-> {
-  const response = await axios.get(STUDENTS_TABLE_KR);
-  return response.data;
+export function fetchStudentsDataJP() {
+  return fetchStudentsTable(STUDENTS_TABLE_JP);
 }
 
-export async function fetchStudentsDataTW(): Promise<
-  Record<string, RawStudentData>
-> {
-  const response = await axios.get(STUDENTS_TABLE_TW);
-  return response.data;
+export function fetchStudentsDataKR() {
+  return fetchStudentsTable(STUDENTS_TABLE_KR);
 }
 
-export async function fetchStudentsDataTH(): Promise<
-  Record<string, RawStudentData>
-> {
-  const response = await axios.get(STUDENTS_TABLE_TH);
-  return response.data;
+export function fetchStudentsDataTW() {
+  return fetchStudentsTable(STUDENTS_TABLE_TW);
+}
+
+export function fetchStudentsDataTH() {
+  return fetchStudentsTable(STUDENTS_TABLE_TH);
 }

@@ -11,6 +11,15 @@ import {
   verifyNameSimilarity,
 } from "@/lib/pvp/server/name-fingerprint";
 
+const REDIS_TIMEOUT_MS = 1500;
+const RECEIPT_LIFETIME_MS = 24 * 60 * 60 * 1000;
+const MAX_NAME_LENGTH = 512;
+
+// A fingerprint bucket holding more names than this, or buckets adding up to
+// more than MAX_BUCKET_CANDIDATES, are too common to tell names apart by
+const MAX_BUCKET_SIZE = 64;
+const MAX_BUCKET_CANDIDATES = 128;
+
 const descriptorSchema = z
   .object({
     version: z.literal(NAME_FINGERPRINT_VERSION),
@@ -31,7 +40,7 @@ const descriptorSchema = z
   });
 
 const entrySchema = z.object({
-  name: z.string().min(1).max(512),
+  name: z.string().min(1).max(MAX_NAME_LENGTH),
   descriptor: descriptorSchema,
 });
 
@@ -52,7 +61,9 @@ const receiptSchema = z.object({
   matched: entrySchema.optional(),
 });
 
-export const nameCacheKey = (hash: string) => `pvp_ocr_${hash}`;
+export function nameCacheKey(hash: string) {
+  return `pvp_ocr_${hash}`;
+}
 
 async function connectNameRedis() {
   if (!process.env.REDIS_URL) {
@@ -63,7 +74,7 @@ async function connectNameRedis() {
     url: process.env.REDIS_URL,
     disableOfflineQueue: true,
     socket: {
-      connectTimeout: 1500,
+      connectTimeout: REDIS_TIMEOUT_MS,
       reconnectStrategy: false,
     },
   });
@@ -99,10 +110,10 @@ export async function lookupName(descriptor: NameDescriptor) {
   }
 
   const redis = (await getNameRedis()).withAbortSignal(
-    AbortSignal.timeout(1500),
+    AbortSignal.timeout(REDIS_TIMEOUT_MS),
   );
 
-  const resolveEntry = async (value: string | null) => {
+  async function resolveEntry(value: string | null) {
     let stored: z.infer<typeof storedSchema> | undefined;
 
     try {
@@ -133,7 +144,7 @@ export async function lookupName(descriptor: NameDescriptor) {
       canonical.data.descriptor.hash === stored.canonicalHash
       ? canonical.data
       : undefined;
-  };
+  }
 
   const exact = await resolveEntry(
     await redis.get(nameCacheKey(descriptor.hash)),
@@ -152,14 +163,19 @@ export async function lookupName(descriptor: NameDescriptor) {
   }
 
   const buckets = await Promise.all(
-    nameBuckets(descriptor).map((key) => redis.zRange(key, -65, -1)),
+    nameBuckets(descriptor).map((key) =>
+      redis.zRange(key, -(MAX_BUCKET_SIZE + 1), -1),
+    ),
   );
 
   const hashes = [
     ...new Set(buckets.flat()),
   ];
 
-  if (buckets.some((b) => b.length > 64) || hashes.length > 128) {
+  if (
+    buckets.some((bucket) => bucket.length > MAX_BUCKET_SIZE) ||
+    hashes.length > MAX_BUCKET_CANDIDATES
+  ) {
     return {
       match: "ambiguous" as const,
       candidates: hashes.length,
@@ -272,7 +288,7 @@ export function createNameReceipt(
       userId,
       descriptor,
       matched,
-      expires: Date.now() + 86400000,
+      expires: Date.now() + RECEIPT_LIFETIME_MS,
     }),
   ).toString("base64url");
 
@@ -316,12 +332,12 @@ export async function saveNameReceipt(
     return;
   }
 
-  if (name.length > 512) {
+  if (name.length > MAX_NAME_LENGTH) {
     throw new Error("Name too long");
   }
 
   const redis = (await getNameRedis()).withAbortSignal(
-    AbortSignal.timeout(1500),
+    AbortSignal.timeout(REDIS_TIMEOUT_MS),
   );
 
   const canonical = data.matched?.descriptor ?? data.descriptor;

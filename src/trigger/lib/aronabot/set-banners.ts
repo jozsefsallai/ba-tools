@@ -24,6 +24,18 @@ export function getBannerDate(date: Date): string {
   return `${year}/${month}/${day}`;
 }
 
+function connectStudents(ids: string[] | undefined) {
+  if (!ids) {
+    return undefined;
+  }
+
+  return {
+    connect: ids.map((id) => ({
+      id,
+    })),
+  };
+}
+
 async function withFestExtras(banner: RawBanner): Promise<RawBanner> {
   if (!banner.isFest) {
     return banner;
@@ -80,6 +92,7 @@ export async function setBanners(
   const regionBanners = banners.filter((b) => kinds.includes(b.kind));
 
   const resolved: RawBanner[] = [];
+
   for (const banner of regionBanners) {
     resolved.push(await withFestExtras(banner));
   }
@@ -130,16 +143,16 @@ export async function setBanners(
         const sortKey = sortKeys[banner.kind]++;
 
         let id = banner.id;
+
         if (takenIds.has(id)) {
           id = `${banner.id}_${banner.kind.toLowerCase()}`;
         }
+
         takenIds.add(id);
 
         logger.info(
           `Adding banner ${banner.name} (${id}) with sortKey ${sortKey} to ${banner.kind} banners.`,
         );
-
-        const extraPoolStudents = banner.extraStudents ?? [];
 
         await tx.banner.create({
           data: {
@@ -153,32 +166,11 @@ export async function setBanners(
             extraRate: banner.isFest ? 9 : 0,
             baseThreeStarRate: banner.isFest ? 60 : 30,
 
-            pickupPoolStudents: banner.pickupStudents
-              ? {
-                  connect: banner.pickupStudents.map((studentId) => ({
-                    id: studentId,
-                  })),
-                }
-              : undefined,
-
-            extraPoolStudents:
-              extraPoolStudents.length > 0
-                ? {
-                    connect: extraPoolStudents.map((studentId) => ({
-                      id: studentId,
-                    })),
-                  }
-                : undefined,
-
-            additionalThreeStarStudents: banner.additionalThreeStarStudents
-              ? {
-                  connect: banner.additionalThreeStarStudents.map(
-                    (studentId) => ({
-                      id: studentId,
-                    }),
-                  ),
-                }
-              : undefined,
+            pickupPoolStudents: connectStudents(banner.pickupStudents),
+            extraPoolStudents: connectStudents(banner.extraStudents),
+            additionalThreeStarStudents: connectStudents(
+              banner.additionalThreeStarStudents,
+            ),
 
             kind: banner.kind,
             counterKind: banner.counterKind,

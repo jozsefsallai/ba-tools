@@ -3,9 +3,9 @@
 import { useTranslations } from "next-intl";
 import { type ReactNode, useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, XAxis, YAxis } from "recharts";
-import { Readout } from "@/app/[locale]/recruitment-tracker/_components/shared";
 import { SparkExpectation } from "@/app/[locale]/recruitment-tracker/_components/spark-comparison";
 import type { SessionWithStats } from "@/app/[locale]/recruitment-tracker/_components/types";
+import { Readout } from "@/components/common/readout";
 import {
   ChartContainer,
   ChartTooltip,
@@ -30,8 +30,6 @@ const FILTERS = [
   "limited",
   "fest",
 ] as const;
-
-type Filter = (typeof FILTERS)[number];
 
 const PITY_COLORS = {
   beforeSoftPity: "#22c55e",
@@ -60,11 +58,6 @@ const PITY_RESULTS = [
   },
 ] as const;
 
-type ChargeBin = {
-  from: number;
-  to: number;
-};
-
 /** Bins of ten charges, with the soft and hard pity charges in bins of their own. */
 const CHARGE_BINS: ChargeBin[] = Array.from(
   {
@@ -90,6 +83,31 @@ const CHARGE_BINS: ChargeBin[] = Array.from(
         bin,
       ],
 );
+
+type Filter = (typeof FILTERS)[number];
+
+type ChargeBin = {
+  from: number;
+  to: number;
+};
+
+type AccountAnalyticsProps = {
+  sessions: SessionWithStats[];
+  aggregates?: AccountAggregates;
+};
+
+type AccountSparkComparisonProps = {
+  sessions: SessionWithStats[];
+};
+
+type BucketProps = {
+  bucket: AggregateBucket;
+};
+
+type ChartCardProps = {
+  title: string;
+  children: ReactNode;
+};
 
 function mergeBuckets(...buckets: AggregateBucket[]): AggregateBucket {
   const result = emptyAggregateBucket();
@@ -126,6 +144,21 @@ function bucketForFilter(
   }
 }
 
+function regularBucketForFilter(
+  { permanent, limited }: AccountAggregates,
+  filter: Filter,
+): AggregateBucket {
+  if (filter === "permanent") {
+    return permanent;
+  }
+
+  if (filter === "fest") {
+    return emptyAggregateBucket();
+  }
+
+  return mergeBuckets(permanent, limited);
+}
+
 /** Aggregates worked out from the sessions, for accounts saved before they were stored. */
 function aggregateSessions(sessions: SessionWithStats[]): AccountAggregates {
   return sessions.reduce(
@@ -150,16 +183,12 @@ function average(numerator: number, denominator: number) {
   return denominator === 0 ? "N/A" : (numerator / denominator).toFixed(2);
 }
 
-type AccountAnalyticsProps = {
-  sessions: SessionWithStats[];
-  aggregates?: AccountAggregates;
-};
-
 export function AccountAnalytics({
   sessions,
   aggregates,
 }: AccountAnalyticsProps) {
   const t = useTranslations();
+
   const [filter, setFilter] = useState<Filter>("all");
 
   const source = useMemo(
@@ -173,13 +202,7 @@ export function AccountAnalytics({
   const bucket = bucketForFilter(source, filter);
 
   // Fest banners double the 3★ rate, so their rate is shown apart from the rest.
-  const regular =
-    filter === "permanent"
-      ? source.permanent
-      : filter === "fest"
-        ? emptyAggregateBucket()
-        : mergeBuckets(source.permanent, source.limited);
-
+  const regular = regularBucketForFilter(source, filter);
   const fest = filter === "permanent" ? emptyAggregateBucket() : source.fest;
 
   return (
@@ -267,10 +290,6 @@ export function AccountAnalytics({
   );
 }
 
-type AccountSparkComparisonProps = {
-  sessions: SessionWithStats[];
-};
-
 function AccountSparkComparison({ sessions }: AccountSparkComparisonProps) {
   const expectation = useMemo(() => {
     try {
@@ -297,10 +316,6 @@ function AccountSparkComparison({ sessions }: AccountSparkComparisonProps) {
     </div>
   );
 }
-
-type BucketProps = {
-  bucket: AggregateBucket;
-};
 
 function PitySummary({ bucket }: BucketProps) {
   const t = useTranslations();
@@ -436,11 +451,6 @@ function PickupDistributionChart({ bucket }: BucketProps) {
     </ChartCard>
   );
 }
-
-type ChartCardProps = {
-  title: string;
-  children: ReactNode;
-};
 
 function ChartCard({ title, children }: ChartCardProps) {
   return (

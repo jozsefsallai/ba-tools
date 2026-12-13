@@ -14,13 +14,20 @@ import { useDebounce } from "@/hooks/use-debounce";
 import { hasRaidFilters } from "@/lib/raid-info";
 import { api } from "~convex/api";
 
+const SEARCH_DEBOUNCE_MS = 200;
+const PAGE_SIZE = 20;
+
 export function OwnTimelineBrowser() {
   const t = useTranslations();
+
   const [search, setSearch] = useState("");
+
   const [filters, setFilters] = useRaidFilterParams();
-  const debouncedSearch = useDebounce(search, 200);
-  const hasFilters = hasRaidFilters(filters);
-  const isSearching = debouncedSearch.trim().length > 0 || hasFilters;
+
+  const debouncedSearch = useDebounce(search, SEARCH_DEBOUNCE_MS);
+
+  const isSearching =
+    debouncedSearch.trim().length > 0 || hasRaidFilters(filters);
 
   const {
     results: paginatedResults,
@@ -30,7 +37,7 @@ export function OwnTimelineBrowser() {
     api.timeline.getOwnPaginated,
     isSearching ? "skip" : {},
     {
-      initialNumItems: 20,
+      initialNumItems: PAGE_SIZE,
     },
   );
 

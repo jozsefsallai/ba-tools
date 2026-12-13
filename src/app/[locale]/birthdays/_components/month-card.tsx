@@ -7,16 +7,6 @@ import type { BirthdayStudent } from "@/lib/birthdays";
 import { birthdayKey, MONTH_ACCENTS } from "@/lib/birthdays";
 import { cn } from "@/lib/utils";
 
-type MonthCardProps = {
-  month: number;
-  monthName: string;
-  birthdaysByDate: Map<string, BirthdayStudent[]>;
-  todayKey: string;
-  year: number;
-  isCurrentMonth: boolean;
-  favoriteGiftsByStudentId: Record<string, BirthdayGiftPreference[]>;
-};
-
 const WEEKDAYS = [
   "S",
   "M",
@@ -27,6 +17,16 @@ const WEEKDAYS = [
   "S",
 ] as const;
 
+type MonthCardProps = {
+  month: number;
+  monthName: string;
+  birthdaysByDate: Map<string, BirthdayStudent[]>;
+  todayKey: string;
+  year: number;
+  isCurrentMonth: boolean;
+  favoriteGiftsByStudentId: Record<string, BirthdayGiftPreference[]>;
+};
+
 export function MonthCard({
   month,
   monthName,
@@ -36,13 +36,15 @@ export function MonthCard({
   isCurrentMonth,
   favoriteGiftsByStudentId,
 }: MonthCardProps) {
-  const firstDayOffset = getDay(new Date(year, month - 1, 1));
-  const dayCount = getDaysInMonth(new Date(year, month - 1, 1));
+  const firstDay = new Date(year, month - 1, 1);
+  const firstDayOffset = getDay(firstDay);
+  const dayCount = getDaysInMonth(firstDay);
 
   let monthBirthdayCount = 0;
+
   for (let day = 1; day <= dayCount; day += 1) {
-    const items = birthdaysByDate.get(birthdayKey(month, day));
-    monthBirthdayCount += items?.length ?? 0;
+    monthBirthdayCount +=
+      birthdaysByDate.get(birthdayKey(month, day))?.length ?? 0;
   }
 
   return (
@@ -61,6 +63,7 @@ export function MonthCard({
       >
         <div className="flex items-center justify-between">
           <h3 className="font-semibold">{monthName}</h3>
+
           <span className="text-xs text-muted-foreground">
             {monthBirthdayCount}
           </span>
@@ -98,6 +101,7 @@ export function MonthCard({
                 (_, index) => {
                   const day = index + 1;
                   const key = birthdayKey(month, day);
+
                   return (
                     <BirthdayCell
                       key={key}

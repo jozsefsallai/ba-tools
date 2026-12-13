@@ -3,6 +3,8 @@ import {
   detectPvpReportAlignment,
   PVP_REPORT_SIZE,
   type PvpAlignmentDiagnostics,
+  type PvpReportAlignment,
+  type PvpReportRule,
   PvpScreenshotAlignmentError,
   refinePvpReportAlignment,
 } from "@/lib/pvp/screenshot-layout";
@@ -19,6 +21,45 @@ export type {
 } from "@/lib/pvp/screenshot-types";
 export { PVP_SCREENSHOT_ROI_BOUNDS } from "@/lib/pvp/screenshot-types";
 
+// Alignment is first tried on a copy downscaled to this size, for speed
+const ANALYSIS_MAX_SIZE = 900;
+
+function get2dContext(canvas: HTMLCanvasElement) {
+  const context = canvas.getContext("2d");
+
+  if (!context) {
+    throw new Error("Canvas rendering is unavailable.");
+  }
+
+  return context;
+}
+
+function scaleRule(
+  rule: PvpReportRule,
+  ratioX: number,
+  ratioY: number,
+): PvpReportRule {
+  return {
+    left: rule.left / ratioX,
+    right: rule.right / ratioX,
+    y: rule.y / ratioY,
+  };
+}
+
+function alignmentToSource(
+  candidate: PvpReportAlignment,
+  ratioX: number,
+  ratioY: number,
+): PvpReportAlignment {
+  return {
+    ...candidate,
+    scale: candidate.scale / ratioX,
+    offsetX: candidate.offsetX / ratioX,
+    offsetY: candidate.offsetY / ratioY,
+    rules: candidate.rules.map((rule) => scaleRule(rule, ratioX, ratioY)),
+  };
+}
+
 async function alignScreenshot(sourceUrl: string) {
   const image = new Image();
 
@@ -32,26 +73,21 @@ async function alignScreenshot(sourceUrl: string) {
   source.width = image.naturalWidth;
   source.height = image.naturalHeight;
 
-  const context = source.getContext("2d");
-
-  if (!context) {
-    throw new Error("Canvas rendering is unavailable.");
-  }
+  const context = get2dContext(source);
 
   context.drawImage(image, 0, 0);
 
   const analysis = document.createElement("canvas");
 
-  const ratio = Math.min(1, 900 / Math.max(source.width, source.height));
+  const ratio = Math.min(
+    1,
+    ANALYSIS_MAX_SIZE / Math.max(source.width, source.height),
+  );
 
   analysis.width = Math.max(1, Math.round(source.width * ratio));
   analysis.height = Math.max(1, Math.round(source.height * ratio));
 
-  const analysisContext = analysis.getContext("2d");
-
-  if (!analysisContext) {
-    throw new Error("Canvas rendering is unavailable.");
-  }
+  const analysisContext = get2dContext(analysis);
 
   analysisContext.drawImage(source, 0, 0, analysis.width, analysis.height);
 
@@ -86,21 +122,9 @@ async function alignScreenshot(sourceUrl: string) {
     ratioY = 1;
   }
 
-  const toSource = (candidate: typeof detected.alignment) => ({
-    ...candidate,
-    scale: candidate.scale / ratioX,
-    offsetX: candidate.offsetX / ratioX,
-    offsetY: candidate.offsetY / ratioY,
-    rules: candidate.rules.map((rule) => ({
-      left: rule.left / ratioX,
-      right: rule.right / ratioX,
-      y: rule.y / ratioY,
-    })),
-  });
-
   const alignment = refinePvpReportAlignment(
     sourceImage,
-    toSource(detected.alignment),
+    alignmentToSource(detected.alignment, ratioX, ratioY),
   );
 
   const diagnostics: PvpAlignmentDiagnostics = {
@@ -108,27 +132,24 @@ async function alignScreenshot(sourceUrl: string) {
       width: source.width,
       height: source.height,
     },
-    rules: detected.diagnostics.rules.map((rule) => ({
-      left: rule.left / ratioX,
-      right: rule.right / ratioX,
-      y: rule.y / ratioY,
-    })),
-    candidates: detected.diagnostics.candidates.map(toSource),
+    rules: detected.diagnostics.rules.map((rule) =>
+      scaleRule(rule, ratioX, ratioY),
+    ),
+    candidates: detected.diagnostics.candidates.map((candidate) =>
+      alignmentToSource(candidate, ratioX, ratioY),
+    ),
   };
 
   const normalized = document.createElement("canvas");
   normalized.width = PVP_REPORT_SIZE.width;
   normalized.height = PVP_REPORT_SIZE.height;
 
-  const output = normalized.getContext("2d");
-
-  if (!output) {
-    throw new Error("Canvas rendering is unavailable.");
-  }
+  const output = get2dContext(normalized);
 
   output.fillStyle = "#f7f7f5";
   output.fillRect(0, 0, normalized.width, normalized.height);
   output.imageSmoothingQuality = "high";
+
   output.drawImage(
     source,
     -alignment.offsetX / alignment.scale,
@@ -158,11 +179,7 @@ export async function getScreenshotPreview(input: File) {
     const { source, normalized, alignment, diagnostics } =
       await alignScreenshot(sourceUrl);
 
-    const context = source.getContext("2d");
-
-    if (!context) {
-      throw new Error("Canvas rendering is unavailable.");
-    }
+    const context = get2dContext(source);
 
     context.strokeStyle = "#00a040";
     context.lineWidth = Math.max(2, alignment.scale * 3);
@@ -235,6 +252,7 @@ function getROI(
   }
 
   const imageData = context.getImageData(left, top, width, height);
+
   return new Uint8ClampedArray(imageData.data);
 }
 
@@ -245,6 +263,7 @@ function encodeROI(
   const [, , width, height] = area;
 
   const canvas = document.createElement("canvas");
+
   if (
     !drawPvpPixels(canvas, {
       width,
@@ -265,6 +284,7 @@ export async function getScreenshotROIs(
 
   try {
     const screenshot = await getCroppedScreenshot(sourceUrl);
+
     return extractRegions(screenshot);
   } finally {
     URL.revokeObjectURL(sourceUrl);

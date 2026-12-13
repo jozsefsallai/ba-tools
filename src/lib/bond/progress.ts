@@ -4,22 +4,10 @@ import {
   getBondLevelFromTotalExp,
   lessonsFavorTable,
 } from "@/lib/favor-table";
+import { clamp } from "@/lib/math";
 
 export const MAX_BOND_RANK = 100;
 export const MAX_BOND_EXP = favorTableMap[MAX_BOND_RANK].totalExp;
-
-export type RemainingExpBreakdown = {
-  headpats: number;
-  normalSRGifts: number;
-  likedSRGifts: number;
-  lovedSRGifts: number;
-  adoredSRGifts: number;
-  likedSSRGifts: number;
-  lovedSSRGifts: number;
-  adoredSSRGifts: number;
-};
-
-export type ExpSource = keyof RemainingExpBreakdown;
 
 export const EXP_VALUES: RemainingExpBreakdown = {
   headpats: 15,
@@ -40,6 +28,36 @@ const SSR_SOURCES = new Set<ExpSource>([
   "adoredSSRGifts",
 ]);
 
+export type RemainingExpBreakdown = {
+  headpats: number;
+  normalSRGifts: number;
+  likedSRGifts: number;
+  lovedSRGifts: number;
+  adoredSRGifts: number;
+  likedSSRGifts: number;
+  lovedSSRGifts: number;
+  adoredSSRGifts: number;
+};
+
+export type ExpSource = keyof RemainingExpBreakdown;
+
+type GiftRarity = {
+  rarity: string;
+};
+
+export type StudentGiftRarities = {
+  giftsAdored: GiftRarity[];
+  giftsLoved: GiftRarity[];
+  giftsLiked: GiftRarity[];
+};
+
+export type BondProgressInput = {
+  currentExp: number;
+  targetExp?: number;
+  giftExp: number;
+  giftBoxExp: number;
+};
+
 export function emptyBreakdown(): RemainingExpBreakdown {
   return {
     headpats: 0,
@@ -53,20 +71,11 @@ export function emptyBreakdown(): RemainingExpBreakdown {
   };
 }
 
-type GiftRarity = {
-  rarity: string;
-};
-
-export type StudentGiftRarities = {
-  giftsAdored: GiftRarity[];
-  giftsLoved: GiftRarity[];
-  giftsLiked: GiftRarity[];
-};
+function hasSR(gifts: GiftRarity[]) {
+  return gifts.some((gift) => gift.rarity === "SR");
+}
 
 export function getExpSources(student: StudentGiftRarities): ExpSource[] {
-  const hasSR = (gifts: GiftRarity[]) =>
-    gifts.some((gift) => gift.rarity === "SR");
-
   return EXP_SOURCES.filter((source) => {
     switch (source) {
       case "likedSRGifts":
@@ -104,11 +113,14 @@ export function getOptimalBreakdown(
   excludeSSRGifts = false,
 ): RemainingExpBreakdown {
   const result = emptyBreakdown();
+
   const sources = excludeSSRGifts
     ? available.filter((source) => !SSR_SOURCES.has(source))
     : available;
 
+  // dp[exp] is the fewest sources that add up to exactly exp
   const dp = new Array<number>(paddedExp + 1).fill(Number.POSITIVE_INFINITY);
+
   dp[0] = 0;
 
   for (const source of sources) {
@@ -133,6 +145,7 @@ export function getOptimalBreakdown(
       if (current >= expValue && dp[current] === dp[current - expValue] + 1) {
         result[source]++;
         current -= expValue;
+
         break;
       }
     }
@@ -153,7 +166,7 @@ export function getLessonsNeeded(exp: number) {
 }
 
 export function clampBondExp(exp: number) {
-  return Math.max(0, Math.min(Math.floor(exp), MAX_BOND_EXP));
+  return clamp(Math.floor(exp), 0, MAX_BOND_EXP);
 }
 
 export function getTargetBondRank(exp: number) {
@@ -183,13 +196,6 @@ export function getBondRanks() {
       rankExpRequired: level === MAX_BOND_RANK ? null : expToNextLevel,
     }));
 }
-
-export type BondProgressInput = {
-  currentExp: number;
-  targetExp?: number;
-  giftExp: number;
-  giftBoxExp: number;
-};
 
 export function getBondProgress({
   currentExp,
@@ -229,8 +235,8 @@ export function getRemainingExpOptions(
   const sources = getExpSources(student);
   const paddedExp = padExp(expNeeded);
 
-  const pick = (breakdown: RemainingExpBreakdown) =>
-    Object.fromEntries(
+  function pick(breakdown: RemainingExpBreakdown) {
+    return Object.fromEntries(
       sources.flatMap((source) =>
         breakdown[source] > 0
           ? [
@@ -242,6 +248,7 @@ export function getRemainingExpOptions(
           : [],
       ),
     );
+  }
 
   return {
     expNeeded,

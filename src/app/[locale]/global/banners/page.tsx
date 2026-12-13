@@ -54,9 +54,11 @@ export default async function BannersPage() {
 
         <Alert className="max-w-6xl">
           <CalendarRangeIcon />
+
           <AlertTitle className="font-bold">
             {t("static.banners.roadmapNotice.title")}
           </AlertTitle>
+
           <AlertDescription>
             <p>
               {t.rich("static.banners.roadmapNotice.description", {

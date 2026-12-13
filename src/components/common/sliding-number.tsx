@@ -20,6 +20,12 @@ const TRANSITION = {
   mass: 0.3,
 } satisfies Transition;
 
+type SlidingNumberProps = {
+  value: number;
+  padStart?: boolean;
+  decimalSeparator?: string;
+};
+
 function Digit({ value, place }: { value: number; place: number }) {
   const valueRoundedToPlace = Math.floor(value / place) % 10;
   const initial = motionValue(valueRoundedToPlace);
@@ -35,6 +41,7 @@ function Digit({ value, place }: { value: number; place: number }) {
   return (
     <div className="relative inline-block w-[1ch] overflow-x-visible overflow-y-clip leading-none tabular-nums">
       <div className="invisible">0</div>
+
       {Array.from(
         {
           length: 10,
@@ -55,12 +62,14 @@ function NumberItem({
   number: number;
 }) {
   const uniqueId = useId();
+
   const [ref, bounds] = useMeasure();
 
   const y = useTransform(mv, (latest) => {
     if (!bounds.height) {
       return 0;
     }
+
     const placeValue = latest % 10;
     const offset = (10 + number - placeValue) % 10;
     let memo = offset * bounds.height;
@@ -72,7 +81,7 @@ function NumberItem({
     return memo;
   });
 
-  // don't render the animated number until we know the height
+  // The animation offsets digits by their height, so it waits for a measurement.
   if (!bounds.height) {
     return (
       <span ref={ref} className="invisible absolute">
@@ -96,12 +105,6 @@ function NumberItem({
   );
 }
 
-type SlidingNumberProps = {
-  value: number;
-  padStart?: boolean;
-  decimalSeparator?: string;
-};
-
 export function SlidingNumber({
   value,
   padStart = false,
@@ -110,9 +113,12 @@ export function SlidingNumber({
   const absValue = Math.abs(value);
   const [integerPart, decimalPart] = absValue.toString().split(".");
   const integerValue = Number.parseInt(integerPart, 10);
+
   const paddedInteger =
     padStart && integerValue < 10 ? `0${integerPart}` : integerPart;
+
   const integerDigits = paddedInteger.split("");
+
   const integerPlaces = integerDigits.map(
     (_, i) => 10 ** (integerDigits.length - i - 1),
   );
@@ -120,6 +126,7 @@ export function SlidingNumber({
   return (
     <div className="flex items-center">
       {value < 0 && "-"}
+
       {integerDigits.map((_, index) => (
         <Digit
           key={`pos-${integerPlaces[index]}`}
@@ -127,9 +134,11 @@ export function SlidingNumber({
           place={integerPlaces[index]}
         />
       ))}
+
       {decimalPart && (
         <>
           <span>{decimalSeparator}</span>
+
           {decimalPart.split("").map((_, index) => (
             <Digit
               key={`decimal-${index}`}

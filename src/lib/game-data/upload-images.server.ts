@@ -9,7 +9,11 @@ import {
   S3ServiceException,
 } from "@aws-sdk/client-s3";
 
-import type { ExtractedImage, SyncLogger } from "./contract";
+import type {
+  ExtractedImage,
+  ExtractImageAssetsOptions,
+  SyncLogger,
+} from "./contract";
 
 const CONCURRENCY = 8;
 const PROGRESS_EVERY = 100;
@@ -26,6 +30,13 @@ const CONTENT_TYPES: Record<string, string> = {
   json: "application/json",
   atlas: "text/plain; charset=utf-8",
   skel: "application/octet-stream",
+};
+
+type PublishedReader = NonNullable<ExtractImageAssetsOptions["readPublished"]>;
+
+export type UploadImagesResult = {
+  uploaded: string[];
+  unchanged: string[];
 };
 
 function contentType(key: string) {
@@ -61,34 +72,40 @@ function createClient() {
   });
 }
 
-export function createPublishedReader(): (
-  key: string,
-) => Promise<string | null> {
-  if (process.env.R2_ACCOUNT_ID && process.env.R2_BUCKET_NAME) {
-    const bucket = required("R2_BUCKET_NAME");
-    const client = createClient();
+function isNotFound(error: unknown) {
+  return (
+    error instanceof S3ServiceException &&
+    error.$metadata.httpStatusCode === 404
+  );
+}
 
-    return async (key) => {
-      try {
-        const object = await client.send(
-          new GetObjectCommand({
-            Bucket: bucket,
-            Key: key,
-          }),
-        );
+function createBucketReader(): PublishedReader {
+  const bucket = required("R2_BUCKET_NAME");
+  const client = createClient();
 
-        return (await object.Body?.transformToString("utf-8")) ?? null;
-      } catch (err) {
-        if (
-          err instanceof S3ServiceException &&
-          err.$metadata.httpStatusCode === 404
-        ) {
-          return null;
-        }
+  return async (key) => {
+    try {
+      const object = await client.send(
+        new GetObjectCommand({
+          Bucket: bucket,
+          Key: key,
+        }),
+      );
 
-        throw err;
+      return (await object.Body?.transformToString("utf-8")) ?? null;
+    } catch (error) {
+      if (isNotFound(error)) {
+        return null;
       }
-    };
+
+      throw error;
+    }
+  };
+}
+
+export function createPublishedReader(): PublishedReader {
+  if (process.env.R2_ACCOUNT_ID && process.env.R2_BUCKET_NAME) {
+    return createBucketReader();
   }
 
   const base = process.env.NEXT_PUBLIC_IMAGE_CDN_URL?.replace(/\/+$/, "");
@@ -118,11 +135,6 @@ export function createPublishedReader(): (
   };
 }
 
-export interface UploadImagesResult {
-  uploaded: string[];
-  unchanged: string[];
-}
-
 export async function uploadImages(
   files: ExtractedImage[],
   {
@@ -134,7 +146,6 @@ export async function uploadImages(
   },
 ): Promise<UploadImagesResult> {
   const bucket = required("R2_BUCKET_NAME");
-
   const client = createClient();
 
   const result: UploadImagesResult = {
@@ -158,12 +169,9 @@ export async function uploadImages(
         result.unchanged.push(file.key);
         return;
       }
-    } catch (err) {
-      if (
-        !(err instanceof S3ServiceException) ||
-        err.$metadata.httpStatusCode !== 404
-      ) {
-        throw err;
+    } catch (error) {
+      if (!isNotFound(error)) {
+        throw error;
       }
     }
 
@@ -185,12 +193,14 @@ export async function uploadImages(
   const queue = [
     ...files,
   ];
+
   let done = 0;
 
-  const logProgress = () =>
+  function logProgress() {
     logger?.info(
       `Upload: ${done}/${files.length} files (${result.uploaded.length} uploaded, ${result.unchanged.length} unchanged)`,
     );
+  }
 
   await Promise.all(
     Array.from(

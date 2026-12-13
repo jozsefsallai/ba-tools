@@ -21,7 +21,9 @@ import { track } from "@/lib/analytics/posthog.client";
 
 export function LocaleToggle() {
   const locale = useLocale();
+
   const router = useRouter();
+
   const pathname = usePathname();
 
   function toggleLocale(newLocale: SupportedLocale) {

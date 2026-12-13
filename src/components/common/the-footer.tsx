@@ -5,8 +5,9 @@ import { AnalyticsSettingsDialog } from "@/components/common/analytics-consent";
 import { Link, usePathname } from "@/i18n/navigation";
 
 export function TheFooter({ commitHash }: { commitHash: string }) {
-  const pathname = usePathname();
   const t = useTranslations();
+
+  const pathname = usePathname();
 
   if (pathname === "/plana" || pathname.startsWith("/plana-ai")) {
     return null;

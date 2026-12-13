@@ -14,20 +14,25 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
+type BannerPickupListProps = {
+  students: BannerStudent[];
+  isSelectablePickup: boolean;
+  freePulls: number;
+  collapsedCount: number;
+};
+
 export function BannerPickupList({
   students,
   isSelectablePickup,
   freePulls,
   collapsedCount,
-}: {
-  students: BannerStudent[];
-  isSelectablePickup: boolean;
-  freePulls: number;
-  collapsedCount: number;
-}) {
+}: BannerPickupListProps) {
   const t = useTranslations();
-  const canCollapse = students.length > collapsedCount;
+
   const [isExpanded, setIsExpanded] = useState(false);
+
+  const canCollapse = students.length > collapsedCount;
+
   const displayedStudents =
     canCollapse && !isExpanded ? students.slice(0, collapsedCount) : students;
 
@@ -130,6 +135,7 @@ export function BannerPickupList({
                     rel="noreferrer"
                   >
                     <InfoIcon />
+
                     <span className="md:hidden">
                       {t("static.banners.item.viewOnSchaleDB")}
                     </span>

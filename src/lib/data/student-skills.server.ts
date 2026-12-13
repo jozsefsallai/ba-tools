@@ -7,18 +7,19 @@ import {
   SKILL_CARD_VARIANTS_CACHE_TAG,
 } from "@/lib/data/layout-cache";
 import { db } from "@/lib/db";
-import type {
-  SkillEffectCategory,
-  SkillLocale,
-  SkillType,
-  StudentSkillSource,
-} from "@/lib/db/client";
 import type { SkillCardVariantData } from "@/lib/skill-card";
 import {
   buildEffectIconUrl,
   buildSkillCardVariantUrl,
   buildSkillIconUrl,
 } from "@/lib/url";
+import type {
+  SkillEffectCategory,
+  SkillEffectText as SkillEffectTextRow,
+  SkillLocale,
+  SkillType,
+  StudentSkillSource,
+} from "~prisma";
 
 export const TEXT_LOCALES: Record<string, SkillLocale[]> = {
   en: [
@@ -80,12 +81,30 @@ function pick<
 >(texts: T[], locales: SkillLocale[]): T | null {
   for (const locale of locales) {
     const text = texts.find((t) => t.locale === locale);
+
     if (text) {
       return text;
     }
   }
 
   return null;
+}
+
+function effectText(
+  texts: SkillEffectTextRow[],
+  locale: SkillLocale,
+): SkillEffectText | null {
+  const text = texts.find((candidate) => candidate.locale === locale);
+
+  if (!text) {
+    return null;
+  }
+
+  return {
+    name: text.name,
+    description: text.description,
+    suffix: text.suffix,
+  };
 }
 
 export const getStudentSkills = cache(
@@ -130,28 +149,18 @@ export const getStudentSkills = cache(
 
     for (const row of rows) {
       const text = pick(row.texts, locales);
+
       if (!text) {
         continue;
       }
 
       for (const { effect } of row.effects) {
-        const textIn = (locale: SkillLocale): SkillEffectText | null => {
-          const text = effect.texts.find((t) => t.locale === locale);
-          return text
-            ? {
-                name: text.name,
-                description: text.description,
-                suffix: text.suffix,
-              }
-            : null;
-        };
-
         effects[effect.id] ??= {
           id: effect.id,
           category: effect.category,
           iconUrl: effect.iconName ? buildEffectIconUrl(effect.iconName) : null,
-          text: textIn(locales[0]),
-          fallbackText: textIn(locales[1]),
+          text: effectText(effect.texts, locales[0]),
+          fallbackText: effectText(effect.texts, locales[1]),
         };
       }
 
@@ -217,11 +226,14 @@ export const getSkillCardVariants = unstable_cache(
     });
 
     const variants: Record<string, SkillCardVariantData[]> = {};
+
     for (const row of rows) {
       const id = row.cardTexture;
+
       variants[row.studentId] ??= [];
 
       const list = variants[row.studentId];
+
       if (!id || list.some((v) => v.id === id)) {
         continue;
       }

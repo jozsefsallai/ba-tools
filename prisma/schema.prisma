@@ -594,7 +594,7 @@ model SkillEffectText {
 
   name        String
   description String?
-  suffix      String? // e.g. [0]秒間持続, where [0] is the {d:…} parameter
+  suffix      String? // e.g. [0]秒間持続, where [0] is the {d:...} parameter
   isOfficial  Boolean @default(true) // false for curated names
 
   @@id([effectId, locale])

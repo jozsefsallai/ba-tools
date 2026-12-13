@@ -51,10 +51,12 @@ export function deserializeTimelineItems(
         ...item,
         id: uuid(),
       });
+
       continue;
     }
 
     const student = allStudents.find((s) => s.id === item.studentId);
+
     if (!student) {
       continue;
     }

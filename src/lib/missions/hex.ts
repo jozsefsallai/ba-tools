@@ -27,11 +27,14 @@ export const HEX_DIRECTIONS: readonly HexCoord[] = [
   },
 ];
 
-export const hexKey = (c: HexCoord) => `${c.x},${c.y}`;
+export function hexKey(c: HexCoord) {
+  return `${c.x},${c.y}`;
+}
 
 export function hexDistance(a: HexCoord, b: HexCoord) {
   const dx = a.x - b.x;
   const dy = a.y - b.y;
+
   return (Math.abs(dx) + Math.abs(dy) + Math.abs(dx + dy)) / 2;
 }
 

@@ -14,6 +14,7 @@ export function DirtyStateTrackerProvider({
   const stateRegistry = useRef(
     new Map<string | symbol, DirtyStateTrackerRegistryEntry>(),
   ).current;
+
   const [forceUpdateSignal, setForceUpdateSignal] = useState(false);
 
   const pendingRef = useRef(false);
@@ -34,6 +35,7 @@ export function DirtyStateTrackerProvider({
   const markDirty = useCallback(
     (key: string | symbol, isDirty: boolean) => {
       const entry = stateRegistry.get(key);
+
       if (entry && entry.isDirty !== isDirty) {
         entry.isDirty = isDirty;
         tickForceUpdate();

@@ -3,10 +3,10 @@
 import { PencilIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { TimelineGroupEntry } from "@/app/[locale]/timelines/g/_components/timeline-group-entry";
+import { CreatorByline } from "@/components/common/creator-byline";
 import { MarkdownRenderer } from "@/components/common/markdown-renderer";
 import { MessageBox } from "@/components/common/message-box";
 import { RaidSummary } from "@/components/raid/raid-summary";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import { useQueryWithStatus } from "@/lib/convex";
@@ -20,6 +20,7 @@ export type TimelineGroupViewProps = {
 
 export function TimelineGroupView({ id }: TimelineGroupViewProps) {
   const t = useTranslations();
+
   const query = useQueryWithStatus(api.timelineGroup.getById, {
     id,
   });
@@ -55,23 +56,7 @@ export function TimelineGroupView({ id }: TimelineGroupViewProps) {
           </div>
 
           {"user" in query.data && query.data.showCreator && (
-            <div className="flex items-center gap-1 text-sm text-muted-foreground">
-              <span>{t("common.createdBy")}</span>
-
-              <Avatar className="size-6">
-                <AvatarFallback>
-                  {(query.data.user.name ?? query.data.user.username)[0]}
-                </AvatarFallback>
-
-                <AvatarImage src={query.data.user.avatar} />
-              </Avatar>
-
-              <span className="font-bold">
-                {query.data.user.name ??
-                  query.data.user.username ??
-                  t("common.unknownUser")}
-              </span>
-            </div>
+            <CreatorByline user={query.data.user} />
           )}
         </div>
 

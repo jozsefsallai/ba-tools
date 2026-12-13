@@ -1,11 +1,9 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import {
-  ChargeGauge,
-  Readout,
-} from "@/app/[locale]/recruitment-tracker/_components/shared";
+import { ChargeGauge } from "@/app/[locale]/recruitment-tracker/_components/shared";
 import { SignedOutToolView } from "@/components/auth/signed-out-tool-view";
+import { Readout } from "@/components/common/readout";
 import { GAME_SERVER_NAMES } from "@/lib/types";
 
 export function RecruitmentSignedOut() {

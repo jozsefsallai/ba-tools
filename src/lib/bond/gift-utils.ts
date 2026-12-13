@@ -1,6 +1,13 @@
 import type { Doc, Id } from "~convex/dataModel";
 import type { Gift } from "~prisma";
 
+const AFFINITY_ORDER: Record<GiftAffinity, number> = {
+  adored: 4,
+  loved: 3,
+  liked: 2,
+  normal: 1,
+};
+
 export type BondGift = Pick<
   Gift,
   "id" | "rarity" | "expValue" | "isLovedByEveryone"
@@ -13,16 +20,15 @@ export type BondStudent = Record<
 
 export type GiftAffinity = "adored" | "loved" | "liked" | "normal";
 
-const AFFINITY_ORDER: Record<GiftAffinity, number> = {
-  adored: 4,
-  loved: 3,
-  liked: 2,
-  normal: 1,
-};
-
 export type GiftTargetDoc = Doc<"giftTarget">;
 
 export type TargetGiftEntry = GiftTargetDoc["gifts"][number];
+
+export type GiftCounts = Record<number, number>;
+
+export type TargetAllocations = Record<Id<"giftTarget">, GiftCounts>;
+
+export type TargetBoxAllocations = Record<Id<"giftTarget">, number>;
 
 export function isGiftAdoredByStudent(gift: BondGift, student: BondStudent) {
   return (
@@ -189,7 +195,7 @@ export function normalizeTargetGiftBoxCount(
 export function buildTargetAllocationsFromDoc(
   target: GiftTargetDoc,
   giftIds: number[],
-  inventoryCounts: Record<number, number>,
+  inventoryCounts: GiftCounts,
 ) {
   const giftMap = new Map(
     target.gifts.map((gift) => [
@@ -197,10 +203,12 @@ export function buildTargetAllocationsFromDoc(
       gift,
     ]),
   );
-  const allocations: Record<number, number> = {};
+
+  const allocations: GiftCounts = {};
 
   for (const giftId of giftIds) {
     const entry = giftMap.get(giftId);
+
     allocations[giftId] = entry
       ? normalizeTargetGiftEntry(entry, inventoryCounts[giftId] ?? 0)
       : 0;
@@ -210,7 +218,7 @@ export function buildTargetAllocationsFromDoc(
 }
 
 export function getTotalAllocated(
-  allocationsByTarget: Record<Id<"giftTarget">, Record<number, number>>,
+  allocationsByTarget: TargetAllocations,
   giftId: number,
   excludeTargetId?: Id<"giftTarget">,
 ) {
@@ -229,7 +237,7 @@ export function getTotalAllocated(
 
 export function getRemainingAllocatable(
   inventoryTotal: number,
-  allocationsByTarget: Record<Id<"giftTarget">, Record<number, number>>,
+  allocationsByTarget: TargetAllocations,
   giftId: number,
   excludeTargetId?: Id<"giftTarget">,
 ) {
@@ -243,7 +251,7 @@ export function getRemainingAllocatable(
 }
 
 export function getTotalBoxAllocated(
-  boxAllocations: Record<Id<"giftTarget">, number>,
+  boxAllocations: TargetBoxAllocations,
   excludeTargetId?: Id<"giftTarget">,
 ) {
   let total = 0;
@@ -261,7 +269,7 @@ export function getTotalBoxAllocated(
 
 export function getRemainingBoxAllocatable(
   inventoryTotal: number,
-  boxAllocations: Record<Id<"giftTarget">, number>,
+  boxAllocations: TargetBoxAllocations,
   excludeTargetId?: Id<"giftTarget">,
 ) {
   return Math.max(
@@ -270,9 +278,7 @@ export function getRemainingBoxAllocatable(
   );
 }
 
-export function serializeTargetAllocations(
-  allocations: Record<number, number>,
-) {
+export function serializeTargetAllocations(allocations: GiftCounts) {
   return Object.entries(allocations).map(([giftId, count]) => ({
     id: Number(giftId),
     count,
@@ -280,8 +286,8 @@ export function serializeTargetAllocations(
 }
 
 export function allocationsEqual(
-  a: Record<number, number>,
-  b: Record<number, number>,
+  a: GiftCounts,
+  b: GiftCounts,
   giftIds: number[],
 ) {
   for (const giftId of giftIds) {
@@ -294,8 +300,8 @@ export function allocationsEqual(
 }
 
 export function boxAllocationsEqual(
-  a: Record<Id<"giftTarget">, number>,
-  b: Record<Id<"giftTarget">, number>,
+  a: TargetBoxAllocations,
+  b: TargetBoxAllocations,
   targetIds: Id<"giftTarget">[],
 ) {
   for (const targetId of targetIds) {
@@ -308,8 +314,8 @@ export function boxAllocationsEqual(
 }
 
 export function targetAllocationsEqual(
-  a: Record<Id<"giftTarget">, Record<number, number>>,
-  b: Record<Id<"giftTarget">, Record<number, number>>,
+  a: TargetAllocations,
+  b: TargetAllocations,
   targetIds: Id<"giftTarget">[],
   giftIds: number[],
 ) {
@@ -338,21 +344,24 @@ export function computeTargetProjectedExp(
   targetId: Id<"giftTarget">,
   student: BondStudent,
   gifts: BondGift[],
-  targetAllocations: Record<Id<"giftTarget">, Record<number, number>>,
-  targetBoxAllocations: Record<Id<"giftTarget">, number>,
+  targetAllocations: TargetAllocations,
+  targetBoxAllocations: TargetBoxAllocations,
   currentExp: number,
 ): number {
-  let total = currentExp;
   const allocations = targetAllocations[targetId] ?? {};
+
+  let total = currentExp;
 
   for (const gift of gifts) {
     const count = allocations[gift.id] ?? 0;
+
     if (count > 0) {
       total += count * getGiftExpValue(gift, student);
     }
   }
 
   const boxCount = targetBoxAllocations[targetId] ?? 0;
+
   if (boxCount > 0) {
     total += boxCount * getGiftBoxExpPerUnit(student);
   }

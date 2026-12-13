@@ -2,13 +2,11 @@ import { createWorker, type Worker as OcrWorker, OEM, PSM } from "tesseract.js";
 import { loadPvpIconCatalog } from "@/lib/pvp/icon-matcher";
 import { getPvpOcrAssetBaseUrl } from "@/lib/pvp/ocr-asset-url";
 import assets from "@/lib/pvp/ocr-assets.json";
-import { HARD_PITY, type RecruitmentKind } from "@/lib/recruitment";
+import { HARD_PITY } from "@/lib/recruitment";
 import { cutNumber } from "@/lib/recruitment-scan/number";
 import type {
   PixelImage,
   RecruitmentScreenshotScan,
-  Region,
-  ScannedCard,
 } from "@/lib/recruitment-scan/types";
 import type {
   RecruitmentScanRequest,
@@ -36,18 +34,15 @@ const CHARGE_TOLERANCE = 10;
 const CHARGE_TOLERANCE_SHARE = 0.15;
 
 /** What a screenshot of the recruitment results says. */
-export type ScreenshotReading = {
-  cards: ScannedCard[];
-  kind: RecruitmentKind | null;
+export type ScreenshotReading = Pick<
+  RecruitmentScreenshotScan,
+  "cards" | "kind" | "bannerStudentId" | "chargeRegion" | "mileageRegion"
+> & {
   mileage: number | null;
   /** The banner type's charge after the recruitment */
   charge: number | null;
   /** Whether the charge is measured off the bar, and can be off by a few */
   chargeApproximate: boolean;
-  bannerStudentId: string | null;
-  /** Where the charge and the mileage are on the screenshot */
-  chargeRegion: Region | null;
-  mileageRegion: Region | null;
 };
 
 type Job = {
@@ -84,6 +79,7 @@ function drawText(image: PixelImage) {
   context.fillStyle = "white";
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.imageSmoothingQuality = "high";
+
   context.drawImage(
     source,
     TEXT_PADDING,
@@ -97,7 +93,7 @@ function drawText(image: PixelImage) {
 
 /**
  * Reads screenshots of recruitment results: the cards in a worker, and the
- * charge and mileage with the OCR engine that the PvP reports use.
+ * charge and mileage with the OCR engine that the PVP reports use.
  */
 export class RecruitmentScanClient {
   private loading: Promise<void> | null = null;
@@ -260,7 +256,7 @@ export class RecruitmentScanClient {
     const range = scan.chargeRange;
 
     // Whether the bar is filled about as far as a charge fills it
-    const fitsBar = (charge: number) => {
+    function fitsBar(charge: number) {
       if (!range) {
         return true;
       }
@@ -271,7 +267,7 @@ export class RecruitmentScanClient {
       );
 
       return charge >= range[0] - tolerance && charge <= range[1] + tolerance;
-    };
+    }
 
     const read = [
       numberText,
@@ -289,6 +285,7 @@ export class RecruitmentScanClient {
     const cards = [
       ...scan.cards,
     ];
+
     const emptiedAt = read === undefined ? -1 : cards.length - 1 - read;
     const emptying = cards[emptiedAt];
 

@@ -1,9 +1,3 @@
-export type StudentExpTableItem = {
-  level: number;
-  next: number | null;
-  total: number | null;
-};
-
 export const STUDENT_EXP_TABLE = [
   {
     level: 1,
@@ -464,6 +458,20 @@ export const REPORT_EXP_VALUES = {
   SSR: 10000,
 } as const;
 
+// Smallest first so large reports aren't split across students via pooled EXP.
+const REPORT_RARITIES_ASC: ReportRarity[] = [
+  "N",
+  "R",
+  "SR",
+  "SSR",
+];
+
+export type StudentExpTableItem = {
+  level: number;
+  next: number | null;
+  total: number | null;
+};
+
 export type ReportRarity = keyof typeof REPORT_EXP_VALUES;
 
 export type ReportCounts = Record<ReportRarity, number>;
@@ -476,20 +484,13 @@ export type StudentExpCapacityResult = {
   leftoverReports: ReportCounts;
 };
 
-// Smallest first so large reports aren't split across students via pooled EXP.
-const REPORT_RARITIES_ASC: ReportRarity[] = [
-  "N",
-  "R",
-  "SR",
-  "SSR",
-];
-
 export function getExpToReachLevel(level: number): number {
   if (level <= 1) {
     return 0;
   }
 
   const entry = STUDENT_EXP_TABLE.find((item) => item.level === level);
+
   return entry?.total ?? 0;
 }
 
@@ -529,6 +530,7 @@ export function tryFundStudent(
   const remaining: ReportCounts = {
     ...reports,
   };
+
   let accumulated = 0;
 
   for (const rarity of REPORT_RARITIES_ASC) {
@@ -538,6 +540,7 @@ export function tryFundStudent(
       remaining[rarity],
       Math.ceil((expNeeded - accumulated) / value),
     );
+
     remaining[rarity] -= used;
     accumulated += used * value;
 
@@ -570,12 +573,14 @@ export function calculateStudentExpCapacity(
   }
 
   let students = 0;
+
   let remaining: ReportCounts = {
     ...reports,
   };
 
   while (true) {
     const next = tryFundStudent(remaining, expPerStudent);
+
     if (next === null) {
       break;
     }

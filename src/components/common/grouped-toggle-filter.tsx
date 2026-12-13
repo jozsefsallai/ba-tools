@@ -62,6 +62,7 @@ export function GroupedToggleFilter<K extends string, T extends string>({
 
   function toggle(group: K, value: T) {
     const current = selected[group];
+
     onChange(
       group,
       current.includes(value)

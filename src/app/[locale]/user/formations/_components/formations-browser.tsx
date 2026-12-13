@@ -9,10 +9,15 @@ import { MessageBox } from "@/components/common/message-box";
 import { useDebounce } from "@/hooks/use-debounce";
 import { api } from "~convex/api";
 
+const SEARCH_DEBOUNCE_MS = 200;
+const PAGE_SIZE = 20;
+
 export function FormationsBrowser() {
   const t = useTranslations();
+
   const [search, setSearch] = useState("");
-  const debouncedSearch = useDebounce(search, 200);
+
+  const debouncedSearch = useDebounce(search, SEARCH_DEBOUNCE_MS);
   const isSearching = debouncedSearch.trim().length > 0;
 
   const {
@@ -23,7 +28,7 @@ export function FormationsBrowser() {
     api.formation.getOwnPaginated,
     isSearching ? "skip" : {},
     {
-      initialNumItems: 20,
+      initialNumItems: PAGE_SIZE,
     },
   );
 

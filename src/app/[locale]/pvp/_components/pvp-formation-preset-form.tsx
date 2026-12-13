@@ -5,6 +5,12 @@ import { ChevronLeftIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { PVPMatchFormationEditor } from "@/app/[locale]/pvp/_components/pvp-match-formation-editor";
+import {
+  emptyTeam,
+  moveSlot,
+  toFormationItem,
+  toFormationRecord,
+} from "@/app/[locale]/pvp/_lib/team";
 import type {
   PVPFormationPresetType,
   PVPFormationStudentItem,
@@ -26,14 +32,15 @@ import { track } from "@/lib/analytics/posthog.client";
 import { api } from "~convex/api";
 import type { Doc, Id } from "~convex/dataModel";
 
-const blankTeam = (): PVPFormationStudentItem[] => [
-  {},
-  {},
-  {},
-  {},
-  {},
-  {},
-];
+function saveLabelKey(saving: boolean, isEditing: boolean) {
+  if (saving) {
+    return "tools.pvp.presets.saving";
+  }
+
+  return isEditing
+    ? "tools.pvp.presets.saveChanges"
+    : "tools.pvp.presets.create";
+}
 
 export function PVPFormationPresetForm({
   seasonId,
@@ -43,7 +50,9 @@ export function PVPFormationPresetForm({
   preset?: Doc<"pvpFormationPreset">;
 }) {
   const t = useTranslations();
+
   const router = useRouter();
+
   const { studentMap } = useStudents();
 
   const create = useMutation(api.pvp.createFormationPreset);
@@ -51,31 +60,28 @@ export function PVPFormationPresetForm({
 
   const [name, setName] = useState(preset?.name ?? "");
   const [usedByMe, setUsedByMe] = useState(preset?.usedByMe ?? true);
+
   const [matchType, setMatchType] = useState<PVPFormationPresetType>(
     preset?.matchType ?? "both",
   );
-  const [team, setTeam] = useState<PVPFormationStudentItem[]>(blankTeam);
+
+  const [team, setTeam] = useState<PVPFormationStudentItem[]>(emptyTeam);
   const [saving, setSaving] = useState(false);
+
+  const presetsHref = `/pvp/${seasonId}/presets/formations`;
 
   useEffect(() => {
     if (!preset) {
       return;
     }
 
-    setTeam(
-      preset.team.map((item) => ({
-        student: item.studentId ? studentMap[item.studentId] : undefined,
-        level: item.level,
-        starLevel: item.starLevel,
-        ueLevel: item.ueLevel,
-      })),
-    );
+    setTeam(preset.team.map((item) => toFormationItem(item, studentMap)));
   }, [
     preset,
     studentMap,
   ]);
 
-  const updateSlot = (index: number, value: Partial<PVPFormationStudentItem>) =>
+  function updateSlot(index: number, value: Partial<PVPFormationStudentItem>) {
     setTeam((current) =>
       current.map((item, itemIndex) =>
         itemIndex === index
@@ -86,17 +92,13 @@ export function PVPFormationPresetForm({
           : item,
       ),
     );
+  }
 
   async function save() {
     setSaving(true);
 
     try {
-      const persistedTeam = team.map((item) => ({
-        studentId: item.student?.id,
-        level: item.level,
-        starLevel: item.starLevel,
-        ueLevel: item.ueLevel,
-      }));
+      const persistedTeam = team.map(toFormationRecord);
 
       if (preset) {
         await update({
@@ -123,7 +125,7 @@ export function PVPFormationPresetForm({
         student_count: persistedTeam.filter((item) => item.studentId).length,
       });
 
-      router.push(`/pvp/${seasonId}/presets/formations`);
+      router.push(presetsHref);
     } finally {
       setSaving(false);
     }
@@ -134,10 +136,11 @@ export function PVPFormationPresetForm({
       <div>
         <div className="flex items-center gap-4">
           <Button variant="outline" size="sm" asChild>
-            <Link href={`/pvp/${seasonId}/presets/formations`}>
+            <Link href={presetsHref}>
               <ChevronLeftIcon />
             </Link>
           </Button>
+
           <h1 className="text-xl font-bold">
             {preset
               ? t("tools.pvp.presets.editFormation")
@@ -183,6 +186,7 @@ export function PVPFormationPresetForm({
             <SelectTrigger>
               <SelectValue />
             </SelectTrigger>
+
             <SelectContent>
               <SelectItem value="attack">
                 {t("tools.pvp.presets.attack")}
@@ -204,26 +208,7 @@ export function PVPFormationPresetForm({
         <PVPMatchFormationEditor
           formation={team}
           onMove={(from, to) =>
-            setTeam((current) => {
-              if (
-                from === to ||
-                from < 4 !== to < 4 ||
-                from < 0 ||
-                to < 0 ||
-                from >= current.length ||
-                to >= current.length
-              ) {
-                return current;
-              }
-
-              const updated = [
-                ...current,
-              ];
-              const [item] = updated.splice(from, 1);
-              updated.splice(to, 0, item);
-
-              return updated;
-            })
+            setTeam((current) => moveSlot(current, from, to))
           }
           onUpdate={updateSlot}
           showDamage={false}
@@ -231,19 +216,12 @@ export function PVPFormationPresetForm({
       </div>
 
       <div className="flex justify-end gap-2">
-        <Button
-          variant="outline"
-          onClick={() => router.push(`/pvp/${seasonId}/presets/formations`)}
-        >
+        <Button variant="outline" onClick={() => router.push(presetsHref)}>
           {t("tools.pvp.presets.cancel")}
         </Button>
 
         <Button disabled={!name.trim() || saving} onClick={() => void save()}>
-          {saving
-            ? t("tools.pvp.presets.saving")
-            : preset
-              ? t("tools.pvp.presets.saveChanges")
-              : t("tools.pvp.presets.create")}
+          {t(saveLabelKey(saving, !!preset))}
         </Button>
       </div>
     </div>

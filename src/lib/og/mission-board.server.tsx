@@ -31,40 +31,43 @@ const CSS_VARIABLES: Record<string, string> = {
   "--color-type-green": "#11736b",
 };
 
-let fontFile: Promise<string> | undefined;
-
-// resvg only reads fonts from files, and the board's numbers need one
-function boardFont() {
-  fontFile ??= (async () => {
-    const path = join(
-      await mkdtemp(join(tmpdir(), "mission-board-")),
-      "NotoSans-SemiBold.ttf",
-    );
-
-    await writeFile(
-      path,
-      Buffer.from(
-        notoSansSemibold.slice(notoSansSemibold.indexOf(",") + 1),
-        "base64",
-      ),
-    );
-
-    return path;
-  })();
-
-  return fontFile;
-}
-
-const resolveCssVariables = (value: string) =>
-  value.replace(
-    /var\((--[\w-]+)\)/g,
-    (match, name: string) => CSS_VARIABLES[name] ?? match,
-  );
-
 export const MISSION_BOARD_SIZE = {
   width: 760,
   height: 458,
 };
+
+let fontFile: Promise<string> | undefined;
+
+async function writeBoardFont() {
+  const path = join(
+    await mkdtemp(join(tmpdir(), "mission-board-")),
+    "NotoSans-SemiBold.ttf",
+  );
+
+  await writeFile(
+    path,
+    Buffer.from(
+      notoSansSemibold.slice(notoSansSemibold.indexOf(",") + 1),
+      "base64",
+    ),
+  );
+
+  return path;
+}
+
+// resvg only reads fonts from files, and the board's numbers need one
+function boardFont() {
+  fontFile ??= writeBoardFont();
+
+  return fontFile;
+}
+
+function resolveCssVariables(value: string) {
+  return value.replace(
+    /var\((--[\w-]+)\)/g,
+    (match, name: string) => CSS_VARIABLES[name] ?? match,
+  );
+}
 
 export async function missionBoardImage({
   map,

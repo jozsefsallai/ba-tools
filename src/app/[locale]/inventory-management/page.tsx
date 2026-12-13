@@ -7,6 +7,13 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { getCardMetadata } from "@/lib/og-metadata.server";
 
+function recommendedPresetIds() {
+  return (process.env.INVENTORY_MANAGEMENT_RECOMMENDED_PRESET_ID ?? "")
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean);
+}
+
 export async function generateMetadata() {
   return getCardMetadata("inventory-management", await getLocale());
 }
@@ -21,12 +28,14 @@ export default async function InventoryManagementPage() {
           <h1 className="text-xl font-bold">
             {t("tools.inventoryManagement.title")}
           </h1>
+
           <HelpSheet document="inventory-management">
             <Button variant="ghost">
               <HelpCircleIcon />
             </Button>
           </HelpSheet>
         </div>
+
         <p>{t("tools.inventoryManagement.description")}</p>
 
         <p className="text-muted-foreground">
@@ -38,12 +47,7 @@ export default async function InventoryManagementPage() {
 
       <Suspense>
         <InventoryManagementSimulatorView
-          recommendedPresetIds={(
-            process.env.INVENTORY_MANAGEMENT_RECOMMENDED_PRESET_ID ?? ""
-          )
-            .split(",")
-            .map((id) => id.trim())
-            .filter(Boolean)}
+          recommendedPresetIds={recommendedPresetIds()}
         />
       </Suspense>
 

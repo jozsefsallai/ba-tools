@@ -1,17 +1,24 @@
 import type { HexCoord } from "@/lib/game-data/contract";
-import type { MissionDifficulty } from "~prisma";
+import type { CampaignMission, MissionDifficulty } from "~prisma";
+
+export type HexDirection =
+  | "upRight"
+  | "right"
+  | "downRight"
+  | "downLeft"
+  | "left"
+  | "upLeft";
 
 /** `10-1H` for Hard missions, `10-1` for Normal ones. */
-export function missionLabel(mission: {
-  chapter: number;
-  stage: number;
-  difficulty: MissionDifficulty;
-}) {
+export function missionLabel(
+  mission: Pick<CampaignMission, "chapter" | "stage" | "difficulty">,
+) {
   return `${mission.chapter}-${mission.stage}${mission.difficulty === "Hard" ? "H" : ""}`;
 }
 
 export function parseMissionLabel(label: string) {
   const match = label.match(/^(\d+)-(\d+)(H?)$/i);
+
   if (!match) {
     return null;
   }
@@ -22,14 +29,6 @@ export function parseMissionLabel(label: string) {
     difficulty: (match[3] ? "Hard" : "Normal") as MissionDifficulty,
   };
 }
-
-export type HexDirection =
-  | "upRight"
-  | "right"
-  | "downRight"
-  | "downLeft"
-  | "left"
-  | "upLeft";
 
 export function hexDirection(
   from: HexCoord,
@@ -65,5 +64,6 @@ export function hexDirection(
   return null;
 }
 
-export const echelonName = (echelon: number) =>
-  String.fromCharCode(65 + echelon);
+export function echelonName(echelon: number) {
+  return String.fromCharCode(65 + echelon);
+}

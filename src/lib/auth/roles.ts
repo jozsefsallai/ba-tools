@@ -5,6 +5,8 @@ type ClerkMetadataContainer = {
 
 type RoleFlag = "isSuperUser" | "isMaintainer";
 
+type RoleUser = ClerkMetadataContainer | null | undefined;
+
 function hasFlag(metadata: unknown, flag: RoleFlag) {
   return (
     typeof metadata === "object" &&
@@ -14,30 +16,22 @@ function hasFlag(metadata: unknown, flag: RoleFlag) {
   );
 }
 
-function hasRole(
-  user: ClerkMetadataContainer | null | undefined,
-  flag: RoleFlag,
-) {
+function hasRole(user: RoleUser, flag: RoleFlag) {
   return (
     hasFlag(user?.publicMetadata, flag) || hasFlag(user?.privateMetadata, flag)
   );
 }
 
-export function isSuperUser(user: ClerkMetadataContainer | null | undefined) {
+export function isSuperUser(user: RoleUser) {
   return hasRole(user, "isSuperUser");
 }
 
-export function isMaintainer(user: ClerkMetadataContainer | null | undefined) {
+export function isMaintainer(user: RoleUser) {
   return hasRole(user, "isMaintainer");
 }
 
-/**
- * Whether the user can manage site content (upcoming global banners, global
- * roadmap). Super users don't necessarily have the maintainer role, so both
- * are checked.
- */
-export function canManageContent(
-  user: ClerkMetadataContainer | null | undefined,
-) {
+// Site content: upcoming Global banners and the Global roadmap. Super users
+// don't necessarily have the maintainer role, so both are checked.
+export function canManageContent(user: RoleUser) {
   return isSuperUser(user) || isMaintainer(user);
 }

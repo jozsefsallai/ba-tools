@@ -10,6 +10,7 @@ export default async function RecruitmentSessionPage({
   }>;
 }) {
   const { accountId, sessionId } = await params;
+
   return (
     <RecruitmentSessionEditor
       accountId={accountId as Id<"recruitmentAccount">}

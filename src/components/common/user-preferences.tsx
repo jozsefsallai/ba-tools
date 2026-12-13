@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { AnalyticsSettings } from "@/components/common/analytics-consent";
 import { ExportBackgroundControls } from "@/components/common/export-background-controls";
@@ -19,10 +19,100 @@ import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { useUserPreferences } from "@/hooks/use-preferences";
 import { track } from "@/lib/analytics/posthog.client";
+import { clamp } from "@/lib/math";
 import type { UserPreferences as UserPreferencesType } from "@/lib/user-preferences";
+
+const SCALE_OPTIONS = [
+  1,
+  2,
+  3,
+  4,
+  5,
+];
+
+type PreferenceSectionProps = {
+  title: string;
+  children: ReactNode;
+};
+
+type PreferenceRowProps = {
+  label: string;
+  htmlFor?: string;
+  hint?: string;
+  children: ReactNode;
+};
+
+type ScaleSelectProps = {
+  value: number;
+  onChange: (scale: number) => void;
+};
+
+function PreferenceSection({ title, children }: PreferenceSectionProps) {
+  return (
+    <div className="flex flex-col gap-4 text-sm">
+      <h2 className="text-base font-semibold">{title}</h2>
+
+      {children}
+    </div>
+  );
+}
+
+function PreferenceHint({ children }: { children: ReactNode }) {
+  return <div className="text-xs text-muted-foreground">{children}</div>;
+}
+
+function PreferenceRow({ label, htmlFor, hint, children }: PreferenceRowProps) {
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-2 justify-between">
+        <Label className="shrink-0" htmlFor={htmlFor}>
+          {label}
+        </Label>
+
+        {children}
+      </div>
+
+      {hint && <PreferenceHint>{hint}</PreferenceHint>}
+    </div>
+  );
+}
+
+function ScaleSelect({ value, onChange }: ScaleSelectProps) {
+  return (
+    <div>
+      <Select
+        value={value.toString()}
+        onValueChange={(scale) => onChange(Number.parseInt(scale, 10))}
+      >
+        <SelectTrigger>
+          <SelectValue />
+        </SelectTrigger>
+
+        <SelectContent align="end" className="z-[10001]">
+          {SCALE_OPTIONS.map((scale) => (
+            <SelectItem key={scale} value={scale.toString()}>
+              {scale}x
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
+function parseClampedInt(text: string, min: number, max: number) {
+  const n = Number.parseInt(text, 10);
+
+  if (Number.isNaN(n)) {
+    return null;
+  }
+
+  return clamp(n, min, max);
+}
 
 export function UserPreferences() {
   const t = useTranslations();
+
   const { preferences, savePreferences } = useUserPreferences();
 
   const [newPreferences, setNewPreferences] = useState<UserPreferencesType>({
@@ -59,6 +149,7 @@ export function UserPreferences() {
         bond: newPreferences.bond,
         pvp: newPreferences.pvp,
       });
+
       track("preferences_saved");
       toast.success(t("common.userPreferences.toasts.saved"));
     } catch (err) {
@@ -77,149 +168,106 @@ export function UserPreferences() {
 
       <Separator />
 
-      <div className="flex flex-col gap-4 text-sm">
-        <h2 className="text-base font-semibold">
-          {t("common.userPreferences.timelineVisualizer.title")}
-        </h2>
+      <PreferenceSection
+        title={t("common.userPreferences.timelineVisualizer.title")}
+      >
+        <PreferenceRow
+          label={t("common.userPreferences.timelineVisualizer.defaultScale")}
+        >
+          <ScaleSelect
+            value={newPreferences.timelineVisualizer.defaultScale}
+            onChange={(scale) =>
+              setPreference("timelineVisualizer", "defaultScale", scale)
+            }
+          />
+        </PreferenceRow>
 
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center gap-2 justify-between">
-            <Label className="shrink-0">
-              {t("common.userPreferences.timelineVisualizer.defaultScale")}
-            </Label>
-
-            <div>
-              <Select
-                value={newPreferences.timelineVisualizer.defaultScale.toString()}
-                onValueChange={(value) =>
-                  setPreference(
-                    "timelineVisualizer",
-                    "defaultScale",
-                    Number.parseInt(value, 10),
-                  )
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-
-                <SelectContent align="end" className="z-[10001]">
-                  <SelectItem value="1">1x</SelectItem>
-                  <SelectItem value="2">2x</SelectItem>
-                  <SelectItem value="3">3x</SelectItem>
-                  <SelectItem value="4">4x</SelectItem>
-                  <SelectItem value="5">5x</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center gap-2 justify-between">
-            <Label className="shrink-0" htmlFor="tl-default-item-spacing">
-              {t(
-                "common.userPreferences.timelineVisualizer.defaultItemSpacing",
-              )}
-            </Label>
-
-            <div>
-              <Input
-                id="tl-default-item-spacing"
-                type="number"
-                className="w-20"
-                value={newPreferences.timelineVisualizer.defaultItemSpacing.toString()}
-                onChange={(e) =>
-                  setPreference(
-                    "timelineVisualizer",
-                    "defaultItemSpacing",
-                    Number.parseInt(e.target.value, 10),
-                  )
-                }
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center gap-2 justify-between">
-            <Label
-              className="shrink-0"
-              htmlFor="tl-default-vertical-separator-size"
-            >
-              {t(
-                "common.userPreferences.timelineVisualizer.defaultVerticalSeparatorSize",
-              )}
-            </Label>
-
-            <div>
-              <Input
-                id="tl-default-vertical-separator-size"
-                type="number"
-                className="w-20"
-                value={newPreferences.timelineVisualizer.defaultVerticalSeparatorSize.toString()}
-                onChange={(e) =>
-                  setPreference(
-                    "timelineVisualizer",
-                    "defaultVerticalSeparatorSize",
-                    Number.parseInt(e.target.value, 10),
-                  )
-                }
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center gap-2 justify-between">
-            <Label
-              className="shrink-0"
-              htmlFor="tl-default-horizontal-separator-size"
-            >
-              {t(
-                "common.userPreferences.timelineVisualizer.defaultHorizontalSeparatorSize",
-              )}
-            </Label>
-
-            <div>
-              <Input
-                id="tl-default-horizontal-separator-size"
-                type="number"
-                className="w-20"
-                value={newPreferences.timelineVisualizer.defaultHorizontalSeparatorSize.toString()}
-                onChange={(e) =>
-                  setPreference(
-                    "timelineVisualizer",
-                    "defaultHorizontalSeparatorSize",
-                    Number.parseInt(e.target.value, 10),
-                  )
-                }
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center gap-2 justify-between">
-            <Label className="shrink-0" htmlFor="tl-trigger-autofocus">
-              {t("common.userPreferences.timelineVisualizer.triggerAutoFocus")}
-            </Label>
-
-            <Switch
-              id="tl-trigger-autofocus"
-              checked={newPreferences.timelineVisualizer.triggerAutoFocus}
-              onCheckedChange={(checked) =>
-                setPreference("timelineVisualizer", "triggerAutoFocus", checked)
+        <PreferenceRow
+          label={t(
+            "common.userPreferences.timelineVisualizer.defaultItemSpacing",
+          )}
+          htmlFor="tl-default-item-spacing"
+        >
+          <div>
+            <Input
+              id="tl-default-item-spacing"
+              type="number"
+              className="w-20"
+              value={newPreferences.timelineVisualizer.defaultItemSpacing.toString()}
+              onChange={(e) =>
+                setPreference(
+                  "timelineVisualizer",
+                  "defaultItemSpacing",
+                  Number.parseInt(e.target.value, 10),
+                )
               }
             />
           </div>
+        </PreferenceRow>
 
-          <div className="text-xs text-muted-foreground">
-            {t(
-              "common.userPreferences.timelineVisualizer.triggerAutoFocusHint",
-            )}
+        <PreferenceRow
+          label={t(
+            "common.userPreferences.timelineVisualizer.defaultVerticalSeparatorSize",
+          )}
+          htmlFor="tl-default-vertical-separator-size"
+        >
+          <div>
+            <Input
+              id="tl-default-vertical-separator-size"
+              type="number"
+              className="w-20"
+              value={newPreferences.timelineVisualizer.defaultVerticalSeparatorSize.toString()}
+              onChange={(e) =>
+                setPreference(
+                  "timelineVisualizer",
+                  "defaultVerticalSeparatorSize",
+                  Number.parseInt(e.target.value, 10),
+                )
+              }
+            />
           </div>
-        </div>
+        </PreferenceRow>
+
+        <PreferenceRow
+          label={t(
+            "common.userPreferences.timelineVisualizer.defaultHorizontalSeparatorSize",
+          )}
+          htmlFor="tl-default-horizontal-separator-size"
+        >
+          <div>
+            <Input
+              id="tl-default-horizontal-separator-size"
+              type="number"
+              className="w-20"
+              value={newPreferences.timelineVisualizer.defaultHorizontalSeparatorSize.toString()}
+              onChange={(e) =>
+                setPreference(
+                  "timelineVisualizer",
+                  "defaultHorizontalSeparatorSize",
+                  Number.parseInt(e.target.value, 10),
+                )
+              }
+            />
+          </div>
+        </PreferenceRow>
+
+        <PreferenceRow
+          label={t(
+            "common.userPreferences.timelineVisualizer.triggerAutoFocus",
+          )}
+          htmlFor="tl-trigger-autofocus"
+          hint={t(
+            "common.userPreferences.timelineVisualizer.triggerAutoFocusHint",
+          )}
+        >
+          <Switch
+            id="tl-trigger-autofocus"
+            checked={newPreferences.timelineVisualizer.triggerAutoFocus}
+            onCheckedChange={(checked) =>
+              setPreference("timelineVisualizer", "triggerAutoFocus", checked)
+            }
+          />
+        </PreferenceRow>
 
         <ExportBackgroundControls
           idPrefix="tl-default-export-bg"
@@ -268,285 +316,208 @@ export function UserPreferences() {
           }}
         />
 
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center gap-2 justify-between">
-            <Label className="shrink-0">
-              {t("common.userPreferences.timelineVisualizer.defaultVisibility")}
-            </Label>
+        <PreferenceRow
+          label={t(
+            "common.userPreferences.timelineVisualizer.defaultVisibility",
+          )}
+        >
+          <Select
+            value={newPreferences.timelineVisualizer.defaultVisibility}
+            onValueChange={(value) =>
+              setPreference(
+                "timelineVisualizer",
+                "defaultVisibility",
+                value as "private" | "public",
+              )
+            }
+          >
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
 
-            <Select
-              value={newPreferences.timelineVisualizer.defaultVisibility}
-              onValueChange={(value) =>
-                setPreference(
-                  "timelineVisualizer",
-                  "defaultVisibility",
-                  value as "private" | "public",
-                )
-              }
-            >
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
+            <SelectContent align="end" className="z-[10001]">
+              <SelectItem value="private">{t("common.private")}</SelectItem>
+              <SelectItem value="public">{t("common.public")}</SelectItem>
+            </SelectContent>
+          </Select>
+        </PreferenceRow>
 
-              <SelectContent align="end" className="z-[10001]">
-                <SelectItem value="private">{t("common.private")}</SelectItem>
-                <SelectItem value="public">{t("common.public")}</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center gap-2 justify-between">
-            <Label className="shrink-0" htmlFor="tl-default-show-creator">
-              {t(
-                "common.userPreferences.timelineVisualizer.defaultShowCreator",
-              )}
-            </Label>
-
-            <Switch
-              id="tl-default-show-creator"
-              checked={newPreferences.timelineVisualizer.defaultShowCreator}
-              onCheckedChange={(checked) =>
-                setPreference(
-                  "timelineVisualizer",
-                  "defaultShowCreator",
-                  checked,
-                )
-              }
-            />
-          </div>
-        </div>
-      </div>
+        <PreferenceRow
+          label={t(
+            "common.userPreferences.timelineVisualizer.defaultShowCreator",
+          )}
+          htmlFor="tl-default-show-creator"
+        >
+          <Switch
+            id="tl-default-show-creator"
+            checked={newPreferences.timelineVisualizer.defaultShowCreator}
+            onCheckedChange={(checked) =>
+              setPreference("timelineVisualizer", "defaultShowCreator", checked)
+            }
+          />
+        </PreferenceRow>
+      </PreferenceSection>
 
       <Separator />
 
-      <div className="flex flex-col gap-4 text-sm">
-        <h2 className="text-base font-semibold">
-          {t("common.userPreferences.formationDisplay.title")}
-        </h2>
+      <PreferenceSection
+        title={t("common.userPreferences.formationDisplay.title")}
+      >
+        <PreferenceRow
+          label={t("common.userPreferences.formationDisplay.defaultScale")}
+        >
+          <ScaleSelect
+            value={newPreferences.formationDisplay.defaultScale}
+            onChange={(scale) =>
+              setPreference("formationDisplay", "defaultScale", scale)
+            }
+          />
+        </PreferenceRow>
 
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center gap-2 justify-between">
-            <Label className="shrink-0">
-              {t("common.userPreferences.formationDisplay.defaultScale")}
-            </Label>
+        <PreferenceRow
+          label={t(
+            "common.userPreferences.formationDisplay.defaultDisplayOverline",
+          )}
+          htmlFor="echelontool-display-overline"
+        >
+          <Switch
+            id="echelontool-display-overline"
+            checked={newPreferences.formationDisplay.defaultDisplayOverline}
+            onCheckedChange={(checked) =>
+              setPreference(
+                "formationDisplay",
+                "defaultDisplayOverline",
+                checked,
+              )
+            }
+          />
+        </PreferenceRow>
 
-            <div>
-              <Select
-                value={newPreferences.formationDisplay.defaultScale.toString()}
-                onValueChange={(value) =>
-                  setPreference(
-                    "formationDisplay",
-                    "defaultScale",
-                    Number.parseInt(value, 10),
-                  )
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
+        <PreferenceRow
+          label={t(
+            "common.userPreferences.formationDisplay.defaultDisplayRoleIcons",
+          )}
+          htmlFor="echelontool-display-role"
+        >
+          <Switch
+            id="echelontool-display-role"
+            checked={!newPreferences.formationDisplay.defaultNoDisplayRole}
+            onCheckedChange={(checked) =>
+              setPreference(
+                "formationDisplay",
+                "defaultNoDisplayRole",
+                !checked,
+              )
+            }
+          />
+        </PreferenceRow>
 
-                <SelectContent align="end" className="z-[10001]">
-                  <SelectItem value="1">1x</SelectItem>
-                  <SelectItem value="2">2x</SelectItem>
-                  <SelectItem value="3">3x</SelectItem>
-                  <SelectItem value="4">4x</SelectItem>
-                  <SelectItem value="5">5x</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-        </div>
+        <PreferenceRow
+          label={t(
+            "common.userPreferences.formationDisplay.defaultVerticalGroups",
+          )}
+          htmlFor="echelontool-vertical-groups"
+        >
+          <Switch
+            id="echelontool-vertical-groups"
+            checked={newPreferences.formationDisplay.defaultGroupsVertical}
+            onCheckedChange={(checked) =>
+              setPreference(
+                "formationDisplay",
+                "defaultGroupsVertical",
+                checked,
+              )
+            }
+          />
+        </PreferenceRow>
 
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center gap-2 justify-between">
-            <Label className="shrink-0" htmlFor="echelontool-display-overline">
-              {t(
-                "common.userPreferences.formationDisplay.defaultDisplayOverline",
-              )}
-            </Label>
+        <PreferenceRow
+          label={t("common.userPreferences.formationDisplay.defaultRowGap")}
+          htmlFor="echelontool-default-row-gap"
+        >
+          <Input
+            id="echelontool-default-row-gap"
+            type="number"
+            className="w-20"
+            min={0}
+            max={200}
+            value={(
+              newPreferences.formationDisplay.defaultRowGap ?? 8
+            ).toString()}
+            onChange={(e) => {
+              const rowGap = parseClampedInt(e.target.value, 0, 200);
 
-            <Switch
-              id="echelontool-display-overline"
-              checked={newPreferences.formationDisplay.defaultDisplayOverline}
-              onCheckedChange={(checked) =>
-                setPreference(
-                  "formationDisplay",
-                  "defaultDisplayOverline",
-                  checked,
-                )
+              if (rowGap !== null) {
+                setPreference("formationDisplay", "defaultRowGap", rowGap);
               }
-            />
-          </div>
-        </div>
+            }}
+          />
+        </PreferenceRow>
 
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center gap-2 justify-between">
-            <Label className="shrink-0" htmlFor="echelontool-display-role">
-              {t(
-                "common.userPreferences.formationDisplay.defaultDisplayRoleIcons",
-              )}
-            </Label>
+        <PreferenceRow
+          label={t(
+            "common.userPreferences.formationDisplay.defaultLevelEnabled",
+          )}
+          htmlFor="echelontool-default-level-enabled"
+          hint={t(
+            "common.userPreferences.formationDisplay.defaultLevelEnabledHint",
+          )}
+        >
+          <Switch
+            id="echelontool-default-level-enabled"
+            checked={newPreferences.formationDisplay.defaultLevelEnabled}
+            onCheckedChange={(checked) =>
+              setPreference("formationDisplay", "defaultLevelEnabled", checked)
+            }
+          />
+        </PreferenceRow>
 
-            <Switch
-              id="echelontool-display-role"
-              checked={!newPreferences.formationDisplay.defaultNoDisplayRole}
-              onCheckedChange={(checked) =>
-                setPreference(
-                  "formationDisplay",
-                  "defaultNoDisplayRole",
-                  !checked,
-                )
+        <PreferenceRow
+          label={t("common.userPreferences.formationDisplay.defaultLevel")}
+          htmlFor="echelontool-default-level"
+        >
+          <Input
+            id="echelontool-default-level"
+            type="number"
+            className="w-20"
+            min={1}
+            max={90}
+            disabled={!newPreferences.formationDisplay.defaultLevelEnabled}
+            value={newPreferences.formationDisplay.defaultLevel.toString()}
+            onChange={(e) => {
+              const level = parseClampedInt(e.target.value, 1, 90);
+
+              if (level !== null) {
+                setPreference("formationDisplay", "defaultLevel", level);
               }
-            />
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center gap-2 justify-between">
-            <Label className="shrink-0" htmlFor="echelontool-vertical-groups">
-              {t(
-                "common.userPreferences.formationDisplay.defaultVerticalGroups",
-              )}
-            </Label>
-
-            <Switch
-              id="echelontool-vertical-groups"
-              checked={newPreferences.formationDisplay.defaultGroupsVertical}
-              onCheckedChange={(checked) =>
-                setPreference(
-                  "formationDisplay",
-                  "defaultGroupsVertical",
-                  checked,
-                )
-              }
-            />
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center gap-2 justify-between">
-            <Label className="shrink-0" htmlFor="echelontool-default-row-gap">
-              {t("common.userPreferences.formationDisplay.defaultRowGap")}
-            </Label>
-
-            <Input
-              id="echelontool-default-row-gap"
-              type="number"
-              className="w-20"
-              min={0}
-              max={200}
-              value={(
-                newPreferences.formationDisplay.defaultRowGap ?? 8
-              ).toString()}
-              onChange={(e) => {
-                const n = Number.parseInt(e.target.value, 10);
-                if (!Number.isNaN(n)) {
-                  setPreference(
-                    "formationDisplay",
-                    "defaultRowGap",
-                    Math.min(200, Math.max(0, n)),
-                  );
-                }
-              }}
-            />
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center gap-2 justify-between">
-            <Label
-              className="shrink-0"
-              htmlFor="echelontool-default-level-enabled"
-            >
-              {t("common.userPreferences.formationDisplay.defaultLevelEnabled")}
-            </Label>
-
-            <Switch
-              id="echelontool-default-level-enabled"
-              checked={newPreferences.formationDisplay.defaultLevelEnabled}
-              onCheckedChange={(checked) =>
-                setPreference(
-                  "formationDisplay",
-                  "defaultLevelEnabled",
-                  checked,
-                )
-              }
-            />
-          </div>
-
-          <div className="text-xs text-muted-foreground">
-            {t(
-              "common.userPreferences.formationDisplay.defaultLevelEnabledHint",
-            )}
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center gap-2 justify-between">
-            <Label className="shrink-0" htmlFor="echelontool-default-level">
-              {t("common.userPreferences.formationDisplay.defaultLevel")}
-            </Label>
-
-            <Input
-              id="echelontool-default-level"
-              type="number"
-              className="w-20"
-              min={1}
-              max={90}
-              disabled={!newPreferences.formationDisplay.defaultLevelEnabled}
-              value={newPreferences.formationDisplay.defaultLevel.toString()}
-              onChange={(e) => {
-                const n = Number.parseInt(e.target.value, 10);
-                if (!Number.isNaN(n)) {
-                  setPreference(
-                    "formationDisplay",
-                    "defaultLevel",
-                    Math.min(90, Math.max(1, n)),
-                  );
-                }
-              }}
-            />
-          </div>
-        </div>
-      </div>
+            }}
+          />
+        </PreferenceRow>
+      </PreferenceSection>
 
       <Separator />
 
-      <div className="flex flex-col gap-4 text-sm">
-        <h2 className="text-base font-semibold">
-          {t("common.userPreferences.bond.title")}
-        </h2>
-
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center gap-2 justify-between">
-            <Label className="shrink-0" htmlFor="bond-auto-populate-gifts">
-              {t("common.userPreferences.bond.autoPopulateSingleTargetGifts")}
-            </Label>
-
-            <Switch
-              id="bond-auto-populate-gifts"
-              checked={newPreferences.bond.autoPopulateSingleTargetGifts}
-              onCheckedChange={(checked) =>
-                setPreference("bond", "autoPopulateSingleTargetGifts", checked)
-              }
-            />
-          </div>
-
-          <div className="text-xs text-muted-foreground">
-            {t("common.userPreferences.bond.autoPopulateSingleTargetGiftsHint")}
-          </div>
-        </div>
-      </div>
+      <PreferenceSection title={t("common.userPreferences.bond.title")}>
+        <PreferenceRow
+          label={t("common.userPreferences.bond.autoPopulateSingleTargetGifts")}
+          htmlFor="bond-auto-populate-gifts"
+          hint={t(
+            "common.userPreferences.bond.autoPopulateSingleTargetGiftsHint",
+          )}
+        >
+          <Switch
+            id="bond-auto-populate-gifts"
+            checked={newPreferences.bond.autoPopulateSingleTargetGifts}
+            onCheckedChange={(checked) =>
+              setPreference("bond", "autoPopulateSingleTargetGifts", checked)
+            }
+          />
+        </PreferenceRow>
+      </PreferenceSection>
 
       <Separator />
 
-      <div className="flex flex-col gap-4 text-sm">
-        <h2 className="text-base font-semibold">
-          {t("common.userPreferences.pvp.title")}
-        </h2>
-
+      <PreferenceSection title={t("common.userPreferences.pvp.title")}>
         <div className="flex items-center justify-between gap-2">
           <Label htmlFor="pvp-hide-empty-agenda-days">
             {t("common.userPreferences.pvp.hideEmptyAgendaDays")}
@@ -581,22 +552,18 @@ export function UserPreferences() {
           />
         </div>
 
-        <div className="text-xs text-muted-foreground">
+        <PreferenceHint>
           {t(
             "common.userPreferences.pvp.includeMatchesInStatisticsByDefaultHint",
           )}
-        </div>
-      </div>
+        </PreferenceHint>
+      </PreferenceSection>
 
       <Separator />
 
-      <div className="flex flex-col gap-4 text-sm">
-        <h2 className="text-base font-semibold">
-          {t("common.analytics.title")}
-        </h2>
-
+      <PreferenceSection title={t("common.analytics.title")}>
         <AnalyticsSettings />
-      </div>
+      </PreferenceSection>
 
       <Separator />
 

@@ -9,7 +9,9 @@ import {
   type RateLimitState,
   type RateLimitTier,
   rateLimit,
+  rateLimitedError,
   rateLimitHeaders,
+  retryAfterSeconds,
 } from "@/lib/public-api/rate-limit.server";
 import { ApiError, errorResponse } from "@/lib/public-api/response";
 
@@ -18,6 +20,21 @@ type Params = Record<string, string | string[]>;
 type HandlerContext<P extends Params> = {
   params: Promise<P>;
 };
+
+type PublicRouteOptions = {
+  rateLimit?: RateLimitTier;
+};
+
+type PublicHandler<P extends Params> = (
+  req: NextRequest,
+  params: P,
+) => Promise<Response>;
+
+type UserHandler<P extends Params> = (
+  req: NextRequest,
+  params: P,
+  userId: string,
+) => Promise<Response>;
 
 function handleError(req: NextRequest, error: unknown) {
   const apiError = toApiError(error);
@@ -32,17 +49,6 @@ function handleError(req: NextRequest, error: unknown) {
   return errorResponse(apiError);
 }
 
-type PublicHandler<P extends Params> = (
-  req: NextRequest,
-  params: P,
-) => Promise<Response>;
-
-type UserHandler<P extends Params> = (
-  req: NextRequest,
-  params: P,
-  userId: string,
-) => Promise<Response>;
-
 function withRateLimitHeaders(response: Response, state?: RateLimitState) {
   if (state) {
     for (const [name, value] of Object.entries(rateLimitHeaders(state))) {
@@ -54,14 +60,9 @@ function withRateLimitHeaders(response: Response, state?: RateLimitState) {
 }
 
 function tooManyRequests(state: RateLimitState) {
-  const retryAfter = Math.max(1, Math.ceil((state.reset - Date.now()) / 1000));
+  const retryAfter = retryAfterSeconds(state);
+  const response = errorResponse(rateLimitedError(retryAfter));
 
-  const response = errorResponse(
-    new ApiError(
-      "RATE_LIMITED",
-      `Too many requests. Try again in ${retryAfter} seconds.`,
-    ),
-  );
   response.headers.set("Retry-After", String(retryAfter));
 
   return withRateLimitHeaders(response, state);
@@ -69,15 +70,12 @@ function tooManyRequests(state: RateLimitState) {
 
 export function publicRoute<P extends Params = Params>(
   handler: PublicHandler<P>,
-  {
-    rateLimit: tier = "public",
-  }: {
-    rateLimit?: RateLimitTier;
-  } = {},
+  { rateLimit: tier = "public" }: PublicRouteOptions = {},
 ) {
   return async (req: NextRequest, ctx: HandlerContext<P>) => {
     try {
       const state = await rateLimit(tier, `ip:${clientIp(req)}`);
+
       if (state && !state.success) {
         return tooManyRequests(state);
       }
@@ -100,6 +98,7 @@ export function userRoute<P extends Params = Params>(handler: UserHandler<P>) {
 
       if (!isAuthenticated || !userId?.startsWith("user_")) {
         const ipState = await rateLimit("public", `ip:${clientIp(req)}`);
+
         if (ipState && !ipState.success) {
           return tooManyRequests(ipState);
         }
@@ -210,6 +209,7 @@ const paginationSchema = z.object({
 
 export function parsePagination(req: NextRequest) {
   const { limit, cursor } = parseQuery(req, paginationSchema);
+
   return {
     numItems: limit,
     cursor: cursor ?? null,

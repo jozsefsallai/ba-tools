@@ -2,11 +2,23 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Plana } from "@/components/plana";
+import { clamp } from "@/lib/math";
 import type { PlanaExpression } from "@/lib/plana-expressions";
 import { cn } from "@/lib/utils";
 
 const CANVAS_WIDTH = 500;
 const CANVAS_HEIGHT = 850;
+const MIN_SCALE = 0.6;
+const MAX_SCALE = 1.4;
+
+function getCompanionScale(width: number, height: number) {
+  const fit = Math.min(
+    width / (CANVAS_WIDTH * 0.8),
+    height / (CANVAS_HEIGHT * 0.9),
+  );
+
+  return clamp(fit, MIN_SCALE, MAX_SCALE);
+}
 
 export function PlanaCompanion({
   expression,
@@ -16,6 +28,7 @@ export function PlanaCompanion({
   visible: boolean;
 }) {
   const panelRef = useRef<HTMLElement>(null);
+
   const [scale, setScale] = useState(1);
 
   useEffect(() => {
@@ -32,18 +45,7 @@ export function PlanaCompanion({
         return;
       }
 
-      setScale(
-        Math.min(
-          Math.max(
-            Math.min(
-              width / (CANVAS_WIDTH * 0.8),
-              height / (CANVAS_HEIGHT * 0.9),
-            ),
-            0.6,
-          ),
-          1.4,
-        ),
-      );
+      setScale(getCompanionScale(width, height));
     });
 
     observer.observe(panel);

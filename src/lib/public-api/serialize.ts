@@ -1,8 +1,18 @@
-/**
- * Converts Convex documents into API resources, recursively: `_id` becomes
- * `id`, `_creationTime` becomes an ISO `createdAt`, and the internal `userId`
- * is dropped.
- */
+const DOCUMENT_ONLY_KEYS = new Set([
+  "_id",
+  "_creationTime",
+  "userId",
+]);
+
+type PaginationResult = {
+  page: unknown[];
+  isDone: boolean;
+  continueCursor: string;
+};
+
+// Converts Convex documents into API resources, recursively: `_id` becomes
+// `id`, `_creationTime` becomes an ISO `createdAt`, and the internal `userId`
+// is dropped.
 export function toResource(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map(toResource);
@@ -22,25 +32,13 @@ export function toResource(value: unknown): unknown {
   }
 
   for (const [key, entry] of Object.entries(record)) {
-    if (isDocument && (key === "_id" || key === "_creationTime")) {
-      continue;
+    if (!isDocument || !DOCUMENT_ONLY_KEYS.has(key)) {
+      out[key] = toResource(entry);
     }
-
-    if (isDocument && key === "userId") {
-      continue;
-    }
-
-    out[key] = toResource(entry);
   }
 
   return out;
 }
-
-type PaginationResult = {
-  page: unknown[];
-  isDone: boolean;
-  continueCursor: string;
-};
 
 export function toPage(result: PaginationResult) {
   return {

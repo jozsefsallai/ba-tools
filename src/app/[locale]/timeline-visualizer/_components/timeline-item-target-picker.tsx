@@ -1,8 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
+import { StudentIconTile } from "@/components/common/student-icon-tile";
 import type { LayoutStudent } from "@/lib/data/layout-students";
-import { buildStudentIconUrl } from "@/lib/url";
 import { cn } from "@/lib/utils";
 
 export type TimelineItemTargetPickerProps = {
@@ -10,42 +9,6 @@ export type TimelineItemTargetPickerProps = {
   selectedIds: string[];
   onToggle: (student: LayoutStudent) => void;
 };
-
-export function StudentTile({
-  student,
-  className,
-}: {
-  student: LayoutStudent;
-  className?: string;
-}) {
-  const image = useMemo(() => {
-    return buildStudentIconUrl(student);
-  }, [
-    student,
-  ]);
-
-  return (
-    <div
-      className={cn(
-        "size-8 shrink-0 overflow-hidden rounded-sm border border-black skew-x-[-11deg] dark:border-white",
-        {
-          "bg-type-red": student.attackType === "Explosion",
-          "bg-type-yellow": student.attackType === "Pierce",
-          "bg-type-blue": student.attackType === "Mystic",
-          "bg-type-purple": student.attackType === "Sonic",
-          "bg-type-green": student.attackType === "Chemical",
-        },
-        className,
-      )}
-    >
-      <img
-        src={image}
-        alt=""
-        className="h-full w-full object-cover skew-x-[11deg]"
-      />
-    </div>
-  );
-}
 
 export function TimelineItemTargetPicker({
   uniqueStudents,
@@ -77,7 +40,7 @@ export function TimelineItemTargetPicker({
             )}
             onClick={() => onToggle(student)}
           >
-            <StudentTile student={student} className="size-7" />
+            <StudentIconTile student={student} className="size-7" />
           </button>
         );
       })}

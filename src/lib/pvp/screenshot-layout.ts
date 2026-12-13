@@ -29,6 +29,41 @@ export const PVP_REPORT_RULES = [
   },
 ] as const;
 
+// Full headers (including unknown-avatar portraits) must remain in frame
+const HEADER_BOXES = [
+  [
+    45,
+    116,
+    830,
+    125,
+  ],
+  [
+    1044,
+    116,
+    830,
+    125,
+  ],
+] as const;
+
+// Every slot's complete portrait band must be visible, but slots may be
+// empty. No dependency on damage bars, their heights, or team size.
+const PORTRAIT_BANDS = [
+  [
+    46,
+    681,
+    830,
+    76,
+  ],
+  [
+    1044,
+    681,
+    830,
+    76,
+  ],
+] as const;
+
+const MIN_ALIGNMENT_SCORE = 0.35;
+
 export type PvpReportRule = {
   left: number;
   right: number;
@@ -56,8 +91,9 @@ export type PvpAlignmentDiagnostics = {
 export class PvpScreenshotAlignmentError extends Error {
   constructor(public readonly diagnostics: PvpAlignmentDiagnostics) {
     super(
-      "Could not align the PvP report. Keep both player headers, both charts, and all occupied unit portraits visible. The title and surrounding background are optional.",
+      "Could not align the PVP report. Keep both player headers, both charts, and all occupied unit portraits visible. The title and surrounding background are optional.",
     );
+
     this.name = "PvpScreenshotAlignmentError";
   }
 }
@@ -95,7 +131,7 @@ export function findPvpReportRules(image: PvpPixelImage): PvpReportRule[] {
     let last = -1;
     let count = 0;
 
-    const flush = () => {
+    function flush() {
       if (
         start >= 0 &&
         last - start >= minimum &&
@@ -121,7 +157,7 @@ export function findPvpReportRules(image: PvpPixelImage): PvpReportRule[] {
 
       start = -1;
       count = 0;
-    };
+    }
 
     for (let x = 0; x < image.width; x++) {
       if (grayRule(image, x, y)) {
@@ -159,9 +195,9 @@ function fit(rules: PvpReportRule[]): PvpReportAlignment {
     },
   ]);
 
-  const mean = (key: keyof (typeof points)[number]) => {
+  function mean(key: keyof (typeof points)[number]) {
     return points.reduce((sum, p) => sum + p[key], 0) / points.length;
-  };
+  }
 
   const mx = mean("x");
   const my = mean("y");
@@ -248,45 +284,14 @@ function foregroundArea(
 }
 
 function completeContent(image: PvpPixelImage, alignment: PvpReportAlignment) {
-  // Full headers (including unknown-avatar portraits) must remain in frame
-  for (const box of [
-    [
-      45,
-      116,
-      830,
-      125,
-    ],
-    [
-      1044,
-      116,
-      830,
-      125,
-    ],
-  ] as const) {
-    if (foregroundArea(image, alignment, box) < 0.015) {
-      return false;
-    }
-  }
-
-  for (const left of [
-    46,
-    1044,
-  ]) {
-    // Check every slot's complete portrait band is visible, but allow empty
-    // slots. No dependency on damage bars, their heights, or team size.
-    if (
-      foregroundArea(image, alignment, [
-        left,
-        681,
-        830,
-        76,
-      ]) < 0.025
-    ) {
-      return false;
-    }
-  }
-
-  return true;
+  return (
+    HEADER_BOXES.every(
+      (box) => foregroundArea(image, alignment, box) >= 0.015,
+    ) &&
+    PORTRAIT_BANDS.every(
+      (box) => foregroundArea(image, alignment, box) >= 0.025,
+    )
+  );
 }
 
 export function detectPvpReportAlignment(image: PvpPixelImage): {
@@ -350,7 +355,7 @@ export function detectPvpReportAlignment(image: PvpPixelImage): {
         ...lower,
       ]);
 
-      if (candidate.score < 0.35) {
+      if (candidate.score < MIN_ALIGNMENT_SCORE) {
         continue;
       }
 
@@ -386,6 +391,7 @@ export function detectPvpReportAlignment(image: PvpPixelImage): {
     diagnostics.rejection = candidates.length
       ? "Required headers or portraits are clipped or unrecognized"
       : "No consistent pair of chart rules found";
+
     throw new PvpScreenshotAlignmentError(diagnostics);
   }
 
@@ -400,7 +406,7 @@ export function detectPvpReportAlignment(image: PvpPixelImage): {
   };
 }
 
-// Refine line endpoints in a small source-resoultion neighborhood
+// Refine line endpoints in a small source-resolution neighborhood
 export function refinePvpReportAlignment(
   image: PvpPixelImage,
   coarse: PvpReportAlignment,
@@ -435,6 +441,7 @@ export function refinePvpReportAlignment(
 
       if (count > bestCount) {
         bestCount = count;
+
         best = {
           left,
           right,
@@ -448,7 +455,10 @@ export function refinePvpReportAlignment(
 
   const alignment = fit(refined);
 
-  if (alignment.score < 0.35 || !completeContent(image, alignment)) {
+  if (
+    alignment.score < MIN_ALIGNMENT_SCORE ||
+    !completeContent(image, alignment)
+  ) {
     throw new PvpScreenshotAlignmentError({
       imageSize: {
         width: image.width,

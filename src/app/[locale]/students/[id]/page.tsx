@@ -27,11 +27,15 @@ import { OG_DESIGN_VERSION } from "@/lib/og/registry";
 import { localizedPath, sharingMetadata } from "@/lib/og-metadata.server";
 import { buildStudentIconUrl, buildStudentPortraitUrl } from "@/lib/url";
 
-export const revalidate = 86_400;
-
 type PageParams = {
   id: string;
 };
+
+type StudentPageProps = {
+  params: Promise<PageParams>;
+};
+
+export const revalidate = 86_400;
 
 export async function generateStaticParams(): Promise<PageParams[]> {
   const students = await db.student.findMany({
@@ -39,6 +43,7 @@ export async function generateStaticParams(): Promise<PageParams[]> {
       id: true,
     },
   });
+
   return students.map((student) => ({
     id: student.id,
   }));
@@ -46,14 +51,13 @@ export async function generateStaticParams(): Promise<PageParams[]> {
 
 export async function generateMetadata({
   params,
-}: {
-  params: Promise<PageParams>;
-}): Promise<Metadata> {
+}: StudentPageProps): Promise<Metadata> {
   const { id } = await params;
 
   const resolved = await resolveStudent(id);
 
   const student = resolved ? await getStudentDetail(resolved.id) : null;
+
   if (!student) {
     return {};
   }
@@ -77,15 +81,12 @@ export async function generateMetadata({
   });
 }
 
-export default async function StudentPage({
-  params,
-}: {
-  params: Promise<PageParams>;
-}) {
+export default async function StudentPage({ params }: StudentPageProps) {
   const { id } = await params;
-  const locale = await getLocale();
 
+  const locale = await getLocale();
   const resolved = await resolveStudent(id);
+
   if (!resolved) {
     notFound();
   }
@@ -98,6 +99,7 @@ export default async function StudentPage({
   }
 
   const student = await getStudentDetail(resolved.id);
+
   if (!student) {
     notFound();
   }

@@ -59,8 +59,8 @@ export function describePvpIconReference(
   const width = PVP_ICON_TEMPLATE_WIDTH * 5;
   const height = PVP_ICON_TEMPLATE_HEIGHT * 5;
 
-  const cover = (input: Uint8Array) =>
-    new Transformer(input)
+  function cover(input: Uint8Array) {
+    return new Transformer(input)
       .resize({
         width,
         height,
@@ -68,6 +68,7 @@ export function describePvpIconReference(
       })
       .opacity(1)
       .rawPixelsSync();
+  }
 
   const pixels = compositePvpIconPixels(cover(background), cover(portrait));
 

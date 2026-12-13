@@ -23,6 +23,10 @@ const ICON_WIDTH = 304;
 const ICON_HEIGHT = 240;
 const BLOCK = ICON_WIDTH / ITEM_ICON_WIDTH;
 
+type NamedItemIcon = ItemIcon & {
+  iconName: string;
+};
+
 const root = fileURLToPath(new URL("../", import.meta.url));
 const target = `${root}.cache/pvp-ocr/v2/ocr/item-icons`;
 const cache = `${root}.cache/item-icons-v${ITEM_ICON_CATALOG_FORMAT}`;
@@ -45,6 +49,7 @@ function describe(png: Buffer) {
         0,
         0,
       ];
+
       let alpha = 0;
 
       for (let sy = 0; sy < BLOCK; sy++) {
@@ -115,6 +120,7 @@ async function loadIcon(iconName: string): Promise<Uint8Array | null> {
       }
 
       const template = describe(Buffer.from(await response.arrayBuffer()));
+
       await writeFile(path, template);
 
       return template;
@@ -165,18 +171,13 @@ try {
     ],
   });
 
-  const byIcon = new Map<
-    string,
-    ItemIcon & {
-      iconName: string;
-    }
-  >();
+  const byIcon = new Map<string, NamedItemIcon>();
 
   for (const item of items) {
     const iconName = item.iconName.toLowerCase();
     const key = `${item.parcelType}:${iconName}`;
 
-    const icon = byIcon.get(key) ?? {
+    const icon: NamedItemIcon = byIcon.get(key) ?? {
       iconName,
       parcelType: item.parcelType as ItemIcon["parcelType"],
       rarity: item.rarity,
@@ -196,6 +197,7 @@ try {
   const all = [
     ...byIcon.values(),
   ];
+
   const templates = new Array<Uint8Array | null>(all.length).fill(null);
   let next = 0;
 

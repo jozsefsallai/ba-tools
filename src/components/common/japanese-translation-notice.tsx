@@ -13,22 +13,25 @@ export function JapaneseTranslationNotice() {
 
   useEffect(() => {
     setMounted(true);
+
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
+
       setIsDismissed(stored === "true");
     } catch {
       setIsDismissed(false);
     }
   }, []);
 
-  const handleDismiss = () => {
+  function handleDismiss() {
     try {
       localStorage.setItem(STORAGE_KEY, "true");
     } catch {
-      // ignore
+      // Storage can be blocked; the notice then just comes back next visit.
     }
+
     setIsDismissed(true);
-  };
+  }
 
   if (!mounted || isDismissed) {
     return null;
@@ -46,10 +49,12 @@ export function JapaneseTranslationNotice() {
               日本語の翻訳はまだ初期段階であり、誤りや不自然な表現がある可能性があります。
             </span>
           </p>
+
           <p>
             The Japanese translation is in its early stages and may have
             accuracy issues.
           </p>
+
           <p>
             <Link
               href="https://crowdin.com/project/joexyz-ba-tools"

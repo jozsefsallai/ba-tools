@@ -1,23 +1,29 @@
 import { loadItemIconCatalog } from "@/lib/inventory-scan/catalog";
 import type { ItemIconCatalog } from "@/lib/inventory-scan/catalog-format";
+import { abortError } from "@/lib/inventory-scan/video";
 import type {
   InventoryScanRequest,
   InventoryScanResponse,
   InventoryScanResult,
 } from "@/lib/inventory-scan/worker-types";
 
-type Job = {
-  id: number;
-  file: Blob | ImageBitmap;
-  keepImage: boolean;
-  resolve: (result: InventoryScanResult) => void;
-  reject: (error: Error) => void;
-};
-
 const MAX_WORKERS = 6;
 
 // Devices with this many GB of memory or less get fewer workers
 const LOW_MEMORY = 4;
+
+type Job = Omit<
+  Extract<
+    InventoryScanRequest,
+    {
+      kind: "scan";
+    }
+  >,
+  "kind"
+> & {
+  resolve: (result: InventoryScanResult) => void;
+  reject: (error: Error) => void;
+};
 
 /** Scans screenshots in a few workers, in the order they're added. */
 export class InventoryScanClient {
@@ -42,7 +48,7 @@ export class InventoryScanClient {
     const { catalog, templates } = await loadItemIconCatalog();
 
     if (this.disposed) {
-      throw new DOMException("Scan canceled", "AbortError");
+      throw abortError();
     }
 
     // Each worker holds its own copy of the icons
@@ -67,6 +73,7 @@ export class InventoryScanClient {
 
       worker.onmessage = ({ data }: MessageEvent<InventoryScanResponse>) => {
         const job = this.running.get(worker);
+
         this.running.delete(worker);
 
         if (data.error !== undefined) {
@@ -80,6 +87,7 @@ export class InventoryScanClient {
 
       worker.onerror = (event) => {
         const job = this.running.get(worker);
+
         this.running.delete(worker);
         job?.reject(new Error(event.message || "Scan failed"));
         this.runNext();
@@ -110,6 +118,7 @@ export class InventoryScanClient {
       }
 
       this.running.set(worker, job);
+
       worker.postMessage(
         {
           kind: "scan",
@@ -151,7 +160,8 @@ export class InventoryScanClient {
           file.close();
         }
 
-        reject(new DOMException("Scan canceled", "AbortError"));
+        reject(abortError());
+
         return;
       }
 
@@ -162,6 +172,7 @@ export class InventoryScanClient {
         resolve,
         reject,
       });
+
       this.runNext();
     });
   }
@@ -181,7 +192,7 @@ export class InventoryScanClient {
         job.file.close();
       }
 
-      job.reject(new DOMException("Scan canceled", "AbortError"));
+      job.reject(abortError());
     }
 
     this.workers = [];

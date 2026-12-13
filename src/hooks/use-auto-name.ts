@@ -19,7 +19,9 @@ export function useAutoName({
   setAutoName,
 }: UseAutoNameOptions) {
   const t = useTranslations();
+
   const generated = buildRaidName(t, raid);
+
   const lastGenerated = useRef(generated);
 
   useEffect(() => {

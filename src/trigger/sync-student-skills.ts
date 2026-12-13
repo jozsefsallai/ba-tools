@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { logger, type Task, task } from "@trigger.dev/sdk";
 import { localizeTable } from "../lib/aronabot-localize-table";
+import type { ExtractStudentSkillsResult } from "../lib/game-data/contract";
 import {
   resolveSkillStudents,
   type SaveStudentSkillsResult,
@@ -16,10 +17,7 @@ import {
 } from "./schemas";
 
 export type SyncStudentSkillsResult = {
-  gameVersion: {
-    jp: string;
-    global: string | null;
-  };
+  gameVersion: ExtractStudentSkillsResult["gameVersion"];
   dryRun: boolean;
   extracted: {
     effects: number;
@@ -46,6 +44,7 @@ export const syncStudentSkillsTask: Task<
     const { extractStudentSkills } = await loadMxDataSync();
 
     const workDir = await mkdtemp(join(tmpdir(), "mx-data-sync-"));
+
     const result = await extractStudentSkills({
       sqlcipherKey,
       globalSqlcipherKey,

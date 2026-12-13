@@ -7,14 +7,20 @@ import { useEffect, useState } from "react";
 import { PVPBreadcrumbs } from "@/app/[locale]/pvp/_components/pvp-breadcrumbs";
 import { PVPMatchFormationEditor } from "@/app/[locale]/pvp/_components/pvp-match-formation-editor";
 import { usePVPSeasonDefaults } from "@/app/[locale]/pvp/_components/pvp-season-provider";
+import {
+  emptyTeam,
+  moveSlot,
+  toFormationItem,
+  toFormationRecord,
+} from "@/app/[locale]/pvp/_lib/team";
 import type {
   PVPEnemyTeam,
   PVPFormationPresetType,
   PVPFormationStudentItem,
 } from "@/app/[locale]/pvp/_lib/types";
-import { EmptyCard } from "@/components/common/empty-card";
+import { EmptyNotice } from "@/components/common/empty-state";
 import { MessageBox } from "@/components/common/message-box";
-import { StudentCard } from "@/components/common/student-card";
+import { StudentCardRow } from "@/components/common/student-card-row";
 import { ConfirmDialog } from "@/components/dialogs/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -38,12 +44,121 @@ import { Link } from "@/i18n/navigation";
 import { track } from "@/lib/analytics/posthog.client";
 import { buildPvpCounterSearchHref } from "@/lib/pvp/counter-link";
 import { Storage } from "@/lib/storage";
+import type { PVPSeasonNumber } from "@/lib/types";
 import { api } from "~convex/api";
 import type { Id } from "~convex/dataModel";
+
+type PVPEnemyTeamCardProps = {
+  team: PVPEnemyTeam & {
+    updatedAt: number;
+  };
+  seasonNumber?: PVPSeasonNumber;
+  onEdit(): void;
+};
 
 const teamFilterStorage = new Storage<PVPFormationPresetType>(
   "pvp_enemy_team_filter_v1",
 );
+
+function isPresetType(value: unknown): value is PVPFormationPresetType {
+  return value === "both" || value === "attack" || value === "defense";
+}
+
+function hasRole(
+  roles: PVPFormationPresetType,
+  role: Exclude<PVPFormationPresetType, "both">,
+) {
+  return roles === role || roles === "both";
+}
+
+function PVPEnemyTeamCard({
+  team,
+  seasonNumber,
+  onEdit,
+}: PVPEnemyTeamCardProps) {
+  const t = useTranslations();
+
+  const { studentMap } = useStudents();
+
+  const deleteTeam = useMutation(api.pvp.deleteEnemyTeam);
+
+  const manualTeamId = team.manualTeamId as Id<"pvpEnemyTeam"> | undefined;
+
+  return (
+    <article className="flex min-w-0 flex-wrap items-center gap-3 rounded-lg border p-4">
+      <div className="flex w-28 flex-col gap-1 text-sm text-muted-foreground">
+        <span>{new Date(team.updatedAt).toLocaleDateString()}</span>
+
+        <span className="flex flex-wrap gap-1">
+          {hasRole(team.roles, "attack") && (
+            <Badge variant="outline">{t("tools.pvp.presets.attack")}</Badge>
+          )}
+
+          {hasRole(team.roles, "defense") && (
+            <Badge variant="outline">{t("tools.pvp.presets.defense")}</Badge>
+          )}
+        </span>
+      </div>
+
+      <StudentCardRow
+        className="min-w-0 max-md:basis-full"
+        students={team.team.map((item) =>
+          item.studentId ? studentMap[item.studentId] : undefined,
+        )}
+      />
+
+      <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+        <Badge variant="secondary" className="gap-3">
+          {t.rich("tools.pvp.presets.encounters", {
+            ...team.encounterCounts,
+            stat: (children) => <span>{children}</span>,
+            muted: (children) => (
+              <span className="text-muted-foreground mx-0.5">{children}</span>
+            ),
+          })}
+        </Badge>
+
+        <div className="flex flex-wrap justify-end gap-2">
+          {hasRole(team.roles, "defense") && seasonNumber && (
+            <Button size="sm" variant="outline" asChild>
+              <Link
+                href={buildPvpCounterSearchHref({
+                  seasonNumber,
+                  defenseTeam: team.team,
+                })}
+              >
+                {t("tools.pvp.presets.findCounters")}
+              </Link>
+            </Button>
+          )}
+
+          {manualTeamId && (
+            <Button size="sm" variant="outline" onClick={onEdit}>
+              {t("tools.pvp.presets.edit")}
+            </Button>
+          )}
+
+          {manualTeamId && (
+            <ConfirmDialog
+              title={t("tools.pvp.presets.deleteTeamTitle")}
+              description={t("tools.pvp.presets.deleteTeamDescription")}
+              confirmVariant="destructive"
+              onConfirm={() =>
+                deleteTeam({
+                  teamId: manualTeamId,
+                }).then(() => track("pvp_enemy_team_deleted"))
+              }
+            >
+              <Button size="sm" variant="destructive">
+                {t("tools.pvp.presets.delete")}
+              </Button>
+            </ConfirmDialog>
+          )}
+        </div>
+      </div>
+    </article>
+  );
+}
 
 export function PVPEnemyPresetTeamsPage({
   seasonId,
@@ -53,25 +168,24 @@ export function PVPEnemyPresetTeamsPage({
   presetId?: Id<"pvpEnemyPreset">;
 }) {
   const t = useTranslations();
+
   const teamsResult = useQuery(api.pvp.getEnemyPresetTeams, {
     seasonId,
     presetId,
   });
+
   const seasonResult = usePVPSeasonDefaults();
+
   const createTeam = useMutation(api.pvp.createEnemyTeam);
   const updateTeam = useMutation(api.pvp.updateEnemyTeam);
-  const deleteTeam = useMutation(api.pvp.deleteEnemyTeam);
+
   const { studentMap } = useStudents();
+
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingTeamId, setEditingTeamId] = useState<Id<"pvpEnemyTeam">>();
-  const [team, setTeam] = useState<PVPFormationStudentItem[]>([
-    {},
-    {},
-    {},
-    {},
-    {},
-    {},
-  ]);
+
+  const [team, setTeam] = useState<PVPFormationStudentItem[]>(emptyTeam);
+
   const [matchType, setMatchType] = useState<PVPFormationPresetType>("both");
   const [teamFilter, setTeamFilter] = useState<PVPFormationPresetType>("both");
 
@@ -79,65 +193,51 @@ export function PVPEnemyPresetTeamsPage({
     try {
       const saved = teamFilterStorage.get();
 
-      if (saved === "both" || saved === "attack" || saved === "defense") {
+      if (isPresetType(saved)) {
         setTeamFilter(saved);
       }
     } catch {
-      // ignore
+      // localStorage is blocked or holds invalid JSON: keep the default filter
     }
   }, []);
 
   function handleTeamFilterChange(value: string) {
-    if (value !== "both" && value !== "attack" && value !== "defense") {
+    if (!isPresetType(value)) {
       return;
     }
 
-    const nextFilter = value as PVPFormationPresetType;
-    setTeamFilter(nextFilter);
+    setTeamFilter(value);
 
     try {
-      teamFilterStorage.set(nextFilter);
+      teamFilterStorage.set(value);
     } catch {
-      // ignore
+      // localStorage is blocked: the filter just isn't remembered
     }
   }
 
   function openTeamDialog(item?: PVPEnemyTeam) {
     setEditingTeamId(item?.manualTeamId as Id<"pvpEnemyTeam"> | undefined);
     setMatchType(item?.roles ?? "both");
+
     setTeam(
       item
-        ? item.team.map((slot) => ({
-            student: slot.studentId ? studentMap[slot.studentId] : undefined,
-            level: slot.level,
-            starLevel: slot.starLevel,
-            ueLevel: slot.ueLevel,
-          }))
-        : [
-            {},
-            {},
-            {},
-            {},
-            {},
-            {},
-          ],
+        ? item.team.map((slot) => toFormationItem(slot, studentMap))
+        : emptyTeam(),
     );
+
     setDialogOpen(true);
   }
 
   async function saveTeam() {
-    const persisted = team.map((slot) => ({
-      studentId: slot.student?.id,
-      level: slot.level,
-      starLevel: slot.starLevel,
-      ueLevel: slot.ueLevel,
-    }));
     if (!teamsResult) {
       return;
     }
+
+    const persisted = team.map(toFormationRecord);
+
     if (editingTeamId) {
       await updateTeam({
-        teamId: editingTeamId as Id<"pvpEnemyTeam">,
+        teamId: editingTeamId,
         team: persisted,
         matchType,
       });
@@ -149,11 +249,13 @@ export function PVPEnemyPresetTeamsPage({
         matchType,
       });
     }
+
     track("pvp_enemy_team_saved", {
       is_new: !editingTeamId,
       match_type: matchType,
       student_count: persisted.filter((slot) => slot.studentId).length,
     });
+
     setDialogOpen(false);
   }
 
@@ -161,12 +263,11 @@ export function PVPEnemyPresetTeamsPage({
     return <MessageBox>{t("tools.pvp.presets.loadingTeams")}</MessageBox>;
   }
 
-  const filteredTeams = teamsResult.teams.filter(
-    (knownTeam) =>
-      teamFilter === "both" ||
-      knownTeam.roles === teamFilter ||
-      knownTeam.roles === "both",
-  );
+  const filteredTeams: PVPEnemyTeamCardProps["team"][] =
+    teamsResult.teams.filter(
+      (knownTeam) =>
+        teamFilter === "both" || hasRole(knownTeam.roles, teamFilter),
+    );
 
   return (
     <PVPBreadcrumbs
@@ -191,6 +292,7 @@ export function PVPEnemyPresetTeamsPage({
                 teamsResult.preset?.name ?? t("tools.pvp.presets.anonymous"),
             })}
           </h1>
+
           <div className="ml-auto flex gap-2">
             <Button variant="outline" asChild>
               <Link
@@ -199,6 +301,7 @@ export function PVPEnemyPresetTeamsPage({
                 {t("tools.pvp.presets.battleHistory")}
               </Link>
             </Button>
+
             <Button onClick={() => openTeamDialog()}>
               {t("tools.pvp.presets.addTeam")}
             </Button>
@@ -231,129 +334,23 @@ export function PVPEnemyPresetTeamsPage({
           </Select>
         </div>
 
-        {teamsResult.teams.length === 0 ? (
-          <div className="rounded-lg border border-dashed p-8 text-center text-muted-foreground">
-            {t("tools.pvp.presets.noTeams")}
-          </div>
-        ) : filteredTeams.length === 0 ? (
-          <div className="rounded-lg border border-dashed p-8 text-center text-muted-foreground">
-            {t("tools.pvp.presets.noTeamsForFilter")}
-          </div>
+        {filteredTeams.length === 0 ? (
+          <EmptyNotice>
+            {t(
+              teamsResult.teams.length === 0
+                ? "tools.pvp.presets.noTeams"
+                : "tools.pvp.presets.noTeamsForFilter",
+            )}
+          </EmptyNotice>
         ) : (
           <div className="flex flex-col gap-3">
             {filteredTeams.map((knownTeam) => (
-              <article
-                className="flex min-w-0 flex-wrap items-center gap-3 rounded-lg border p-4"
+              <PVPEnemyTeamCard
                 key={knownTeam.teamKey}
-              >
-                <div className="flex w-28 flex-col gap-1 text-sm text-muted-foreground">
-                  <span>
-                    {new Date(knownTeam.updatedAt).toLocaleDateString()}
-                  </span>
-                  <span className="flex flex-wrap gap-1">
-                    {(knownTeam.roles === "attack" ||
-                      knownTeam.roles === "both") && (
-                      <Badge variant="outline">
-                        {t("tools.pvp.presets.attack")}
-                      </Badge>
-                    )}
-                    {(knownTeam.roles === "defense" ||
-                      knownTeam.roles === "both") && (
-                      <Badge variant="outline">
-                        {t("tools.pvp.presets.defense")}
-                      </Badge>
-                    )}
-                  </span>
-                </div>
-
-                <div
-                  className="flex min-w-0 gap-4 overflow-x-auto px-3 py-1 max-md:basis-full"
-                  style={{
-                    zoom: 0.65,
-                  }}
-                >
-                  {knownTeam.team.map(
-                    (item: PVPEnemyTeam["team"][number], index: number) => {
-                      const student = item.studentId
-                        ? studentMap[item.studentId]
-                        : undefined;
-
-                      return (
-                        <div
-                          key={`${knownTeam.teamKey}-${index}`}
-                          className="shrink-0"
-                        >
-                          {student ? (
-                            <StudentCard student={student} />
-                          ) : (
-                            <EmptyCard label="" />
-                          )}
-                        </div>
-                      );
-                    },
-                  )}
-                </div>
-                <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
-                  <Badge variant="secondary" className="gap-3">
-                    {t.rich("tools.pvp.presets.encounters", {
-                      ...knownTeam.encounterCounts,
-                      stat: (children) => <span>{children}</span>,
-                      muted: (children) => (
-                        <span className="text-muted-foreground mx-0.5">
-                          {children}
-                        </span>
-                      ),
-                    })}
-                  </Badge>
-
-                  <div className="flex flex-wrap justify-end gap-2">
-                    {(knownTeam.roles === "defense" ||
-                      knownTeam.roles === "both") &&
-                      seasonResult?.season?.seasonNumber && (
-                        <Button size="sm" variant="outline" asChild>
-                          <Link
-                            href={buildPvpCounterSearchHref({
-                              seasonNumber: seasonResult.season.seasonNumber,
-                              defenseTeam: knownTeam.team,
-                            })}
-                          >
-                            {t("tools.pvp.presets.findCounters")}
-                          </Link>
-                        </Button>
-                      )}
-                    {knownTeam.manualTeamId && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() =>
-                          openTeamDialog(knownTeam as PVPEnemyTeam)
-                        }
-                      >
-                        {t("tools.pvp.presets.edit")}
-                      </Button>
-                    )}
-                    {knownTeam.manualTeamId && (
-                      <ConfirmDialog
-                        title={t("tools.pvp.presets.deleteTeamTitle")}
-                        description={t(
-                          "tools.pvp.presets.deleteTeamDescription",
-                        )}
-                        confirmVariant="destructive"
-                        onConfirm={() =>
-                          deleteTeam({
-                            teamId:
-                              knownTeam.manualTeamId as Id<"pvpEnemyTeam">,
-                          }).then(() => track("pvp_enemy_team_deleted"))
-                        }
-                      >
-                        <Button size="sm" variant="destructive">
-                          {t("tools.pvp.presets.delete")}
-                        </Button>
-                      </ConfirmDialog>
-                    )}
-                  </div>
-                </div>
-              </article>
+                team={knownTeam}
+                seasonNumber={seasonResult?.season?.seasonNumber}
+                onEdit={() => openTeamDialog(knownTeam)}
+              />
             ))}
           </div>
         )}
@@ -367,9 +364,11 @@ export function PVPEnemyPresetTeamsPage({
                   : t("tools.pvp.presets.addTeam")}
               </DialogTitle>
             </DialogHeader>
+
             <div className="flex flex-col gap-4">
               <div className="flex flex-col gap-1">
                 <Label>{t("tools.pvp.presets.formationType")}</Label>
+
                 <Select
                   value={matchType}
                   onValueChange={(value) =>
@@ -379,42 +378,27 @@ export function PVPEnemyPresetTeamsPage({
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
+
                   <SelectContent>
                     <SelectItem value="attack">
                       {t("tools.pvp.presets.attack")}
                     </SelectItem>
+
                     <SelectItem value="defense">
                       {t("tools.pvp.presets.defense")}
                     </SelectItem>
+
                     <SelectItem value="both">
                       {t("tools.pvp.presets.both")}
                     </SelectItem>
                   </SelectContent>
                 </Select>
               </div>
+
               <PVPMatchFormationEditor
                 formation={team}
                 onMove={(from, to) =>
-                  setTeam((current) => {
-                    if (
-                      from === to ||
-                      from < 4 !== to < 4 ||
-                      from < 0 ||
-                      to < 0 ||
-                      from >= current.length ||
-                      to >= current.length
-                    ) {
-                      return current;
-                    }
-
-                    const updated = [
-                      ...current,
-                    ];
-                    const [item] = updated.splice(from, 1);
-                    updated.splice(to, 0, item);
-
-                    return updated;
-                  })
+                  setTeam((current) => moveSlot(current, from, to))
                 }
                 onUpdate={(index, value) =>
                   setTeam((current) =>
@@ -431,10 +415,12 @@ export function PVPEnemyPresetTeamsPage({
                 showDamage={false}
               />
             </div>
+
             <DialogFooter>
               <Button variant="outline" onClick={() => setDialogOpen(false)}>
                 {t("tools.pvp.presets.cancel")}
               </Button>
+
               <Button
                 disabled={!team.some((slot) => slot.student)}
                 onClick={() => void saveTeam()}

@@ -3,7 +3,10 @@
 import { Trash2Icon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useMemo } from "react";
-import type { StudentItem } from "@/app/[locale]/formation-display/_components/formation-preview";
+import type {
+  EditableConfig,
+  StudentItem,
+} from "@/app/[locale]/formation-display/_components/formation-preview";
 import {
   StarLevelInput,
   type StarLevelInputValue,
@@ -17,7 +20,17 @@ import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useStudents } from "@/hooks/use-students";
 import { getStudentModeLabels, getStudentModes } from "@/lib/student-utils";
-import type { Student } from "@/lib/types";
+
+export type FormationItemPopoverProps = Pick<
+  EditableConfig,
+  | "onWantsToRemove"
+  | "onWantsToUpdate"
+  | "onWantsToSwapStudent"
+  | "rowStudentIds"
+> & {
+  item: StudentItem;
+  disableStarter?: boolean;
+};
 
 function isFormationPreviewAnchorTarget(target: EventTarget | null) {
   return (
@@ -25,18 +38,6 @@ function isFormationPreviewAnchorTarget(target: EventTarget | null) {
     target.closest("[data-formation-preview-anchor]")
   );
 }
-
-export type FormationItemPopoverProps = {
-  item: StudentItem;
-  onWantsToRemove: (itemId: string) => void;
-  onWantsToUpdate: (
-    itemId: string,
-    data: Partial<Omit<StudentItem, "student" | "id">>,
-  ) => void;
-  onWantsToSwapStudent: (itemId: string, student: Student) => void;
-  rowStudentIds: ReadonlySet<string>;
-  disableStarter?: boolean;
-};
 
 export function FormationItemPopover({
   item,
@@ -47,6 +48,7 @@ export function FormationItemPopover({
   disableStarter,
 }: FormationItemPopoverProps) {
   const t = useTranslations();
+
   const { students } = useStudents();
 
   const modes = useMemo(
@@ -93,9 +95,12 @@ export function FormationItemPopover({
         onWantsToUpdate(item.id, {
           level: undefined,
         });
+
         return;
       }
+
       const level = Number.parseInt(event.target.value, 10);
+
       if (!Number.isNaN(level)) {
         onWantsToUpdate(item.id, {
           level,
@@ -205,6 +210,7 @@ export function FormationItemPopover({
             <Label className="shrink-0" htmlFor={`pop-level-${item.id}`}>
               Level
             </Label>
+
             <Input
               id={`pop-level-${item.id}`}
               type="number"
@@ -235,6 +241,7 @@ export function FormationItemPopover({
               checked={!!item.borrowed}
               onCheckedChange={handleBorrowedUpdate}
             />
+
             <Label htmlFor={`pop-borrowed-${item.id}`}>Borrowed</Label>
           </div>
 
@@ -245,6 +252,7 @@ export function FormationItemPopover({
                 checked={!!item.starter}
                 onCheckedChange={handleStarterUpdate}
               />
+
               <Label htmlFor={`pop-starter-${item.id}`}>
                 {t("tools.formationDisplay.starter")}
               </Label>

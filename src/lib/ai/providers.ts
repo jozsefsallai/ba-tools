@@ -7,18 +7,18 @@ const DEFAULT_OPENROUTER_CHAT_MODEL = "deepseek/deepseek-v4-flash";
 const DEFAULT_GATEWAY_CHAT_MODEL = "deepseek/deepseek-v3.1";
 const DEFAULT_CLASSIFIER_MODEL = "google/gemini-2.5-flash-lite";
 
+type PlanaProvider = {
+  chatModel: LanguageModel;
+  classifierModel: LanguageModel;
+  provider: PlanaProviderId;
+};
+
 export class PlanaNotConfiguredError extends Error {
   constructor() {
     super("Plana AI is not configured");
     this.name = "PlanaNotConfiguredError";
   }
 }
-
-type PlanaProvider = {
-  chatModel: LanguageModel;
-  classifierModel: LanguageModel;
-  provider: PlanaProviderId;
-};
 
 export async function getPlanaProvider(): Promise<PlanaProvider> {
   const config = await readPlanaConfig();

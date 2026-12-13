@@ -17,12 +17,14 @@ import {
 } from "@/lib/public-api/resources/timelines.server";
 import { timelineArgs } from "~convex-lib/validators";
 
-const fields = convexToZodShape(timelineArgs, timelineDocs);
-
 export const LAYOUT_GUIDE =
   'Layout: items flow left to right in one row until a `separator` with `orientation: "vertical"`, which starts a new row; `horizontal` separators only add a gap inside a row. Without vertical separators the whole rotation renders as one very long row, so break rows at natural points (a new phase, wave, or cost cycle), but don\'t put one after every skill. Keep `notes` to a few words (e.g. "after boss shield"), notes support new lines; long notes push the following cards far apart. Put costs and timings in `trigger`, not `notes`, and longer explanations in `description` or a `text` item.';
+
 export const RAID_GUIDE =
   "Set `raid` when the timeline is for a specific raid or boss.";
+
+const fields = convexToZodShape(timelineArgs, timelineDocs);
+
 const timelineId = idInput("Timeline id.");
 
 export function registerTimelineTools(server: McpServer) {

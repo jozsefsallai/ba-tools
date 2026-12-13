@@ -12,6 +12,10 @@ export const seasonNumberSchema = z.coerce
   .number()
   .pipe(z.union(PVP_SEASONS.map((season) => z.literal(season))));
 
+const seasonInput = seasonNumberSchema.describe(
+  "The Tactical Challenge season number.",
+);
+
 const searchSlotSchema = z.object({
   studentId: z.string().optional().describe("The exact student in this slot."),
   range: z
@@ -37,10 +41,6 @@ export async function getPvpStatsStatus() {
     nextExpectedAt: status?.nextExpectedAt ?? null,
   };
 }
-
-const seasonInput = seasonNumberSchema.describe(
-  "The Tactical Challenge season number.",
-);
 
 export const pvpStatsSummarySchema = z.object({
   season: seasonInput,
@@ -98,6 +98,7 @@ export async function listPvpTeams(
   paginationOpts: PaginationOptions,
 ) {
   const snapshot = await publicQuery(api.pvpStats.getRankingsSnapshot, {});
+
   if (!snapshot) {
     throw new ApiError("NOT_FOUND", "Team rankings are not available yet.");
   }

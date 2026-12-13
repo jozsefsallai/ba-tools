@@ -22,7 +22,7 @@ export type HexagonProps = PropsWithChildren<{
 export function Hexagon({ state, children }: HexagonProps) {
   const t = useTranslations();
 
-  const dir = (d: Direction) => {
+  function dir(d: Direction) {
     switch (d) {
       case "W":
         return t("tools.railroad.hexagon.directions.W");
@@ -37,8 +37,9 @@ export function Hexagon({ state, children }: HexagonProps) {
       case "NW":
         return t("tools.railroad.hexagon.directions.NW");
     }
-  };
-  const railTypeLabel = (r: RailType) => {
+  }
+
+  function railTypeLabel(r: RailType) {
     switch (r) {
       case "STRAIGHT":
         return t("tools.railroad.railTypes.straight");
@@ -47,7 +48,7 @@ export function Hexagon({ state, children }: HexagonProps) {
       case "VERY_CURVED":
         return t("tools.railroad.railTypes.veryCurved");
     }
-  };
+  }
 
   return (
     <Tooltip>
@@ -63,7 +64,7 @@ export function Hexagon({ state, children }: HexagonProps) {
             "bg-green-600 text-white": state.type === "RAIL_PIECE",
           })}
         >
-          <div className={cn(styles.railroadCellContent)}>{children}</div>
+          <div className={styles.railroadCellContent}>{children}</div>
         </div>
       </TooltipTrigger>
 
@@ -100,7 +101,9 @@ export function Hexagon({ state, children }: HexagonProps) {
               <strong className="text-base">
                 {t("tools.railroad.hexagon.stationTile")}
               </strong>
+
               <br />
+
               {t.rich("tools.railroad.hexagon.stationTileDesc", {
                 strong: (chunks) => <strong>{chunks}</strong>,
                 railType: railTypeLabel(state.railType),
@@ -113,7 +116,9 @@ export function Hexagon({ state, children }: HexagonProps) {
               <strong className="text-base">
                 {t("tools.railroad.hexagon.stationTile")}
               </strong>
+
               <br />
+
               {t.rich("tools.railroad.hexagon.stationTileWithDirections", {
                 strong: (chunks) => <strong>{chunks}</strong>,
                 br: () => <br />,
@@ -129,7 +134,9 @@ export function Hexagon({ state, children }: HexagonProps) {
               <strong className="text-base">
                 {t("tools.railroad.hexagon.railPiece")}
               </strong>
+
               <br />
+
               {t.rich("tools.railroad.hexagon.railPieceDesc", {
                 strong: (chunks) => <strong>{chunks}</strong>,
                 br: () => <br />,

@@ -21,11 +21,13 @@ export function defaultInput(
   kind: EditableRoadmapKind,
   date: Date,
 ): AnyRoadmapInput {
-  // every new item lasts 7 days by default (end = start + 7 days - 1 minute)
-  const week = (hour: number) => ({
-    startDate: at(date, 0, hour),
-    endDate: at(date, 7, hour, -1),
-  });
+  // New items last a week: they end a minute before the same hour 7 days later.
+  function week(hour: number) {
+    return {
+      startDate: at(date, 0, hour),
+      endDate: at(date, 7, hour, -1),
+    };
+  }
 
   const raid: RoadmapInput<"raid"> = {
     ...week(2),
@@ -43,11 +45,13 @@ export function defaultInput(
   switch (kind) {
     case "raid":
       return raid;
+
     case "frr":
       return {
         ...raid,
         type: "MultiFloorRaid",
       };
+
     case "event":
       return {
         ...week(2),
@@ -56,6 +60,7 @@ export function defaultInput(
         type: "Initial",
         eventStudentId: null,
       };
+
     case "story":
       return {
         ...week(2),
@@ -65,18 +70,21 @@ export function defaultInput(
         type: "Main",
         episodeCount: 0,
       };
+
     case "bonus":
       return {
         ...week(19),
         type: "NormalMission",
         bonusMultiply: 2,
       };
+
     case "workLog":
     case "battlePass":
       return {
         ...week(2),
         name: "",
       };
+
     case "etc":
       return {
         ...week(2),
@@ -86,7 +94,6 @@ export function defaultInput(
   }
 }
 
-/** The editable fields of an existing item. */
 export function itemToInput(item: EditableRoadmapItem): AnyRoadmapInput {
   const dates = {
     startDate: item.startDate,
@@ -108,6 +115,7 @@ export function itemToInput(item: EditableRoadmapItem): AnyRoadmapInput {
         terrains: item.terrains,
         rooms: item.rooms,
       };
+
     case "event":
       return {
         ...dates,
@@ -116,6 +124,7 @@ export function itemToInput(item: EditableRoadmapItem): AnyRoadmapInput {
         type: item.type,
         eventStudentId: item.eventStudent?.id ?? null,
       };
+
     case "story":
       return {
         ...dates,
@@ -125,18 +134,21 @@ export function itemToInput(item: EditableRoadmapItem): AnyRoadmapInput {
         type: item.type,
         episodeCount: item.episodeCount,
       };
+
     case "bonus":
       return {
         ...dates,
         type: item.type,
         bonusMultiply: item.bonusMultiply,
       };
+
     case "workLog":
     case "battlePass":
       return {
         ...dates,
         name: item.name,
       };
+
     case "etc":
       return {
         ...dates,

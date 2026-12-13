@@ -5,7 +5,6 @@ import katex from "katex";
 import { useEffect, useRef } from "react";
 
 type SparkFormulaProps = {
-  /** The formula in LaTeX. */
   tex: string;
 };
 

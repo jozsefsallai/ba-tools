@@ -11,10 +11,13 @@ export function BannerList({ bannerGroups }: BannerListProps) {
     <BannersTooltipProvider>
       <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-6">
         {Array.from(bannerGroups.entries()).map(([key, banners]) => {
-          const dates = key.split(",").map((t) => Number.parseInt(t, 10)) as [
+          const dates = key
+            .split(",")
+            .map((part) => Number.parseInt(part, 10)) as [
             number,
             number,
           ];
+
           return <BannerGroup key={key} dates={dates} banners={banners} />;
         })}
       </section>

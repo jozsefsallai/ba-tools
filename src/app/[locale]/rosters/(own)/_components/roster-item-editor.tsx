@@ -2,7 +2,7 @@
 
 import { GripVerticalIcon, XIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import React, { type HTMLAttributes, useCallback, useMemo } from "react";
+import { type ChangeEvent, type HTMLAttributes, memo } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -19,7 +19,9 @@ import {
   BORROW_SLOT_GAMEMODES,
   type BorrowSlotGameMode,
   type GameServer,
+  STAR_LEVELS,
   type StarLevel,
+  UE_LEVELS,
   type UELevel,
 } from "@/lib/types";
 import { buildStudentPortraitUrl } from "@/lib/url";
@@ -55,6 +57,20 @@ export type RosterItemEditorProps = {
   dragHandleProps?: HTMLAttributes<HTMLButtonElement>;
 };
 
+type NumericRosterField = Exclude<
+  keyof RosterItem,
+  "student" | "starLevel" | "ueLevel" | "featuredBorrowSlot"
+>;
+
+type NumberFieldProps = {
+  label: string;
+  placeholder?: string;
+  min: number;
+  max: number;
+  value: number | undefined;
+  onChange: (value: number) => void;
+};
+
 function rosterItemEditorPropsAreEqual(
   prev: RosterItemEditorProps,
   next: RosterItemEditorProps,
@@ -67,664 +83,393 @@ function rosterItemEditorPropsAreEqual(
   );
 }
 
-export const RosterItemEditor = React.memo(
-  ({
-    gameServer,
-    rosterItem,
-    updateRosterItem,
-    onRemove,
-    dragHandleProps,
-  }: RosterItemEditorProps) => {
-    const t = useTranslations();
+function hasBondGearOnServer(student: LayoutStudent, gameServer: GameServer) {
+  if (gameServer === "JP") {
+    return student.hasBondGearJP;
+  }
 
-    const handleStarLevelChange = useCallback(
-      (newLevel: StarLevel) => {
-        updateRosterItem(rosterItem.student.id, {
-          starLevel: newLevel,
-        });
-      },
-      [
-        updateRosterItem,
-        rosterItem.student.id,
-      ],
-    );
+  if (gameServer === "CN") {
+    return student.hasBondGearCN;
+  }
 
-    const handleUELevelChange = useCallback(
-      (newLevel: UELevel | null) => {
-        updateRosterItem(rosterItem.student.id, {
-          ueLevel: newLevel,
-        });
-      },
-      [
-        updateRosterItem,
-        rosterItem.student.id,
-      ],
-    );
+  return student.hasBondGearGlobal;
+}
 
-    const handleLevelChange = useCallback(
-      (newLevel: number) => {
-        if (newLevel < 1 || newLevel > 90) {
-          return;
-        }
+function NumberField({
+  label,
+  placeholder,
+  min,
+  max,
+  value,
+  onChange,
+}: NumberFieldProps) {
+  function handleChange(event: ChangeEvent<HTMLInputElement>) {
+    const next = Number(event.target.value);
 
-        updateRosterItem(rosterItem.student.id, {
-          level: newLevel,
-        });
-      },
-      [
-        updateRosterItem,
-        rosterItem.student.id,
-      ],
-    );
+    if (next < min || next > max) {
+      return;
+    }
 
-    const handleRelaationshipRankChange = useCallback(
-      (newRank: number) => {
-        if (newRank < 1 || newRank > 100) {
-          return;
-        }
+    onChange(next);
+  }
 
-        updateRosterItem(rosterItem.student.id, {
-          relationshipRank: newRank,
-        });
-      },
-      [
-        updateRosterItem,
-        rosterItem.student.id,
-      ],
-    );
+  return (
+    <div className="flex flex-col">
+      <Label className="text-[10px]">{label}</Label>
 
-    const handleEXLevelChange = useCallback(
-      (newLevel: number) => {
-        if (newLevel < 1 || newLevel > 5) {
-          return;
-        }
+      <Input
+        placeholder={placeholder}
+        type="number"
+        min={min}
+        max={max}
+        value={value ?? ""}
+        onChange={handleChange}
+        className="w-full py-1 px-2 h-auto"
+      />
+    </div>
+  );
+}
 
-        updateRosterItem(rosterItem.student.id, {
-          ex: newLevel,
-        });
-      },
-      [
-        updateRosterItem,
-        rosterItem.student.id,
-      ],
-    );
+export const RosterItemEditor = memo(function RosterItemEditor({
+  gameServer,
+  rosterItem,
+  updateRosterItem,
+  onRemove,
+  dragHandleProps,
+}: RosterItemEditorProps) {
+  const t = useTranslations();
 
-    const handleBasicLevelChange = useCallback(
-      (newLevel: number) => {
-        if (newLevel < 1 || newLevel > 10) {
-          return;
-        }
+  const { student } = rosterItem;
+  const displayName = student.name.split(" / ")[0];
+  const hasBondItem = hasBondGearOnServer(student, gameServer);
 
-        updateRosterItem(rosterItem.student.id, {
-          basic: newLevel,
-        });
-      },
-      [
-        updateRosterItem,
-        rosterItem.student.id,
-      ],
-    );
+  function update(changes: Partial<RosterItem>) {
+    updateRosterItem(student.id, changes);
+  }
 
-    const handleEnhancedLevelChange = useCallback(
-      (newLevel: number) => {
-        if (newLevel < 1 || newLevel > 10) {
-          return;
-        }
-
-        updateRosterItem(rosterItem.student.id, {
-          enhanced: newLevel,
-        });
-      },
-      [
-        updateRosterItem,
-        rosterItem.student.id,
-      ],
-    );
-
-    const handleSubLevelChange = useCallback(
-      (newLevel: number) => {
-        if (newLevel < 1 || newLevel > 10) {
-          return;
-        }
-
-        updateRosterItem(rosterItem.student.id, {
-          sub: newLevel,
-        });
-      },
-      [
-        updateRosterItem,
-        rosterItem.student.id,
-      ],
-    );
-
-    const handleEquipmentSlotTierChange = useCallback(
-      (slot: 1 | 2 | 3 | 4, newTier: number) => {
-        const min = 0;
-        const max = slot === 4 ? 2 : 10;
-
-        if (newTier < min || newTier > max) {
-          return;
-        }
-
-        updateRosterItem(rosterItem.student.id, {
-          [`equipmentSlot${slot}`]: newTier,
-        });
-      },
-      [
-        updateRosterItem,
-        rosterItem.student.id,
-      ],
-    );
-
-    const handleAttackLevelChange = useCallback(
-      (newLevel: number) => {
-        if (newLevel < 0 || newLevel > 25) {
-          return;
-        }
-
-        updateRosterItem(rosterItem.student.id, {
-          attackLevel: newLevel,
-        });
-      },
-      [
-        updateRosterItem,
-        rosterItem.student.id,
-      ],
-    );
-
-    const handleHPLevelChange = useCallback(
-      (newLevel: number) => {
-        if (newLevel < 0 || newLevel > 25) {
-          return;
-        }
-
-        updateRosterItem(rosterItem.student.id, {
-          hpLevel: newLevel,
-        });
-      },
-      [
-        updateRosterItem,
-        rosterItem.student.id,
-      ],
-    );
-
-    const handleHealLevelChange = useCallback(
-      (newLevel: number) => {
-        if (newLevel < 0 || newLevel > 25) {
-          return;
-        }
-
-        updateRosterItem(rosterItem.student.id, {
-          healLevel: newLevel,
-        });
-      },
-      [
-        updateRosterItem,
-        rosterItem.student.id,
-      ],
-    );
-
-    const handleFeaturedBorrowSlotChange = useCallback(
-      (newMode: BorrowSlotGameMode | null) => {
-        updateRosterItem(rosterItem.student.id, {
-          featuredBorrowSlot: newMode,
-        });
-      },
-      [
-        updateRosterItem,
-        rosterItem.student.id,
-      ],
-    );
-
-    const hasBondItem = useMemo(() => {
-      if (gameServer === "JP") {
-        return rosterItem.student.hasBondGearJP;
-      }
-
-      if (gameServer === "CN") {
-        return rosterItem.student.hasBondGearCN;
-      }
-
-      return rosterItem.student.hasBondGearGlobal;
-    }, [
-      rosterItem.student,
-      gameServer,
-    ]);
-
-    const handleMaxButtonClick = useCallback(() => {
-      updateRosterItem(rosterItem.student.id, {
-        level: 90,
-        starLevel: 5,
-        ueLevel: 4,
-        relationshipRank: 50,
-        ex: 5,
-        basic: 10,
-        enhanced: 10,
-        sub: 10,
-        equipmentSlot1: 10,
-        equipmentSlot2: 10,
-        equipmentSlot3: 10,
-        equipmentSlot4: hasBondItem ? 2 : undefined,
-        attackLevel: 25,
-        hpLevel: 25,
-        healLevel: 25,
+  function setField(field: NumericRosterField) {
+    return (value: number) =>
+      update({
+        [field]: value,
       });
-    }, [
-      updateRosterItem,
-      rosterItem.student.id,
-      hasBondItem,
-    ]);
+  }
 
-    const handleRemove = useCallback(() => {
-      onRemove(rosterItem.student.id);
-    }, [
-      onRemove,
-      rosterItem.student.id,
-    ]);
+  function handleMaxButtonClick() {
+    update({
+      level: 90,
+      starLevel: 5,
+      ueLevel: 4,
+      relationshipRank: 50,
+      ex: 5,
+      basic: 10,
+      enhanced: 10,
+      sub: 10,
+      equipmentSlot1: 10,
+      equipmentSlot2: 10,
+      equipmentSlot3: 10,
+      equipmentSlot4: hasBondItem ? 2 : undefined,
+      attackLevel: 25,
+      hpLevel: 25,
+      healLevel: 25,
+    });
+  }
 
-    return (
-      <div className="flex items-start gap-4 md:gap-6 bg-card border rounded-md p-4">
-        <div className="flex flex-col gap-2">
-          <img
-            src={buildStudentPortraitUrl(rosterItem.student)}
-            alt={rosterItem.student.name.split(" / ")[0]}
-            className="w-12"
-          />
+  return (
+    <div className="flex items-start gap-4 md:gap-6 bg-card border rounded-md p-4">
+      <div className="flex flex-col gap-2">
+        <img
+          src={buildStudentPortraitUrl(student)}
+          alt={displayName}
+          className="w-12"
+        />
 
+        <Button
+          onClick={handleMaxButtonClick}
+          variant="outline"
+          size="sm"
+          className="w-12 text-xs"
+        >
+          {t("tools.roster.rosterItemEditor.max")}
+        </Button>
+
+        {dragHandleProps && (
           <Button
-            onClick={handleMaxButtonClick}
+            type="button"
             variant="outline"
             size="sm"
-            className="w-12 text-xs"
+            className="w-12 cursor-grab active:cursor-grabbing"
+            aria-label={t("tools.roster.editor.reorderStudent")}
+            {...dragHandleProps}
           >
-            {t("tools.roster.rosterItemEditor.max")}
+            <GripVerticalIcon />
           </Button>
+        )}
+      </div>
 
-          {dragHandleProps && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="w-12 cursor-grab active:cursor-grabbing"
-              aria-label={t("tools.roster.editor.reorderStudent")}
-              {...dragHandleProps}
-            >
-              <GripVerticalIcon />
-            </Button>
-          )}
+      <div className="flex-1 flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="md:text-xl font-bold truncate">{displayName}</div>
+
+          <Button
+            variant="ghost"
+            size="icon"
+            className="shrink-0"
+            onClick={() => onRemove(student.id)}
+            aria-label={t("tools.roster.editor.removeStudent")}
+          >
+            <XIcon />
+          </Button>
         </div>
 
-        <div className="flex-1 flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <div className="md:text-xl font-bold truncate">
-              {rosterItem.student.name.split(" / ")[0]}
-            </div>
+        <div className="flex flex-col gap-2">
+          <div className="grid grid-cols-4 items-center gap-1">
+            <NumberField
+              label={t("tools.roster.rosterItemEditor.level")}
+              min={1}
+              max={90}
+              value={rosterItem.level}
+              onChange={setField("level")}
+            />
 
-            <Button
-              variant="ghost"
-              size="icon"
-              className="shrink-0"
-              onClick={handleRemove}
-              aria-label={t("tools.roster.editor.removeStudent")}
-            >
-              <XIcon />
-            </Button>
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <div className="grid grid-cols-4 items-center gap-1">
-              <div className="flex flex-col">
-                <Label className="text-[10px]">
-                  {t("tools.roster.rosterItemEditor.level")}
-                </Label>
-
-                <Input
-                  type="number"
-                  min={1}
-                  max={90}
-                  value={rosterItem?.level ?? ""}
-                  onChange={(e) => handleLevelChange(Number(e.target.value))}
-                  className="w-full py-1 px-2 h-auto"
-                />
-              </div>
-
-              <div className="flex flex-col">
-                <Label className="text-[10px]">
-                  {t("tools.roster.rosterItemEditor.star")}
-                </Label>
-
-                <Select
-                  value={rosterItem?.starLevel?.toString() ?? ""}
-                  onValueChange={(value) =>
-                    handleStarLevelChange(
-                      Number.parseInt(value, 10) as StarLevel,
-                    )
-                  }
-                >
-                  <SelectTrigger className="w-full py-1 px-2 h-auto">
-                    {rosterItem?.starLevel ? <SelectValue /> : "N/A"}
-                  </SelectTrigger>
-
-                  <SelectContent>
-                    <SelectItem value="1">1</SelectItem>
-                    <SelectItem value="2">2</SelectItem>
-                    <SelectItem value="3">3</SelectItem>
-                    <SelectItem value="4">4</SelectItem>
-                    <SelectItem value="5">5</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="flex flex-col">
-                <Label className="text-[10px]">
-                  {t("tools.roster.rosterItemEditor.ue")}
-                </Label>
-
-                <Select
-                  value={rosterItem?.ueLevel?.toString() ?? ""}
-                  onValueChange={(value) =>
-                    handleUELevelChange(
-                      value === "_"
-                        ? null
-                        : (Number.parseInt(value, 10) as UELevel),
-                    )
-                  }
-                >
-                  <SelectTrigger className="w-full py-1 px-2 h-auto">
-                    {rosterItem?.ueLevel ? <SelectValue /> : "N/A"}
-                  </SelectTrigger>
-
-                  <SelectContent>
-                    <SelectItem value="_">-</SelectItem>
-                    <SelectItem value="1">1</SelectItem>
-                    <SelectItem value="2">2</SelectItem>
-                    <SelectItem value="3">3</SelectItem>
-                    <SelectItem value="4">4</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="flex flex-col">
-                <Label className="text-[10px]">
-                  {t("tools.roster.rosterItemEditor.bond")}
-                </Label>
-
-                <Input
-                  type="number"
-                  min={1}
-                  max={100}
-                  value={rosterItem?.relationshipRank ?? ""}
-                  onChange={(e) =>
-                    handleRelaationshipRankChange(Number(e.target.value))
-                  }
-                  className="w-full py-1 px-2 h-auto"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-5 items-center gap-1">
-              <Label className="text-xs pt-[15px]">
-                {t("tools.roster.rosterItemEditor.skills")}
-              </Label>
-
-              <div className="flex flex-col">
-                <Label className="text-[10px]">
-                  {t("tools.roster.rosterItemEditor.ex")}
-                </Label>
-
-                <Input
-                  placeholder={t("tools.roster.rosterItemEditor.ex")}
-                  type="number"
-                  min={1}
-                  max={5}
-                  value={rosterItem?.ex ?? ""}
-                  onChange={(e) => handleEXLevelChange(Number(e.target.value))}
-                  className="w-full py-1 px-2 h-auto"
-                />
-              </div>
-
-              <div className="flex flex-col">
-                <Label className="text-[10px]">
-                  {t("tools.roster.rosterItemEditor.basic")}
-                </Label>
-
-                <Input
-                  placeholder={t("tools.roster.rosterItemEditor.basic")}
-                  type="number"
-                  min={1}
-                  max={10}
-                  value={rosterItem?.basic ?? ""}
-                  onChange={(e) =>
-                    handleBasicLevelChange(Number(e.target.value))
-                  }
-                  className="w-full py-1 px-2 h-auto"
-                />
-              </div>
-
-              <div className="flex flex-col">
-                <Label className="text-[10px]">
-                  {t("tools.roster.rosterItemEditor.enhanced")}
-                </Label>
-
-                <Input
-                  placeholder={t("tools.roster.rosterItemEditor.enh")}
-                  type="number"
-                  min={1}
-                  max={10}
-                  value={rosterItem?.enhanced ?? ""}
-                  onChange={(e) =>
-                    handleEnhancedLevelChange(Number(e.target.value))
-                  }
-                  className="w-full py-1 px-2 h-auto"
-                />
-              </div>
-
-              <div className="flex flex-col">
-                <Label className="text-[10px]">
-                  {t("tools.roster.rosterItemEditor.sub")}
-                </Label>
-
-                <Input
-                  placeholder={t("tools.roster.rosterItemEditor.sub")}
-                  type="number"
-                  min={1}
-                  max={10}
-                  value={rosterItem?.sub ?? ""}
-                  onChange={(e) => handleSubLevelChange(Number(e.target.value))}
-                  className="w-full py-1 px-2 h-auto"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-5 items-center gap-1">
-              <Label className="text-xs pt-[15px]">
-                {t("tools.roster.rosterItemEditor.equipment")}
-              </Label>
-
-              <div className="flex flex-col">
-                <Label className="text-[10px]">
-                  {rosterItem.student.equipment[0] ??
-                    t("tools.roster.rosterItemEditor.slot1")}
-                </Label>
-
-                <Input
-                  placeholder={
-                    rosterItem.student.equipment[0] ??
-                    t("tools.roster.rosterItemEditor.s1")
-                  }
-                  type="number"
-                  min={0}
-                  max={10}
-                  value={rosterItem?.equipmentSlot1 ?? ""}
-                  onChange={(e) =>
-                    handleEquipmentSlotTierChange(1, Number(e.target.value))
-                  }
-                  className="w-full py-1 px-2 h-auto"
-                />
-              </div>
-
-              <div className="flex flex-col">
-                <Label className="text-[10px]">
-                  {rosterItem.student.equipment[1] ??
-                    t("tools.roster.rosterItemEditor.slot2")}
-                </Label>
-
-                <Input
-                  placeholder={
-                    rosterItem.student.equipment[1] ??
-                    t("tools.roster.rosterItemEditor.s2")
-                  }
-                  type="number"
-                  min={0}
-                  max={10}
-                  value={rosterItem?.equipmentSlot2 ?? ""}
-                  onChange={(e) =>
-                    handleEquipmentSlotTierChange(2, Number(e.target.value))
-                  }
-                  className="w-full py-1 px-2 h-auto"
-                />
-              </div>
-
-              <div className="flex flex-col">
-                <Label className="text-[10px]">
-                  {rosterItem.student.equipment[2] ??
-                    t("tools.roster.rosterItemEditor.slot3")}
-                </Label>
-
-                <Input
-                  placeholder={
-                    rosterItem.student.equipment[2] ??
-                    t("tools.roster.rosterItemEditor.s3")
-                  }
-                  type="number"
-                  min={0}
-                  max={10}
-                  value={rosterItem?.equipmentSlot3 ?? ""}
-                  onChange={(e) =>
-                    handleEquipmentSlotTierChange(3, Number(e.target.value))
-                  }
-                  className="w-full py-1 px-2 h-auto"
-                />
-              </div>
-
-              {hasBondItem && (
-                <div className="flex flex-col">
-                  <Label className="text-[10px]">
-                    {rosterItem.student.equipment[3] ??
-                      t("tools.roster.rosterItemEditor.bondItem")}
-                  </Label>
-
-                  <Input
-                    placeholder={t("tools.roster.rosterItemEditor.bg")}
-                    type="number"
-                    min={0}
-                    max={2}
-                    value={rosterItem?.equipmentSlot4 ?? ""}
-                    onChange={(e) =>
-                      handleEquipmentSlotTierChange(4, Number(e.target.value))
-                    }
-                    className="w-full py-1 px-2 h-auto"
-                  />
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-5 items-center gap-1">
-              <Label className="text-xs pt-[15px]">
-                {t("tools.roster.rosterItemEditor.talent")}
-              </Label>
-
-              <div className="flex flex-col">
-                <Label className="text-[10px]">
-                  {t("tools.roster.rosterItemEditor.attack")}
-                </Label>
-
-                <Input
-                  placeholder={t("tools.roster.rosterItemEditor.atk")}
-                  type="number"
-                  min={0}
-                  max={25}
-                  value={rosterItem?.attackLevel ?? ""}
-                  onChange={(e) =>
-                    handleAttackLevelChange(Number(e.target.value))
-                  }
-                  className="w-full py-1 px-2 h-auto"
-                />
-              </div>
-
-              <div className="flex flex-col">
-                <Label className="text-[10px]">
-                  {t("tools.roster.rosterItemEditor.hp")}
-                </Label>
-
-                <Input
-                  placeholder={t("tools.roster.rosterItemEditor.hp")}
-                  type="number"
-                  min={0}
-                  max={25}
-                  value={rosterItem?.hpLevel ?? ""}
-                  onChange={(e) => handleHPLevelChange(Number(e.target.value))}
-                  className="w-full py-1 px-2 h-auto"
-                />
-              </div>
-
-              <div className="flex flex-col">
-                <Label className="text-[10px]">
-                  {t("tools.roster.rosterItemEditor.healing")}
-                </Label>
-
-                <Input
-                  placeholder={t("tools.roster.rosterItemEditor.heal")}
-                  type="number"
-                  min={0}
-                  max={25}
-                  value={rosterItem?.healLevel ?? ""}
-                  onChange={(e) =>
-                    handleHealLevelChange(Number(e.target.value))
-                  }
-                  className="w-full py-1 px-2 h-auto"
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <Label className="text-xs">
-                {t("tools.roster.rosterItemEditor.featuredBorrowSlot")}
+            <div className="flex flex-col">
+              <Label className="text-[10px]">
+                {t("tools.roster.rosterItemEditor.star")}
               </Label>
 
               <Select
-                value={rosterItem?.featuredBorrowSlot ?? ""}
+                value={rosterItem.starLevel.toString()}
                 onValueChange={(value) =>
-                  handleFeaturedBorrowSlotChange(
-                    value === "_" ? null : (value as BorrowSlotGameMode),
-                  )
+                  update({
+                    starLevel: Number.parseInt(value, 10) as StarLevel,
+                  })
                 }
               >
                 <SelectTrigger className="w-full py-1 px-2 h-auto">
-                  {rosterItem?.featuredBorrowSlot ? (
-                    <SelectValue />
-                  ) : (
-                    t("tools.roster.rosterItemEditor.none")
-                  )}
+                  {rosterItem.starLevel ? <SelectValue /> : "N/A"}
                 </SelectTrigger>
 
                 <SelectContent>
-                  <SelectItem value="_">
-                    {t("tools.roster.rosterItemEditor.notFeatured")}
-                  </SelectItem>
-
-                  {BORROW_SLOT_GAMEMODES.map((mode) => (
-                    <SelectItem key={mode} value={mode}>
-                      {BORROW_SLOT_GAMEMODE_NAMES[mode]}
+                  {STAR_LEVELS.map((level) => (
+                    <SelectItem key={level} value={level.toString()}>
+                      {level}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
+
+            <div className="flex flex-col">
+              <Label className="text-[10px]">
+                {t("tools.roster.rosterItemEditor.ue")}
+              </Label>
+
+              <Select
+                value={rosterItem.ueLevel?.toString() ?? ""}
+                onValueChange={(value) =>
+                  update({
+                    ueLevel:
+                      value === "_"
+                        ? null
+                        : (Number.parseInt(value, 10) as UELevel),
+                  })
+                }
+              >
+                <SelectTrigger className="w-full py-1 px-2 h-auto">
+                  {rosterItem.ueLevel ? <SelectValue /> : "N/A"}
+                </SelectTrigger>
+
+                <SelectContent>
+                  <SelectItem value="_">-</SelectItem>
+
+                  {UE_LEVELS.map((level) => (
+                    <SelectItem key={level} value={level.toString()}>
+                      {level}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <NumberField
+              label={t("tools.roster.rosterItemEditor.bond")}
+              min={1}
+              max={100}
+              value={rosterItem.relationshipRank}
+              onChange={setField("relationshipRank")}
+            />
+          </div>
+
+          <div className="grid grid-cols-5 items-center gap-1">
+            <Label className="text-xs pt-[15px]">
+              {t("tools.roster.rosterItemEditor.skills")}
+            </Label>
+
+            <NumberField
+              label={t("tools.roster.rosterItemEditor.ex")}
+              placeholder={t("tools.roster.rosterItemEditor.ex")}
+              min={1}
+              max={5}
+              value={rosterItem.ex}
+              onChange={setField("ex")}
+            />
+
+            <NumberField
+              label={t("tools.roster.rosterItemEditor.basic")}
+              placeholder={t("tools.roster.rosterItemEditor.basic")}
+              min={1}
+              max={10}
+              value={rosterItem.basic}
+              onChange={setField("basic")}
+            />
+
+            <NumberField
+              label={t("tools.roster.rosterItemEditor.enhanced")}
+              placeholder={t("tools.roster.rosterItemEditor.enh")}
+              min={1}
+              max={10}
+              value={rosterItem.enhanced}
+              onChange={setField("enhanced")}
+            />
+
+            <NumberField
+              label={t("tools.roster.rosterItemEditor.sub")}
+              placeholder={t("tools.roster.rosterItemEditor.sub")}
+              min={1}
+              max={10}
+              value={rosterItem.sub}
+              onChange={setField("sub")}
+            />
+          </div>
+
+          <div className="grid grid-cols-5 items-center gap-1">
+            <Label className="text-xs pt-[15px]">
+              {t("tools.roster.rosterItemEditor.equipment")}
+            </Label>
+
+            <NumberField
+              label={
+                student.equipment[0] ?? t("tools.roster.rosterItemEditor.slot1")
+              }
+              placeholder={
+                student.equipment[0] ?? t("tools.roster.rosterItemEditor.s1")
+              }
+              min={0}
+              max={10}
+              value={rosterItem.equipmentSlot1}
+              onChange={setField("equipmentSlot1")}
+            />
+
+            <NumberField
+              label={
+                student.equipment[1] ?? t("tools.roster.rosterItemEditor.slot2")
+              }
+              placeholder={
+                student.equipment[1] ?? t("tools.roster.rosterItemEditor.s2")
+              }
+              min={0}
+              max={10}
+              value={rosterItem.equipmentSlot2}
+              onChange={setField("equipmentSlot2")}
+            />
+
+            <NumberField
+              label={
+                student.equipment[2] ?? t("tools.roster.rosterItemEditor.slot3")
+              }
+              placeholder={
+                student.equipment[2] ?? t("tools.roster.rosterItemEditor.s3")
+              }
+              min={0}
+              max={10}
+              value={rosterItem.equipmentSlot3}
+              onChange={setField("equipmentSlot3")}
+            />
+
+            {hasBondItem && (
+              <NumberField
+                label={
+                  student.equipment[3] ??
+                  t("tools.roster.rosterItemEditor.bondItem")
+                }
+                placeholder={t("tools.roster.rosterItemEditor.bg")}
+                min={0}
+                max={2}
+                value={rosterItem.equipmentSlot4}
+                onChange={setField("equipmentSlot4")}
+              />
+            )}
+          </div>
+
+          <div className="grid grid-cols-5 items-center gap-1">
+            <Label className="text-xs pt-[15px]">
+              {t("tools.roster.rosterItemEditor.talent")}
+            </Label>
+
+            <NumberField
+              label={t("tools.roster.rosterItemEditor.attack")}
+              placeholder={t("tools.roster.rosterItemEditor.atk")}
+              min={0}
+              max={25}
+              value={rosterItem.attackLevel}
+              onChange={setField("attackLevel")}
+            />
+
+            <NumberField
+              label={t("tools.roster.rosterItemEditor.hp")}
+              placeholder={t("tools.roster.rosterItemEditor.hp")}
+              min={0}
+              max={25}
+              value={rosterItem.hpLevel}
+              onChange={setField("hpLevel")}
+            />
+
+            <NumberField
+              label={t("tools.roster.rosterItemEditor.healing")}
+              placeholder={t("tools.roster.rosterItemEditor.heal")}
+              min={0}
+              max={25}
+              value={rosterItem.healLevel}
+              onChange={setField("healLevel")}
+            />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <Label className="text-xs">
+              {t("tools.roster.rosterItemEditor.featuredBorrowSlot")}
+            </Label>
+
+            <Select
+              value={rosterItem.featuredBorrowSlot ?? ""}
+              onValueChange={(value) =>
+                update({
+                  featuredBorrowSlot:
+                    value === "_" ? null : (value as BorrowSlotGameMode),
+                })
+              }
+            >
+              <SelectTrigger className="w-full py-1 px-2 h-auto">
+                {rosterItem.featuredBorrowSlot ? (
+                  <SelectValue />
+                ) : (
+                  t("tools.roster.rosterItemEditor.none")
+                )}
+              </SelectTrigger>
+
+              <SelectContent>
+                <SelectItem value="_">
+                  {t("tools.roster.rosterItemEditor.notFeatured")}
+                </SelectItem>
+
+                {BORROW_SLOT_GAMEMODES.map((mode) => (
+                  <SelectItem key={mode} value={mode}>
+                    {BORROW_SLOT_GAMEMODE_NAMES[mode]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
         </div>
       </div>
-    );
-  },
-  rosterItemEditorPropsAreEqual,
-);
+    </div>
+  );
+}, rosterItemEditorPropsAreEqual);

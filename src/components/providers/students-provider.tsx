@@ -42,7 +42,7 @@ export function StudentsProvider({
   ]);
 
   useEffect(() => {
-    const newStudents = loadedStudents.slice().map((student) => ({
+    const newStudents = loadedStudents.map((student) => ({
       ...student,
       name: getStudentName(student, locale),
     }));

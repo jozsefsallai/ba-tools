@@ -26,11 +26,12 @@ export function ImportStudentDataDialog({
   children,
 }: ImportStudentDataDialogProps) {
   const t = useTranslations();
+
   const [jsonImport, setJsonImport] = useState("");
 
   const closeRef = useRef<HTMLButtonElement>(null);
 
-  function onWantsToImportStudentData() {
+  function handleImport() {
     try {
       const data = JSON.parse(jsonImport) as StudentStorageItem[];
 
@@ -57,6 +58,7 @@ export function ImportStudentDataDialog({
           <DialogTitle>
             {t("common.dialogs.importStudentData.title")}
           </DialogTitle>
+
           <DialogDescription>
             {t("common.dialogs.importStudentData.description")}
           </DialogDescription>
@@ -70,7 +72,7 @@ export function ImportStudentDataDialog({
         />
 
         <DialogFooter>
-          <Button type="submit" onClick={onWantsToImportStudentData}>
+          <Button type="submit" onClick={handleImport}>
             {t("common.import")}
           </Button>
         </DialogFooter>

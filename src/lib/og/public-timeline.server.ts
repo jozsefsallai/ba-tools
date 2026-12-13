@@ -36,13 +36,17 @@ export async function getPublicTimelineMetadata(
   }
 
   const card = await getCardContent("timeline-visualizer", language);
+
   const t = await getTranslations({
     locale: language,
   });
+
   const isGroup = kind === "timeline-group";
+
   const fallbackTitle = t(
     isGroup ? "common.untitledTimelineGroup" : "common.untitledTimeline",
   );
+
   const fallbackDescription = t(
     isGroup
       ? "common.sharing.timelineGroupDescription"

@@ -16,9 +16,11 @@ self.onmessage = (event: MessageEvent<PvpIconWorkerRequest>) => {
     if (event.data.kind === "init") {
       catalog = event.data.catalog;
       templates = event.data.templates;
+
       self.postMessage({
         result: [],
       } satisfies PvpWorkerResponse<PvpIconMatch[]>);
+
       return;
     }
 
@@ -28,13 +30,12 @@ self.onmessage = (event: MessageEvent<PvpIconWorkerRequest>) => {
 
     const activeCatalog = catalog;
     const activeTemplates = templates;
-
     const allowed = event.data.allowedIds && new Set(event.data.allowedIds);
 
     self.postMessage({
-      result: event.data.images.map((image) => {
-        return matchPvpIcon(image, activeCatalog, activeTemplates, allowed);
-      }),
+      result: event.data.images.map((image) =>
+        matchPvpIcon(image, activeCatalog, activeTemplates, allowed),
+      ),
     } satisfies PvpWorkerResponse<PvpIconMatch[]>);
   } catch (error) {
     self.postMessage({

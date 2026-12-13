@@ -1,6 +1,7 @@
 import { ShieldIcon, SwordIcon } from "lucide-react";
 import { getLocale, getTranslations } from "next-intl/server";
 import {
+  type AcquisitionKind,
   GAME_SERVER_KEYS,
   getAcquisitionKind,
   getAttackTypeColorClass,
@@ -11,14 +12,52 @@ import {
 import { StudentSpriteCarousel } from "@/app/[locale]/students/[id]/_components/student-sprite-carousel";
 import type { StudentDetail } from "@/app/[locale]/students/[id]/_lib/student-detail.server";
 import charBg from "@/assets/images/char-bg.png";
-import yellowStar from "@/assets/images/yellow_star.png";
 import { FallbackImage } from "@/components/common/fallback-image";
 import { Hint } from "@/components/common/hint";
 import { Pill } from "@/components/common/pill";
+import { RarityStars } from "@/components/common/rarity-stars";
 import { SchoolLogo } from "@/components/common/school-logo";
 import { StudentRoleIcon } from "@/components/common/student-role-icon";
 import { buildStudentIconUrl, buildStudentPortraitUrl } from "@/lib/url";
 import { cn } from "@/lib/utils";
+
+const ACQUISITION_BADGE_CLASSES: Record<AcquisitionKind, string> = {
+  limited: "bg-pink-100 text-pink-700 dark:bg-pink-950 dark:text-pink-300",
+  fest: "bg-pink-100 text-pink-700 dark:bg-pink-950 dark:text-pink-300",
+  archive: "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
+  welfare:
+    "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300",
+  permanent: "bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300",
+};
+
+function StudentIconFrame({ student }: { student: StudentDetail }) {
+  return (
+    <div className="shrink-0 skew-x-[-11deg] rounded-[11%] bg-white p-px shadow-sm">
+      <div
+        className={cn(
+          "relative h-[86px] w-[93px] rounded-[11%] p-0.5 pb-2.5 md:h-[100px] md:w-[108px]",
+          getAttackTypeColorClass(student.attackType),
+        )}
+      >
+        <div
+          className="h-full w-full rounded-[11%] bg-cover"
+          style={{
+            backgroundImage: `url(${charBg.src})`,
+          }}
+        />
+
+        <div className="absolute top-0.5 right-0.5 bottom-2.5 left-0.5 overflow-hidden rounded-[11%]">
+          <FallbackImage
+            src={buildStudentIconUrl(student)}
+            alt=""
+            aria-hidden
+            className="h-full w-full max-w-none scale-110 skew-x-[11deg] object-cover"
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export async function StudentSpritePanel({
   student,
@@ -48,6 +87,7 @@ export async function StudentHeader({ student }: { student: StudentDetail }) {
   const clubLabel = t.has(clubKey) ? t(clubKey) : student.club;
 
   const acquisition = getAcquisitionKind(student, "jp");
+
   const releasedServers = GAME_SERVER_KEYS.filter((server) =>
     isReleasedOn(student, server),
   );
@@ -57,67 +97,16 @@ export async function StudentHeader({ student }: { student: StudentDetail }) {
       <div className="flex min-w-0 flex-1 flex-col gap-5">
         <div className="flex flex-col gap-2">
           <div className="flex items-center gap-6">
-            <div className="shrink-0 skew-x-[-11deg] rounded-[11%] bg-white p-px shadow-sm">
-              <div
-                className={cn(
-                  "relative h-[86px] w-[93px] rounded-[11%] p-0.5 pb-2.5 md:h-[100px] md:w-[108px]",
-                  getAttackTypeColorClass(student.attackType),
-                )}
-              >
-                <div
-                  className="h-full w-full rounded-[11%] bg-cover"
-                  style={{
-                    backgroundImage: `url(${charBg.src})`,
-                  }}
-                />
-
-                <div className="absolute top-0.5 right-0.5 bottom-2.5 left-0.5 overflow-hidden rounded-[11%]">
-                  <FallbackImage
-                    src={buildStudentIconUrl(student)}
-                    alt=""
-                    aria-hidden
-                    className="h-full w-full max-w-none scale-110 skew-x-[11deg] object-cover"
-                  />
-                </div>
-              </div>
-            </div>
+            <StudentIconFrame student={student} />
 
             <div className="flex min-w-0 flex-col gap-2">
               <div className="flex flex-wrap items-center gap-3">
-                <div
-                  className="flex gap-0.5"
-                  role="img"
-                  aria-label={"★".repeat(student.rarity)}
-                >
-                  {Array.from(
-                    {
-                      length: student.rarity,
-                    },
-                    (_, idx) => (
-                      <img
-                        key={idx}
-                        src={yellowStar.src}
-                        alt=""
-                        aria-hidden
-                        className="w-7"
-                      />
-                    ),
-                  )}
-                </div>
+                <RarityStars rarity={student.rarity} />
 
                 <span
                   className={cn(
                     "rounded-full px-2.5 py-0.5 text-xs font-semibold",
-                    {
-                      "bg-pink-100 text-pink-700 dark:bg-pink-950 dark:text-pink-300":
-                        acquisition === "limited" || acquisition === "fest",
-                      "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300":
-                        acquisition === "archive",
-                      "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300":
-                        acquisition === "welfare",
-                      "bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300":
-                        acquisition === "permanent",
-                    },
+                    ACQUISITION_BADGE_CLASSES[acquisition],
                   )}
                 >
                   {t(`tools.students.acquisition.${acquisition}`)}

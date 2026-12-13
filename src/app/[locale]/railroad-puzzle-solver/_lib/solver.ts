@@ -8,6 +8,7 @@ import type {
 import {
   findSpecialTiles,
   getNeighbor,
+  isInGrid,
   RAIL_CONNECTIONS,
   reverseDirection,
 } from "@/app/[locale]/railroad-puzzle-solver/_lib/utils";
@@ -23,6 +24,35 @@ type BFSState = {
 
 function makeTileKey(tile: Tile): string {
   return `${tile.x},${tile.y}`;
+}
+
+function getVisitedKey(state: BFSState): string {
+  const rails = Object.entries(state.railsLeft)
+    .map(([type, count]) => `${type}:${count}`)
+    .join(",");
+
+  const stations = Array.from(state.stationsVisited).sort().join(",");
+
+  return `${state.x},${state.y},${state.incoming},${rails},${stations}`;
+}
+
+function cloneTiles(tiles: Tile[][]): Tile[][] {
+  return tiles.map((row) =>
+    row.map((tile) => ({
+      ...tile,
+      state: {
+        ...tile.state,
+      },
+    })),
+  );
+}
+
+function canEnter(tile: Tile, incoming: Direction) {
+  return (
+    tile.state.type === "EMPTY" ||
+    (tile.state.type === "GOAL" && tile.state.entrance === incoming) ||
+    (tile.state.type === "STATION" && tile.state.connections.includes(incoming))
+  );
 }
 
 export function solveRailroadPuzzle(config: PuzzleConfig): Tile[] | null {
@@ -76,7 +106,7 @@ export function solveRailroadPuzzle(config: PuzzleConfig): Tile[] | null {
       case "START": {
         const [nx, ny] = getNeighbor(x, y, tile.state.exit);
 
-        if (nx >= 0 && ny >= 0 && nx < grid.width && ny < grid.height) {
+        if (isInGrid(grid, nx, ny)) {
           dfs(
             gridState,
             nx,
@@ -87,8 +117,10 @@ export function solveRailroadPuzzle(config: PuzzleConfig): Tile[] | null {
             path,
           );
         }
+
         break;
       }
+
       case "STATION": {
         const exitDir = tile.state.connections.find((d) => d !== incoming);
 
@@ -108,7 +140,7 @@ export function solveRailroadPuzzle(config: PuzzleConfig): Tile[] | null {
 
         const [nx, ny] = getNeighbor(x, y, exitDir);
 
-        if (nx >= 0 && ny >= 0 && nx < grid.width && ny < grid.height) {
+        if (isInGrid(grid, nx, ny)) {
           dfs(
             gridState,
             nx,
@@ -125,6 +157,7 @@ export function solveRailroadPuzzle(config: PuzzleConfig): Tile[] | null {
 
         break;
       }
+
       case "EMPTY": {
         if (!incoming) {
           return;
@@ -142,32 +175,17 @@ export function solveRailroadPuzzle(config: PuzzleConfig): Tile[] | null {
 
             const [nx, ny] = getNeighbor(x, y, outDir);
 
-            if (nx < 0 || ny < 0 || nx >= grid.width || ny >= grid.height) {
+            if (!isInGrid(grid, nx, ny)) {
               continue;
             }
 
-            const nextTile = gridState[ny][nx];
             const nextIncomingDir = reverseDirection(outDir);
 
-            const isValidNextStep =
-              nextTile.state.type === "EMPTY" ||
-              (nextTile.state.type === "GOAL" &&
-                nextTile.state.entrance === nextIncomingDir) ||
-              (nextTile.state.type === "STATION" &&
-                nextTile.state.connections.includes(nextIncomingDir));
-
-            if (!isValidNextStep) {
+            if (!canEnter(gridState[ny][nx], nextIncomingDir)) {
               continue;
             }
 
-            const newGridState = gridState.map((row) =>
-              row.map((t) => ({
-                ...t,
-                state: {
-                  ...t.state,
-                },
-              })),
-            );
+            const newGridState = cloneTiles(gridState);
 
             const placedTile: Tile = {
               ...newGridState[y][x],
@@ -184,6 +202,7 @@ export function solveRailroadPuzzle(config: PuzzleConfig): Tile[] | null {
             const newRailsLeft = {
               ...railsLeft,
             };
+
             newRailsLeft[railType]--;
 
             dfs(
@@ -211,14 +230,7 @@ export function solveRailroadPuzzle(config: PuzzleConfig): Tile[] | null {
   }
 
   dfs(
-    grid.tiles.map((row) =>
-      row.map((tile) => ({
-        ...tile,
-        state: {
-          ...tile.state,
-        },
-      })),
-    ),
+    cloneTiles(grid.tiles),
     start.x,
     start.y,
     null,
@@ -254,24 +266,25 @@ export function findShortestRailPaths(config: PuzzleConfig): Tile[][] {
   const queue: BFSState[] = [
     initialState,
   ];
+
   const solutions: Tile[][] = [];
   let minPathLength: number | null = null;
 
-  const visited = new Set<string>();
+  const visited = new Set<string>([
+    getVisitedKey(initialState),
+  ]);
 
-  function getVisitedKey(state: BFSState): string {
-    const sortedRails = Object.entries(state.railsLeft)
-      .map(([k, v]) => `${k}:${v}`)
-      .join(",");
+  function enqueue(state: BFSState) {
+    const key = getVisitedKey(state);
 
-    const sortedStations = Array.from(state.stationsVisited).sort().join(",");
-    return `${state.x},${state.y},${state.incoming},${sortedRails},${sortedStations}`;
+    if (!visited.has(key)) {
+      visited.add(key);
+      queue.push(state);
+    }
   }
 
-  visited.add(getVisitedKey(initialState));
-
   while (queue.length > 0) {
-    // biome-ignore lint/style/noNonNullAssertion: while condition makes sure queue isnt empty
+    // biome-ignore lint/style/noNonNullAssertion: the loop condition makes sure the queue isn't empty
     const currentState = queue.shift()!;
     const { x, y, incoming, railsLeft, stationsVisited, path } = currentState;
     const tile = grid.tiles[y][x];
@@ -313,26 +326,20 @@ export function findShortestRailPaths(config: PuzzleConfig): Tile[][] {
         const { exit } = tile.state;
         const [nx, ny] = getNeighbor(x, y, exit);
 
-        if (nx >= 0 && ny >= 0 && nx < grid.width && ny < grid.height) {
-          const nextState: BFSState = {
+        if (isInGrid(grid, nx, ny)) {
+          enqueue({
             x: nx,
             y: ny,
             incoming: reverseDirection(exit),
             railsLeft,
             stationsVisited: currentStationsVisited,
             path,
-          };
-
-          const key = getVisitedKey(nextState);
-
-          if (!visited.has(key)) {
-            visited.add(key);
-            queue.push(nextState);
-          }
+          });
         }
 
         break;
       }
+
       case "STATION": {
         const exitDir = tile.state.connections.find((d) => d !== incoming);
 
@@ -342,7 +349,7 @@ export function findShortestRailPaths(config: PuzzleConfig): Tile[][] {
 
         const [nx, ny] = getNeighbor(x, y, exitDir);
 
-        if (nx >= 0 && ny >= 0 && nx < grid.width && ny < grid.height) {
+        if (isInGrid(grid, nx, ny)) {
           const railTile: Tile = {
             ...tile,
             state: {
@@ -353,7 +360,7 @@ export function findShortestRailPaths(config: PuzzleConfig): Tile[][] {
             },
           };
 
-          const nextState: BFSState = {
+          enqueue({
             x: nx,
             y: ny,
             incoming: reverseDirection(exitDir),
@@ -363,18 +370,12 @@ export function findShortestRailPaths(config: PuzzleConfig): Tile[][] {
               ...path,
               railTile,
             ],
-          };
-
-          const key = getVisitedKey(nextState);
-
-          if (!visited.has(key)) {
-            visited.add(key);
-            queue.push(nextState);
-          }
+          });
         }
 
         break;
       }
+
       case "EMPTY": {
         if (!incoming) {
           continue;
@@ -392,27 +393,20 @@ export function findShortestRailPaths(config: PuzzleConfig): Tile[][] {
 
             const [nx, ny] = getNeighbor(x, y, outDir);
 
-            if (nx < 0 || ny < 0 || nx >= grid.width || ny >= grid.height) {
+            if (!isInGrid(grid, nx, ny)) {
               continue;
             }
 
-            const nextTile = grid.tiles[ny][nx];
             const nextIncomingDir = reverseDirection(outDir);
 
-            const isValid =
-              nextTile.state.type === "EMPTY" ||
-              (nextTile.state.type === "GOAL" &&
-                nextTile.state.entrance === nextIncomingDir) ||
-              (nextTile.state.type === "STATION" &&
-                nextTile.state.connections.includes(nextIncomingDir));
-
-            if (!isValid) {
+            if (!canEnter(grid.tiles[ny][nx], nextIncomingDir)) {
               continue;
             }
 
             const newRailsLeft = {
               ...railsLeft,
             };
+
             newRailsLeft[railType]--;
 
             const placedTile: Tile = {
@@ -425,7 +419,7 @@ export function findShortestRailPaths(config: PuzzleConfig): Tile[][] {
               },
             };
 
-            const nextState: BFSState = {
+            enqueue({
               x: nx,
               y: ny,
               incoming: nextIncomingDir,
@@ -435,14 +429,7 @@ export function findShortestRailPaths(config: PuzzleConfig): Tile[][] {
                 ...path,
                 placedTile,
               ],
-            };
-
-            const key = getVisitedKey(nextState);
-
-            if (!visited.has(key)) {
-              visited.add(key);
-              queue.push(nextState);
-            }
+            });
           }
         }
       }

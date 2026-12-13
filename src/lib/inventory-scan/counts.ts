@@ -23,6 +23,7 @@ const TEXT_COLOR = [
   62,
   88,
 ];
+
 const TEXT_TOLERANCE = 130;
 
 const MAX_DIGITS = 4;
@@ -38,6 +39,7 @@ const PRESSED_SCALES = [
   0.97,
   0.94,
 ];
+
 const RETRY_SCORE = 0.8;
 
 // Cells read to find out which font a screenshot uses
@@ -45,71 +47,6 @@ const FONT_SAMPLES = 10;
 
 // The font of the previous screenshot is kept when its counts read this well
 const SAME_FONT_SCORE = 0.85;
-
-let lastFont: CountFont | null = null;
-
-function normalize(values: Float32Array) {
-  let mean = 0;
-
-  for (const value of values) {
-    mean += value;
-  }
-
-  mean /= values.length;
-
-  let norm = 0;
-
-  for (let i = 0; i < values.length; i++) {
-    values[i] -= mean;
-    norm += values[i] * values[i];
-  }
-
-  norm = Math.sqrt(norm) + 1e-6;
-
-  for (let i = 0; i < values.length; i++) {
-    values[i] /= norm;
-  }
-
-  return values;
-}
-
-type Glyph = {
-  character: string;
-  /** How wide the character is, including the space around it */
-  advance: number;
-  pixels: Float32Array;
-};
-
-/**
- * The game's font depends on its language, and on the client. Counts are
- * right-aligned.
- */
-type Slot = {
-  advance: number;
-  glyphs: Glyph[];
-};
-
-type Reading = {
-  glyph: Glyph;
-  score: number;
-};
-
-export type CountFont = {
-  width: number;
-  height: number;
-  /** Where the text ends, and the top of the glyphs, in the strip */
-  right: number;
-  top: number;
-  k: Glyph;
-  /** The digits and the "x", grouped by how wide they are */
-  slots: Slot[];
-};
-
-function decodeGlyph(data: string) {
-  return normalize(
-    Float32Array.from(atob(data), (byte) => byte.charCodeAt(0) / 255),
-  );
-}
 
 // The thin English "K" is the Japanese one, until there's a screenshot of it
 const FONTS: CountFont[] = glyphData.fonts.map(
@@ -140,6 +77,76 @@ const FONTS: CountFont[] = glyphData.fonts.map(
   },
 );
 
+type Glyph = {
+  character: string;
+  /** How wide the character is, including the space around it */
+  advance: number;
+  pixels: Float32Array;
+};
+
+type Slot = {
+  advance: number;
+  glyphs: Glyph[];
+};
+
+type Reading = {
+  glyph: Glyph;
+  score: number;
+};
+
+type CellPlace = {
+  column: number;
+  rowY: number;
+};
+
+/**
+ * The game's font depends on its language, and on the client. Counts are
+ * right-aligned.
+ */
+export type CountFont = {
+  width: number;
+  height: number;
+  /** Where the text ends, and the top of the glyphs, in the strip */
+  right: number;
+  top: number;
+  k: Glyph;
+  /** The digits and the "x", grouped by how wide they are */
+  slots: Slot[];
+};
+
+let lastFont: CountFont | null = null;
+
+function normalize(values: Float32Array) {
+  let mean = 0;
+
+  for (const value of values) {
+    mean += value;
+  }
+
+  mean /= values.length;
+
+  let norm = 0;
+
+  for (let i = 0; i < values.length; i++) {
+    values[i] -= mean;
+    norm += values[i] * values[i];
+  }
+
+  norm = Math.sqrt(norm) + 1e-6;
+
+  for (let i = 0; i < values.length; i++) {
+    values[i] /= norm;
+  }
+
+  return values;
+}
+
+function decodeGlyph(data: string) {
+  return normalize(
+    Float32Array.from(atob(data), (byte) => byte.charCodeAt(0) / 255),
+  );
+}
+
 /**
  * Clears the dark parts of the icon behind the count. The count's white outline
  * keeps them apart from it, so they're what is connected to the strip's top.
@@ -158,6 +165,7 @@ function eraseArt(darkness: Float32Array) {
     }
 
     darkness[i] = 0;
+
     const x = i % STRIP_WIDTH;
 
     if (x > 0) {
@@ -186,6 +194,7 @@ function readStrip(
   cardScale: number,
 ) {
   const scale = (grid.pitchX / REFERENCE_PITCH) * cardScale;
+
   const strip = resample(
     image,
     column + STRIP_X * scale,
@@ -221,6 +230,7 @@ function readStrip(
 
       if (x0 >= 0 && x0 + 1 < STRIP_WIDTH) {
         const i = y * STRIP_WIDTH + x0;
+
         straight[y * STRIP_WIDTH + x] =
           darkness[i] * (1 - fraction) + darkness[i + 1] * fraction;
       }
@@ -253,6 +263,7 @@ function glyphWindow(
   for (let dy = 0; dy < height; dy++) {
     for (let dx = 0; dx < width; dx++) {
       const i = (y + dy) * STRIP_WIDTH + x0 + dx;
+
       values[dy * width + dx] =
         strip[i] * (1 - fraction) + strip[i + 1] * fraction;
     }
@@ -277,13 +288,23 @@ function readText(strip: Float32Array, font: CountFont) {
     score: 0,
   };
 
+  const kSlots: Slot[] = [
+    {
+      advance: font.k.advance,
+      glyphs: [
+        font.k,
+      ],
+    },
+  ];
+
   // The search tries the same places many times over, so the best glyph at
   // each place is kept. Places are rounded to an eighth of a pixel
   const seen = new Map<number, Reading | null>();
 
-  const readAt = (x: number, y: number, slots: Slot[]) => {
+  function readAt(x: number, y: number, slots: Slot[]) {
     const key =
       (Math.round(x * 8) * 64 + y + 32) * 2 + (slots === kSlots ? 1 : 0);
+
     const known = seen.get(key);
 
     if (known !== undefined) {
@@ -317,17 +338,9 @@ function readText(strip: Float32Array, font: CountFont) {
     }
 
     seen.set(key, found);
-    return found;
-  };
 
-  const kSlots: Slot[] = [
-    {
-      advance: font.k.advance,
-      glyphs: [
-        font.k,
-      ],
-    },
-  ];
+    return found;
+  }
 
   for (let dy = -SEARCH_Y; dy <= SEARCH_Y; dy++) {
     for (let dx = -SEARCH_X; dx <= SEARCH_X; dx += 0.5) {
@@ -359,6 +372,7 @@ function readText(strip: Float32Array, font: CountFont) {
           }
 
           const { glyph: found, score } = reading;
+
           scores.push(score);
 
           if (found.character === "x") {
@@ -389,24 +403,23 @@ function readText(strip: Float32Array, font: CountFont) {
 export function detectCountFont(
   image: PixelImage,
   grid: InventoryGrid,
-  cells: {
-    column: number;
-    rowY: number;
-  }[],
+  cells: CellPlace[],
 ) {
   const strips = cells
     .slice(0, FONT_SAMPLES)
     .map(({ column, rowY }) => readStrip(image, grid, column, rowY, 1));
 
+  const previous = lastFont;
+
   // Frames of a video all use the same font
-  if (lastFont && strips.length > 0) {
+  if (previous && strips.length > 0) {
     const score = strips.reduce(
-      (total, strip) => total + readText(strip, lastFont as CountFont).score,
+      (total, strip) => total + readText(strip, previous).score,
       0,
     );
 
     if (score / strips.length >= SAME_FONT_SCORE) {
-      return lastFont;
+      return previous;
     }
   }
 
@@ -426,6 +439,7 @@ export function detectCountFont(
   }
 
   lastFont = best;
+
   return best;
 }
 

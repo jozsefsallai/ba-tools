@@ -27,6 +27,7 @@ export function UserPreferencesProvider({ children }: PropsWithChildren) {
   const preferences = useMemo((): UserPreferences => {
     if (getPreferencesQuery.status === "success") {
       const data = getPreferencesQuery.data;
+
       return {
         timelineVisualizer: {
           ...defaultUserPreferences.timelineVisualizer,

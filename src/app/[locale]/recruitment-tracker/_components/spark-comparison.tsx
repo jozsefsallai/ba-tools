@@ -4,10 +4,7 @@ import { InfoIcon } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
-import {
-  Readout,
-  type ReadoutItem,
-} from "@/app/[locale]/recruitment-tracker/_components/shared";
+import { Readout, type ReadoutItem } from "@/components/common/readout";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,6 +14,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import type { Translate } from "@/i18n/types";
 import {
   FEST_THREE_STAR_RATE,
   SPARK_COST,
@@ -27,19 +25,26 @@ import {
 } from "@/lib/recruitment";
 import { cn } from "@/lib/utils";
 
-const SparkFormula = dynamic(
-  () =>
-    import("@/app/[locale]/recruitment-tracker/_components/spark-formula").then(
-      (module) => module.SparkFormula,
-    ),
-  {
-    ssr: false,
-  },
-);
+const ODDS_ROWS = [
+  "threeStars",
+  "pickups",
+  "combined",
+] as const;
 
-function rate(value: number): string {
-  return String(Number(value.toFixed(4)));
-}
+const SAME_ODDS_MARGIN = 0.005;
+
+const EXPECTATION_ROWS = [
+  {
+    row: "pickups",
+    label: "rowPickups",
+    recruited: "pickupCount",
+  },
+  {
+    row: "threeStars",
+    label: "rowThreeStars",
+    recruited: "threeStarCount",
+  },
+] as const;
 
 const PU = rate(SPARK_PICKUP_RATE);
 const NOT_PU = rate(1 - SPARK_PICKUP_RATE);
@@ -66,6 +71,62 @@ E[3\bigstar] &= ${THREE_STAR}\,N_r + ${FEST_THREE_STAR}\,N_f + S
   combined: String.raw`P(\text{both}) = 1 - P(\text{PU} < a) - \sum_{\substack{i \ge a \\ i+j < t}} p(i, j)`,
 };
 
+const OUTCOME_COLORS = {
+  same: "text-muted-foreground",
+  better: "text-emerald-600 dark:text-emerald-400",
+  worse: "text-rose-600 dark:text-rose-400",
+} as const;
+
+type OddsOutcome = keyof typeof OUTCOME_COLORS;
+
+type OddsValueProps = {
+  spark: number;
+  charge: number;
+};
+
+export type SparkWithTickets = {
+  /** Rebate tickets the session could have used but didn't. */
+  unusedTickets: number;
+  /** The session's paid pulls with those tickets used. */
+  paidPulls: number;
+  /** The comparison with those tickets used. */
+  comparison: SparkSystemComparison;
+};
+
+type SparkComparisonProps = {
+  comparison: SparkSystemComparison;
+  withTickets?: SparkWithTickets | null;
+};
+
+type SparkExpectationProps = {
+  expectation: SparkSystemExpectation;
+};
+
+type Scope = "session" | "account";
+
+type MethodologyProps = {
+  scope: Scope;
+  children: ReactNode;
+};
+
+type ChargeRulesProps = {
+  scope: Scope;
+};
+
+const SparkFormula = dynamic(
+  () =>
+    import("@/app/[locale]/recruitment-tracker/_components/spark-formula").then(
+      (module) => module.SparkFormula,
+    ),
+  {
+    ssr: false,
+  },
+);
+
+function rate(value: number): string {
+  return String(Number(value.toFixed(4)));
+}
+
 function formatOdds(odds: number): string {
   const percentage = odds * 100;
 
@@ -79,14 +140,6 @@ function formatOdds(odds: number): string {
 
   return `${percentage.toFixed(2)}%`;
 }
-
-const ODDS_ROWS = [
-  "threeStars",
-  "pickups",
-  "combined",
-] as const;
-
-const SAME_ODDS_MARGIN = 0.005;
 
 function isWorse(spark: number, charge: number): boolean {
   return (charge - spark) * 100 <= -SAME_ODDS_MARGIN;
@@ -104,47 +157,36 @@ function oddsColor(odds: number): string {
   return "text-emerald-600 dark:text-emerald-400";
 }
 
-function betterColor(odds: number, otherOdds: number): string | undefined {
-  const difference = (odds - otherOdds) * 100;
-
+/** `difference` is in percentage points. */
+function oddsOutcome(difference: number): OddsOutcome {
   if (Math.abs(difference) < SAME_ODDS_MARGIN) {
-    return undefined;
+    return "same";
   }
 
-  return difference > 0
-    ? "text-emerald-600 dark:text-emerald-400"
-    : "text-rose-600 dark:text-rose-400";
+  return difference > 0 ? "better" : "worse";
 }
 
-type OddsValueProps = {
-  spark: number;
-  charge: number;
-};
+function betterColor(odds: number, otherOdds: number): string | undefined {
+  const outcome = oddsOutcome((odds - otherOdds) * 100);
+
+  return outcome === "same" ? undefined : OUTCOME_COLORS[outcome];
+}
 
 function OddsValue({ spark, charge }: OddsValueProps) {
-  const t = useTranslations("tools.recruitment.spark");
+  const t = useTranslations();
 
   const difference = (charge - spark) * 100;
 
-  const outcome =
-    Math.abs(difference) < SAME_ODDS_MARGIN
-      ? "same"
-      : difference > 0
-        ? "better"
-        : "worse";
-
-  const color = {
-    same: "text-muted-foreground",
-    better: "text-emerald-600 dark:text-emerald-400",
-    worse: "text-rose-600 dark:text-rose-400",
-  }[outcome];
+  const outcome = oddsOutcome(difference);
 
   return (
     <>
       <span className={oddsColor(spark)}>{formatOdds(spark)}</span>
 
-      <span className={cn("block text-xs font-normal", color)}>
-        {t("chargeDifference", {
+      <span
+        className={cn("block text-xs font-normal", OUTCOME_COLORS[outcome])}
+      >
+        {t("tools.recruitment.spark.chargeDifference", {
           outcome,
           difference: Math.abs(difference).toFixed(2),
         })}
@@ -153,20 +195,11 @@ function OddsValue({ spark, charge }: OddsValueProps) {
   );
 }
 
-type SparkComparisonProps = {
-  comparison: SparkSystemComparison;
-  withTickets?: {
-    unusedTickets: number;
-    paidPulls: number;
-    comparison: SparkSystemComparison;
-  } | null;
-};
-
 export function SparkComparison({
   comparison,
   withTickets,
 }: SparkComparisonProps) {
-  const t = useTranslations("tools.recruitment.spark");
+  const t = useTranslations();
 
   const worseRows = ODDS_ROWS.filter((row) =>
     isWorse(comparison.sparkOdds[row], comparison.chargeOdds[row]),
@@ -185,7 +218,9 @@ export function SparkComparison({
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">{t("title")}</h3>
+        <h3 className="text-sm font-semibold">
+          {t("tools.recruitment.spark.title")}
+        </h3>
 
         <Methodology scope="session">
           <SessionMethodology comparison={comparison} />
@@ -193,14 +228,14 @@ export function SparkComparison({
       </div>
 
       <p className="text-xs text-muted-foreground">
-        {t("intro", {
+        {t("tools.recruitment.spark.intro", {
           count: comparison.pulls,
         })}
       </p>
 
       <Readout
         items={ODDS_ROWS.map((row) => ({
-          label: t(row, {
+          label: t(`tools.recruitment.spark.${row}`, {
             count:
               row === "threeStars"
                 ? comparison.threeStarCount
@@ -220,7 +255,7 @@ export function SparkComparison({
           <InfoIcon className="mt-px size-3.5 shrink-0" />
 
           <span>
-            {t("unusedTicketsWarning", {
+            {t("tools.recruitment.spark.unusedTicketsWarning", {
               tickets: withTickets.unusedTickets,
               paidPulls: withTickets.paidPulls,
               scope: ticketRows.length === worseRows.length ? "all" : "partly",
@@ -232,34 +267,19 @@ export function SparkComparison({
   );
 }
 
-const EXPECTATION_ROWS = [
-  {
-    row: "pickups",
-    label: "rowPickups",
-    recruited: "pickupCount",
-  },
-  {
-    row: "threeStars",
-    label: "rowThreeStars",
-    recruited: "threeStarCount",
-  },
-] as const;
-
 function formatAverage(count: number): string {
   return count.toFixed(1);
 }
 
-type SparkExpectationProps = {
-  expectation: SparkSystemExpectation;
-};
-
 export function SparkExpectation({ expectation }: SparkExpectationProps) {
-  const t = useTranslations("tools.recruitment.spark");
+  const t = useTranslations();
 
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="font-semibold">{t("accountTitle")}</h3>
+        <h3 className="font-semibold">
+          {t("tools.recruitment.spark.accountTitle")}
+        </h3>
 
         <Methodology scope="account">
           <AccountMethodology expectation={expectation} />
@@ -267,7 +287,7 @@ export function SparkExpectation({ expectation }: SparkExpectationProps) {
       </div>
 
       <p className="text-xs text-muted-foreground">
-        {t("accountIntro", {
+        {t("tools.recruitment.spark.accountIntro", {
           count: expectation.pulls,
           sessions: expectation.sessionCount,
         })}
@@ -277,12 +297,17 @@ export function SparkExpectation({ expectation }: SparkExpectationProps) {
         <thead>
           <tr className="border-b text-xs text-muted-foreground">
             <th />
-            <th className="pb-1.5 text-right font-normal">{t("recruited")}</th>
+
             <th className="pb-1.5 text-right font-normal">
-              {t("sparkAverage")}
+              {t("tools.recruitment.spark.recruited")}
             </th>
+
             <th className="pb-1.5 text-right font-normal">
-              {t("chargeAverage")}
+              {t("tools.recruitment.spark.sparkAverage")}
+            </th>
+
+            <th className="pb-1.5 text-right font-normal">
+              {t("tools.recruitment.spark.chargeAverage")}
             </th>
           </tr>
         </thead>
@@ -295,7 +320,7 @@ export function SparkExpectation({ expectation }: SparkExpectationProps) {
             return (
               <tr className="border-b last:border-b-0" key={row}>
                 <th className="py-1.5 text-left font-normal text-muted-foreground">
-                  {t(label)}
+                  {t(`tools.recruitment.spark.${label}`)}
                 </th>
 
                 <td className="py-1.5 text-right font-medium">
@@ -328,29 +353,27 @@ export function SparkExpectation({ expectation }: SparkExpectationProps) {
   );
 }
 
-type Scope = "session" | "account";
-
-type MethodologyProps = {
-  scope: Scope;
-  children: ReactNode;
-};
-
 function Methodology({ scope, children }: MethodologyProps) {
-  const t = useTranslations("tools.recruitment.spark");
+  const t = useTranslations();
 
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button variant="ghost" size="icon-xs" aria-label={t("methodology")}>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={t("tools.recruitment.spark.methodology")}
+        >
           <InfoIcon />
         </Button>
       </DialogTrigger>
 
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>{t("methodology")}</DialogTitle>
+          <DialogTitle>{t("tools.recruitment.spark.methodology")}</DialogTitle>
+
           <DialogDescription>
-            {t("methodologyDescription", {
+            {t("tools.recruitment.spark.methodologyDescription", {
               scope,
             })}
           </DialogDescription>
@@ -358,17 +381,21 @@ function Methodology({ scope, children }: MethodologyProps) {
 
         <div className="flex flex-col gap-5 text-sm">
           <section className="flex flex-col gap-2">
-            <h4 className="font-semibold">{t("assumptions")}</h4>
+            <h4 className="font-semibold">
+              {t("tools.recruitment.spark.assumptions")}
+            </h4>
 
             <ul className="flex list-disc flex-col gap-1 pl-5">
-              <li>{t("assumptionPaidPulls")}</li>
-              <li>{t("assumptionPickupRate")}</li>
-              <li>{t("assumptionThreeStarRate")}</li>
-              <li>{t("assumptionPoints")}</li>
-              <li>{t("assumptionSpark")}</li>
+              <li>{t("tools.recruitment.spark.assumptionPaidPulls")}</li>
+              <li>{t("tools.recruitment.spark.assumptionPickupRate")}</li>
+              <li>{t("tools.recruitment.spark.assumptionThreeStarRate")}</li>
+              <li>{t("tools.recruitment.spark.assumptionPoints")}</li>
+              <li>{t("tools.recruitment.spark.assumptionSpark")}</li>
             </ul>
 
-            <p className="text-muted-foreground">{t("caveat")}</p>
+            <p className="text-muted-foreground">
+              {t("tools.recruitment.spark.caveat")}
+            </p>
           </section>
 
           {children}
@@ -378,97 +405,101 @@ function Methodology({ scope, children }: MethodologyProps) {
   );
 }
 
-type ChargeRulesProps = {
-  scope: Scope;
-};
-
 function ChargeRules({ scope }: ChargeRulesProps) {
-  const t = useTranslations("tools.recruitment.spark");
+  const t = useTranslations();
 
   return (
     <>
       <p>
-        {t("chargeIntro", {
+        {t("tools.recruitment.spark.chargeIntro", {
           scope,
         })}
       </p>
 
       <ul className="flex list-disc flex-col gap-1 pl-5">
         <li>
-          {t("chargePulls", {
+          {t("tools.recruitment.spark.chargePulls", {
             scope,
           })}
         </li>
-        <li>{t("chargeRates")}</li>
-        <li>{t("chargeSoftPity")}</li>
-        <li>{t("chargeHardPity")}</li>
-        <li>{t("chargeReset")}</li>
+
+        <li>{t("tools.recruitment.spark.chargeRates")}</li>
+        <li>{t("tools.recruitment.spark.chargeSoftPity")}</li>
+        <li>{t("tools.recruitment.spark.chargeHardPity")}</li>
+        <li>{t("tools.recruitment.spark.chargeReset")}</li>
       </ul>
     </>
   );
 }
 
 function pullValues(
-  t: ReturnType<typeof useTranslations<"tools.recruitment.spark">>,
+  t: Translate,
   expectation: SparkSystemExpectation,
 ): ReadoutItem[] {
   return [
     {
-      label: t("valuePaidPulls"),
+      label: t("tools.recruitment.spark.valuePaidPulls"),
       value: expectation.pulls,
     },
     ...(expectation.ratePulls.fest > 0
       ? [
           {
-            label: t("valueSplit"),
+            label: t("tools.recruitment.spark.valueSplit"),
             value: `${expectation.ratePulls.regular} / ${expectation.ratePulls.fest}`,
           },
         ]
       : []),
     {
-      label: t("valueSparks"),
+      label: t("tools.recruitment.spark.valueSparks"),
       value: expectation.sparks,
     },
   ];
 }
 
-function SessionMethodology({ comparison }: SparkComparisonProps) {
-  const t = useTranslations("tools.recruitment.spark");
+function SessionMethodology({
+  comparison,
+}: Pick<SparkComparisonProps, "comparison">) {
+  const t = useTranslations();
 
   return (
     <>
       <section className="flex flex-col gap-2">
-        <h4 className="font-semibold">{t("formulas")}</h4>
+        <h4 className="font-semibold">
+          {t("tools.recruitment.spark.formulas")}
+        </h4>
 
-        <p>{t("formulaNeeded")}</p>
+        <p>{t("tools.recruitment.spark.formulaNeeded")}</p>
         <SparkFormula tex={FORMULAS.needed} />
 
-        <p>{t("formulaPickups")}</p>
+        <p>{t("tools.recruitment.spark.formulaPickups")}</p>
         <SparkFormula tex={FORMULAS.pickups} />
 
-        <p>{t("formulaThreeStars")}</p>
+        <p>{t("tools.recruitment.spark.formulaThreeStars")}</p>
         <SparkFormula tex={FORMULAS.threeStars} />
-        <p className="text-muted-foreground">{t("formulaFest")}</p>
 
-        <p>{t("formulaCombined")}</p>
+        <p className="text-muted-foreground">
+          {t("tools.recruitment.spark.formulaFest")}
+        </p>
+
+        <p>{t("tools.recruitment.spark.formulaCombined")}</p>
         <SparkFormula tex={FORMULAS.outcome} />
 
-        <p>{t("formulaCombinedResult")}</p>
+        <p>{t("tools.recruitment.spark.formulaCombinedResult")}</p>
         <SparkFormula tex={FORMULAS.combined} />
       </section>
 
       <section className="flex flex-col gap-2">
-        <h4 className="font-semibold">{t("charge")}</h4>
+        <h4 className="font-semibold">{t("tools.recruitment.spark.charge")}</h4>
 
         <ChargeRules scope="session" />
 
-        <p>{t("chargeMethod")}</p>
-        <p>{t("chargeDifferenceNote")}</p>
+        <p>{t("tools.recruitment.spark.chargeMethod")}</p>
+        <p>{t("tools.recruitment.spark.chargeDifferenceNote")}</p>
       </section>
 
       <section className="flex flex-col gap-1">
         <h4 className="font-semibold">
-          {t("values", {
+          {t("tools.recruitment.spark.values", {
             scope: "session",
           })}
         </h4>
@@ -477,11 +508,11 @@ function SessionMethodology({ comparison }: SparkComparisonProps) {
           items={[
             ...pullValues(t, comparison),
             {
-              label: t("valueNeededPickups"),
+              label: t("tools.recruitment.spark.valueNeededPickups"),
               value: comparison.neededPickups,
             },
             {
-              label: t("valueNeededThreeStars"),
+              label: t("tools.recruitment.spark.valueNeededThreeStars"),
               value: comparison.neededThreeStars,
             },
             ...ODDS_ROWS.flatMap((row) => {
@@ -490,7 +521,7 @@ function SessionMethodology({ comparison }: SparkComparisonProps) {
 
               return [
                 {
-                  label: t("valueSparkOdds", {
+                  label: t("tools.recruitment.spark.valueSparkOdds", {
                     row,
                   }),
                   value: (
@@ -500,7 +531,7 @@ function SessionMethodology({ comparison }: SparkComparisonProps) {
                   ),
                 },
                 {
-                  label: t("valueChargeOdds", {
+                  label: t("tools.recruitment.spark.valueChargeOdds", {
                     row,
                   }),
                   value: (
@@ -519,30 +550,35 @@ function SessionMethodology({ comparison }: SparkComparisonProps) {
 }
 
 function AccountMethodology({ expectation }: SparkExpectationProps) {
-  const t = useTranslations("tools.recruitment.spark");
+  const t = useTranslations();
 
   return (
     <>
       <section className="flex flex-col gap-2">
-        <h4 className="font-semibold">{t("formulas")}</h4>
+        <h4 className="font-semibold">
+          {t("tools.recruitment.spark.formulas")}
+        </h4>
 
-        <p>{t("expectedSpark")}</p>
+        <p>{t("tools.recruitment.spark.expectedSpark")}</p>
         <SparkFormula tex={FORMULAS.expectedSpark} />
-        <p className="text-muted-foreground">{t("expectedSparkRates")}</p>
+
+        <p className="text-muted-foreground">
+          {t("tools.recruitment.spark.expectedSparkRates")}
+        </p>
       </section>
 
       <section className="flex flex-col gap-2">
-        <h4 className="font-semibold">{t("charge")}</h4>
+        <h4 className="font-semibold">{t("tools.recruitment.spark.charge")}</h4>
 
         <ChargeRules scope="account" />
 
-        <p>{t("expectedCharge")}</p>
+        <p>{t("tools.recruitment.spark.expectedCharge")}</p>
         <SparkFormula tex={FORMULAS.expectedCharge} />
       </section>
 
       <section className="flex flex-col gap-1">
         <h4 className="font-semibold">
-          {t("values", {
+          {t("tools.recruitment.spark.values", {
             scope: "account",
           })}
         </h4>
@@ -550,7 +586,7 @@ function AccountMethodology({ expectation }: SparkExpectationProps) {
         <Readout
           items={[
             {
-              label: t("valueSessions"),
+              label: t("tools.recruitment.spark.valueSessions"),
               value: expectation.sessionCount,
             },
             ...pullValues(t, expectation),
@@ -560,7 +596,7 @@ function AccountMethodology({ expectation }: SparkExpectationProps) {
 
               return [
                 {
-                  label: t("valueSparkExpected", {
+                  label: t("tools.recruitment.spark.valueSparkExpected", {
                     row,
                   }),
                   value: (
@@ -570,7 +606,7 @@ function AccountMethodology({ expectation }: SparkExpectationProps) {
                   ),
                 },
                 {
-                  label: t("valueChargeExpected", {
+                  label: t("tools.recruitment.spark.valueChargeExpected", {
                     row,
                   }),
                   value: (

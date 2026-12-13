@@ -13,11 +13,13 @@ export function MarkdownTips() {
             code: (children) => <code>{children}</code>,
           })}
         </li>
+
         <li>
           {t.rich("common.mdTips.tip2", {
             strong: (children) => <strong>{children}</strong>,
           })}
         </li>
+
         <li>
           {t.rich("common.mdTips.tip3", {
             a: (children) => (

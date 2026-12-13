@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { PaginationOptions } from "convex/server";
+import { z } from "zod";
 import {
   type UserArgs,
   userMutation,
@@ -17,6 +18,15 @@ const SEASON_UPDATE_KEYS = [
   "gameServer",
   "seasonNumber",
 ] as const;
+
+export const pvpPresetSearchSchema = z.object({
+  search: z.string().optional(),
+});
+
+export const pvpMatchRangeSchema = z.object({
+  from: z.coerce.number().int().optional(),
+  to: z.coerce.number().int().optional(),
+});
 
 async function findSeason(userId: string, seasonId: string) {
   return await userQuery(userId, api.pvp.getSeason, {
@@ -41,6 +51,7 @@ async function findFormationPreset(
   });
 
   const preset = presets.find((item) => item._id === presetId);
+
   if (!preset) {
     throw notFound("Preset not found.");
   }
@@ -65,8 +76,6 @@ async function findEnemyTeam(userId: string, seasonId: string, teamId: string) {
     teamId: teamId as Id<"pvpEnemyTeam">,
   });
 }
-
-// Seasons
 
 export async function listPvpSeasons(userId: string) {
   return toResource(await userQuery(userId, api.pvp.getOwnSeasons, {}));
@@ -119,31 +128,30 @@ export async function deletePvpSeason(userId: string, seasonId: string) {
   });
 }
 
-// Matches
-
 export async function listPvpMatches(
   userId: string,
   seasonId: string,
-  {
-    from,
-    to,
-  }: {
-    from?: number;
-    to?: number;
-  },
+  { from, to }: z.infer<typeof pvpMatchRangeSchema>,
 ) {
   const id = seasonId as Id<"pvpSeason">;
 
-  const { matches } =
-    from !== undefined || to !== undefined
-      ? await userQuery(userId, api.pvp.getMatchesForSeasonRange, {
-          seasonId: id,
-          startDate: from ?? 0,
-          endDate: to ?? Number.MAX_SAFE_INTEGER,
-        })
-      : await userQuery(userId, api.pvp.getMatchesForSeason, {
-          seasonId: id,
-        });
+  if (from === undefined && to === undefined) {
+    const { matches } = await userQuery(userId, api.pvp.getMatchesForSeason, {
+      seasonId: id,
+    });
+
+    return toResource(matches);
+  }
+
+  const { matches } = await userQuery(
+    userId,
+    api.pvp.getMatchesForSeasonRange,
+    {
+      seasonId: id,
+      startDate: from ?? 0,
+      endDate: to ?? Number.MAX_SAFE_INTEGER,
+    },
+  );
 
   return toResource(matches);
 }
@@ -162,6 +170,7 @@ export async function createPvpMatch(
   input: Record<string, unknown>,
 ) {
   const preferences = await getResolvedPreferences(userId);
+
   const matchId = await userMutation(userId, api.pvp.recordMatch, {
     includeInStatistics: preferences.pvp.includeMatchesInStatisticsByDefault,
     ...input,
@@ -193,21 +202,16 @@ export async function deletePvpMatch(
   matchId: string,
 ) {
   const match = await findMatch(userId, seasonId, matchId);
+
   await userMutation(userId, api.pvp.deleteMatch, {
     matchId: match._id,
   });
 }
 
-// Formation presets
-
 export async function listPvpFormationPresets(
   userId: string,
   seasonId: string,
-  {
-    search,
-  }: {
-    search?: string;
-  },
+  { search }: z.infer<typeof pvpPresetSearchSchema>,
 ) {
   return toResource(
     await userQuery(userId, api.pvp.listFormationPresets, {
@@ -266,16 +270,10 @@ export async function deletePvpFormationPreset(
   });
 }
 
-// Enemy presets
-
 export async function listPvpEnemyPresets(
   userId: string,
   seasonId: string,
-  {
-    search,
-  }: {
-    search?: string;
-  },
+  { search }: z.infer<typeof pvpPresetSearchSchema>,
   paginationOpts: PaginationOptions,
 ) {
   return toPage(
@@ -349,8 +347,6 @@ export async function deletePvpEnemyPreset(
   });
 }
 
-// Enemy teams
-
 export async function getPvpEnemyTeam(
   userId: string,
   seasonId: string,
@@ -394,6 +390,7 @@ export async function deletePvpEnemyTeam(
   teamId: string,
 ) {
   const team = await findEnemyTeam(userId, seasonId, teamId);
+
   await userMutation(userId, api.pvp.deleteEnemyTeam, {
     teamId: team._id,
   });

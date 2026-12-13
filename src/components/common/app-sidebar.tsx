@@ -63,9 +63,48 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { getPathname, Link, usePathname } from "@/i18n/navigation";
+import type { Translate } from "@/i18n/types";
 import { canAccessPlanaAi } from "@/lib/ai/plana-access";
 import { canManageContent } from "@/lib/auth/roles";
 import { api } from "~convex/api";
+
+type RecentItemType = "timeline" | "formation";
+
+type NavLink = {
+  href: string;
+  text: string;
+  icon: LucideIcon;
+  isRoute?: boolean;
+  recentItems?: {
+    type: RecentItemType;
+    viewAllHref: string;
+  };
+};
+
+type NavigationGroup = {
+  id: string;
+  name: string;
+  links: NavLink[];
+};
+
+type NavigationAccess = {
+  canShowPlanaAi: boolean;
+  canShowContentManagementItems: boolean;
+};
+
+type RecentItemListProps = {
+  items:
+    | {
+        _id: string;
+        name?: string;
+      }[]
+    | undefined;
+  editorHref: string;
+  untitledLabel: string;
+  viewAllHref: string;
+};
+
+type RecentItemsProps = Pick<RecentItemListProps, "editorHref" | "viewAllHref">;
 
 function useCloseMobileSidebar() {
   const { isMobile, setOpenMobile } = useSidebar();
@@ -80,126 +119,108 @@ function useCloseMobileSidebar() {
   ]);
 }
 
-type NavLink = {
-  href: string;
-  text: string;
-  icon: LucideIcon;
-  isRoute?: boolean;
-  recentItems?: {
-    type: "timeline" | "formation";
-    viewAllHref: string;
-  };
-};
-
-type NavigationGroup = {
-  id: string;
-  name: string;
-  links: NavLink[];
-};
-
-function RecentTimelines() {
+function RecentItemList({
+  items,
+  editorHref,
+  untitledLabel,
+  viewAllHref,
+}: RecentItemListProps) {
   const t = useTranslations();
+
   const closeMobileSidebar = useCloseMobileSidebar();
+
+  const recent = items?.slice(0, 5);
+
+  if (!recent || recent.length === 0) {
+    return null;
+  }
+
+  return (
+    <>
+      {recent.map((item) => (
+        <SidebarMenuSubItem key={item._id}>
+          <SidebarMenuSubButton asChild size="sm">
+            <Link
+              href={`${editorHref}?id=${item._id}`}
+              onClick={closeMobileSidebar}
+            >
+              <span
+                className={
+                  item.name
+                    ? "truncate"
+                    : "truncate italic text-muted-foreground"
+                }
+              >
+                {item.name || untitledLabel}
+              </span>
+            </Link>
+          </SidebarMenuSubButton>
+        </SidebarMenuSubItem>
+      ))}
+
+      <SidebarMenuSubItem>
+        <SidebarMenuSubButton asChild size="sm">
+          <Link
+            href={viewAllHref}
+            onClick={closeMobileSidebar}
+            className="text-muted-foreground"
+          >
+            <EllipsisIcon className="size-3" />
+            <span>{t("common.viewAll")}</span>
+          </Link>
+        </SidebarMenuSubButton>
+      </SidebarMenuSubItem>
+    </>
+  );
+}
+
+function RecentTimelines({ editorHref, viewAllHref }: RecentItemsProps) {
+  const t = useTranslations();
+
   const timelines = useQuery(api.timeline.getOwn, {});
-  const recent = timelines?.slice(0, 5);
-
-  if (!recent || recent.length === 0) {
-    return null;
-  }
 
   return (
-    <>
-      {recent.map((tl) => (
-        <SidebarMenuSubItem key={tl._id}>
-          <SidebarMenuSubButton asChild size="sm">
-            <Link
-              href={`/timeline-visualizer?id=${tl._id}`}
-              onClick={closeMobileSidebar}
-            >
-              <span
-                className={
-                  tl.name ? "truncate" : "truncate italic text-muted-foreground"
-                }
-              >
-                {tl.name || t("common.untitledTimeline")}
-              </span>
-            </Link>
-          </SidebarMenuSubButton>
-        </SidebarMenuSubItem>
-      ))}
-      <SidebarMenuSubItem>
-        <SidebarMenuSubButton asChild size="sm">
-          <Link
-            href="/user/timelines"
-            onClick={closeMobileSidebar}
-            className="text-muted-foreground"
-          >
-            <EllipsisIcon className="size-3" />
-            <span>{t("common.viewAll")}</span>
-          </Link>
-        </SidebarMenuSubButton>
-      </SidebarMenuSubItem>
-    </>
+    <RecentItemList
+      items={timelines}
+      editorHref={editorHref}
+      untitledLabel={t("common.untitledTimeline")}
+      viewAllHref={viewAllHref}
+    />
   );
 }
 
-function RecentFormations() {
+function RecentFormations({ editorHref, viewAllHref }: RecentItemsProps) {
   const t = useTranslations();
-  const closeMobileSidebar = useCloseMobileSidebar();
-  const formations = useQuery(api.formation.getOwn, {});
-  const recent = formations?.slice(0, 5);
 
-  if (!recent || recent.length === 0) {
-    return null;
-  }
+  const formations = useQuery(api.formation.getOwn, {});
 
   return (
-    <>
-      {recent.map((f) => (
-        <SidebarMenuSubItem key={f._id}>
-          <SidebarMenuSubButton asChild size="sm">
-            <Link
-              href={`/formation-display?id=${f._id}`}
-              onClick={closeMobileSidebar}
-            >
-              <span
-                className={
-                  f.name ? "truncate" : "truncate italic text-muted-foreground"
-                }
-              >
-                {f.name || t("common.untitledFormation")}
-              </span>
-            </Link>
-          </SidebarMenuSubButton>
-        </SidebarMenuSubItem>
-      ))}
-      <SidebarMenuSubItem>
-        <SidebarMenuSubButton asChild size="sm">
-          <Link
-            href="/user/formations"
-            onClick={closeMobileSidebar}
-            className="text-muted-foreground"
-          >
-            <EllipsisIcon className="size-3" />
-            <span>{t("common.viewAll")}</span>
-          </Link>
-        </SidebarMenuSubButton>
-      </SidebarMenuSubItem>
-    </>
+    <RecentItemList
+      items={formations}
+      editorHref={editorHref}
+      untitledLabel={t("common.untitledFormation")}
+      viewAllHref={viewAllHref}
+    />
   );
 }
 
-const RECENT_ITEMS_COMPONENTS = {
-  timeline: RecentTimelines,
-  formation: RecentFormations,
-} as const;
+function RecentItems({
+  type,
+  ...props
+}: RecentItemsProps & {
+  type: RecentItemType;
+}) {
+  if (type === "timeline") {
+    return <RecentTimelines {...props} />;
+  }
+
+  return <RecentFormations {...props} />;
+}
 
 function NavItem({ link, isActive }: { link: NavLink; isActive: boolean }) {
   const closeMobileSidebar = useCloseMobileSidebar();
-  const RecentItemsComponent =
-    isActive && link.recentItems
-      ? RECENT_ITEMS_COMPONENTS[link.recentItems.type]
-      : null;
+
+  const recentItems = isActive ? link.recentItems : undefined;
 
   return (
     <SidebarMenuItem>
@@ -216,10 +237,15 @@ function NavItem({ link, isActive }: { link: NavLink; isActive: boolean }) {
           </Link>
         )}
       </SidebarMenuButton>
-      {RecentItemsComponent && (
+
+      {recentItems && (
         <Authenticated>
           <SidebarMenuSub>
-            <RecentItemsComponent />
+            <RecentItems
+              type={recentItems.type}
+              editorHref={link.href}
+              viewAllHref={recentItems.viewAllHref}
+            />
           </SidebarMenuSub>
         </Authenticated>
       )}
@@ -227,46 +253,8 @@ function NavItem({ link, isActive }: { link: NavLink; isActive: boolean }) {
   );
 }
 
-export function AppSidebar() {
-  const t = useTranslations();
-  const locale = useLocale();
-  const pathname = usePathname();
-  const { user } = useUser();
-  const canShowPlanaAi = canAccessPlanaAi(user);
-  const canShowContentManagementItems = canManageContent(user);
-  const { isMobile, setOpenMobile } = useSidebar();
-  const closeMobileSidebar = useCloseMobileSidebar();
-  const userButtonContainerRef = useRef<HTMLDivElement>(null);
-
-  // Links in the user menu are rendered by Clerk, so we can't attach click
-  // handlers to them. Close the mobile sidebar whenever the route changes.
-  const previousPathnameRef = useRef(pathname);
-  useEffect(() => {
-    if (previousPathnameRef.current !== pathname) {
-      previousPathnameRef.current = pathname;
-      setOpenMobile(false);
-    }
-  }, [
-    pathname,
-    setOpenMobile,
-  ]);
-
-  // On mobile, the sidebar is a modal sheet that blocks pointer events outside
-  // of itself, so Clerk's popovers must be portaled into the sheet in order to
-  // be interactive.
-  const getUserButtonPortalContainer = useCallback(
-    () =>
-      isMobile
-        ? (userButtonContainerRef.current?.closest<HTMLElement>(
-            '[data-mobile="true"]',
-          ) ?? null)
-        : null,
-    [
-      isMobile,
-    ],
-  );
-
-  const GAMEPLAY_TOOLS: NavLink[] = [
+function getNavigationGroups(t: Translate, access: NavigationAccess) {
+  const gameplayTools: NavLink[] = [
     {
       href: "/bond",
       text: t("common.header.nav.gameplay.bond"),
@@ -313,7 +301,7 @@ export function AppSidebar() {
     },
   ];
 
-  const MISC_TOOLS: NavLink[] = [
+  const miscTools: NavLink[] = [
     {
       href: "/formation-display",
       text: t("common.header.nav.misc.formationDisplay"),
@@ -348,7 +336,7 @@ export function AppSidebar() {
       text: t("common.header.nav.misc.scenarioImageGenerator"),
       icon: BookOpenTextIcon,
     },
-    ...(canShowPlanaAi
+    ...(access.canShowPlanaAi
       ? [
           {
             href: "/plana-ai",
@@ -359,7 +347,7 @@ export function AppSidebar() {
       : []),
   ];
 
-  const RESOURCES: NavLink[] = [
+  const resources: NavLink[] = [
     {
       href: "/students",
       text: t("common.header.nav.resouces.students"),
@@ -387,7 +375,7 @@ export function AppSidebar() {
     },
   ];
 
-  const GAMES: NavLink[] = [
+  const games: NavLink[] = [
     {
       href: "/games/flappy-peroro",
       text: t("common.header.nav.games.flappyPeroro"),
@@ -395,7 +383,7 @@ export function AppSidebar() {
     },
   ];
 
-  const CONTENT_MANAGEMENT: NavLink[] = canShowContentManagementItems
+  const contentManagement: NavLink[] = access.canShowContentManagementItems
     ? [
         {
           href: "/admin/banners",
@@ -416,43 +404,102 @@ export function AppSidebar() {
       ]
     : [];
 
-  const NAVIGATION_GROUPS: NavigationGroup[] = [
+  const navigationGroups: NavigationGroup[] = [
     {
       id: "gameplay-tools",
       name: t("common.header.nav.gameplay.title"),
-      links: GAMEPLAY_TOOLS,
+      links: gameplayTools,
     },
     {
       id: "misc-tools",
       name: t("common.header.nav.misc.title"),
-      links: MISC_TOOLS,
+      links: miscTools,
     },
     {
       id: "resources",
       name: t("common.header.nav.resouces.title"),
-      links: RESOURCES,
+      links: resources,
     },
     {
       id: "games",
       name: t("common.header.nav.games.title"),
-      links: GAMES,
+      links: games,
     },
-    ...(canShowContentManagementItems
+    ...(access.canShowContentManagementItems
       ? [
           {
             id: "admin",
             name: t("common.header.nav.admin.title"),
-            links: CONTENT_MANAGEMENT,
+            links: contentManagement,
           },
         ]
       : []),
   ];
 
-  const activeNavigationHref = NAVIGATION_GROUPS.flatMap((group) => group.links)
+  return navigationGroups;
+}
+
+function findActiveHref(groups: NavigationGroup[], pathname: string) {
+  return groups
+    .flatMap((group) => group.links)
     .filter(
       (link) => pathname === link.href || pathname.startsWith(`${link.href}/`),
     )
     .sort((a, b) => b.href.length - a.href.length)[0]?.href;
+}
+
+export function AppSidebar() {
+  const t = useTranslations();
+
+  const locale = useLocale();
+
+  const pathname = usePathname();
+
+  const { user } = useUser();
+
+  const { isMobile, setOpenMobile } = useSidebar();
+
+  const closeMobileSidebar = useCloseMobileSidebar();
+
+  const userButtonContainerRef = useRef<HTMLDivElement>(null);
+
+  // Links in the user menu are rendered by Clerk, so we can't attach click
+  // handlers to them. Close the mobile sidebar whenever the route changes.
+  const previousPathnameRef = useRef(pathname);
+
+  useEffect(() => {
+    if (previousPathnameRef.current !== pathname) {
+      previousPathnameRef.current = pathname;
+      setOpenMobile(false);
+    }
+  }, [
+    pathname,
+    setOpenMobile,
+  ]);
+
+  // On mobile, the sidebar is a modal sheet that blocks pointer events outside
+  // of itself, so Clerk's popovers must be portaled into the sheet in order to
+  // be interactive.
+  const getUserButtonPortalContainer = useCallback(() => {
+    if (!isMobile) {
+      return null;
+    }
+
+    return (
+      userButtonContainerRef.current?.closest<HTMLElement>(
+        '[data-mobile="true"]',
+      ) ?? null
+    );
+  }, [
+    isMobile,
+  ]);
+
+  const navigationGroups = getNavigationGroups(t, {
+    canShowPlanaAi: canAccessPlanaAi(user),
+    canShowContentManagementItems: canManageContent(user),
+  });
+
+  const activeNavigationHref = findActiveHref(navigationGroups, pathname);
 
   return (
     <Sidebar collapsible="icon">
@@ -464,6 +511,7 @@ export function AppSidebar() {
                 <div className="flex aspect-square size-8 items-center justify-center rounded-lg">
                   <Image src={plana} alt="Plana" width={32} height={32} />
                 </div>
+
                 <div className="grid flex-1 text-left text-sm leading-tight">
                   <span className="truncate font-bold">
                     {t("common.appName")}
@@ -476,9 +524,10 @@ export function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent>
-        {NAVIGATION_GROUPS.map((group) => (
+        {navigationGroups.map((group) => (
           <SidebarGroup key={group.id}>
             <SidebarGroupLabel>{group.name}</SidebarGroupLabel>
+
             <SidebarGroupContent>
               <SidebarMenu>
                 {group.links.map((link) => (
@@ -514,6 +563,7 @@ export function AppSidebar() {
                       label="My formations"
                       labelIcon={<UsersIcon className="size-4" />}
                     />
+
                     <UserButton.Link
                       href={getPathname({
                         href: "/user/timelines",
@@ -523,6 +573,7 @@ export function AppSidebar() {
                       labelIcon={<ChartNoAxesGanttIcon className="size-4" />}
                     />
                   </UserButton.MenuItems>
+
                   <UserButton.UserProfilePage
                     label="Preferences"
                     url="preferences"
@@ -540,6 +591,7 @@ export function AppSidebar() {
           <SignInButton mode="modal" oauthFlow="popup">
             <Button className="w-full group-data-[collapsible=icon]:size-9 group-data-[collapsible=icon]:px-0">
               <LogIn className="h-[1.2rem] w-[1.2rem]" />
+
               <span className="group-data-[collapsible=icon]:sr-only">
                 {t("common.signIn")}
               </span>

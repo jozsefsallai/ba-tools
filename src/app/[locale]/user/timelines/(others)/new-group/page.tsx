@@ -4,6 +4,7 @@ import { getRoadmapRaids } from "@/lib/roadmap/roadmap.server";
 
 export default async function NewTimelineGroupPage() {
   await auth.protect();
+
   const roadmapRaids = await getRoadmapRaids();
 
   return <CreateTimelineGroup roadmapRaids={roadmapRaids} />;

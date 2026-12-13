@@ -1,6 +1,8 @@
-import { NextResponse } from "next/server";
 import { GroupEmblem } from "@/app/api/emblem/_components/group-emblem";
-import { createEmblemResponse } from "@/app/api/emblem/_lib/response";
+import {
+  createEmblemResponse,
+  emblemError,
+} from "@/app/api/emblem/_lib/response";
 import { GROUP_EMBLEM_CLUBS, GROUP_EMBLEM_SCHOOLS } from "@/lib/emblems";
 import { makeEmblem, processTrailingPart } from "@/lib/emblems.server";
 
@@ -22,14 +24,7 @@ export async function GET(
   const school = GROUP_EMBLEM_SCHOOLS.find((s) => s.id === rawSchool);
 
   if (!school) {
-    return NextResponse.json(
-      {
-        error: "School not found.",
-      },
-      {
-        status: 404,
-      },
-    );
+    return emblemError("School not found.", 404);
   }
 
   const {

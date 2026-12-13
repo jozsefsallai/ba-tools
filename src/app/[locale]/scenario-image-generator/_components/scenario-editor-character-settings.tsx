@@ -3,6 +3,7 @@
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
+import type { ScenarioCharacterData } from "@/app/[locale]/scenario-image-generator/_lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -10,30 +11,14 @@ import { Switch } from "@/components/ui/switch";
 
 type SpriteMode = "image" | "url";
 
-export type ScenarioEditorCharacterSettingsProps = {
-  spriteUrl: string;
-  filename: string;
-  x: number;
-  y: number;
-  scale: number;
-  darken?: boolean;
-  hologram?: boolean;
-  silhouette?: boolean;
-  silhouetteColor?: number;
+type CharacterSettings = Omit<
+  ScenarioCharacterData,
+  "id" | "timestamp" | "expressions"
+>;
+
+export type ScenarioEditorCharacterSettingsProps = CharacterSettings & {
   timestamp: number;
-
-  onChange: (settings: {
-    spriteUrl: string;
-    filename: string;
-    x: number;
-    y: number;
-    scale: number;
-    darken?: boolean;
-    hologram?: boolean;
-    silhouette?: boolean;
-    silhouetteColor?: number;
-  }) => void;
-
+  onChange: (settings: CharacterSettings) => void;
   onDelete?: () => void;
 
   index: number;
@@ -62,6 +47,7 @@ export function ScenarioEditorCharacterSettings({
   onMoveDown,
 }: ScenarioEditorCharacterSettingsProps) {
   const t = useTranslations();
+
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [spriteMode] = useState<SpriteMode>(filename ? "image" : "url");
@@ -70,32 +56,41 @@ export function ScenarioEditorCharacterSettings({
   const [yStr, setYStr] = useState(y.toString());
   const [scaleStr, setScaleStr] = useState(scale.toString());
 
+  function changeSettings(patch: Partial<CharacterSettings>) {
+    onChange({
+      spriteUrl,
+      filename,
+      x,
+      y,
+      scale,
+      ...patch,
+    });
+  }
+
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const files = e.target.files;
+
     if (!files || files.length === 0) {
       return;
     }
 
     const file = files[0];
     const reader = new FileReader();
+
     reader.onload = (event) => {
       if (event.target?.result) {
-        onChange({
+        changeSettings({
           spriteUrl: event.target.result as string,
           filename: file.name,
-          x,
-          y,
-          scale,
         });
       }
     };
+
     reader.readAsDataURL(file);
   }
 
   function handleFileInputClick() {
-    if (fileInputRef.current) {
-      fileInputRef.current.click();
-    }
+    fileInputRef.current?.click();
   }
 
   useEffect(() => {
@@ -104,9 +99,7 @@ export function ScenarioEditorCharacterSettings({
     const newScale = Number.parseFloat(scaleStr);
 
     if (!Number.isNaN(newX) && !Number.isNaN(newY) && !Number.isNaN(newScale)) {
-      onChange({
-        spriteUrl,
-        filename,
+      changeSettings({
         x: newX,
         y: newY,
         scale: newScale,
@@ -124,6 +117,7 @@ export function ScenarioEditorCharacterSettings({
         <Label htmlFor="spriteUrl">
           {t("tools.scenarioImageGenerator.character.sprite")}
         </Label>
+
         <div className="col-span-2">
           {spriteMode === "image" && (
             <Button
@@ -142,12 +136,8 @@ export function ScenarioEditorCharacterSettings({
               type="url"
               value={spriteUrl}
               onChange={(e) =>
-                onChange({
+                changeSettings({
                   spriteUrl: e.target.value,
-                  filename,
-                  x,
-                  y,
-                  scale,
                 })
               }
               placeholder={t(
@@ -167,6 +157,7 @@ export function ScenarioEditorCharacterSettings({
         </div>
 
         <Label htmlFor="x">X</Label>
+
         <Input
           id="x"
           type="number"
@@ -176,6 +167,7 @@ export function ScenarioEditorCharacterSettings({
         />
 
         <Label htmlFor="y">Y</Label>
+
         <Input
           id="y"
           type="number"
@@ -185,6 +177,7 @@ export function ScenarioEditorCharacterSettings({
         />
 
         <Label htmlFor="scale">{t("common.scale")}</Label>
+
         <Input
           id="scale"
           type="number"
@@ -196,17 +189,13 @@ export function ScenarioEditorCharacterSettings({
         <Label htmlFor="darken">
           {t("tools.scenarioImageGenerator.character.darken")}
         </Label>
+
         <Switch
           id="darken"
           key={`${timestamp}-darken`}
           checked={darken}
           onCheckedChange={(checked) => {
-            onChange({
-              spriteUrl,
-              filename,
-              x,
-              y,
-              scale,
+            changeSettings({
               darken: checked,
             });
           }}
@@ -216,17 +205,13 @@ export function ScenarioEditorCharacterSettings({
         <Label htmlFor="hologram">
           {t("tools.scenarioImageGenerator.character.hologram")}
         </Label>
+
         <Switch
           id="hologram"
           key={`${timestamp}-hologram`}
           checked={hologram}
           onCheckedChange={(checked) => {
-            onChange({
-              spriteUrl,
-              filename,
-              x,
-              y,
-              scale,
+            changeSettings({
               hologram: checked,
             });
           }}
@@ -236,17 +221,13 @@ export function ScenarioEditorCharacterSettings({
         <Label htmlFor="silhouette">
           {t("tools.scenarioImageGenerator.character.silhouette")}
         </Label>
+
         <Switch
           id="silhouette"
           key={`${timestamp}-silhouette`}
           checked={silhouette}
           onCheckedChange={(checked) => {
-            onChange({
-              spriteUrl,
-              filename,
-              x,
-              y,
-              scale,
+            changeSettings({
               silhouette: checked,
               silhouetteColor: checked ? silhouetteColor : undefined,
             });
@@ -259,18 +240,15 @@ export function ScenarioEditorCharacterSettings({
             <Label htmlFor="silhouetteColor">
               {t("tools.scenarioImageGenerator.character.silhouetteColor")}
             </Label>
+
             <Input
               id="silhouetteColor"
               type="color"
               value={`#${silhouetteColor.toString(16).padStart(6, "0")}`}
               onChange={(e) => {
                 const color = Number.parseInt(e.target.value.slice(1), 16);
-                onChange({
-                  spriteUrl,
-                  filename,
-                  x,
-                  y,
-                  scale,
+
+                changeSettings({
                   silhouette: true,
                   silhouetteColor: color,
                 });

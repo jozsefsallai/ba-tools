@@ -8,15 +8,62 @@ import { TERRAIN_ICONS } from "@/lib/terrain";
 import { cn } from "@/lib/utils";
 import type { DefenseType, Terrain } from "~prisma";
 
-export function RaidChip({
-  className,
-  children,
-  title,
-}: {
+const DIFFICULTY_CLASSES: Partial<
+  Record<NonNullable<RaidInfo["difficulty"]>, string>
+> = {
+  Torment: "bg-rose-600 text-white",
+  Lunatic: "bg-fuchsia-700 text-white",
+};
+
+type RaidChipProps = {
   className?: string;
   children: ReactNode;
   title?: string;
+};
+
+type RaidChipsProps = {
+  raid: RaidInfo;
+  hideType?: boolean;
+  className?: string;
+};
+
+export function DefenseDot({
+  type,
+  className,
+}: {
+  type: DefenseType;
+  className?: string;
 }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "rounded-full",
+        DEFENSE_COLORS[type] ?? "bg-slate-500",
+        className,
+      )}
+    />
+  );
+}
+
+export function TerrainIcon({
+  terrain,
+  className,
+}: {
+  terrain: Terrain;
+  className?: string;
+}) {
+  return (
+    <img
+      src={TERRAIN_ICONS[terrain].src}
+      alt=""
+      draggable={false}
+      className={cn("rounded-[3px]", className)}
+    />
+  );
+}
+
+export function RaidChip({ className, children, title }: RaidChipProps) {
   return (
     <span
       title={title}
@@ -61,33 +108,14 @@ export function TerrainChip({ terrain }: { terrain: Terrain }) {
       className="border bg-background text-foreground"
       title={`${t("static.roadmap.terrain")}: ${t(`common.terrain.${terrain}`)}`}
     >
-      <img
-        src={TERRAIN_ICONS[terrain].src}
-        alt=""
-        draggable={false}
-        className="size-3.5 rounded-[3px]"
-      />
+      <TerrainIcon terrain={terrain} className="size-3.5" />
+
       {t(`common.terrain.${terrain}`)}
     </RaidChip>
   );
 }
 
-const DIFFICULTY_CLASSES: Partial<
-  Record<NonNullable<RaidInfo["difficulty"]>, string>
-> = {
-  Torment: "bg-rose-600 text-white",
-  Lunatic: "bg-fuchsia-700 text-white",
-};
-
-export function RaidChips({
-  raid,
-  hideType,
-  className,
-}: {
-  raid: RaidInfo;
-  hideType?: boolean;
-  className?: string;
-}) {
+export function RaidChips({ raid, hideType, className }: RaidChipsProps) {
   const t = useTranslations();
 
   return (

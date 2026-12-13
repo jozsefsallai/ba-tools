@@ -58,6 +58,7 @@ import { useStudents } from "@/hooks/use-students";
 import { Link, useRouter } from "@/i18n/navigation";
 import { track } from "@/lib/analytics/posthog.client";
 import { getErrorMessage } from "@/lib/convex-error";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import { type PvpBattleInfo, resolvePvpReportTeam } from "@/lib/pvp";
 import type { PvpOcrClient } from "@/lib/pvp/ocr";
 import { saveOpponentNameCache } from "@/lib/pvp/opponent-name-client";
@@ -73,14 +74,20 @@ import { cn } from "@/lib/utils";
 import { api } from "~convex/api";
 import type { Id } from "~convex/dataModel";
 
-const PVPMatchEditor = dynamic(() =>
-  import("@/app/[locale]/pvp/_components/pvp-match-editor").then(
-    (module) => module.PVPMatchEditor,
-  ),
-);
-
 const MAX_SCREENSHOTS = 30;
-const assistedModeStorage = new Storage<boolean>("pvp_assisted_import_mode");
+
+const ACTIVE_STAGES: Stage[] = [
+  "reading",
+  "extracting",
+  "reviewing",
+  "saving",
+];
+
+const FINISHED_STAGES: Stage[] = [
+  "imported",
+  "failed",
+  "skipped",
+];
 
 type Stage =
   | "queued"
@@ -108,8 +115,212 @@ type Screenshot = {
   errors: ImportError[];
 };
 
+type ScreenshotReview = PvpMatchReview & {
+  index: number;
+};
+
+type ScreenshotDropZoneProps = {
+  dragging: boolean;
+  disabled: boolean;
+  onDraggingChange: (dragging: boolean) => void;
+  onBrowse: () => void;
+  onDrop: (files: File[]) => void;
+};
+
+type ImportErrorAlertProps = {
+  screenshot: Screenshot;
+  seasonId: Id<"pvpSeason">;
+  onPreview: (id: string) => void;
+};
+
+const PVPMatchEditor = dynamic(() =>
+  import("@/app/[locale]/pvp/_components/pvp-match-editor").then(
+    (module) => module.PVPMatchEditor,
+  ),
+);
+
+const assistedModeStorage = new Storage<boolean>("pvp_assisted_import_mode");
+
 function errorMessage(error: unknown, fallback: string) {
   return getErrorMessage(error) || fallback;
+}
+
+function isAcceptedScreenshot(file: File) {
+  return (
+    PVP_SCREENSHOT_INPUT_TYPES.some((type) => type === file.type) &&
+    file.size > 0 &&
+    file.size <= PVP_SCREENSHOT_MAX_INPUT_SIZE
+  );
+}
+
+function countStage(screenshots: Screenshot[], stage: Stage) {
+  return screenshots.filter((item) => item.stage === stage).length;
+}
+
+function agendaHref(seasonId: Id<"pvpSeason">, date: Date) {
+  return `/pvp/${seasonId}?end=${format(date, "yyyy-MM-dd")}`;
+}
+
+function toSavedTeam(
+  team: ReturnType<typeof resolvePvpReportTeam<LayoutStudent>>,
+) {
+  return team.map((item) => ({
+    studentId: item.student?.id,
+    damage: item.damage,
+  }));
+}
+
+function battleToMatchValues(
+  battle: PvpBattleInfo,
+  students: LayoutStudent[],
+  studentMap: Record<string, LayoutStudent>,
+  date: Date,
+  includeInStatistics: boolean,
+): PvpMatchValues {
+  const representative = battle.enemyStudentRep.iconMatch.studentId;
+
+  return {
+    date: date.getTime(),
+    includeInStatistics,
+    matchType: battle.battleType.value === "ATTACK" ? "attack" : "defense",
+    result: battle.result.value === "WIN" ? "win" : "loss",
+    ownTeam: toSavedTeam(resolvePvpReportTeam(battle.myUnits, students)),
+    opponentTeam: toSavedTeam(
+      resolvePvpReportTeam(battle.enemyUnits, students),
+    ),
+    opponentName:
+      battle.enemyNameStatus === "anonymous"
+        ? undefined
+        : (battle.enemyName.value ?? undefined),
+    opponentStudentRepId:
+      representative && studentMap[representative] ? representative : undefined,
+  };
+}
+
+function ScreenshotDropZone({
+  dragging,
+  disabled,
+  onDraggingChange,
+  onBrowse,
+  onDrop,
+}: ScreenshotDropZoneProps) {
+  const t = useTranslations();
+
+  return (
+    <button
+      type="button"
+      className={cn(
+        "group flex min-h-56 w-full cursor-pointer flex-col items-center justify-center gap-6 rounded-xl border-2 border-dashed border-primary/20 bg-primary/5 px-6 py-8 text-center transition-colors hover:border-primary/50 hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none sm:min-h-44 sm:flex-row sm:justify-start sm:gap-8 sm:px-8 sm:text-left",
+        dragging && "border-primary bg-primary/10 ring-2 ring-primary/20",
+      )}
+      disabled={disabled}
+      onClick={onBrowse}
+      onDragOver={(event) => {
+        event.preventDefault();
+
+        if (!disabled) {
+          onDraggingChange(true);
+        }
+      }}
+      onDragLeave={() => onDraggingChange(false)}
+      onDrop={(event) => {
+        event.preventDefault();
+        onDraggingChange(false);
+        onDrop(Array.from(event.dataTransfer.files));
+      }}
+    >
+      <span
+        className="pointer-events-none relative flex size-20 shrink-0 items-center justify-center"
+        aria-hidden="true"
+      >
+        <span className="absolute inset-2 -rotate-12 rounded-xl border border-primary/20 bg-primary/10" />
+        <span className="absolute inset-2 rotate-6 rounded-xl border border-primary/20 bg-background" />
+
+        <span className="relative flex size-16 items-center justify-center rounded-xl border border-primary/20 bg-background text-primary shadow-sm">
+          <ImagePlusIcon className="size-8" />
+        </span>
+      </span>
+
+      <span className="pointer-events-none flex min-w-0 flex-1 flex-col gap-2">
+        <span className="text-lg font-semibold text-foreground">
+          {dragging
+            ? t("tools.pvp.screenshotImport.dropActive")
+            : t("tools.pvp.screenshotImport.drop")}
+        </span>
+
+        <span className="text-sm leading-relaxed text-muted-foreground">
+          {t("tools.pvp.screenshotImport.dropHint", {
+            limit: MAX_SCREENSHOTS,
+          })}
+        </span>
+
+        <span className="text-sm text-muted-foreground">
+          {t("tools.pvp.screenshotImport.pasteHint")}
+        </span>
+      </span>
+
+      <span className="pointer-events-none inline-flex shrink-0 items-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-sm">
+        <UploadIcon className="size-4" aria-hidden="true" />
+        {t("tools.pvp.screenshotImport.browse")}
+      </span>
+    </button>
+  );
+}
+
+function ImportErrorAlert({
+  screenshot,
+  seasonId,
+  onPreview,
+}: ImportErrorAlertProps) {
+  const t = useTranslations();
+
+  return (
+    <Alert>
+      <TriangleAlertIcon className="text-destructive" aria-hidden="true" />
+
+      <AlertTitle className="line-clamp-none break-all">
+        {screenshot.file.name}
+      </AlertTitle>
+
+      <AlertDescription className="gap-3">
+        <p>
+          {screenshot.matchId
+            ? t("tools.pvp.screenshotImport.savedWithErrors")
+            : t("tools.pvp.screenshotImport.notSaved")}
+        </p>
+
+        <ul className="flex flex-col gap-3">
+          {screenshot.errors.map((error, index) => (
+            <li key={index} className="whitespace-pre-wrap break-words">
+              <p className="font-medium text-foreground">
+                {t(`tools.pvp.screenshotImport.stages.${error.stage}`)}
+              </p>
+
+              <p>{error.message}</p>
+            </li>
+          ))}
+        </ul>
+
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => onPreview(screenshot.id)}
+          >
+            {t("tools.pvp.screenshotImport.viewScreenshot")}
+          </Button>
+
+          {screenshot.matchId && (
+            <Button variant="outline" size="sm" asChild>
+              <Link href={`/pvp/${seasonId}/match/${screenshot.matchId}`}>
+                {t("tools.pvp.screenshotImport.editMatch")}
+              </Link>
+            </Button>
+          )}
+        </div>
+      </AlertDescription>
+    </Alert>
+  );
 }
 
 export function PvpScreenshotImport({
@@ -122,10 +333,13 @@ export function PvpScreenshotImport({
   const router = useRouter();
 
   const matchDate = usePvpMatchDate();
+
   const { students, studentMap } = useStudents();
+
   const { preferences } = useUserPreferences();
 
   const season = usePVPSeasonQuery();
+
   const recordMatch = useMutation(api.pvp.recordMatch);
 
   const [screenshots, setScreenshots] = useState<Screenshot[]>([]);
@@ -135,40 +349,35 @@ export function PvpScreenshotImport({
   const [completed, setCompleted] = useState(false);
   const [assistedMode, setAssistedMode] = useState(false);
   const [preferenceLoaded, setPreferenceLoaded] = useState(false);
-  const [review, setReview] = useState<
-    | (PvpMatchReview & {
-        index: number;
-      })
-    | null
-  >(null);
+  const [review, setReview] = useState<ScreenshotReview | null>(null);
   const [stopConfirm, setStopConfirm] = useState(false);
   const [stopped, setStopped] = useState(false);
-  const reviewSaving = useRef(false);
-  const cancelReview = useRef<(() => void) | null>(null);
-
-  useEffect(() => {
-    try {
-      setAssistedMode(assistedModeStorage.get() === true);
-    } catch {
-      // ignore
-    } finally {
-      setPreferenceLoaded(true);
-    }
-  }, []);
-
   const [batchDate, setBatchDate] = useState<Date>();
   const [dragging, setDragging] = useState(false);
+
   const [includeInStatistics, setIncludeInStatistics] = useState(
     preferences.pvp.includeMatchesInStatisticsByDefault,
   );
-  const statisticsPreferenceTouched = useRef(false);
 
+  const reviewSaving = useRef(false);
+  const cancelReview = useRef<(() => void) | null>(null);
+  const statisticsPreferenceTouched = useRef(false);
   const input = useRef<HTMLInputElement>(null);
   const urls = useRef(new Set<string>());
   const abort = useRef<AbortController | null>(null);
   const clients = useRef<PvpOcrClient[]>([]);
   const mounted = useRef(true);
   const selection = useRef<Screenshot[]>([]);
+
+  useEffect(() => {
+    try {
+      setAssistedMode(assistedModeStorage.get() === true);
+    } catch {
+      // Storage can be unavailable; assisted mode then stays off.
+    } finally {
+      setPreferenceLoaded(true);
+    }
+  }, []);
 
   const sensors = useSensors(
     useSensor(MouseSensor, {
@@ -236,16 +445,15 @@ export function PvpScreenshotImport({
     preferences.pvp.includeMatchesInStatisticsByDefault,
   ]);
 
-  const imported = screenshots.filter(
-    (item) => item.stage === "imported",
-  ).length;
-  const failed = screenshots.filter((item) => item.stage === "failed").length;
-  const skipped = screenshots.filter((item) => item.stage === "skipped").length;
+  const imported = countStage(screenshots, "imported");
+  const failed = countStage(screenshots, "failed");
+  const skipped = countStage(screenshots, "skipped");
   const processed = imported + failed + skipped;
   const errors = screenshots.filter((item) => item.errors.length > 0);
   const preview = screenshots.find((item) => item.id === previewId);
 
-  const agenda = `/pvp/${seasonId}?end=${format(batchDate ?? matchDate.date, "yyyy-MM-dd")}`;
+  const agenda = agendaHref(seasonId, batchDate ?? matchDate.date);
+  const reviewScreenshot = review ? screenshots[review.index] : undefined;
 
   function selectFiles(files: File[]) {
     if (abort.current || completed) {
@@ -255,11 +463,7 @@ export function PvpScreenshotImport({
     const rejected: string[] = [];
 
     const accepted = files.filter((file) => {
-      if (
-        !PVP_SCREENSHOT_INPUT_TYPES.some((type) => type === file.type) ||
-        file.size === 0 ||
-        file.size > PVP_SCREENSHOT_MAX_INPUT_SIZE
-      ) {
+      if (!isAcceptedScreenshot(file)) {
         rejected.push(
           t("tools.pvp.screenshotImport.invalidFile", {
             name: file.name,
@@ -379,6 +583,7 @@ export function PvpScreenshotImport({
     }
 
     const newIndex = selection.current.findIndex((item) => item.id === over.id);
+
     reorderScreenshot(String(active.id), newIndex);
   }
 
@@ -517,42 +722,13 @@ export function PvpScreenshotImport({
         save: async (index, battle) => {
           signal.throwIfAborted();
 
-          const ownTeam = resolvePvpReportTeam(battle.myUnits, batchStudents);
-          const opponentTeam = resolvePvpReportTeam(
-            battle.enemyUnits,
+          const initial = battleToMatchValues(
+            battle,
             batchStudents,
+            batchStudentMap,
+            selectedDate,
+            batchIncludeInStatistics,
           );
-
-          const toSavedTeam = (team: typeof ownTeam) => {
-            return team.map((item) => ({
-              studentId: item.student?.id,
-              damage: item.damage,
-            }));
-          };
-
-          const opponentName =
-            battle.enemyNameStatus === "anonymous"
-              ? undefined
-              : (battle.enemyName.value ?? undefined);
-
-          const representative = battle.enemyStudentRep.iconMatch.studentId;
-
-          const opponentStudentRepId =
-            representative && batchStudentMap[representative]
-              ? representative
-              : undefined;
-
-          const initial: PvpMatchValues = {
-            date: selectedDate.getTime(),
-            includeInStatistics: batchIncludeInStatistics,
-            matchType:
-              battle.battleType.value === "ATTACK" ? "attack" : "defense",
-            result: battle.result.value === "WIN" ? "win" : "loss",
-            ownTeam: toSavedTeam(ownTeam),
-            opponentTeam: toSavedTeam(opponentTeam),
-            opponentName,
-            opponentStudentRepId,
-          };
 
           async function persist(values: PvpMatchValues) {
             signal.throwIfAborted();
@@ -575,6 +751,7 @@ export function PvpScreenshotImport({
             update(index, {
               matchId,
             });
+
             if (!signal.aborted && mounted.current) {
               matchDate.rememberDate(selectedDate);
             }
@@ -606,7 +783,7 @@ export function PvpScreenshotImport({
           await new Promise<void>((resolve) => {
             let settled = false;
 
-            const finish = () => {
+            function finish() {
               if (settled) {
                 return;
               }
@@ -626,7 +803,7 @@ export function PvpScreenshotImport({
               }
 
               resolve();
-            };
+            }
 
             cancelReview.current = finish;
 
@@ -649,6 +826,7 @@ export function PvpScreenshotImport({
                   update(index, {
                     stage: "reviewing",
                   });
+
                   throw error;
                 } finally {
                   reviewSaving.current = false;
@@ -662,6 +840,7 @@ export function PvpScreenshotImport({
                 update(index, {
                   stage: "skipped",
                 });
+
                 finish();
               },
               onStop: () => {
@@ -695,20 +874,15 @@ export function PvpScreenshotImport({
         ) {
           abort.current = null;
 
-          router.push(
-            `/pvp/${seasonId}?end=${format(selectedDate, "yyyy-MM-dd")}`,
-          );
+          router.push(agendaHref(seasonId, selectedDate));
         }
       }
     } finally {
-      const countStage = (stage: Stage) =>
-        batch.filter((item) => item.stage === stage).length;
-
       track("pvp_screenshots_imported", {
         screenshot_count: batch.length,
-        imported_count: countStage("imported"),
-        failed_count: countStage("failed"),
-        skipped_count: countStage("skipped"),
+        imported_count: countStage(batch, "imported"),
+        failed_count: countStage(batch, "failed"),
+        skipped_count: countStage(batch, "skipped"),
         assisted_mode: batchAssistedMode,
         include_in_statistics: batchIncludeInStatistics,
         aborted: signal.aborted,
@@ -729,6 +903,29 @@ export function PvpScreenshotImport({
         setRunning(false);
       }
     }
+  }
+
+  function confirmStop() {
+    if (reviewSaving.current) {
+      return;
+    }
+
+    stopExtraction();
+    setStopConfirm(false);
+    setStopped(true);
+
+    setScreenshots((items) =>
+      items.map((item) =>
+        FINISHED_STAGES.includes(item.stage)
+          ? item
+          : {
+              ...item,
+              stage: "stopped",
+            },
+      ),
+    );
+
+    setCompleted(true);
   }
 
   if (season.status === "pending") {
@@ -770,6 +967,7 @@ export function PvpScreenshotImport({
 
       <Alert>
         <TriangleAlertIcon aria-hidden="true" />
+
         <AlertDescription>
           {t("tools.pvp.screenshotImport.extractionNotice")}
         </AlertDescription>
@@ -793,10 +991,11 @@ export function PvpScreenshotImport({
             disabled={locked || !preferenceLoaded}
             onCheckedChange={(checked) => {
               setAssistedMode(checked);
+
               try {
                 assistedModeStorage.set(checked);
               } catch {
-                //ignore
+                // Storage can be unavailable; the choice then lasts for this visit only.
               }
             }}
           />
@@ -841,61 +1040,13 @@ export function PvpScreenshotImport({
         </p>
       </div>
 
-      <button
-        type="button"
-        className={cn(
-          "group flex min-h-56 w-full cursor-pointer flex-col items-center justify-center gap-6 rounded-xl border-2 border-dashed border-primary/20 bg-primary/5 px-6 py-8 text-center transition-colors hover:border-primary/50 hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none sm:min-h-44 sm:flex-row sm:justify-start sm:gap-8 sm:px-8 sm:text-left",
-          dragging && "border-primary bg-primary/10 ring-2 ring-primary/20",
-        )}
+      <ScreenshotDropZone
+        dragging={dragging}
         disabled={locked}
-        onClick={() => input.current?.click()}
-        onDragOver={(event) => {
-          event.preventDefault();
-          if (!locked) {
-            setDragging(true);
-          }
-        }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={(event) => {
-          event.preventDefault();
-          setDragging(false);
-          selectFiles(Array.from(event.dataTransfer.files));
-        }}
-      >
-        <span
-          className="pointer-events-none relative flex size-20 shrink-0 items-center justify-center"
-          aria-hidden="true"
-        >
-          <span className="absolute inset-2 -rotate-12 rounded-xl border border-primary/20 bg-primary/10" />
-          <span className="absolute inset-2 rotate-6 rounded-xl border border-primary/20 bg-background" />
-          <span className="relative flex size-16 items-center justify-center rounded-xl border border-primary/20 bg-background text-primary shadow-sm">
-            <ImagePlusIcon className="size-8" />
-          </span>
-        </span>
-
-        <span className="pointer-events-none flex min-w-0 flex-1 flex-col gap-2">
-          <span className="text-lg font-semibold text-foreground">
-            {dragging
-              ? t("tools.pvp.screenshotImport.dropActive")
-              : t("tools.pvp.screenshotImport.drop")}
-          </span>
-
-          <span className="text-sm leading-relaxed text-muted-foreground">
-            {t("tools.pvp.screenshotImport.dropHint", {
-              limit: MAX_SCREENSHOTS,
-            })}
-          </span>
-
-          <span className="text-sm text-muted-foreground">
-            {t("tools.pvp.screenshotImport.pasteHint")}
-          </span>
-        </span>
-
-        <span className="pointer-events-none inline-flex shrink-0 items-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-sm">
-          <UploadIcon className="size-4" aria-hidden="true" />
-          {t("tools.pvp.screenshotImport.browse")}
-        </span>
-      </button>
+        onDraggingChange={setDragging}
+        onBrowse={() => input.current?.click()}
+        onDrop={selectFiles}
+      />
 
       <p className="max-w-3xl text-xs leading-relaxed text-muted-foreground">
         {t("tools.pvp.screenshotImport.formats", {
@@ -919,6 +1070,7 @@ export function PvpScreenshotImport({
       {selectionErrors.length > 0 && (
         <Alert>
           <TriangleAlertIcon className="text-destructive" aria-hidden="true" />
+
           <AlertTitle>
             {t("tools.pvp.screenshotImport.selectionErrors")}
           </AlertTitle>
@@ -1005,14 +1157,7 @@ export function PvpScreenshotImport({
           </p>
 
           {screenshots
-            .filter((item) =>
-              [
-                "reading",
-                "extracting",
-                "reviewing",
-                "saving",
-              ].includes(item.stage),
-            )
+            .filter((item) => ACTIVE_STAGES.includes(item.stage))
             .map((item) => (
               <p className="truncate text-sm" key={item.id}>
                 {item.file.name}:{" "}
@@ -1040,52 +1185,12 @@ export function PvpScreenshotImport({
           </h2>
 
           {errors.map((item) => (
-            <Alert key={item.id}>
-              <TriangleAlertIcon
-                className="text-destructive"
-                aria-hidden="true"
-              />
-              <AlertTitle className="line-clamp-none break-all">
-                {item.file.name}
-              </AlertTitle>
-
-              <AlertDescription className="gap-3">
-                <p>
-                  {item.matchId
-                    ? t("tools.pvp.screenshotImport.savedWithErrors")
-                    : t("tools.pvp.screenshotImport.notSaved")}
-                </p>
-
-                <ul className="flex flex-col gap-3">
-                  {item.errors.map((error, index) => (
-                    <li key={index} className="whitespace-pre-wrap break-words">
-                      <p className="font-medium text-foreground">
-                        {t(`tools.pvp.screenshotImport.stages.${error.stage}`)}
-                      </p>
-                      <p>{error.message}</p>
-                    </li>
-                  ))}
-                </ul>
-
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setPreviewId(item.id)}
-                  >
-                    {t("tools.pvp.screenshotImport.viewScreenshot")}
-                  </Button>
-
-                  {item.matchId && (
-                    <Button variant="outline" size="sm" asChild>
-                      <Link href={`/pvp/${seasonId}/match/${item.matchId}`}>
-                        {t("tools.pvp.screenshotImport.editMatch")}
-                      </Link>
-                    </Button>
-                  )}
-                </div>
-              </AlertDescription>
-            </Alert>
+            <ImportErrorAlert
+              key={item.id}
+              screenshot={item}
+              seasonId={seasonId}
+              onPreview={setPreviewId}
+            />
           ))}
         </section>
       )}
@@ -1106,6 +1211,7 @@ export function PvpScreenshotImport({
             ) : (
               <UploadIcon />
             )}
+
             {running
               ? t("tools.pvp.screenshotImport.importing")
               : t("tools.pvp.screenshotImport.import")}
@@ -1130,6 +1236,7 @@ export function PvpScreenshotImport({
           onInteractOutside={(event) => event.preventDefault()}
           onEscapeKeyDown={(event) => {
             event.preventDefault();
+
             if (!reviewSaving.current) {
               setStopConfirm(true);
             }
@@ -1144,29 +1251,29 @@ export function PvpScreenshotImport({
             </DialogTitle>
 
             <DialogDescription className="break-all">
-              {review && screenshots[review.index]?.file.name}
+              {reviewScreenshot?.file.name}
             </DialogDescription>
           </DialogHeader>
 
-          {review && (
+          {review && reviewScreenshot && (
             <>
               <button
                 type="button"
                 className="cursor-zoom-in rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label={t("tools.pvp.screenshotImport.preview", {
-                  name: screenshots[review.index].file.name,
+                  name: reviewScreenshot.file.name,
                 })}
-                onClick={() => setPreviewId(screenshots[review.index].id)}
+                onClick={() => setPreviewId(reviewScreenshot.id)}
               >
                 <img
-                  src={screenshots[review.index].url}
-                  alt={screenshots[review.index].file.name}
+                  src={reviewScreenshot.url}
+                  alt={reviewScreenshot.file.name}
                   className="max-h-72 w-full object-contain"
                 />
               </button>
 
               <PVPMatchEditor
-                key={screenshots[review.index].id}
+                key={reviewScreenshot.id}
                 seasonId={seasonId}
                 review={review}
               />
@@ -1192,32 +1299,7 @@ export function PvpScreenshotImport({
               {t("tools.pvp.screenshotImport.keepImporting")}
             </Button>
 
-            <Button
-              variant="destructive"
-              onClick={() => {
-                if (reviewSaving.current) {
-                  return;
-                }
-                stopExtraction();
-                setStopConfirm(false);
-                setStopped(true);
-                setScreenshots((items) =>
-                  items.map((item) =>
-                    [
-                      "imported",
-                      "failed",
-                      "skipped",
-                    ].includes(item.stage)
-                      ? item
-                      : {
-                          ...item,
-                          stage: "stopped",
-                        },
-                  ),
-                );
-                setCompleted(true);
-              }}
-            >
+            <Button variant="destructive" onClick={confirmStop}>
               {t("tools.pvp.screenshotImport.stop")}
             </Button>
           </DialogFooter>

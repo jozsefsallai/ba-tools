@@ -13,6 +13,7 @@ import { SkillEffectFilter } from "@/app/[locale]/students/_components/skill-eff
 import { StudentGridCard } from "@/app/[locale]/students/_components/student-grid-card";
 import {
   type DirectoryStats,
+  type DirectoryStudent,
   withDirectoryStats,
 } from "@/app/[locale]/students/_lib/directory-stats";
 import {
@@ -80,6 +81,7 @@ import {
   createSkillEffectMatcher,
   formatSkillEffectConditions,
   parseSkillEffectConditions,
+  type SkillEffectCondition,
   type SkillEffectFilterOption,
 } from "@/lib/skills/skill-effect-filter";
 import { orderStudentsByFuzzyNameQuery } from "@/lib/student-search-query";
@@ -105,29 +107,6 @@ const YES_NO = [
   "yes",
   "no",
 ] as const;
-type YesNo = (typeof YES_NO)[number];
-
-type Filters = {
-  school: School[];
-  attackType: AttackType[];
-  defenseType: DefenseType[];
-  role: CombatRole[];
-  combatClass: CombatClass[];
-  position: CombatPosition[];
-  weapon: WeaponType[];
-  rarity: number[];
-  acquisition: AcquisitionKind[];
-  terrainStreet: TerrainGrade[];
-  terrainOutdoor: TerrainGrade[];
-  terrainIndoor: TerrainGrade[];
-  equipment1: EquipmentKind[];
-  equipment2: EquipmentKind[];
-  equipment3: EquipmentKind[];
-  bondGear: YesNo[];
-  range: number[];
-};
-
-type ListFilterKey = keyof Filters;
 
 const FILTER_PARAM_NAMES: Record<ListFilterKey, string> = {
   school: "school",
@@ -210,6 +189,46 @@ const EMPTY_FILTERS: Filters = {
   range: [],
 };
 
+const SKILL_EFFECT_PARAM = "fx";
+
+type YesNo = (typeof YES_NO)[number];
+
+type Filters = {
+  school: School[];
+  attackType: AttackType[];
+  defenseType: DefenseType[];
+  role: CombatRole[];
+  combatClass: CombatClass[];
+  position: CombatPosition[];
+  weapon: WeaponType[];
+  rarity: number[];
+  acquisition: AcquisitionKind[];
+  terrainStreet: TerrainGrade[];
+  terrainOutdoor: TerrainGrade[];
+  terrainIndoor: TerrainGrade[];
+  equipment1: EquipmentKind[];
+  equipment2: EquipmentKind[];
+  equipment3: EquipmentKind[];
+  bondGear: YesNo[];
+  range: number[];
+};
+
+type ListFilterKey = keyof Filters;
+
+type StudentsDirectoryViewProps = {
+  skillEffectOptions: SkillEffectFilterOption[];
+  directoryStats: Record<string, DirectoryStats>;
+};
+
+type ListState = {
+  search: string;
+  filters: Filters;
+  skillEffects: SkillEffectCondition[];
+  server: GameServerKey | null;
+  sort: SortKey;
+  sortDirection: SortDirection;
+};
+
 function parseFilters(searchParams: URLSearchParams): Filters {
   const filters = {
     ...EMPTY_FILTERS,
@@ -217,11 +236,13 @@ function parseFilters(searchParams: URLSearchParams): Filters {
 
   for (const key of Object.keys(FILTER_PARAM_NAMES) as ListFilterKey[]) {
     const raw = searchParams.get(FILTER_PARAM_NAMES[key]);
+
     if (!raw) {
       continue;
     }
 
     const allowed = FILTER_ALLOWED_VALUES[key];
+
     const values = raw
       .split(",")
       .map((v) => (NUMERIC_FILTERS.includes(key) ? Number.parseInt(v, 10) : v))
@@ -237,7 +258,145 @@ function parseFilters(searchParams: URLSearchParams): Filters {
   return filters;
 }
 
-const SKILL_EFFECT_PARAM = "fx";
+/** The list state as URL parameters, leaving out what's at its default. */
+function buildListParams({
+  search,
+  filters,
+  skillEffects,
+  server,
+  sort,
+  sortDirection,
+}: ListState) {
+  const params = new URLSearchParams();
+
+  if (search.trim()) {
+    params.set("q", search.trim());
+  }
+
+  for (const key of Object.keys(FILTER_PARAM_NAMES) as ListFilterKey[]) {
+    if (filters[key].length > 0) {
+      params.set(FILTER_PARAM_NAMES[key], filters[key].join(","));
+    }
+  }
+
+  if (skillEffects.length > 0) {
+    params.set(SKILL_EFFECT_PARAM, formatSkillEffectConditions(skillEffects));
+  }
+
+  if (server) {
+    params.set("server", server);
+  }
+
+  if (sort !== "default") {
+    params.set("sort", sort);
+  }
+
+  if (sortDirection !== getDefaultSortDirection(sort)) {
+    params.set("dir", sortDirection);
+  }
+
+  return params;
+}
+
+function matchesFilters(
+  student: DirectoryStudent,
+  filters: Filters,
+  server: GameServerKey | null,
+) {
+  if (server && !isReleasedOn(student, server)) {
+    return false;
+  }
+
+  // Acquisition and bond gear differ by server; JP's count when none is picked.
+  const acquisitionServer = server ?? "jp";
+
+  const checks: [
+    unknown[],
+    unknown,
+  ][] = [
+    [
+      filters.school,
+      student.school,
+    ],
+    [
+      filters.attackType,
+      student.attackType,
+    ],
+    [
+      filters.defenseType,
+      student.defenseType,
+    ],
+    [
+      filters.role,
+      student.combatRole,
+    ],
+    [
+      filters.combatClass,
+      student.combatClass,
+    ],
+    [
+      filters.position,
+      student.combatPosition,
+    ],
+    [
+      filters.weapon,
+      student.weaponType,
+    ],
+    [
+      filters.rarity,
+      student.rarity,
+    ],
+    [
+      filters.acquisition,
+      getAcquisitionKind(student, acquisitionServer),
+    ],
+    [
+      filters.terrainStreet,
+      getTerrainGrade(student.streetBattleAdaptation),
+    ],
+    [
+      filters.terrainOutdoor,
+      getTerrainGrade(student.outdoorBattleAdaptation),
+    ],
+    [
+      filters.terrainIndoor,
+      getTerrainGrade(student.indoorBattleAdaptation),
+    ],
+    [
+      filters.equipment1,
+      student.equipment[0],
+    ],
+    [
+      filters.equipment2,
+      student.equipment[1],
+    ],
+    [
+      filters.equipment3,
+      student.equipment[2],
+    ],
+    [
+      filters.bondGear,
+      hasBondGearOn(student, acquisitionServer) ? "yes" : "no",
+    ],
+    [
+      filters.range,
+      student.range,
+    ],
+  ];
+
+  return checks.every(
+    ([selected, value]) => selected.length === 0 || selected.includes(value),
+  );
+}
+
+function indexOptions(options: SkillEffectFilterOption[]) {
+  return new Map(
+    options.map((option) => [
+      option.id,
+      option,
+    ]),
+  );
+}
 
 function parseServer(value: string | null): GameServerKey | null {
   return GAME_SERVER_KEYS.find((s) => s === value) ?? null;
@@ -256,263 +415,11 @@ function parseSortDirection(
     : getDefaultSortDirection(sort);
 }
 
-type StudentsDirectoryViewProps = {
-  skillEffectOptions: SkillEffectFilterOption[];
-  directoryStats: Record<string, DirectoryStats>;
-};
-
-export function StudentsDirectoryView({
-  skillEffectOptions,
-  directoryStats,
-}: StudentsDirectoryViewProps) {
+function useFilterOptions(
+  students: DirectoryStudent[],
+  numberFormat: Intl.NumberFormat,
+) {
   const t = useTranslations();
-  const locale = useLocale();
-  const searchParams = useSearchParams();
-  const { students: layoutStudents } = useStudents();
-  const students = useMemo(
-    () => withDirectoryStats(layoutStudents, directoryStats),
-    [
-      layoutStudents,
-      directoryStats,
-    ],
-  );
-
-  const [search, setSearch] = useState(() => searchParams.get("q") ?? "");
-  const [filters, setFilters] = useState(() => parseFilters(searchParams));
-  const [skillEffects, setSkillEffects] = useState(() =>
-    parseSkillEffectConditions(
-      searchParams.get(SKILL_EFFECT_PARAM),
-      new Map(
-        skillEffectOptions.map((option) => [
-          option.id,
-          option,
-        ]),
-      ),
-    ),
-  );
-  const [server, setServer] = useState(() =>
-    parseServer(searchParams.get("server")),
-  );
-  const [sort, setSort] = useState(() => parseSort(searchParams.get("sort")));
-  const [sortDirection, setSortDirection] = useState(() =>
-    parseSortDirection(searchParams.get("dir"), sort),
-  );
-
-  const debouncedSearch = useDebounce(search, 150);
-
-  // Mirror the state into the URL so filtered views can be shared, without
-  // triggering a navigation.
-  useEffect(() => {
-    const params = new URLSearchParams();
-
-    if (debouncedSearch.trim()) {
-      params.set("q", debouncedSearch.trim());
-    }
-
-    for (const key of Object.keys(FILTER_PARAM_NAMES) as ListFilterKey[]) {
-      if (filters[key].length > 0) {
-        params.set(FILTER_PARAM_NAMES[key], filters[key].join(","));
-      }
-    }
-
-    if (skillEffects.length > 0) {
-      params.set(SKILL_EFFECT_PARAM, formatSkillEffectConditions(skillEffects));
-    }
-
-    if (server) {
-      params.set("server", server);
-    }
-
-    if (sort !== "default") {
-      params.set("sort", sort);
-    }
-
-    if (sortDirection !== getDefaultSortDirection(sort)) {
-      params.set("dir", sortDirection);
-    }
-
-    const query = params.toString();
-    const url = `${window.location.pathname}${query ? `?${query}` : ""}`;
-    window.history.replaceState(null, "", url);
-    saveStudentListQuery(query);
-  }, [
-    debouncedSearch,
-    filters,
-    skillEffects,
-    server,
-    sort,
-    sortDirection,
-  ]);
-
-  function changeSort(next: SortKey) {
-    setSort(next);
-    setSortDirection(getDefaultSortDirection(next));
-  }
-
-  function setFilter<K extends ListFilterKey>(key: K, value: Filters[K]) {
-    setFilters((previous) => ({
-      ...previous,
-      [key]: value,
-    }));
-  }
-
-  const hasActiveFilters =
-    search.trim().length > 0 ||
-    server !== null ||
-    skillEffects.length > 0 ||
-    Object.values(filters).some((values) => values.length > 0);
-
-  function clearAll() {
-    setSearch("");
-    setFilters(EMPTY_FILTERS);
-    setSkillEffects([]);
-    setServer(null);
-  }
-
-  const skillEffectOptionsById = useMemo(
-    () =>
-      new Map(
-        skillEffectOptions.map((option) => [
-          option.id,
-          option,
-        ]),
-      ),
-    [
-      skillEffectOptions,
-    ],
-  );
-
-  const baseStudents = useMemo(() => {
-    const acquisitionServer = server ?? "jp";
-
-    return students.filter((student) => {
-      if (server && !isReleasedOn(student, server)) {
-        return false;
-      }
-
-      const checks: [
-        unknown[],
-        unknown,
-      ][] = [
-        [
-          filters.school,
-          student.school,
-        ],
-        [
-          filters.attackType,
-          student.attackType,
-        ],
-        [
-          filters.defenseType,
-          student.defenseType,
-        ],
-        [
-          filters.role,
-          student.combatRole,
-        ],
-        [
-          filters.combatClass,
-          student.combatClass,
-        ],
-        [
-          filters.position,
-          student.combatPosition,
-        ],
-        [
-          filters.weapon,
-          student.weaponType,
-        ],
-        [
-          filters.rarity,
-          student.rarity,
-        ],
-        [
-          filters.acquisition,
-          getAcquisitionKind(student, acquisitionServer),
-        ],
-        [
-          filters.terrainStreet,
-          getTerrainGrade(student.streetBattleAdaptation),
-        ],
-        [
-          filters.terrainOutdoor,
-          getTerrainGrade(student.outdoorBattleAdaptation),
-        ],
-        [
-          filters.terrainIndoor,
-          getTerrainGrade(student.indoorBattleAdaptation),
-        ],
-        [
-          filters.equipment1,
-          student.equipment[0],
-        ],
-        [
-          filters.equipment2,
-          student.equipment[1],
-        ],
-        [
-          filters.equipment3,
-          student.equipment[2],
-        ],
-        [
-          filters.bondGear,
-          hasBondGearOn(student, acquisitionServer) ? "yes" : "no",
-        ],
-        [
-          filters.range,
-          student.range,
-        ],
-      ];
-
-      return checks.every(
-        ([selected, value]) =>
-          selected.length === 0 || selected.includes(value),
-      );
-    });
-  }, [
-    students,
-    filters,
-    server,
-  ]);
-
-  const baseStudentIds = useMemo(
-    () => baseStudents.map((student) => student.id),
-    [
-      baseStudents,
-    ],
-  );
-
-  const results = useMemo(() => {
-    const hasEffects = createSkillEffectMatcher(
-      skillEffects,
-      skillEffectOptionsById,
-    );
-
-    const filtered = hasEffects
-      ? baseStudents.filter((student) => hasEffects(student.id))
-      : baseStudents;
-
-    if (debouncedSearch.trim()) {
-      return orderStudentsByFuzzyNameQuery(filtered, debouncedSearch).ordered;
-    }
-
-    return sortStudents(filtered, sort, sortDirection);
-  }, [
-    baseStudents,
-    skillEffects,
-    skillEffectOptionsById,
-    sort,
-    sortDirection,
-    debouncedSearch,
-  ]);
-
-  const isSearching = debouncedSearch.trim().length > 0;
-  const numberFormat = useMemo(
-    () => new Intl.NumberFormat(locale),
-    [
-      locale,
-    ],
-  );
 
   const rangeValues = useMemo(
     () =>
@@ -676,12 +583,205 @@ export function StudentsDirectoryView({
       label: t(`tools.students.acquisition.${kind}`),
     }));
 
+  return {
+    schoolOptions,
+    attackTypeOptions,
+    defenseTypeOptions,
+    roleOptions,
+    classOptions,
+    positionOptions,
+    weaponOptions,
+    rarityOptions,
+    terrainGroups,
+    terrainOptions,
+    equipmentGroups,
+    bondGearOptions,
+    rangeOptions,
+    acquisitionOptions,
+  };
+}
+
+export function StudentsDirectoryView({
+  skillEffectOptions,
+  directoryStats,
+}: StudentsDirectoryViewProps) {
+  const t = useTranslations();
+
+  const locale = useLocale();
+
+  const searchParams = useSearchParams();
+
+  const { students: layoutStudents } = useStudents();
+
+  const [search, setSearch] = useState(() => searchParams.get("q") ?? "");
+  const [filters, setFilters] = useState(() => parseFilters(searchParams));
+
+  const [skillEffects, setSkillEffects] = useState(() =>
+    parseSkillEffectConditions(
+      searchParams.get(SKILL_EFFECT_PARAM),
+      indexOptions(skillEffectOptions),
+    ),
+  );
+
+  const [server, setServer] = useState(() =>
+    parseServer(searchParams.get("server")),
+  );
+
+  const [sort, setSort] = useState(() => parseSort(searchParams.get("sort")));
+
+  const [sortDirection, setSortDirection] = useState(() =>
+    parseSortDirection(searchParams.get("dir"), sort),
+  );
+
+  const debouncedSearch = useDebounce(search, 150);
+
+  const students = useMemo(
+    () => withDirectoryStats(layoutStudents, directoryStats),
+    [
+      layoutStudents,
+      directoryStats,
+    ],
+  );
+
+  const skillEffectOptionsById = useMemo(
+    () => indexOptions(skillEffectOptions),
+    [
+      skillEffectOptions,
+    ],
+  );
+
+  const baseStudents = useMemo(
+    () =>
+      students.filter((student) => matchesFilters(student, filters, server)),
+    [
+      students,
+      filters,
+      server,
+    ],
+  );
+
+  const baseStudentIds = useMemo(
+    () => baseStudents.map((student) => student.id),
+    [
+      baseStudents,
+    ],
+  );
+
+  const results = useMemo(() => {
+    const hasEffects = createSkillEffectMatcher(
+      skillEffects,
+      skillEffectOptionsById,
+    );
+
+    const filtered = hasEffects
+      ? baseStudents.filter((student) => hasEffects(student.id))
+      : baseStudents;
+
+    if (debouncedSearch.trim()) {
+      return orderStudentsByFuzzyNameQuery(filtered, debouncedSearch).ordered;
+    }
+
+    return sortStudents(filtered, sort, sortDirection);
+  }, [
+    baseStudents,
+    skillEffects,
+    skillEffectOptionsById,
+    sort,
+    sortDirection,
+    debouncedSearch,
+  ]);
+
+  const numberFormat = useMemo(
+    () => new Intl.NumberFormat(locale),
+    [
+      locale,
+    ],
+  );
+
+  const isSearching = debouncedSearch.trim().length > 0;
+
+  const hasActiveFilters =
+    search.trim().length > 0 ||
+    server !== null ||
+    skillEffects.length > 0 ||
+    Object.values(filters).some((values) => values.length > 0);
+
+  const sortDirectionLabel = t(
+    `tools.students.filters.sortDirection.${sortDirection}`,
+  );
+
+  // Mirror the state into the URL so filtered views can be shared, without
+  // triggering a navigation.
+  useEffect(() => {
+    const query = buildListParams({
+      search: debouncedSearch,
+      filters,
+      skillEffects,
+      server,
+      sort,
+      sortDirection,
+    }).toString();
+
+    const url = `${window.location.pathname}${query ? `?${query}` : ""}`;
+
+    window.history.replaceState(null, "", url);
+    saveStudentListQuery(query);
+  }, [
+    debouncedSearch,
+    filters,
+    skillEffects,
+    server,
+    sort,
+    sortDirection,
+  ]);
+
+  function changeSort(next: SortKey) {
+    setSort(next);
+    setSortDirection(getDefaultSortDirection(next));
+  }
+
+  function toggleSortDirection() {
+    setSortDirection((direction) => (direction === "asc" ? "desc" : "asc"));
+  }
+
+  function setFilter<K extends ListFilterKey>(key: K, value: Filters[K]) {
+    setFilters((previous) => ({
+      ...previous,
+      [key]: value,
+    }));
+  }
+
+  function clearAll() {
+    setSearch("");
+    setFilters(EMPTY_FILTERS);
+    setSkillEffects([]);
+    setServer(null);
+  }
+
+  const {
+    schoolOptions,
+    attackTypeOptions,
+    defenseTypeOptions,
+    roleOptions,
+    classOptions,
+    positionOptions,
+    weaponOptions,
+    rarityOptions,
+    terrainGroups,
+    terrainOptions,
+    equipmentGroups,
+    bondGearOptions,
+    rangeOptions,
+    acquisitionOptions,
+  } = useFilterOptions(students, numberFormat);
+
   return (
     <div className="flex flex-col gap-4">
       <div className="bg-card flex flex-col gap-3 rounded-xl border p-3">
         <div className="flex flex-col gap-2 sm:flex-row">
           <div className="relative flex-1">
             <SearchIcon className="text-muted-foreground absolute top-2.5 left-2.5 size-4" />
+
             <Input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
@@ -723,6 +823,7 @@ export function StudentsDirectoryView({
                 <span className="text-muted-foreground">
                   {t("tools.students.filters.sort")}:
                 </span>
+
                 <SelectValue />
               </SelectTrigger>
 
@@ -740,12 +841,8 @@ export function StudentsDirectoryView({
               size="icon"
               className="shrink-0"
               disabled={isSearching}
-              onClick={() =>
-                setSortDirection((direction) =>
-                  direction === "asc" ? "desc" : "asc",
-                )
-              }
-              title={t(`tools.students.filters.sortDirection.${sortDirection}`)}
+              onClick={toggleSortDirection}
+              title={sortDirectionLabel}
             >
               {sortDirection === "asc" ? (
                 <ArrowUpNarrowWideIcon />
@@ -753,9 +850,7 @@ export function StudentsDirectoryView({
                 <ArrowDownWideNarrowIcon />
               )}
 
-              <span className="sr-only">
-                {t(`tools.students.filters.sortDirection.${sortDirection}`)}
-              </span>
+              <span className="sr-only">{sortDirectionLabel}</span>
             </Button>
           </div>
         </div>
@@ -928,6 +1023,7 @@ function SortValueLabel({ value }: { value: SortDisplayValue }) {
           aria-hidden
           className="size-4"
         />
+
         {value.grade}
       </span>
     );

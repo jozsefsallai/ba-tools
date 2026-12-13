@@ -76,6 +76,7 @@ export function InventoryScanner({
         {pending > 0 && (
           <div className="flex flex-col gap-2">
             <Progress value={(progress / batch.length) * 100} />
+
             <p className="text-muted-foreground text-sm tabular-nums">
               {t("tools.inventoryScanner.input.progress", {
                 done: Math.floor(progress),

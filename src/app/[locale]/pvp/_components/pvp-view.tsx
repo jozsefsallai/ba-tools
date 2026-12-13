@@ -2,19 +2,20 @@
 
 import { SignInButton, useUser } from "@clerk/nextjs";
 import { useTranslations } from "next-intl";
-import { PVPSeasonsView } from "@/app/[locale]/pvp/_components/pvp-seasons-view";
+import {
+  PVPSeasonsView,
+  type PVPSeasonsViewProps,
+} from "@/app/[locale]/pvp/_components/pvp-seasons-view";
 import { MessageBox } from "@/components/common/message-box";
 import { Button } from "@/components/ui/button";
 
 export function PVPView({
   showArchived,
   onShowArchivedChange,
-}: {
-  showArchived: boolean;
-  onShowArchivedChange: (showArchived: boolean) => void;
-}) {
-  const { isLoaded, isSignedIn } = useUser();
+}: PVPSeasonsViewProps) {
   const t = useTranslations();
+
+  const { isLoaded, isSignedIn } = useUser();
 
   if (!isLoaded) {
     return <MessageBox>{t("common.loading")}</MessageBox>;

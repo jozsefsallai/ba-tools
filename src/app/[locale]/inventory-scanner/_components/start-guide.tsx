@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { DropIcon } from "@/app/[locale]/missions/_components/mission-drops";
+import { GameItemIcon } from "@/components/common/game-item-icon";
 import { SCAN_GROUPS, type ScopedItem } from "@/lib/inventory-scan/scope";
 import { cn } from "@/lib/utils";
 
@@ -60,6 +60,7 @@ function OverlapSketch() {
         <ListSketch shared={2} />
         <ListSketch shared={0} />
       </div>
+
       <figcaption className="text-muted-foreground text-sm">
         {t("tools.inventoryScanner.instructions.overlap")}
       </figcaption>
@@ -102,7 +103,7 @@ export function StartGuide({ items }: { items: ScopedItem[] }) {
                     .filter((_, i) => i % step === 0)
                     .slice(0, SAMPLE_ICONS)
                     .map((item) => (
-                      <DropIcon
+                      <GameItemIcon
                         key={item.itemId}
                         iconName={item.iconName}
                         rarity={item.rarity}

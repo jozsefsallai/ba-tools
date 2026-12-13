@@ -1,6 +1,6 @@
 import type { Messages } from "@/i18n/types";
-import type { SkillEffectCategory, SkillType } from "@/lib/db/client";
 import { SKILL_TARGETS, type SkillTarget } from "@/lib/skills/skill-targets";
+import type { SkillEffectCategory, StudentSkill } from "~prisma";
 
 export const FILTERABLE_EFFECT_CATEGORIES = [
   "Buff",
@@ -9,19 +9,10 @@ export const FILTERABLE_EFFECT_CATEGORIES = [
   "Heal",
 ] as const satisfies readonly SkillEffectCategory[];
 
-export type FilterableEffectCategory =
-  (typeof FILTERABLE_EFFECT_CATEGORIES)[number];
-
-export type SkillEffectFilterCategory = FilterableEffectCategory | "Damage";
-
 export const SKILL_EFFECT_FILTER_CATEGORIES: SkillEffectFilterCategory[] = [
   "Damage",
   ...FILTERABLE_EFFECT_CATEGORIES,
 ];
-
-export function isAllyEffectCategory(category: SkillEffectFilterCategory) {
-  return category === "Buff" || category === "Heal";
-}
 
 export const DAMAGE_EFFECT_ID = "Damage";
 
@@ -34,13 +25,62 @@ export const SKILL_SLOTS = [
   "Sub",
 ] as const;
 
+const TARGET_BITS: TargetBit[] = [
+  ...SKILL_TARGETS,
+  "Unknown",
+];
+
+// A student's use of an effect is one number holding a target set per skill
+// slot. Six slots of six bits don't fit JS's 32-bit bitwise operators, so the
+// slots are packed with arithmetic, each SLOT_FIELD times the one before.
+const SLOT_FIELD = 2 ** TARGET_BITS.length;
+
+export type FilterableEffectCategory =
+  (typeof FILTERABLE_EFFECT_CATEGORIES)[number];
+
+export type SkillEffectFilterCategory = FilterableEffectCategory | "Damage";
+
 export type SkillSlot = (typeof SKILL_SLOTS)[number];
 
-export function getSkillSlot(skill: {
-  type: SkillType;
-  requiredWeaponGrade: number;
-  requiredGearTier: number;
-}): SkillSlot {
+type TargetBit = SkillTarget | "Unknown";
+
+export type SkillEffectFilterOption = {
+  id: string;
+  category: SkillEffectFilterCategory;
+  iconName: string | null;
+  iconUrl: string | null;
+  name: string | null;
+  fallbackName: string | null;
+  students: Record<string, number>;
+};
+
+export type SkillEffectAlternative = {
+  effects: string[];
+  slots: SkillSlot[];
+  targets: SkillTarget[];
+};
+
+export type SkillEffectCondition = SkillEffectAlternative[];
+
+type CompiledAlternative = {
+  options: SkillEffectFilterOption[];
+  slotIndices: number[];
+  targetMask: number;
+};
+
+export type SkillEffectFallbackNameKey =
+  `tools.students.skillEffects.fallbackNames.${keyof Messages["tools"]["students"]["skillEffects"]["fallbackNames"]}`;
+
+export function isAllyEffectCategory(category: SkillEffectFilterCategory) {
+  return category === "Buff" || category === "Heal";
+}
+
+export function getSkillSlot(
+  skill: Pick<
+    StudentSkill,
+    "type" | "requiredWeaponGrade" | "requiredGearTier"
+  >,
+): SkillSlot {
   if (skill.type === "Basic" && skill.requiredGearTier > 0) {
     return "BasicPlus";
   }
@@ -51,15 +91,6 @@ export function getSkillSlot(skill: {
 
   return skill.type;
 }
-
-type TargetBit = SkillTarget | "Unknown";
-
-const TARGET_BITS: TargetBit[] = [
-  ...SKILL_TARGETS,
-  "Unknown",
-];
-
-const SLOT_FIELD = 2 ** TARGET_BITS.length;
 
 export function skillTargetBit(target: TargetBit): number {
   return 1 << TARGET_BITS.indexOf(target);
@@ -75,16 +106,6 @@ export function packSlotTargets(masks: Partial<Record<SkillSlot, number>>) {
 function slotTargets(value: number, index: number): number {
   return Math.floor(value / SLOT_FIELD ** index) % SLOT_FIELD;
 }
-
-export type SkillEffectFilterOption = {
-  id: string;
-  category: SkillEffectFilterCategory;
-  iconName: string | null;
-  iconUrl: string | null;
-  name: string | null;
-  fallbackName: string | null;
-  students: Record<string, number>;
-};
 
 export function getApplicableTargets(
   category: SkillEffectFilterCategory,
@@ -107,6 +128,7 @@ export function resolveSkillEffectOptions(
     ...ids,
   ].flatMap((id) => {
     const option = options.get(id);
+
     return option
       ? [
           option,
@@ -114,14 +136,6 @@ export function resolveSkillEffectOptions(
       : [];
   });
 }
-
-export type SkillEffectAlternative = {
-  effects: string[];
-  slots: SkillSlot[];
-  targets: SkillTarget[];
-};
-
-export type SkillEffectCondition = SkillEffectAlternative[];
 
 export function getAlternativeTargets(
   effects: (SkillEffectFilterOption | undefined)[],
@@ -134,12 +148,6 @@ export function getAlternativeTargets(
 
   return SKILL_TARGETS.filter((target) => applicable.has(target));
 }
-
-type CompiledAlternative = {
-  options: SkillEffectFilterOption[];
-  slotIndices: number[];
-  targetMask: number;
-};
 
 function compileAlternative(
   alternative: SkillEffectAlternative,
@@ -163,6 +171,7 @@ function meetsAlternative(
 ): boolean {
   return alternative.options.some((option) => {
     const value = option.students[studentId];
+
     return (
       value !== undefined &&
       alternative.slotIndices.some(
@@ -177,6 +186,7 @@ export function createConditionMatcher(
   options: Map<string, SkillEffectFilterOption>,
 ): (studentId: string) => boolean {
   const compiled = condition.map((a) => compileAlternative(a, options));
+
   return (studentId) => compiled.some((a) => meetsAlternative(a, studentId));
 }
 
@@ -189,6 +199,7 @@ export function createSkillEffectMatcher(
   }
 
   const matchers = conditions.map((c) => createConditionMatcher(c, options));
+
   return (studentId) => matchers.every((meets) => meets(studentId));
 }
 
@@ -253,6 +264,7 @@ export function parseSkillEffectConditions(
 
     for (const part of conditionPart.split("|")) {
       const { effects, slots, targets } = splitAlternative(part);
+
       const known = [
         ...new Set(
           effects.flatMap((token) => expandEffectToken(token, options)),
@@ -297,6 +309,7 @@ export function findSkillEffectConditionProblems(
 
     const ids = effects.flatMap((token) => {
       const expanded = expandEffectToken(token, options);
+
       if (expanded.length === 0) {
         problems.push(`Unknown skill effect "${token}".`);
       }
@@ -325,9 +338,6 @@ export function findSkillEffectConditionProblems(
 
   return problems;
 }
-
-export type SkillEffectFallbackNameKey =
-  `tools.students.skillEffects.fallbackNames.${keyof Messages["tools"]["students"]["skillEffects"]["fallbackNames"]}`;
 
 export function getSkillEffectName(
   option: SkillEffectFilterOption,

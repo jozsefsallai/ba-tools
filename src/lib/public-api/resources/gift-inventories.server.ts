@@ -37,6 +37,7 @@ async function findTarget(
   const { inventory, targets } = await findInventory(userId, inventoryId);
 
   const target = targets.find((item) => item._id === targetId);
+
   if (!target) {
     throw notFound("Gift Target not found.");
   }
@@ -72,6 +73,7 @@ async function withProgress(
 
   return targets.map((target) => {
     const student = students.get(target.studentId);
+
     if (!student) {
       return {
         ...target,
@@ -98,19 +100,22 @@ async function withProgress(
         getGiftBoxExpPerUnit(student),
     });
 
+    if (!detailed) {
+      return {
+        ...target,
+        progress,
+      };
+    }
+
     const missingExp = progress.target?.expNeededAfterGifts ?? 0;
 
     return {
       ...target,
-      progress: detailed
-        ? {
-            ...progress,
-            remaining:
-              missingExp > 0
-                ? getRemainingExpOptions(missingExp, student)
-                : null,
-          }
-        : progress,
+      progress: {
+        ...progress,
+        remaining:
+          missingExp > 0 ? getRemainingExpOptions(missingExp, student) : null,
+      },
     };
   });
 }
@@ -138,6 +143,7 @@ export async function listGiftInventories(userId: string) {
 
 export async function getGiftInventory(userId: string, id: string) {
   const { inventory, targets } = await findInventory(userId, id);
+
   return toResource({
     ...inventory,
     targets: await withProgress(inventory, targets),
@@ -182,6 +188,7 @@ export async function getGiftTarget(
   targetId: string,
 ) {
   const { inventory, target } = await findTarget(userId, inventoryId, targetId);
+
   const [withDetails] = await withProgress(
     inventory,
     [
@@ -228,6 +235,7 @@ export async function deleteGiftTarget(
   targetId: string,
 ) {
   const { target } = await findTarget(userId, inventoryId, targetId);
+
   await userMutation(userId, api.gifts.destroyTarget, {
     id: target._id,
   });

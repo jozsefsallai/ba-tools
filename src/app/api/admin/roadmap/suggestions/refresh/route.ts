@@ -9,6 +9,7 @@ export const runtime = "nodejs";
 // had scheduled while waiting for JP maintenance to end.
 export async function POST() {
   const { error } = await requireContentManager();
+
   if (error) {
     return error;
   }

@@ -35,7 +35,27 @@ const INPUT_TYPES = [
   "video/webm",
 ];
 
-const noSubscription = () => () => {};
+type UploadTileProps = {
+  upload: Upload;
+  /** The upload's place in the list, which other messages refer to it by */
+  number: number;
+  onView: (id: string) => void;
+  onRemove: (id: string) => void;
+};
+
+type ScreenshotInputProps = {
+  uploads: Upload[];
+  onAdd: (files: File[]) => void;
+  onShare: () => void;
+  onStopSharing: () => void;
+  onView: (id: string) => void;
+  onRemove: (id: string) => void;
+  onClear: () => void;
+};
+
+function noSubscription() {
+  return () => {};
+}
 
 function useCanShareScreen() {
   return useSyncExternalStore(noSubscription, canShareScreen, () => false);
@@ -100,6 +120,126 @@ function UploadPreview({
   );
 }
 
+/** The translation key of what went wrong with an upload, if anything. */
+function uploadProblem(upload: Upload) {
+  if (upload.kind === "video") {
+    if (upload.status === "unsupported") {
+      return "tools.inventoryScanner.warnings.video.unsupported";
+    }
+
+    if (upload.status === "failed") {
+      return "tools.inventoryScanner.warnings.video.failed";
+    }
+
+    return null;
+  }
+
+  if (upload.status === "failed") {
+    return "tools.inventoryScanner.input.failed";
+  }
+
+  if (upload.status === "done" && !upload.result?.screenshot) {
+    return "tools.inventoryScanner.input.noGrid";
+  }
+
+  return null;
+}
+
+function UploadKindIcon({ upload }: { upload: Upload }) {
+  const t = useTranslations();
+
+  if (upload.kind !== "video") {
+    return null;
+  }
+
+  if (upload.source.kind === "screen") {
+    return (
+      <MonitorIcon
+        className="size-3"
+        aria-label={t("tools.inventoryScanner.share.name")}
+      />
+    );
+  }
+
+  return (
+    <FilmIcon
+      className="size-3"
+      aria-label={t("tools.inventoryScanner.input.video")}
+    />
+  );
+}
+
+function UploadTile({ upload, number, onView, onRemove }: UploadTileProps) {
+  const t = useTranslations();
+
+  const live = upload.kind === "video" && isLive(upload);
+
+  const busy =
+    upload.kind === "video"
+      ? upload.status === "reading" && !live
+      : upload.status === "queued";
+
+  const problem = uploadProblem(upload);
+
+  return (
+    <li
+      className={cn(
+        "relative overflow-hidden rounded-md border",
+        problem && "border-destructive dark:border-red-400",
+      )}
+      title={problem ? t(problem) : upload.name}
+    >
+      <button
+        type="button"
+        onClick={() => onView(upload.id)}
+        aria-label={t("tools.inventoryScanner.viewer.open", {
+          name: upload.name,
+        })}
+        className="focus-visible:ring-ring block w-full cursor-zoom-in focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+      >
+        <UploadPreview upload={upload} dimmed={Boolean(problem) || busy} />
+      </button>
+
+      <span
+        aria-hidden
+        className="bg-background/85 pointer-events-none absolute bottom-0.5 left-0.5 flex items-center gap-1 rounded px-1 text-xs leading-4 font-medium tabular-nums"
+      >
+        {live && (
+          <span className="size-1.5 animate-pulse rounded-full bg-red-500" />
+        )}
+
+        <UploadKindIcon upload={upload} />
+
+        {number}
+      </span>
+
+      {busy &&
+        (upload.kind === "video" ? (
+          <span className="pointer-events-none absolute inset-0 m-auto flex items-center justify-center text-sm font-semibold tabular-nums">
+            {t("tools.inventoryScanner.input.videoProgress", {
+              percent: Math.floor(upload.progress * 100),
+            })}
+          </span>
+        ) : (
+          <LoaderCircleIcon className="pointer-events-none absolute inset-0 m-auto size-5 animate-spin" />
+        ))}
+
+      {problem && (
+        <TriangleAlertIcon className="text-destructive dark:text-red-400 pointer-events-none absolute inset-0 m-auto size-5" />
+      )}
+
+      <button
+        type="button"
+        onClick={() => onRemove(upload.id)}
+        aria-label={t("tools.inventoryScanner.input.remove")}
+        className="bg-background/80 hover:bg-background absolute top-0.5 right-0.5 cursor-pointer rounded p-0.5"
+      >
+        <XIcon className="size-3.5" />
+      </button>
+    </li>
+  );
+}
+
 export function ScreenshotInput({
   uploads,
   onAdd,
@@ -108,15 +248,7 @@ export function ScreenshotInput({
   onView,
   onRemove,
   onClear,
-}: {
-  uploads: Upload[];
-  onAdd: (files: File[]) => void;
-  onShare: () => void;
-  onStopSharing: () => void;
-  onView: (id: string) => void;
-  onRemove: (id: string) => void;
-  onClear: () => void;
-}) {
+}: ScreenshotInputProps) {
   const t = useTranslations();
 
   const input = useRef<HTMLInputElement>(null);
@@ -124,6 +256,7 @@ export function ScreenshotInput({
   const [dragging, setDragging] = useState(false);
 
   const canShare = useCanShareScreen();
+
   const sharing = uploads.some(
     (upload) => upload.kind === "video" && isLive(upload),
   );
@@ -143,8 +276,12 @@ export function ScreenshotInput({
   });
 
   useEffect(() => {
-    const listener = (event: ClipboardEvent) => onPaste(event);
+    function listener(event: ClipboardEvent) {
+      onPaste(event);
+    }
+
     document.addEventListener("paste", listener);
+
     return () => document.removeEventListener("paste", listener);
   }, []);
 
@@ -200,6 +337,7 @@ export function ScreenshotInput({
                 aria-hidden
                 className="size-2 animate-pulse rounded-full bg-red-500"
               />
+
               {t("tools.inventoryScanner.share.stop")}
             </Button>
           ) : (
@@ -226,103 +364,15 @@ export function ScreenshotInput({
       {uploads.length > 0 && (
         <div className="flex flex-col gap-2">
           <ul className="grid max-h-80 grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-1.5 overflow-y-auto">
-            {uploads.map((upload, index) => {
-              const screen =
-                upload.kind === "video" && upload.source.kind === "screen";
-              const live = upload.kind === "video" && isLive(upload);
-
-              const busy =
-                upload.kind === "video"
-                  ? upload.status === "reading" && !live
-                  : upload.status === "queued";
-
-              const problem =
-                upload.kind === "video"
-                  ? upload.status === "unsupported"
-                    ? "tools.inventoryScanner.warnings.video.unsupported"
-                    : upload.status === "failed"
-                      ? "tools.inventoryScanner.warnings.video.failed"
-                      : null
-                  : upload.status === "failed"
-                    ? "tools.inventoryScanner.input.failed"
-                    : upload.status === "done" && !upload.result?.screenshot
-                      ? "tools.inventoryScanner.input.noGrid"
-                      : null;
-
-              const name = upload.name;
-
-              return (
-                <li
-                  key={upload.id}
-                  className={cn(
-                    "relative overflow-hidden rounded-md border",
-                    problem && "border-destructive dark:border-red-400",
-                  )}
-                  title={problem ? t(problem) : name}
-                >
-                  <button
-                    type="button"
-                    onClick={() => onView(upload.id)}
-                    aria-label={t("tools.inventoryScanner.viewer.open", {
-                      name,
-                    })}
-                    className="focus-visible:ring-ring block w-full cursor-zoom-in focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
-                  >
-                    <UploadPreview
-                      upload={upload}
-                      dimmed={Boolean(problem) || busy}
-                    />
-                  </button>
-
-                  <span
-                    aria-hidden
-                    className="bg-background/85 pointer-events-none absolute bottom-0.5 left-0.5 flex items-center gap-1 rounded px-1 text-xs leading-4 font-medium tabular-nums"
-                  >
-                    {live && (
-                      <span className="size-1.5 animate-pulse rounded-full bg-red-500" />
-                    )}
-                    {screen ? (
-                      <MonitorIcon
-                        className="size-3"
-                        aria-label={t("tools.inventoryScanner.share.name")}
-                      />
-                    ) : (
-                      upload.kind === "video" && (
-                        <FilmIcon
-                          className="size-3"
-                          aria-label={t("tools.inventoryScanner.input.video")}
-                        />
-                      )
-                    )}
-                    {index + 1}
-                  </span>
-
-                  {busy &&
-                    (upload.kind === "video" ? (
-                      <span className="pointer-events-none absolute inset-0 m-auto flex items-center justify-center text-sm font-semibold tabular-nums">
-                        {t("tools.inventoryScanner.input.videoProgress", {
-                          percent: Math.floor(upload.progress * 100),
-                        })}
-                      </span>
-                    ) : (
-                      <LoaderCircleIcon className="pointer-events-none absolute inset-0 m-auto size-5 animate-spin" />
-                    ))}
-
-                  {problem && (
-                    <TriangleAlertIcon className="text-destructive dark:text-red-400 pointer-events-none absolute inset-0 m-auto size-5" />
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => onRemove(upload.id)}
-                    aria-label={t("tools.inventoryScanner.input.remove")}
-                    className="bg-background/80 hover:bg-background absolute top-0.5 right-0.5 cursor-pointer rounded p-0.5"
-                  >
-                    <XIcon className="size-3.5" />
-                  </button>
-                </li>
-              );
-            })}
+            {uploads.map((upload, index) => (
+              <UploadTile
+                key={upload.id}
+                upload={upload}
+                number={index + 1}
+                onView={onView}
+                onRemove={onRemove}
+              />
+            ))}
           </ul>
 
           <Button

@@ -17,6 +17,7 @@ export type BirthdayCellProps = {
 
 export function BirthdayCell({ rows, daysAway }: BirthdayCellProps) {
   const t = useTranslations();
+
   const locale = useLocale();
 
   if (rows.length === 0) {

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import localFont from "next/font/local";
+import nexonFootballGothic from "@/app/_fonts/nexon-football-gothic";
 import outfit from "@/app/_fonts/outfit";
 
 import { NotFoundView } from "@/components/common/not-found-view";
@@ -10,20 +10,6 @@ export const metadata: Metadata = {
   title: "404 - Record not found - Joe's Blue Archive Tools",
   description: "The path you requested is not in my database.",
 };
-
-const nexonFootballGothic = localFont({
-  src: [
-    {
-      path: "./_fonts/nexon-football-gothic/NEXON-Football-Gothic-L.otf",
-      weight: "300",
-    },
-    {
-      path: "./_fonts/nexon-football-gothic/NEXON-Football-Gothic-B.otf",
-      weight: "700",
-    },
-  ],
-  variable: "--font-nexon-football-gothic",
-});
 
 export default function GlobalNotFound() {
   return (

@@ -1,5 +1,8 @@
+import { clamp } from "@/lib/math";
+
 export function hexToRgba(hexColor: string, opacityPercent: number): string {
   const hex = hexColor.replace("#", "");
+
   const normalized =
     hex.length === 3
       ? hex
@@ -11,7 +14,7 @@ export function hexToRgba(hexColor: string, opacityPercent: number): string {
   const r = Number.parseInt(normalized.slice(0, 2), 16);
   const g = Number.parseInt(normalized.slice(2, 4), 16);
   const b = Number.parseInt(normalized.slice(4, 6), 16);
-  const a = Math.min(100, Math.max(0, opacityPercent)) / 100;
+  const a = clamp(opacityPercent, 0, 100) / 100;
 
   return `rgba(${r}, ${g}, ${b}, ${a})`;
 }
@@ -22,10 +25,12 @@ export function compositeCanvasBackground(
   opacityPercent: number,
 ): HTMLCanvasElement {
   const output = document.createElement("canvas");
+
   output.width = canvas.width;
   output.height = canvas.height;
 
   const ctx = output.getContext("2d");
+
   if (!ctx) {
     return canvas;
   }
@@ -107,6 +112,7 @@ export function trimTransparentPixels(
     trimmedWidth,
     trimmedHeight,
   );
+
   clone.canvas.width = trimmedWidth;
   clone.canvas.height = trimmedHeight;
   clone.putImageData(trimmed, 0, 0);

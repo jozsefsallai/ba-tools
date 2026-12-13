@@ -2,7 +2,10 @@
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { useRoadmapLabels } from "@/components/roadmap/use-roadmap-labels";
+import {
+  type RoadmapLabels,
+  useRoadmapLabels,
+} from "@/components/roadmap/use-roadmap-labels";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -15,6 +18,8 @@ import {
 import { DAY_MS } from "@/lib/roadmap/constants";
 import type { EditableRoadmapItem } from "@/lib/roadmap/types";
 
+const HOUR_MS = 3_600_000;
+
 export type PushPrompt = {
   item: EditableRoadmapItem;
   offsetMs: number;
@@ -25,37 +30,49 @@ export type PushPrompt = {
   } | null;
 };
 
+type PushLaterDialogProps = {
+  prompt: PushPrompt | null;
+  onConfirm: (items: EditableRoadmapItem[]) => Promise<void>;
+  onClose: () => void;
+};
+
+// Whole days read as a duration, anything else in hours.
+function formatOffset(offsetMs: number, labels: RoadmapLabels) {
+  const sign = offsetMs > 0 ? "+" : "−";
+  const days = offsetMs / DAY_MS;
+
+  if (Number.isInteger(days)) {
+    return `${sign}${labels.t("static.roadmap.duration", {
+      count: Math.abs(days),
+    })}`;
+  }
+
+  return `${sign}${Math.round(Math.abs(offsetMs) / HOUR_MS)}h`;
+}
+
 export function PushLaterDialog({
   prompt,
   onConfirm,
   onClose,
-}: {
-  prompt: PushPrompt | null;
-  onConfirm: (items: EditableRoadmapItem[]) => Promise<void>;
-  onClose: () => void;
-}) {
+}: PushLaterDialogProps) {
   const t = useTranslations();
+
   const labels = useRoadmapLabels();
+
   const [busy, setBusy] = useState(false);
 
   if (!prompt) {
     return null;
   }
 
-  const days = prompt.offsetMs / DAY_MS;
-  const sign = prompt.offsetMs > 0 ? "+" : "−";
-  const offset = Number.isInteger(days)
-    ? `${sign}${labels.t("static.roadmap.duration", {
-        count: Math.abs(days),
-      })}`
-    : `${sign}${Math.round(Math.abs(prompt.offsetMs) / 3_600_000)}h`;
-
-  const confirm = async (items: EditableRoadmapItem[]) => {
+  async function confirm(items: EditableRoadmapItem[]) {
     setBusy(true);
+
     await onConfirm(items);
+
     setBusy(false);
     onClose();
-  };
+  }
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -71,7 +88,7 @@ export function PushLaterDialog({
             {t.rich("tools.admin.roadmap.push.description", {
               strong: (chunks) => <strong>{chunks}</strong>,
               name: labels.fullTitle(prompt.item),
-              offset,
+              offset: formatOffset(prompt.offsetMs, labels),
             })}
           </DialogDescription>
         </DialogHeader>

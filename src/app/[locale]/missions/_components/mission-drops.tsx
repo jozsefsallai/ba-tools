@@ -1,13 +1,11 @@
 import { useTranslations } from "next-intl";
+import { GameItemIcon } from "@/components/common/game-item-icon";
 import type { GameItemSummary } from "@/lib/data/game-items.server";
 import type {
   MissionRewardData,
   MissionRewardTag,
 } from "@/lib/game-data/contract";
 import { gameItemKey } from "@/lib/game-items";
-import { buildGameItemIconUrl } from "@/lib/url";
-import { cn } from "@/lib/utils";
-import type { ItemRarity } from "~prisma";
 
 const TAG_ORDER: MissionRewardTag[] = [
   "Default",
@@ -16,42 +14,15 @@ const TAG_ORDER: MissionRewardTag[] = [
   "ThreeStar",
 ];
 
-const RARITY_TILES: Record<ItemRarity, string> = {
-  N: "bg-gradient-to-b from-slate-100 to-slate-300",
-  R: "bg-gradient-to-b from-sky-100 to-sky-300",
-  SR: "bg-gradient-to-b from-amber-50 to-amber-200",
-  SSR: "bg-gradient-to-b from-fuchsia-100 to-purple-300",
+type MissionDropsProps = {
+  rewards: MissionRewardData[];
+  items: Map<string, GameItemSummary>;
+  locale: string;
 };
 
-/** A drop's icon on its rarity tile. */
-export function DropIcon({
-  iconName,
-  rarity,
-  alt,
-  className,
-}: {
-  iconName: string;
-  rarity: ItemRarity;
-  alt: string;
-  className?: string;
-}) {
-  return (
-    <span
-      className={cn(
-        "flex shrink-0 items-center justify-center rounded-md p-0.5",
-        RARITY_TILES[rarity],
-        className,
-      )}
-    >
-      <img
-        src={buildGameItemIconUrl(iconName)}
-        alt={alt}
-        className="size-full object-contain"
-        loading="lazy"
-      />
-    </span>
-  );
-}
+type DropRowProps = Omit<MissionDropsProps, "rewards"> & {
+  group: MissionRewardData[];
+};
 
 export function dropDisplay(
   reward: Pick<MissionRewardData, "parcelType" | "parcelId">,
@@ -68,6 +39,7 @@ export function dropDisplay(
   }
 
   const item = items.get(gameItemKey(reward.parcelType, reward.parcelId));
+
   if (!item) {
     return null;
   }
@@ -75,43 +47,30 @@ export function dropDisplay(
   return {
     iconName: item.iconName,
     rarity: item.rarity,
-    name:
-      (locale === "ja"
-        ? (item.nameJP ?? item.name)
-        : (item.name ?? item.nameJP)) ?? String(reward.parcelId),
+    name: localizedItemName(item, locale) ?? String(reward.parcelId),
   };
 }
 
-export const percent = (probability: number) =>
-  `${Math.trunc(Number((probability * 10_000).toFixed(6))) / 100}%`;
+function localizedItemName(item: GameItemSummary, locale: string) {
+  return locale === "ja"
+    ? (item.nameJP ?? item.name)
+    : (item.name ?? item.nameJP);
+}
 
-export function MissionDrops({
-  rewards,
-  items,
-  locale,
-}: {
-  rewards: MissionRewardData[];
-  items: Map<string, GameItemSummary>;
-  locale: string;
-}) {
+export function percent(probability: number) {
+  return `${Math.trunc(Number((probability * 10_000).toFixed(6))) / 100}%`;
+}
+
+export function MissionDrops({ rewards, items, locale }: MissionDropsProps) {
   const t = useTranslations();
 
   return (
     <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-4">
       {TAG_ORDER.map((tag) => {
-        const rows = rewards.filter((r) => r.tag === tag);
-        if (rows.length === 0) {
+        const groups = groupByItem(rewards.filter((r) => r.tag === tag));
+
+        if (groups.length === 0) {
           return null;
-        }
-
-        const grouped = new Map<string, MissionRewardData[]>();
-
-        for (const r of rows) {
-          const key = `${r.parcelType}:${r.parcelId}`;
-          grouped.set(key, [
-            ...(grouped.get(key) ?? []),
-            r,
-          ]);
         }
 
         return (
@@ -121,50 +80,76 @@ export function MissionDrops({
             </h3>
 
             <ul className="divide-y rounded-lg border">
-              {[
-                ...grouped.values(),
-              ].map((group) => {
-                const display = dropDisplay(
-                  group[0],
-                  items,
-                  locale,
-                  t("tools.missions.drops.pyroxene"),
-                );
-
-                return (
-                  <li
-                    key={`${group[0].parcelType}:${group[0].parcelId}`}
-                    className="flex items-center gap-3 px-3 py-1.5"
-                  >
-                    {display && (
-                      <DropIcon
-                        iconName={display.iconName}
-                        rarity={display.rarity}
-                        alt=""
-                        className="size-10"
-                      />
-                    )}
-
-                    <span className="min-w-0 flex-1 text-sm">
-                      {display?.name ?? group[0].parcelId}
-                    </span>
-
-                    <span className="font-nexon-football-gothic shrink-0 text-right text-base tabular-nums">
-                      {group
-                        .map((r) =>
-                          r.probability >= 1
-                            ? `×${r.amount}`
-                            : `×${r.amount} ${percent(r.probability)}`,
-                        )
-                        .join(" + ")}
-                    </span>
-                  </li>
-                );
-              })}
+              {groups.map((group) => (
+                <DropRow
+                  key={`${group[0].parcelType}:${group[0].parcelId}`}
+                  group={group}
+                  items={items}
+                  locale={locale}
+                />
+              ))}
             </ul>
           </div>
         );
       })}
     </div>
+  );
+}
+
+/** The drops of one item, in the order they come. */
+function groupByItem(rewards: MissionRewardData[]) {
+  const grouped = new Map<string, MissionRewardData[]>();
+
+  for (const r of rewards) {
+    const key = `${r.parcelType}:${r.parcelId}`;
+
+    grouped.set(key, [
+      ...(grouped.get(key) ?? []),
+      r,
+    ]);
+  }
+
+  return [
+    ...grouped.values(),
+  ];
+}
+
+function DropRow({ group, items, locale }: DropRowProps) {
+  const t = useTranslations();
+
+  const display = dropDisplay(
+    group[0],
+    items,
+    locale,
+    t("tools.missions.drops.pyroxene"),
+  );
+
+  const amounts = group
+    .map((r) =>
+      r.probability >= 1
+        ? `×${r.amount}`
+        : `×${r.amount} ${percent(r.probability)}`,
+    )
+    .join(" + ");
+
+  return (
+    <li className="flex items-center gap-3 px-3 py-1.5">
+      {display && (
+        <GameItemIcon
+          iconName={display.iconName}
+          rarity={display.rarity}
+          alt=""
+          className="size-10"
+        />
+      )}
+
+      <span className="min-w-0 flex-1 text-sm">
+        {display?.name ?? group[0].parcelId}
+      </span>
+
+      <span className="font-nexon-football-gothic shrink-0 text-right text-base tabular-nums">
+        {amounts}
+      </span>
+    </li>
   );
 }

@@ -1,5 +1,5 @@
+import type { Prisma } from "~prisma";
 import { db } from "../db";
-import type { Prisma } from "../db/client";
 import type {
   ExtractUpcomingContentResult,
   UpcomingChapter,
@@ -8,14 +8,14 @@ import type {
   UpcomingRaidKind,
 } from "./contract";
 
-export type UpcomingContentKind = UpcomingRaidKind | "event" | "chapter";
-
 export const UPCOMING_RAID_KINDS = [
   "raid",
   "eliminateRaid",
   "multiFloorRaid",
   "timeAttackDungeon",
 ] as const satisfies readonly UpcomingRaidKind[];
+
+export type UpcomingContentKind = UpcomingRaidKind | "event" | "chapter";
 
 export type SaveUpcomingContentResult = {
   saved: number;
@@ -30,13 +30,23 @@ type CacheRow = {
   data: Prisma.InputJsonValue;
 };
 
+export type CachedUpcomingContent = {
+  raids: UpcomingRaid[];
+  events: UpcomingEvent[];
+  chapters: UpcomingChapter[];
+  syncedAt: Date | null;
+  gameVersion: string | null;
+};
+
 function toRows(result: ExtractUpcomingContentResult): CacheRow[] {
   const positions = new Map<string, number>();
-  const next = (kind: string) => {
+
+  function next(kind: string) {
     const position = positions.get(kind) ?? 0;
     positions.set(kind, position + 1);
+
     return position;
-  };
+  }
 
   return [
     ...result.raids.map((raid) => ({
@@ -57,7 +67,7 @@ function toRows(result: ExtractUpcomingContentResult): CacheRow[] {
       id: `chapter:${chapter.id}`,
       kind: "chapter" as const,
       sourceId: chapter.id,
-      // chapters are only in order within their mode type
+      // Chapters are only in order within their mode type
       sortOrder: chapter.order,
       data: chapter as unknown as Prisma.InputJsonValue,
     })),
@@ -68,10 +78,13 @@ export async function saveUpcomingContent(
   result: ExtractUpcomingContentResult,
 ): Promise<SaveUpcomingContentResult> {
   const rows = toRows(result);
+
   const kinds = [
     ...new Set(rows.map((row) => row.kind)),
   ];
+
   const gameVersion = result.gameVersion.jp;
+
   const where = {
     kind: {
       in: kinds,
@@ -79,6 +92,7 @@ export async function saveUpcomingContent(
   };
 
   const ids = new Set(rows.map((row) => row.id));
+
   const previous = await db.upcomingContent.findMany({
     where,
     select: {
@@ -103,14 +117,6 @@ export async function saveUpcomingContent(
     removed: previous.filter((row) => !ids.has(row.id)).length,
   };
 }
-
-export type CachedUpcomingContent = {
-  raids: UpcomingRaid[];
-  events: UpcomingEvent[];
-  chapters: UpcomingChapter[];
-  syncedAt: Date | null;
-  gameVersion: string | null;
-};
 
 export async function loadUpcomingContent(
   kinds: readonly UpcomingContentKind[],

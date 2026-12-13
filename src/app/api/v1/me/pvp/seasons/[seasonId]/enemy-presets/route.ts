@@ -1,9 +1,9 @@
-import { z } from "zod";
 import {
   createPvpEnemyPreset,
   listPvpEnemyPresets,
+  pvpPresetSearchSchema,
 } from "@/lib/public-api/resources/pvp.server";
-import { ok, okPage } from "@/lib/public-api/response";
+import { created, okPage } from "@/lib/public-api/response";
 import {
   parsePagination,
   parseQuery,
@@ -11,12 +11,10 @@ import {
   userRoute,
 } from "@/lib/public-api/route";
 
-type Params = {
-  seasonId: string;
-};
-
-const querySchema = z.object({
-  search: z.string().optional(),
+export const POST = userRoute<Params>(async (req, { seasonId }, userId) => {
+  return created(
+    await createPvpEnemyPreset(userId, seasonId, await readJsonObject(req)),
+  );
 });
 
 export const GET = userRoute<Params>(async (req, { seasonId }, userId) => {
@@ -24,7 +22,7 @@ export const GET = userRoute<Params>(async (req, { seasonId }, userId) => {
     await listPvpEnemyPresets(
       userId,
       seasonId,
-      parseQuery(req, querySchema),
+      parseQuery(req, pvpPresetSearchSchema),
       parsePagination(req),
     ),
     {
@@ -33,12 +31,6 @@ export const GET = userRoute<Params>(async (req, { seasonId }, userId) => {
   );
 });
 
-export const POST = userRoute<Params>(async (req, { seasonId }, userId) => {
-  return ok(
-    await createPvpEnemyPreset(userId, seasonId, await readJsonObject(req)),
-    {
-      cache: "private",
-      status: 201,
-    },
-  );
-});
+type Params = {
+  seasonId: string;
+};

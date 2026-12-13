@@ -14,27 +14,59 @@ import type {
   RoadmapRaidRoom,
 } from "@/lib/roadmap/types";
 import { TERRAIN_ICONS } from "@/lib/terrain";
+import { ATTACK_TYPE_COLORS } from "@/lib/type-colors";
 import { buildStudentIconUrlFromId } from "@/lib/url";
 import { cn } from "@/lib/utils";
 import type { AttackType, DefenseType, Terrain } from "~prisma";
 
-const ATTACK_COLORS: Partial<Record<AttackType, string>> = {
-  Explosion: "bg-type-red",
-  Pierce: "bg-type-yellow",
-  Mystic: "bg-type-blue",
-  Sonic: "bg-type-purple",
-  Chemical: "bg-type-green",
-};
+const MORE_CHIP_WIDTH = 28;
 
-function Chip({
-  className,
-  children,
-  title,
-}: {
+type ChipProps = {
   className?: string;
   children: React.ReactNode;
   title?: string;
-}) {
+};
+
+type DefenseChipProps = {
+  type: DefenseType;
+  labels: RoadmapLabels;
+  suffix?: string;
+};
+
+type TerrainMarkerProps = {
+  terrain: Terrain;
+  labels: RoadmapLabels;
+  compact?: boolean;
+};
+
+type RaidChipsProps = {
+  item: RoadmapRaidItem;
+  labels: RoadmapLabels;
+  compact?: boolean;
+  className?: string;
+};
+
+type BannerStudentProps = {
+  student: RoadmapBannerItem["students"][number];
+  size: number;
+  showName: boolean;
+};
+
+type BannerStudentsProps = {
+  students: RoadmapBannerItem["students"];
+  size?: number;
+  showNames?: boolean;
+  fit?: boolean;
+  className?: string;
+};
+
+type RoadmapItemDetailsProps = {
+  item: RoadmapItem;
+  labels: RoadmapLabels;
+  withTitle?: boolean;
+};
+
+function Chip({ className, children, title }: ChipProps) {
   return (
     <span
       title={title}
@@ -56,7 +88,9 @@ function AttackChip({
   labels: RoadmapLabels;
 }) {
   return (
-    <Chip className={cn("text-white", ATTACK_COLORS[type] ?? "bg-slate-500")}>
+    <Chip
+      className={cn("text-white", ATTACK_TYPE_COLORS[type] ?? "bg-slate-500")}
+    >
       {labels.t("static.roadmap.attackTypeChip", {
         type: labels.t(`common.attackType.${type}`),
       })}
@@ -64,15 +98,7 @@ function AttackChip({
   );
 }
 
-function DefenseChip({
-  type,
-  labels,
-  suffix,
-}: {
-  type: DefenseType;
-  labels: RoadmapLabels;
-  suffix?: string;
-}) {
+function DefenseChip({ type, labels, suffix }: DefenseChipProps) {
   return (
     <Chip
       className={cn("text-white", DEFENSE_COLORS[type] ?? "bg-slate-500")}
@@ -84,15 +110,7 @@ function DefenseChip({
   );
 }
 
-function TerrainMarker({
-  terrain,
-  labels,
-  compact,
-}: {
-  terrain: Terrain;
-  labels: RoadmapLabels;
-  compact?: boolean;
-}) {
+function TerrainMarker({ terrain, labels, compact }: TerrainMarkerProps) {
   const name = labels.t(`common.terrain.${terrain}`);
 
   return (
@@ -108,6 +126,7 @@ function TerrainMarker({
         draggable={false}
         className="size-4 rounded-[3px]"
       />
+
       {!compact && name}
     </span>
   );
@@ -117,9 +136,11 @@ function roomSuffix(room: RoadmapRaidRoom) {
   if (room.hasLunatic) {
     return " L";
   }
+
   if (room.hasTorment) {
     return " T";
   }
+
   return undefined;
 }
 
@@ -128,12 +149,7 @@ export function RaidChips({
   labels,
   compact,
   className,
-}: {
-  item: RoadmapRaidItem;
-  labels: RoadmapLabels;
-  compact?: boolean;
-  className?: string;
-}) {
+}: RaidChipsProps) {
   const hasRooms = item.type === "EliminateRaid" && item.rooms.length > 0;
 
   return (
@@ -165,17 +181,7 @@ export function RaidChips({
   );
 }
 
-const MORE_CHIP_WIDTH = 28;
-
-function BannerStudent({
-  student,
-  size,
-  showName,
-}: {
-  student: RoadmapBannerItem["students"][number];
-  size: number;
-  showName: boolean;
-}) {
+function BannerStudent({ student, size, showName }: BannerStudentProps) {
   return (
     <div className="flex items-center gap-1 shrink-0">
       <img
@@ -195,6 +201,7 @@ function BannerStudent({
           height: size,
         }}
       />
+
       {showName && (
         <span className="text-xs font-medium whitespace-nowrap">
           {student.name}
@@ -204,50 +211,53 @@ function BannerStudent({
   );
 }
 
+function countWithin(rights: number[], width: number) {
+  return rights.filter((right) => right <= width).length;
+}
+
+function countFittingStudents(container: HTMLElement, measure: HTMLElement) {
+  const available = container.clientWidth;
+
+  const rights = Array.from(measure.children).map(
+    (child) =>
+      (child as HTMLElement).offsetLeft + (child as HTMLElement).offsetWidth,
+  );
+
+  const count = countWithin(rights, available);
+
+  return count < rights.length
+    ? countWithin(rights, available - MORE_CHIP_WIDTH)
+    : count;
+}
+
 export function BannerStudents({
   students,
   size = 24,
   showNames = true,
   fit,
   className,
-}: {
-  students: RoadmapBannerItem["students"];
-  size?: number;
-  showNames?: boolean;
-  fit?: boolean;
-  className?: string;
-}) {
+}: BannerStudentsProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
+
   const [visibleCount, setVisibleCount] = useState(students.length);
 
   useLayoutEffect(() => {
     const container = containerRef.current;
     const measure = measureRef.current;
+
     if (!fit || !container || !measure) {
       return;
     }
 
-    const update = () => {
-      const available = container.clientWidth;
-      const rights = Array.from(measure.children).map(
-        (child) =>
-          (child as HTMLElement).offsetLeft +
-          (child as HTMLElement).offsetWidth,
-      );
-      const fitting = (width: number) =>
-        rights.filter((right) => right <= width).length;
+    setVisibleCount(countFittingStudents(container, measure));
 
-      let count = fitting(available);
-      if (count < rights.length) {
-        count = fitting(available - MORE_CHIP_WIDTH);
-      }
-      setVisibleCount(count);
-    };
+    const observer = new ResizeObserver(() =>
+      setVisibleCount(countFittingStudents(container, measure)),
+    );
 
-    update();
-    const observer = new ResizeObserver(update);
     observer.observe(container);
+
     return () => observer.disconnect();
   }, [
     fit,
@@ -286,7 +296,7 @@ export function BannerStudents({
         className,
       )}
     >
-      {/* invisible copy used to measure how many students fit */}
+      {/* An invisible copy that measures how many students fit. */}
       <div
         ref={measureRef}
         aria-hidden
@@ -345,11 +355,7 @@ export function RoadmapItemDetails({
   item,
   labels,
   withTitle = true,
-}: {
-  item: RoadmapItem;
-  labels: RoadmapLabels;
-  withTitle?: boolean;
-}) {
+}: RoadmapItemDetailsProps) {
   const subtitle = labels.subtitle(item);
   const caption = labels.caption(item);
   const duration = durationDays(item);
@@ -377,6 +383,7 @@ export function RoadmapItemDetails({
                 {subtitle}
               </div>
             )}
+
             <div className="font-bold">{labels.title(item)}</div>
             {caption && <div className="text-sm">{caption}</div>}
           </div>
@@ -396,6 +403,7 @@ export function RoadmapItemDetails({
       <div className="text-xs tabular-nums">
         {labels.dateRange(item)}
         {item.kind !== "birthday" && ` ${labels.zoneName}`}
+
         {duration !== null && (
           <span className="opacity-70">
             {" "}
@@ -406,6 +414,7 @@ export function RoadmapItemDetails({
             )
           </span>
         )}
+
         {duration === null && !isInstantItem(item) && (
           <span className="opacity-70">
             {" "}

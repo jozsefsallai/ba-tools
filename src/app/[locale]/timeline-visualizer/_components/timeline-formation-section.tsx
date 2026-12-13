@@ -31,7 +31,10 @@ import { FormationPreview } from "@/app/[locale]/formation-display/_components/f
 import { FormationRowsStack } from "@/app/[locale]/formation-display/_components/formation-row-label";
 import { StarterOrderPanel } from "@/app/[locale]/formation-display/_components/starter-order-panel";
 import { useFormationRowsEditor } from "@/app/[locale]/formation-display/_hooks/use-formation-rows-editor";
-import { TimelineFormationPicker } from "@/app/[locale]/timeline-visualizer/_components/timeline-formation-picker";
+import {
+  type SavedFormation,
+  TimelineFormationPicker,
+} from "@/app/[locale]/timeline-visualizer/_components/timeline-formation-picker";
 import { StudentPicker } from "@/components/common/student-picker";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -83,6 +86,7 @@ import { api } from "~convex/api";
 import type { Id } from "~convex/dataModel";
 
 const NO_ROWS: FormationEditorRow[] = [];
+const DEFAULT_ROW_GAP = 8;
 
 const DOWNLOAD_SCALES = [
   1,
@@ -97,25 +101,42 @@ export type TimelineFormationSectionProps = {
   setFormation: Dispatch<SetStateAction<TimelineFormationState | null>>;
 };
 
+function countFormationStudents(rows: FormationEditorRow[]) {
+  return rows.reduce(
+    (count, row) =>
+      count +
+      [
+        ...row.strikers,
+        ...row.specials,
+        ...row.tcs,
+      ].filter((item) => item.student).length,
+    0,
+  );
+}
+
 export function TimelineFormationSection({
   formation,
   setFormation,
 }: TimelineFormationSectionProps) {
   const t = useTranslations();
+
   const { students: allStudents } = useStudents();
+
   const { preferences } = useUserPreferences();
+
   const { isSignedIn } = useUser();
+
   const { isAuthenticated } = useConvexAuth();
 
   const [collapsed, setCollapsed] = useState(true);
   const [saving, setSaving] = useState(false);
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
+  const [downloadScale, setDownloadScale] = useState<number | null>(null);
+  const [generationInProgress, setGenerationInProgress] = useState(false);
 
   const previewZoomRef = useRef<HTMLDivElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
 
-  const [downloadScale, setDownloadScale] = useState<number | null>(null);
-  const [generationInProgress, setGenerationInProgress] = useState(false);
   const effectiveDownloadScale =
     downloadScale ?? preferences.formationDisplay.defaultScale;
 
@@ -193,6 +214,18 @@ export function TimelineFormationSection({
 
   const hasSlots = hasFormationSlots(formation);
 
+  function updateFormation(changes: Partial<TimelineFormationState>) {
+    setFormation((prev) =>
+      prev
+        ? {
+            ...prev,
+            ...changes,
+          }
+        : prev,
+    );
+  }
+
+  // Asks before replacing a formation with unsaved changes.
   function runGuarded(action: () => void) {
     const wouldLoseWork = isLinked ? differsFromSource : hasSlots;
 
@@ -206,6 +239,7 @@ export function TimelineFormationSection({
 
   function startFromScratch() {
     setActiveRowIndex(0);
+
     setFormation({
       name: "",
       rows: [
@@ -216,7 +250,7 @@ export function TimelineFormationSection({
           tcs: [],
         },
       ],
-      rowGap: preferences.formationDisplay.defaultRowGap ?? 8,
+      rowGap: preferences.formationDisplay.defaultRowGap ?? DEFAULT_ROW_GAP,
       displayOverline: preferences.formationDisplay.defaultDisplayOverline,
       noDisplayRole: preferences.formationDisplay.defaultNoDisplayRole,
       groupsVertical: preferences.formationDisplay.defaultGroupsVertical,
@@ -228,11 +262,7 @@ export function TimelineFormationSection({
     setFormation(null);
   }
 
-  function selectSavedFormation(
-    saved: Parameters<typeof formationSourceToState>[0] & {
-      _id: Id<"formation">;
-    },
-  ) {
+  function selectSavedFormation(saved: SavedFormation) {
     runGuarded(() => {
       setActiveRowIndex(0);
       setFormation(formationSourceToState(saved, allStudents, saved._id));
@@ -256,10 +286,12 @@ export function TimelineFormationSection({
     setSaving(true);
 
     const data = formationStateToData(formation);
+
     const firstRow = data.rows[0] ?? {
       strikers: [],
       specials: [],
     };
+
     const payload = {
       ...data,
       strikers: firstRow.strikers,
@@ -270,16 +302,7 @@ export function TimelineFormationSection({
       source: "timeline_editor" as const,
       formation_type: formation.type ?? null,
       row_count: formation.rows.length,
-      student_count: formation.rows.reduce(
-        (count, row) =>
-          count +
-          [
-            ...row.strikers,
-            ...row.specials,
-            ...row.tcs,
-          ].filter((item) => item.student).length,
-        0,
-      ),
+      student_count: countFormationStudents(formation.rows),
     };
 
     try {
@@ -288,28 +311,28 @@ export function TimelineFormationSection({
           id: formationId as Id<"formation">,
           ...payload,
         });
+
         await revalidateFormation(formationId);
+
         track("formation_saved", {
           ...savedEventProperties,
           is_new: false,
         });
+
         toast.success(t("tools.formationDisplay.toasts.updateSuccess"));
       } else {
         const created = await createMutation(payload);
 
         if (created) {
-          setFormation((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  id: created._id,
-                }
-              : prev,
-          );
+          updateFormation({
+            id: created._id,
+          });
+
           track("formation_saved", {
             ...savedEventProperties,
             is_new: true,
           });
+
           toast.success(t("tools.formationDisplay.toasts.createSuccess"));
         } else {
           toast.error(t("tools.formationDisplay.toasts.createFail"));
@@ -346,6 +369,7 @@ export function TimelineFormationSection({
       });
 
       const trimmedName = formation.name.trim();
+
       const filename =
         trimmedName.length > 0
           ? slugify(trimmedName, {
@@ -382,14 +406,17 @@ export function TimelineFormationSection({
         onClick={() => setCollapsed((prev) => !prev)}
       >
         <UsersIcon className="size-4 shrink-0 text-muted-foreground" />
+
         <span className="font-semibold">
           {t("tools.timeline.formation.title")}
         </span>
+
         {collapsed && summaryName && (
           <span className="min-w-0 truncate text-sm text-muted-foreground">
             {summaryName}
           </span>
         )}
+
         <ChevronDownIcon
           className={cn(
             "ml-auto size-4 shrink-0 text-muted-foreground transition-transform",
@@ -430,17 +457,11 @@ export function TimelineFormationSection({
                   maxLength={100}
                   placeholder={t("tools.timeline.formation.namePlaceholder")}
                   aria-label={t("tools.timeline.formation.namePlaceholder")}
-                  onChange={(event) => {
-                    const name = event.target.value;
-                    setFormation((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            name,
-                          }
-                        : prev,
-                    );
-                  }}
+                  onChange={(event) =>
+                    updateFormation({
+                      name: event.target.value,
+                    })
+                  }
                 />
 
                 {isLinked && source && !differsFromSource && (
@@ -547,7 +568,7 @@ export function TimelineFormationSection({
                       <FormationRowsStack
                         ref={previewRef}
                         className="max-md:w-max max-md:max-w-none max-md:shrink-0 @5xl:w-max @5xl:max-w-none @5xl:shrink-0"
-                        rowGap={formation.rowGap ?? 8}
+                        rowGap={formation.rowGap ?? DEFAULT_ROW_GAP}
                         items={rows.map((row, rowIndex) => ({
                           key: row.id,
                           label: row.label,
@@ -628,6 +649,7 @@ export function TimelineFormationSection({
 
                     <DropdownMenuContent align="end">
                       <DropdownMenuLabel>{t("common.scale")}</DropdownMenuLabel>
+
                       <DropdownMenuRadioGroup
                         value={effectiveDownloadScale.toString()}
                         onValueChange={(value) =>
@@ -653,24 +675,22 @@ export function TimelineFormationSection({
                   <Label className="shrink-0">
                     {t("tools.formationDisplay.formationType")}
                   </Label>
+
                   <Select
                     value={formation.type ?? "auto"}
-                    onValueChange={(value) => {
-                      const type =
-                        value === "auto" ? undefined : (value as FormationType);
-                      setFormation((prev) =>
-                        prev
-                          ? {
-                              ...prev,
-                              type,
-                            }
-                          : prev,
-                      );
-                    }}
+                    onValueChange={(value) =>
+                      updateFormation({
+                        type:
+                          value === "auto"
+                            ? undefined
+                            : (value as FormationType),
+                      })
+                    }
                   >
                     <SelectTrigger className="w-[240px] max-md:w-[180px]">
                       <SelectValue />
                     </SelectTrigger>
+
                     <SelectContent>
                       <SelectItem value="auto">
                         {t("tools.formationDisplay.formationTypeAuto", {
@@ -679,14 +699,17 @@ export function TimelineFormationSection({
                           ),
                         })}
                       </SelectItem>
+
                       <SelectItem value="normal">
                         {t("tools.formationDisplay.formationType_normal")}
                       </SelectItem>
+
                       <SelectItem value="finalRestrictionRelease">
                         {t(
                           "tools.formationDisplay.formationType_finalRestrictionRelease",
                         )}
                       </SelectItem>
+
                       <SelectItem value="tacticalRelay">
                         {t(
                           "tools.formationDisplay.formationType_tacticalRelay",
@@ -702,6 +725,7 @@ export function TimelineFormationSection({
                       <Label className="shrink-0">
                         {t("tools.formationDisplay.activeRow")}
                       </Label>
+
                       <Select
                         value={activeRowIndex.toString()}
                         onValueChange={(value) =>
@@ -711,6 +735,7 @@ export function TimelineFormationSection({
                         <SelectTrigger className="w-[120px]">
                           <SelectValue />
                         </SelectTrigger>
+
                         <SelectContent>
                           {rows.map((row, index) => (
                             <SelectItem key={row.id} value={index.toString()}>
@@ -767,6 +792,7 @@ export function TimelineFormationSection({
             <DialogTitle>
               {t("tools.timeline.formation.confirmReplace.title")}
             </DialogTitle>
+
             <DialogDescription>
               {t("tools.timeline.formation.confirmReplace.description")}
             </DialogDescription>
@@ -776,6 +802,7 @@ export function TimelineFormationSection({
             <Button variant="outline" onClick={() => setPendingAction(null)}>
               {t("common.cancel")}
             </Button>
+
             <Button
               variant="destructive"
               onClick={() => {

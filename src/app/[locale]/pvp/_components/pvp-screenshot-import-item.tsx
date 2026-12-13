@@ -8,13 +8,7 @@ import { useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-export function PvpScreenshotImportItem({
-  item,
-  locked,
-  status,
-  onPreview,
-  onRemove,
-}: {
+type PvpScreenshotImportItemProps = {
   item: {
     id: string;
     file: File;
@@ -24,7 +18,15 @@ export function PvpScreenshotImportItem({
   status?: string;
   onPreview: (id: string) => void;
   onRemove: (id: string) => void;
-}) {
+};
+
+export function PvpScreenshotImportItem({
+  item,
+  locked,
+  status,
+  onPreview,
+  onRemove,
+}: PvpScreenshotImportItemProps) {
   const t = useTranslations();
 
   const {
@@ -38,6 +40,10 @@ export function PvpScreenshotImportItem({
   } = useSortable({
     id: item.id,
     disabled: locked,
+  });
+
+  const removeLabel = t("tools.pvp.screenshotImport.remove", {
+    name: item.file.name,
   });
 
   const setRefs = useCallback(
@@ -95,12 +101,8 @@ export function PvpScreenshotImportItem({
         variant="default"
         className="absolute right-1 top-1 opacity-0 shadow-sm group-hover:opacity-100 group-focus-within:opacity-100 disabled:hidden motion-reduce:transition-none [@media(hover:none)]:opacity-100"
         disabled={locked}
-        aria-label={t("tools.pvp.screenshotImport.remove", {
-          name: item.file.name,
-        })}
-        title={t("tools.pvp.screenshotImport.remove", {
-          name: item.file.name,
-        })}
+        aria-label={removeLabel}
+        title={removeLabel}
         onPointerDown={(event) => event.stopPropagation()}
         onMouseDown={(event) => event.stopPropagation()}
         onTouchStart={(event) => event.stopPropagation()}

@@ -16,6 +16,7 @@ export function FavorEmblem({
   nameOverride,
 }: FavorEmblemParams) {
   const backgroundUrl = buildFavorEmblemBackgroundUrl(rank);
+
   const iconUrl = buildFavorEmblemIconUrl(
     DEVNAME_OVERRIDE[student.id] ?? student.devName,
   );

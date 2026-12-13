@@ -1,30 +1,4 @@
-export type InventoryManagementPresetItem = {
-  name: string;
-
-  width: number;
-  height: number;
-  count: number;
-};
-
-export type InventoryManagementPreset = {
-  id: string;
-  name: string;
-  rounds: [
-    InventoryManagementPresetItem,
-    InventoryManagementPresetItem,
-    InventoryManagementPresetItem,
-  ][];
-};
-
-function withCounts(
-  item: Omit<InventoryManagementPresetItem, "count">,
-  count: number,
-): InventoryManagementPresetItem {
-  return {
-    ...item,
-    count,
-  };
-}
+import type { InventoryManagementItem } from "@/workers/types";
 
 export const ITEMS = {
   // Aoi event
@@ -288,6 +262,30 @@ export const ITEMS = {
   string,
   Omit<InventoryManagementPresetItem, "count">
 >;
+
+export type InventoryManagementPresetItem = InventoryManagementItem & {
+  name: string;
+};
+
+export type InventoryManagementPreset = {
+  id: string;
+  name: string;
+  rounds: [
+    InventoryManagementPresetItem,
+    InventoryManagementPresetItem,
+    InventoryManagementPresetItem,
+  ][];
+};
+
+function withCounts(
+  item: Omit<InventoryManagementPresetItem, "count">,
+  count: number,
+): InventoryManagementPresetItem {
+  return {
+    ...item,
+    count,
+  };
+}
 
 export const inventoryManagementPresets: InventoryManagementPreset[] = [
   {

@@ -7,6 +7,11 @@ import {
 } from "@/lib/pvp";
 import type { Student } from "@/lib/types";
 
+const SIDE_LABELS = {
+  myUnits: "My team",
+  enemyUnits: "Enemy team",
+} as const;
+
 export type PvpDebugSeverity = "error" | "warning";
 
 export type PvpDebugIssue = {
@@ -21,6 +26,10 @@ export type PvpDebugIssue = {
 
 export type PvpDebugFieldStatus = "ok" | "uncertain" | "missing";
 
+type DebugStudent = PvpStudentIdentity & Pick<Student, "combatClass">;
+type DebugSide = keyof typeof SIDE_LABELS;
+type DebugBattle = NonNullable<PvpExtractionResult["battle"]>;
+
 export function getPvpDebugFieldStatus(
   field: PvpOcrField<unknown>,
 ): PvpDebugFieldStatus {
@@ -32,13 +41,11 @@ export function getPvpDebugFieldStatus(
 }
 
 export function getPvpDebugUnitId(
-  side: "myUnits" | "enemyUnits",
+  side: DebugSide,
   unit: Pick<PvpExtractedUnit, "sourceIndex">,
 ) {
   return `debug-${side}-${unit.sourceIndex}`;
 }
-
-type DebugStudent = PvpStudentIdentity & Pick<Student, "combatClass">;
 
 // Explains why the importer marked a recognized student as uncertain
 export function getPvpDebugStudentReasons(
@@ -74,31 +81,7 @@ export function getPvpDebugStudentReasons(
   return reasons;
 }
 
-const SIDE_LABELS = {
-  myUnits: "My team",
-  enemyUnits: "Enemy team",
-} as const;
-
-export function collectPvpDebugIssues(
-  extraction: PvpExtractionResult,
-  students: DebugStudent[],
-): PvpDebugIssue[] {
-  const issues: PvpDebugIssue[] = [];
-  const battle = extraction.battle;
-
-  if (!extraction.valid || !battle) {
-    issues.push({
-      severity: "error",
-      blocking: true,
-      target: "debug-regions",
-      title: "Unit charts could not be segmented",
-      detail:
-        "No units were found on one or both sides. The importer rejects this screenshot as an invalid report.",
-    });
-
-    return issues;
-  }
-
+function requiredFieldIssues(battle: DebugBattle): PvpDebugIssue[] {
   const required = [
     [
       "debug-battle-type",
@@ -112,144 +95,218 @@ export function collectPvpDebugIssues(
     ],
   ] as const;
 
-  for (const [target, label, field] of required) {
+  return required.flatMap(([target, label, field]): PvpDebugIssue[] => {
     const status = getPvpDebugFieldStatus(field);
 
     if (status === "missing") {
-      issues.push({
-        severity: "error",
-        blocking: true,
-        target,
-        title: `${label} not detected`,
-        detail: `Required field, so the importer will fail this screenshot. Scores: ${field.rawText || "none"}`,
-      });
-    } else if (status === "uncertain") {
-      issues.push({
-        severity: "warning",
-        target,
-        title: `${label} read as ${field.value}, but uncertain`,
-        detail: `Scores: ${field.rawText}`,
-      });
+      return [
+        {
+          severity: "error",
+          blocking: true,
+          target,
+          title: `${label} not detected`,
+          detail: `Required field, so the importer will fail this screenshot. Scores: ${field.rawText || "none"}`,
+        },
+      ];
     }
-  }
 
+    if (status === "uncertain") {
+      return [
+        {
+          severity: "warning",
+          target,
+          title: `${label} read as ${field.value}, but uncertain`,
+          detail: `Scores: ${field.rawText}`,
+        },
+      ];
+    }
+
+    return [];
+  });
+}
+
+function opponentNameIssue(battle: DebugBattle): PvpDebugIssue | null {
   if (battle.enemyNameStatus === "unknown") {
-    issues.push({
+    return {
       severity: "warning",
       target: "debug-opponent-name",
       title: "Opponent name not read",
       detail: "The match will be saved without an opponent name.",
-    });
-  } else if (battle.enemyNameStatus === "named" && battle.enemyName.uncertain) {
-    issues.push({
+    };
+  }
+
+  if (battle.enemyNameStatus === "named" && battle.enemyName.uncertain) {
+    return {
       severity: "warning",
       target: "debug-opponent-name",
       title: `Opponent name "${battle.enemyName.value}" is uncertain`,
+    };
+  }
+
+  return null;
+}
+
+function representativeIssue(
+  battle: DebugBattle,
+  students: DebugStudent[],
+): PvpDebugIssue | null {
+  if (battle.enemyNameStatus === "anonymous") {
+    return null;
+  }
+
+  const rep = battle.enemyStudentRep;
+
+  const repStudent = students.find(
+    (student) => student.id === rep.iconMatch.studentId,
+  );
+
+  if (!repStudent) {
+    return {
+      severity: "warning",
+      target: "debug-opponent-representative",
+      title: "Opponent representative not recognized",
+      detail: "The match will be saved without a representative.",
+    };
+  }
+
+  if (rep.uncertain) {
+    return {
+      severity: "warning",
+      target: "debug-opponent-representative",
+      title: `Opponent representative ${repStudent.name} is uncertain`,
+      detail: `Similarity ${rep.iconMatch.confidence.toFixed(1)}, separation ${(rep.iconMatch.margin * 100).toFixed(1)}%`,
+    };
+  }
+
+  return null;
+}
+
+function unitDamageIssue(
+  unit: PvpExtractedUnit,
+  target: string,
+  column: string,
+): PvpDebugIssue | null {
+  const damage = getPvpDebugFieldStatus(unit.damage);
+
+  if (damage === "missing") {
+    return {
+      severity: "error",
+      target,
+      title: `${column}: damage not read`,
+      detail: unit.damage.crop
+        ? `OCR read "${unit.damage.rawText}"`
+        : "No damage badge found above this column.",
+    };
+  }
+
+  if (damage === "uncertain") {
+    return {
+      severity: "warning",
+      target,
+      title: `${column}: damage ${unit.damage.value} is uncertain`,
+      detail: `OCR confidence ${unit.damage.confidence.toFixed(1)}`,
+    };
+  }
+
+  return null;
+}
+
+function sideIssues(
+  battle: DebugBattle,
+  side: DebugSide,
+  students: DebugStudent[],
+): PvpDebugIssue[] {
+  const issues: PvpDebugIssue[] = [];
+  const units = battle[side];
+  const team = resolvePvpReportTeam(units, students);
+  const placed = team.filter((item) => item.report).length;
+
+  if (placed < units.length) {
+    issues.push({
+      severity: "error",
+      target: `debug-${side}`,
+      title: `${SIDE_LABELS[side]}: ${units.length - placed} detected column(s) dropped`,
+      detail:
+        "More columns were detected than fit in a 4 striker + 2 special team.",
     });
   }
 
-  if (battle.enemyNameStatus !== "anonymous") {
-    const rep = battle.enemyStudentRep;
-    const repStudent = students.find(
-      (student) => student.id === rep.iconMatch.studentId,
-    );
+  const seen = new Map<string, number>();
 
-    if (!repStudent) {
-      issues.push({
-        severity: "warning",
-        target: "debug-opponent-representative",
-        title: "Opponent representative not recognized",
-        detail: "The match will be saved without a representative.",
-      });
-    } else if (rep.uncertain) {
-      issues.push({
-        severity: "warning",
-        target: "debug-opponent-representative",
-        title: `Opponent representative ${repStudent.name} is uncertain`,
-        detail: `Similarity ${rep.iconMatch.confidence.toFixed(1)}, separation ${(rep.iconMatch.margin * 100).toFixed(1)}%`,
-      });
-    }
-  }
+  for (const unit of units) {
+    const target = getPvpDebugUnitId(side, unit);
+    const column = `${SIDE_LABELS[side]}, column ${unit.sourceIndex + 1}`;
+    const reasons = getPvpDebugStudentReasons(unit, students);
+    const studentId = unit.student.iconMatch.studentId;
+    const student = students.find((student) => student.id === studentId);
 
-  for (const side of [
-    "myUnits",
-    "enemyUnits",
-  ] as const) {
-    const units = battle[side];
-    const team = resolvePvpReportTeam(units, students);
-    const placed = team.filter((item) => item.report).length;
-
-    if (placed < units.length) {
+    if (!student) {
       issues.push({
         severity: "error",
-        target: `debug-${side}`,
-        title: `${SIDE_LABELS[side]}: ${units.length - placed} detected column(s) dropped`,
-        detail:
-          "More columns were detected than fit in a 4 striker + 2 special team.",
+        target,
+        title: `${column}: student not recognized`,
+        detail: reasons.join("; "),
+      });
+    } else if (reasons.length) {
+      issues.push({
+        severity: "warning",
+        target,
+        title: `${column}: ${student.name} is uncertain`,
+        detail: reasons.join("; "),
       });
     }
 
-    const seen = new Map<string, number>();
+    if (studentId) {
+      const previous = seen.get(studentId);
 
-    for (const unit of units) {
-      const target = getPvpDebugUnitId(side, unit);
-      const column = `${SIDE_LABELS[side]}, column ${unit.sourceIndex + 1}`;
-      const reasons = getPvpDebugStudentReasons(unit, students);
-      const studentId = unit.student.iconMatch.studentId;
-      const student = students.find((student) => student.id === studentId);
-
-      if (!student) {
-        issues.push({
-          severity: "error",
-          target,
-          title: `${column}: student not recognized`,
-          detail: reasons.join("; "),
-        });
-      } else if (reasons.length) {
+      if (previous != null) {
         issues.push({
           severity: "warning",
           target,
-          title: `${column}: ${student.name} is uncertain`,
-          detail: reasons.join("; "),
+          title: `${column}: ${student?.name ?? studentId} also matched column ${previous + 1}`,
+          detail: "A team cannot contain the same student twice.",
         });
-      }
-
-      if (studentId) {
-        const previous = seen.get(studentId);
-
-        if (previous != null) {
-          issues.push({
-            severity: "warning",
-            target,
-            title: `${column}: ${student?.name ?? studentId} also matched column ${previous + 1}`,
-            detail: "A team cannot contain the same student twice.",
-          });
-        } else {
-          seen.set(studentId, unit.sourceIndex);
-        }
-      }
-
-      const damage = getPvpDebugFieldStatus(unit.damage);
-
-      if (damage === "missing") {
-        issues.push({
-          severity: "error",
-          target,
-          title: `${column}: damage not read`,
-          detail: unit.damage.crop
-            ? `OCR read "${unit.damage.rawText}"`
-            : "No damage badge found above this column.",
-        });
-      } else if (damage === "uncertain") {
-        issues.push({
-          severity: "warning",
-          target,
-          title: `${column}: damage ${unit.damage.value} is uncertain`,
-          detail: `OCR confidence ${unit.damage.confidence.toFixed(1)}`,
-        });
+      } else {
+        seen.set(studentId, unit.sourceIndex);
       }
     }
+
+    const damageIssue = unitDamageIssue(unit, target, column);
+
+    if (damageIssue) {
+      issues.push(damageIssue);
+    }
   }
+
+  return issues;
+}
+
+export function collectPvpDebugIssues(
+  extraction: PvpExtractionResult,
+  students: DebugStudent[],
+): PvpDebugIssue[] {
+  const battle = extraction.battle;
+
+  if (!extraction.valid || !battle) {
+    return [
+      {
+        severity: "error",
+        blocking: true,
+        target: "debug-regions",
+        title: "Unit charts could not be segmented",
+        detail:
+          "No units were found on one or both sides. The importer rejects this screenshot as an invalid report.",
+      },
+    ];
+  }
+
+  const issues = [
+    ...requiredFieldIssues(battle),
+    opponentNameIssue(battle),
+    representativeIssue(battle, students),
+    ...sideIssues(battle, "myUnits", students),
+    ...sideIssues(battle, "enemyUnits", students),
+  ].filter((issue) => issue != null);
 
   // Stable sort keeps report order within each severity
   return issues.sort(

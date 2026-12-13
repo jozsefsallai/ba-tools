@@ -1,42 +1,51 @@
 import {
-  AtlasAttachmentLoader,
-  BlendMode,
   type Bone,
-  MeshAttachment,
-  MixBlend,
-  MixDirection,
-  Physics,
-  RegionAttachment,
-  SkeletonBinary,
-  type SkeletonData,
   type Slot,
-  Spine,
-  SpineTexture,
-  TextureAtlas,
-  type TextureAtlasPage,
-  TextureAtlasRegion,
+  type Spine,
   Vector2,
 } from "@esotericsoftware/spine-pixi-v7";
 import * as PIXI from "pixi.js-v7";
 
 import type {
+  MemorialLobbyClip,
   MemorialLobbyPoint,
   MemorialLobbyScene,
+  MemorialLobbySkeleton,
   MemorialLobbyTouchArea,
+  MemorialLobbyTransform,
 } from "@/lib/game-data/contract";
+import {
+  animationKind,
+  firstAnimation,
+  hasAnimation,
+  idleAnimation,
+  introAnimation,
+  REPEAT_ANIMATION_RE,
+  restingAnimation,
+  touchAnimationNames,
+  touchVariants,
+} from "@/lib/memorial-lobby/animations";
 import { MemorialLobbyEffectPlayer } from "@/lib/memorial-lobby/effects";
-import type {
-  MemorialLobbySkeletonUrls,
-  ResolvedMemorialLobbyManifest,
-} from "@/lib/student-spine";
-import MASK_FRAGMENT from "./shaders/light-mask.frag.glsl";
-import PRESENT_FRAGMENT from "./shaders/present.frag.glsl";
-import PRESENT_VERTEX from "./shaders/present.vert.glsl";
-
-export type ResolvedMemorialLobby =
-  ResolvedMemorialLobbyManifest["lobbies"][number];
-
-const MIX_DURATION = 0.2;
+import { measureFrame, SCENE_ASPECT } from "@/lib/memorial-lobby/framing";
+import {
+  LinearFrame,
+  storeTexturesAsSrgb,
+} from "@/lib/memorial-lobby/linear-color";
+import {
+  centroid,
+  findCheekDragBones,
+  findFingerSlots,
+  findHandFollowBone,
+  offsetBone,
+} from "@/lib/memorial-lobby/rig";
+import {
+  drawInLayers,
+  LAYER_Z,
+  loadSkeleton,
+  MIX_DURATION,
+  maskLightOverlays,
+} from "@/lib/memorial-lobby/skeleton";
+import type { ResolvedMemorialLobbyManifest } from "@/lib/student-spine";
 
 // Interactions offered as buttons. Everything else is either driven by the
 // lobby itself (idle, intro, blinks) or by pressing on the lobby (look, pat,
@@ -52,9 +61,6 @@ const INTERACTION_BODY_TRACK = 20;
 const INTERACTION_MOUTH_TRACK = 21;
 const TOUCH_MOUTH_TRACK = 22;
 const TOUCH_BODY_TRACK = 23;
-
-// Repeat loops end in `_R`, sometimes numbered (`light1_R1`, `Idle_R_01`).
-const REPEAT_ANIMATION_RE = /_R(_?\d+)?$/;
 
 // Touches normally use the touch areas from the lobby's scene data (exported
 // from the game's Unity prefab). The zones below are the fallback for lobbies
@@ -84,7 +90,7 @@ const HAND_MAX_OFFSET = 1;
 const FINGER_ZONE_RADIUS = 0.8;
 
 // How far a cheek can be stretched while pinching, in head-relative units.
-// Movement alogn the cheek is damped by this factor.
+// Movement along the cheek is damped by this factor.
 const CHEEK_MAX_STRETCH = 0.35;
 const CHEEK_SIDEWAYS_STRETCH = 0.5;
 
@@ -99,40 +105,37 @@ const LOOK_SATURATION_DISTANCE = 0.35;
 // How quickly the gaze catches up with the cursor (per second).
 const LOOK_RESPONSIVENESS = 10;
 
-// Memorial lobbies are optimized for a 4:3 view, so we frame the scene the
-// same way regardless of the canvas aspect ratio.
-const SCENE_ASPECT = 4 / 3;
-
-// The in-game camera: a fixed 2732x2048 (4:3) window in skeleton space. Lobby
-// art is painted around it with varying margins (backdrops are centered on it
-// and cover it, intro cinematics included), which is why framing by the
-// backdrop alone can zoom or pan wrongly.
-const CAMERA = {
-  x: -1366,
-  y: -1986,
-  width: 2732,
-  height: 2048,
-};
-
-// Intros and idle loops are mostly `Start_Idle_01` and `Idle_01`, but some
-// lobbies spell them differently: `Start_Idle_1` (Karin), `Start_idle_01`
-// (Armed Hoshino), `Idle` (Konoka).
-const INTRO_ANIMATION_RE = /^start_idle_0?1$/i;
-const IDLE_ANIMATION_RES = [
-  /^idle_0?1$/i,
-  /^idle$/i,
-];
-
-export type TouchMode = "look" | "pat" | "cheek" | "hand";
-
-type ZoneMode = Exclude<TouchMode, "look">;
-
 /** Colors of the debug touch zone overlay. */
 const ZONE_COLORS: Record<ZoneMode, number> = {
   pat: 0xff0080,
   cheek: 0xff9900,
   hand: 0x00d0ff,
 };
+
+const ANIMATION_KIND_ORDER: MemorialLobbyAnimationKind[] = [
+  "intro",
+  "idle",
+  "talk",
+  "other",
+];
+
+// Areas checked first win: small spots on the face and hands before the head,
+// and the head before the look area (which covers the whole screen).
+const TOUCH_AREA_PRIORITY: MemorialLobbyTouchArea["kind"][] = [
+  "pinch",
+  "poke",
+  "hand",
+  "pat",
+  "other",
+  "look",
+];
+
+export type ResolvedMemorialLobby =
+  ResolvedMemorialLobbyManifest["lobbies"][number];
+
+export type TouchMode = "look" | "pat" | "cheek" | "hand";
+
+type ZoneMode = Exclude<TouchMode, "look">;
 
 export type MemorialLobbyInteraction = {
   /** Animation name without the `_A` (body) / `_M` (mouth) suffix. */
@@ -151,1234 +154,49 @@ export type MemorialLobbyAnimation = {
   parts: string[];
 };
 
-const ANIMATION_KIND_ORDER: MemorialLobbyAnimationKind[] = [
-  "intro",
-  "idle",
-  "talk",
-  "other",
-];
-
-function animationKind(id: string): MemorialLobbyAnimationKind {
-  if (/^start_/i.test(id)) {
-    return "intro";
-  }
-
-  if (/^talk/i.test(id)) {
-    return "talk";
-  }
-
-  if (/^idle/i.test(id)) {
-    return "idle";
-  }
-
-  return "other";
-}
-
-function loadImage(url: string) {
-  return new Promise<HTMLImageElement>((resolve, reject) => {
-    const image = new Image();
-    image.crossOrigin = "anonymous";
-    image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error(`Failed to load ${url}`));
-    image.src = url;
-  });
-}
-
-async function fetchOk(url: string) {
-  const res = await fetch(url);
-  if (!res.ok) {
-    throw new Error(`Failed to fetch ${url}: ${res.status}`);
-  }
-
-  return res;
-}
-
-// We build skeletons by hand instead of going through PIXI.Assets, because
-// pixi-spine (used by Plana) registers its own `.skel`/`.atlas` parsers on the
-// same loader and they would clash with this runtime's.
-async function loadSkeleton(
-  skeleton: MemorialLobbySkeletonUrls,
-  linear: boolean,
-) {
-  const [atlasText, skelBuffer] = await Promise.all([
-    fetchOk(skeleton.atlasUrl).then((res) => res.text()),
-    fetchOk(skeleton.skelUrl).then((res) => res.arrayBuffer()),
-  ]);
-
-  const atlas = new TextureAtlas(atlasText);
-
-  await Promise.all(
-    atlas.pages.map(async (page) => {
-      const url = skeleton.textureUrls[page.name];
-      if (!url) {
-        throw new Error(`Missing texture ${page.name}`);
-      }
-
-      const image = await loadImage(url);
-
-      const baseTexture = linear
-        ? linearPage(image, page.pma)
-        : PIXI.BaseTexture.from(image, {
-            alphaMode: alphaModeFor(page),
-          });
-
-      page.setTexture(SpineTexture.from(baseTexture));
-    }),
-  );
-
-  const binary = new SkeletonBinary(new AtlasAttachmentLoader(atlas));
-  const skeletonData = binary.readSkeletonData(new Uint8Array(skelBuffer));
-
-  // The renderer updates every skeleton itself, on one clock, so the intro
-  // timeline stays in sync across them.
-  const spine = new Spine({
-    skeletonData,
-    autoUpdate: false,
-  });
-  spine.state.data.defaultMix = MIX_DURATION;
-
-  return spine;
-}
-
-// zIndex steps between a skeleton's render queue layers (more than its slots).
-const LAYER_Z = 100_000;
-
 /**
- * Draws a skeleton's atlas pages apart by their render queues, as the game
- * does: every slot of a lower-queue page (the background) before any of a
- * higher one (the character), whatever the draw order says.
+ * The head's pivot, the unit vector towards the crown and the distance to it,
+ * which the fallback touch zones are measured in.
  */
-function drawInLayers(
-  spine: Spine,
-  pageQueues: Record<string, number>,
-  layers: {
-    queue: number;
-    order: number;
-  }[],
-) {
-  const layerOf = new Map(
-    layers.map((l, i) => [
-      l.queue,
-      i,
-    ]),
-  );
-
-  // The runtime keeps a mesh per slot, ordered by zIndex after it redraws
-  // them; both are private in its typings.
-  const internals = spine as unknown as {
-    renderMeshes(): void;
-    meshesCache: Map<Slot, PIXI.DisplayObject>;
-  };
-
-  const renderMeshes = internals.renderMeshes.bind(spine);
-
-  internals.renderMeshes = () => {
-    renderMeshes();
-
-    for (const [slot, mesh] of internals.meshesCache) {
-      if (mesh.zIndex < 0) {
-        continue;
-      }
-
-      const attachment = slot.getAttachment();
-
-      const region =
-        attachment instanceof RegionAttachment ||
-        attachment instanceof MeshAttachment
-          ? attachment.region
-          : null;
-
-      const page =
-        region instanceof TextureAtlasRegion ? region.page.name : undefined;
-
-      const queue = page === undefined ? undefined : pageQueues[page];
-
-      mesh.zIndex +=
-        (queue === undefined ? 0 : (layerOf.get(queue) ?? 0)) * LAYER_Z;
-    }
-  };
-}
-
-function alphaModeFor(page: TextureAtlasPage) {
-  return page.pma ? PIXI.ALPHA_MODES.PMA : PIXI.ALPHA_MODES.UNPACK;
-}
-
-/*
- * The game renders in linear color space: textures are decoded from sRGB
- * when sampled, blending happens in linear light and the result is encoded
- * once at the end. Blending sRGB values instead, the way the browser does,
- * lets glows (additive slots, effects) add far too much over bright areas
- * (Seia's and S.Fubuki's lobbies, R.Hifumi's shaft of light) and soft edges
- * come out darker.
- *
- * With WebGL 2 the renderer does the same: atlas pages and render targets are
- * stored as sRGB textures (SRGB8_ALPHA8), which the GPU decodes when sampling
- * and blends in linear light when drawing into; the frame is drawn into one
- * and encoded onto the canvas at the end (`shaders/present.frag.glsl`).
- */
-
-/** Textures stored as sRGB: atlas pages from `linearPage`. */
-const SRGB_TEXTURES = new WeakSet<PIXI.BaseTexture>();
-
-/** Stores atlas pages and every render target as sRGB textures. */
-function storeTexturesAsSrgb(renderer: PIXI.Renderer) {
-  const gl = renderer.gl as WebGL2RenderingContext;
-
-  // Pixi picks a texture's GL format here, before uploading it.
-  const textures = renderer.texture as unknown as {
-    initTextureType(texture: PIXI.BaseTexture, glTexture: PIXI.GLTexture): void;
-  };
-
-  const initTextureType = textures.initTextureType.bind(textures);
-
-  textures.initTextureType = (texture, glTexture) => {
-    initTextureType(texture, glTexture);
-
-    if (
-      texture instanceof PIXI.BaseRenderTexture ||
-      SRGB_TEXTURES.has(texture)
-    ) {
-      glTexture.internalFormat = gl.SRGB8_ALPHA8;
-    }
-  };
-}
-
-const LINEAR_STEPS = 1 << 14;
-
-// sRGB -> linear for 8-bit channels.
-const DECODE = Float32Array.from(
-  {
-    length: 256,
-  },
-  (_, i) => {
-    const c = i / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  },
-);
-
-// Linear (in `LINEAR_STEPS` steps) -> 8-bit sRGB.
-const ENCODE = Uint8Array.from(
-  {
-    length: LINEAR_STEPS + 1,
-  },
-  (_, i) => {
-    const l = i / LINEAR_STEPS;
-    const c = l <= 0.0031308 ? l * 12.92 : 1.055 * l ** (1 / 2.4) - 0.055;
-    return Math.round(c * 255);
-  },
-);
-
-/**
- * An atlas page as an sRGB texture holding premultiplied linear colors, the
- * way the game blends: each color is decoded, multiplied by its alpha and
- * encoded again. (Premultiplying the sRGB values, as the browser would, makes
- * the GPU decode a darker color at soft edges.)
- */
-function linearPage(image: HTMLImageElement, pma: boolean) {
-  const canvas = document.createElement("canvas");
-  canvas.width = image.naturalWidth;
-  canvas.height = image.naturalHeight;
-
-  const context = canvas.getContext("2d", {
-    willReadFrequently: true,
-  });
-  if (!context) {
-    throw new Error("Failed to read a texture");
-  }
-
-  context.drawImage(image, 0, 0);
-  const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
-
-  for (let i = 0; i < data.length; i += 4) {
-    const alpha = data[i + 3] / 255;
-
-    for (let c = i; c < i + 3; c++) {
-      // Premultiplied pages hold sRGB values already multiplied by alpha.
-      const value =
-        pma && alpha > 0 ? Math.min(255, Math.round(data[c] / alpha)) : data[c];
-
-      data[c] = ENCODE[Math.round(DECODE[value] * alpha * LINEAR_STEPS)];
-    }
-  }
-
-  const baseTexture = PIXI.BaseTexture.fromBuffer(
-    new Uint8Array(data.buffer),
-    canvas.width,
-    canvas.height,
-    {
-      alphaMode: PIXI.ALPHA_MODES.PMA,
-    },
-  );
-
-  SRGB_TEXTURES.add(baseTexture);
-  return baseTexture;
-}
-
-/**
- * Renders a scene into an sRGB render target, which blends in linear light,
- * and draws it onto the canvas encoded as sRGB.
- */
-class LinearFrame {
-  private target: PIXI.RenderTexture | null = null;
-  private readonly quad = new PIXI.Geometry()
-    .addAttribute("aVertexPosition", new Float32Array(8), 2)
-    .addAttribute(
-      "aTextureCoord",
-      [
-        0,
-        0,
-        1,
-        0,
-        1,
-        1,
-        0,
-        1,
-      ],
-      2,
-    )
-    .addIndex([
-      0,
-      1,
-      2,
-      0,
-      2,
-      3,
-    ]);
-  private readonly shader = PIXI.Shader.from(PRESENT_VERTEX, PRESENT_FRAGMENT, {
-    uSampler: PIXI.Texture.EMPTY,
-  });
-  private readonly present = new PIXI.Mesh(this.quad, this.shader);
-
-  constructor(private readonly renderer: PIXI.Renderer) {
-    this.present.state.blend = false;
-  }
-
-  render(scene: PIXI.DisplayObject) {
-    const { width, height } = this.renderer.screen;
-    const resolution = this.renderer.resolution;
-
-    if (
-      !this.target ||
-      this.target.width !== width ||
-      this.target.height !== height ||
-      this.target.baseTexture.resolution !== resolution
-    ) {
-      this.target?.destroy(true);
-      this.target = PIXI.RenderTexture.create({
-        width,
-        height,
-        resolution,
-      });
-      this.shader.uniforms.uSampler = this.target;
-
-      const positions = this.quad.getBuffer("aVertexPosition");
-      // Pixi v7's buffer types predate TypeScript's generic typed arrays.
-      positions.data = new Float32Array([
-        0,
-        0,
-        width,
-        0,
-        width,
-        height,
-        0,
-        height,
-      ]) as unknown as PIXI.ITypedArray;
-      positions.update();
-    }
-
-    this.renderer.render(scene, {
-      renderTexture: this.target,
-      clear: true,
-    });
-    this.renderer.render(this.present);
-  }
-
-  destroy() {
-    this.target?.destroy(true);
-    this.present.destroy();
-    this.quad.destroy();
-  }
-}
-
-/**
- * Multiplies what it filters by the alpha of `masks`, drawn into a texture
- * matching the filter's input.
- */
-class AlphaMaskFilter extends PIXI.Filter {
-  private readonly destinationFrame = new PIXI.Rectangle();
-
-  constructor(private readonly masks: PIXI.Container) {
-    super(undefined, MASK_FRAGMENT, {
-      uMask: PIXI.Texture.EMPTY,
-    });
-
-    // Match the render target, as the overlays would be drawn unfiltered.
-    this.resolution = null;
-  }
-
-  override apply(
-    filterManager: PIXI.FilterSystem,
-    input: PIXI.RenderTexture,
-    output: PIXI.RenderTexture,
-    clearMode: PIXI.CLEAR_MODES,
-    state: PIXI.FilterState,
-  ) {
-    const renderer = filterManager.renderer;
-    const mask = filterManager.getFilterTexture(input);
-    mask.filterFrame = input.filterFrame;
-
-    // Draw the masks the way the filtered children were drawn into `input`:
-    // the filter area into the top left corner of a pooled texture, which is
-    // usually larger (`state.destinationFrame` is the whole texture).
-    const { sourceFrame } = state;
-    this.destinationFrame.width = sourceFrame.width;
-    this.destinationFrame.height = sourceFrame.height;
-
-    const transform = renderer.projection.transform;
-    renderer.projection.transform = null as unknown as PIXI.Matrix;
-    renderer.renderTexture.bind(mask, sourceFrame, this.destinationFrame);
-    renderer.framebuffer.clear(0, 0, 0, 0);
-
-    for (const child of this.masks.children) {
-      child.render(renderer);
-    }
-
-    renderer.batch.flush();
-    renderer.projection.transform = transform;
-
-    this.uniforms.uMask = mask;
-    filterManager.applyFilter(this, input, output, clearMode);
-    filterManager.returnFilterTexture(mask);
-  }
-}
-
-function regionName(attachment: unknown) {
-  if (
-    !(attachment instanceof RegionAttachment) &&
-    !(attachment instanceof MeshAttachment)
-  ) {
-    return null;
-  }
-
-  return attachment.region instanceof TextureAtlasRegion
-    ? attachment.region.name
-    : null;
-}
-
-/**
- * Some lobbies light the character with a second, brighter copy of her parts
- * (`Light/` images), cut to a shaft of light by soft-edged `Stencil/` shapes
- * drawn after them at an alpha of 1/255 (R.Hifumi). Drawn as they are, the
- * overlays show in full, with the hard edges of their meshes. This draws them
- * as one group multiplied by the shapes' alpha, as the game does.
- */
-function maskLightOverlays(spine: Spine) {
-  const { skins } = spine.skeleton.data;
-
-  // Slots whose images all come from `folder`. Some normal slots also hold
-  // the odd overlay image (R.Hifumi's `R_Eye_03`); those stay where they are.
-  const slotsUsing = (folder: string) => {
-    const matching = new Set<number>();
-    const other = new Set<number>();
-
-    for (const skin of skins) {
-      for (const { slotIndex, attachment } of skin.getAttachments()) {
-        const name = regionName(attachment);
-        if (name === null) {
-          continue;
-        }
-
-        (name.startsWith(folder) ? matching : other).add(slotIndex);
-      }
-    }
-
-    return new Set(
-      [
-        ...matching,
-      ].filter((index) => !other.has(index)),
-    );
-  };
-
-  const maskSlots = slotsUsing("Stencil/");
-  if (maskSlots.size === 0) {
-    return;
-  }
-
-  // Only overlays drawn before the masks are cut by them.
-  const lastMask = Math.max(...maskSlots);
-  const lightSlots = new Set(
-    [
-      ...slotsUsing("Light/"),
-    ].filter((index) => index < lastMask && !maskSlots.has(index)),
-  );
-
-  if (lightSlots.size === 0) {
-    return;
-  }
-
-  const lights = new PIXI.Container();
-  lights.sortableChildren = true;
-
-  // Never drawn in place; the filter draws them into its mask texture.
-  const masks = new PIXI.Container();
-  masks.renderable = false;
-
-  lights.filters = [
-    new AlphaMaskFilter(masks),
-  ];
-
-  spine.addChild(lights, masks);
-
-  const internals = spine as unknown as {
-    renderMeshes(): void;
-    meshesCache: Map<Slot, PIXI.DisplayObject>;
-  };
-
-  const renderMeshes = internals.renderMeshes.bind(spine);
-
-  internals.renderMeshes = () => {
-    renderMeshes();
-
-    let zIndex = Number.POSITIVE_INFINITY;
-
-    for (const [slot, mesh] of internals.meshesCache) {
-      const index = slot.data.index;
-
-      if (maskSlots.has(index)) {
-        if (mesh.parent !== masks) {
-          masks.addChild(mesh);
-        }
-
-        // Shapes are nearly transparent so they don't show in the editor.
-        mesh.alpha = 1;
-      } else if (lightSlots.has(index)) {
-        if (mesh.parent !== lights) {
-          lights.addChild(mesh);
-        }
-
-        if (mesh.visible && mesh.zIndex >= 0) {
-          zIndex = Math.min(zIndex, mesh.zIndex);
-        }
-      }
-    }
-
-    lights.visible = Number.isFinite(zIndex);
-    lights.zIndex = Number.isFinite(zIndex) ? zIndex : 0;
-  };
-}
-
-function hasAnimation(spine: Spine, name: string) {
-  return !!spine.skeleton.data.findAnimation(name);
-}
-
-function introAnimation(data: SkeletonData) {
-  return data.animations.find((a) => INTRO_ANIMATION_RE.test(a.name)) ?? null;
-}
-
-function idleAnimation(data: SkeletonData) {
-  for (const re of IDLE_ANIMATION_RES) {
-    const idle = data.animations.find((a) => re.test(a.name));
-    if (idle) {
-      return idle;
-    }
-  }
-
-  return data.animations.find((a) => a.name.startsWith("Idle")) ?? null;
-}
-
-/** The loop a skeleton rests in: its idle, or any animation that isn't extra. */
-function restingAnimation(data: SkeletonData) {
-  const intro = introAnimation(data);
-
-  return (
-    idleAnimation(data) ??
-    data.animations.find(
-      (a) =>
-        a !== intro && a.name !== "Dummy" && !REPEAT_ANIMATION_RE.test(a.name),
-    ) ??
-    null
-  );
-}
-
-function firstAnimation(spine: Spine, names: string[]) {
-  return names.find((name) => hasAnimation(spine, name)) ?? null;
-}
-
-// Touch animations come in up to three parts per track: an intro (`Pat_01`),
-// an optional loop that starts where the intro ends (`Pat_02`), and an exit
-// (`PatEnd_01`). The mouth/expression track sometimes has no suffix (M.Reisa's
-// `Pinch_01`) and exits are sometimes spelled `Touch_End_01`. Some lobbies have
-// alternate versions picked at random (`Pat2_01`), whose exit is `Pat2End_01`
-// (Tsumugi) or `PatEnd2_01` (Anna).
-function touchAnimationNames(
-  prefix: string,
-  suffix: "_M" | "_A",
-  variant = "",
-) {
-  const bare = suffix === "_M";
-  const name = `${prefix}${variant}`;
-
-  const ends = [
-    `${name}End_01`,
-    `${name}_End_01`,
-    ...(variant
-      ? [
-          `${prefix}End${variant}_01`,
-        ]
-      : []),
-  ];
-
-  return {
-    intro: [
-      `${name}_01${suffix}`,
-      ...(bare
-        ? [
-            `${name}_01`,
-          ]
-        : []),
-    ],
-    loop: [
-      `${name}_02${suffix}`,
-      ...(bare
-        ? [
-            `${name}_02`,
-          ]
-        : []),
-    ],
-    end: [
-      ...ends.map((end) => `${end}${suffix}`),
-      ...(bare
-        ? [
-            `${name}End_01`,
-          ]
-        : []),
-    ],
-  };
-}
-
-/** The variants of a touch animation (`""` for `Pat_01`, `"2"` for `Pat2_01`). */
-function touchVariants(spine: Spine, prefix: string) {
-  const re = new RegExp(`^${prefix}(\\d*)_01(_[AM])?$`);
-  const variants = new Set<string>();
-
-  for (const { name } of spine.skeleton.data.animations) {
-    const match = re.exec(name);
-
-    if (match) {
-      variants.add(match[1]);
-    }
-  }
-
-  return [
-    ...variants,
-  ];
-}
-
-/**
- * Moves a bone by an offset given in skeleton space, converted into its
- * parent's space using the parent's transform from the previous frame.
- * Returns the local offset applied, so it can be undone.
- */
-function offsetBone(
-  bone: Bone,
-  offset: {
-    x: number;
-    y: number;
-  },
-) {
-  const parent = bone.parent;
-  if (!parent) {
-    return {
-      x: 0,
-      y: 0,
-    };
-  }
-
-  const from = parent.worldToLocal(new Vector2(bone.worldX, bone.worldY));
-  const to = parent.worldToLocal(
-    new Vector2(bone.worldX + offset.x, bone.worldY + offset.y),
-  );
-
-  const applied = {
-    x: to.x - from.x,
-    y: to.y - from.y,
-  };
-
-  bone.x += applied.x;
-  bone.y += applied.y;
-
-  return applied;
-}
-
-// Bones that hold the backdrop and scenery (`BG`, `BG_Back`, `Background`,
-// `Background_Layer`, `Back_Ground`, `back`, ...).
-const BACKGROUND_BONE_RE = /^(bg|back_?ground|back$)/i;
-
-// Cropped off each side of the backdrop to hide seams and transparent patches
-// at its edges.
-const FRAME_INSET = 0.05;
-
-type Bounds = {
-  minX: number;
-  minY: number;
-  maxX: number;
-  maxY: number;
+type HeadFrame = {
+  x: number;
+  y: number;
+  ux: number;
+  uy: number;
+  size: number;
 };
 
-type MeasuredSlot = {
-  slot: Slot;
-  bounds: Bounds;
-  /** World-space triangles (x, y per corner, three corners each). */
-  triangles: number[];
+/** A fallback touch zone: a circle in skeleton space. */
+type TouchZone = MemorialLobbyPoint & {
+  mode: ZoneMode;
+  radius: number;
 };
 
-function emptyBounds(): Bounds {
-  return {
-    minX: Number.POSITIVE_INFINITY,
-    minY: Number.POSITIVE_INFINITY,
-    maxX: Number.NEGATIVE_INFINITY,
-    maxY: Number.NEGATIVE_INFINITY,
-  };
-}
+/** A bone dragged by a touch area, easing towards its target. */
+type DraggedBone = {
+  area: MemorialLobbyTouchArea;
+  bone: Bone;
+  position: MemorialLobbyPoint;
+  saved: MemorialLobbyPoint | null;
+};
 
-function isEmpty(bounds: Bounds) {
-  return bounds.maxX <= bounds.minX || bounds.maxY <= bounds.minY;
-}
-
-function area(bounds: Bounds) {
-  return (bounds.maxX - bounds.minX) * (bounds.maxY - bounds.minY);
-}
-
-function measureSlot(slot: Slot): MeasuredSlot | null {
-  const attachment = slot.getAttachment();
-  if (!attachment || slot.color.a === 0) {
-    return null;
-  }
-
-  const vertices: number[] = [];
-  let indices: ArrayLike<number> = [];
-
-  if (attachment instanceof RegionAttachment) {
-    attachment.computeWorldVertices(slot, vertices, 0, 2);
-    indices = [
-      0,
-      1,
-      2,
-      2,
-      3,
-      0,
-    ];
-  } else if (attachment instanceof MeshAttachment) {
-    attachment.computeWorldVertices(
-      slot,
-      0,
-      attachment.worldVerticesLength,
-      vertices,
-      0,
-      2,
-    );
-
-    indices = attachment.triangles;
-  } else {
-    return null;
-  }
-
-  const bounds = emptyBounds();
-
-  for (let i = 0; i < vertices.length; i += 2) {
-    bounds.minX = Math.min(bounds.minX, vertices[i]);
-    bounds.maxX = Math.max(bounds.maxX, vertices[i]);
-    bounds.minY = Math.min(bounds.minY, vertices[i + 1]);
-    bounds.maxY = Math.max(bounds.maxY, vertices[i + 1]);
-  }
-
-  if (isEmpty(bounds)) {
-    return null;
-  }
-
-  const triangles: number[] = [];
-  for (let i = 0; i < indices.length; i++) {
-    triangles.push(vertices[indices[i] * 2], vertices[indices[i] * 2 + 1]);
-  }
-
-  return {
-    slot,
-    bounds,
-    triangles,
-  };
-}
-
-/**
- * Poses the skeleton at the start of its idle loop and measures each visible
- * attachment, in draw order (back to front). Lobbies often open with a long
- * cinematic (`Start_Idle_01`) that pans a virtual camera around, so the setup
- * pose isn't representative of what's on screen.
- */
-function measureIdlePose(spine: Spine): MeasuredSlot[] {
-  const { skeleton } = spine;
-  const idle = idleAnimation(skeleton.data);
-
-  skeleton.setToSetupPose();
-  idle?.apply(skeleton, 0, 0, false, [], 1, MixBlend.setup, MixDirection.mixIn);
-  skeleton.updateWorldTransform(Physics.update);
-
-  const result: MeasuredSlot[] = [];
-
-  for (const slot of skeleton.drawOrder) {
-    const measured = measureSlot(slot);
-
-    if (measured) {
-      result.push(measured);
-    }
-  }
-
-  // Hand the pose back to the animation state.
-  skeleton.setToSetupPose();
-  return result;
-}
-
-function isUnderBackgroundBone(slot: Slot) {
-  for (let bone: Bone | null = slot.bone; bone; bone = bone.parent) {
-    if (BACKGROUND_BONE_RE.test(bone.data.name)) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
-function union(boundsList: Bounds[]) {
-  const result = emptyBounds();
-
-  for (const b of boundsList) {
-    result.minX = Math.min(result.minX, b.minX);
-    result.minY = Math.min(result.minY, b.minY);
-    result.maxX = Math.max(result.maxX, b.maxX);
-    result.maxY = Math.max(result.maxY, b.maxY);
-  }
-
-  return result;
-}
-
-// The backdrop is the first layer drawn that's at least this large relative
-// to the largest candidate; smaller early layers are props like windows.
-const BACKDROP_MIN_AREA_RATIO = 0.4;
-
-// Same-bone layers at least this wide (relative to the backdrop) are treated as
-// parts of it, e.g. a sky, sea and sand split into separate images.
-const BACKDROP_PART_MIN_WIDTH_RATIO = 0.9;
-
-// Backdrops measure at least about 3100x1500 in every lobby checked, so
-// anything much smaller is a prop picked by mistake.
-const BACKDROP_MIN_WIDTH = 2400;
-const BACKDROP_MIN_HEIGHT = 1400;
-
-function findBackdropWith(
-  measured: MeasuredSlot[],
-  {
-    anyBone,
-  }: {
-    anyBone: boolean;
-  },
-) {
-  const candidates = measured.filter(
-    ({ slot }) =>
-      slot.data.blendMode === BlendMode.Normal &&
-      (anyBone || isUnderBackgroundBone(slot)),
-  );
-
-  // Some lobbies tile copies of the backdrop side by side for scrolling; the
-  // one on screen is the one spanning the skeleton's origin.
-  const anchored = candidates.filter(
-    ({ bounds }) => bounds.minX <= 0 && bounds.maxX >= 0,
-  );
-
-  const pool = anchored.length > 0 ? anchored : candidates;
-
-  const largestArea = Math.max(0, ...pool.map(({ bounds }) => area(bounds)));
-
-  const isLarge = (bounds: Bounds) =>
-    area(bounds) >= largestArea * BACKDROP_MIN_AREA_RATIO;
-
-  const backdrop = pool.find(({ bounds }) => isLarge(bounds));
-
-  if (!backdrop) {
-    return null;
-  }
-
-  // Parts of the backdrop share its bone. When the bone isn't a background
-  // bone, it may hold other scenery too, so only large layers count.
-  const width = backdrop.bounds.maxX - backdrop.bounds.minX;
-
-  return pool.filter(
-    ({ slot, bounds }) =>
-      slot.bone === backdrop.slot.bone &&
-      (anyBone
-        ? isLarge(bounds)
-        : bounds.maxX - bounds.minX >= width * BACKDROP_PART_MIN_WIDTH_RATIO),
-  );
-}
-
-function isPlausibleBackdrop(parts: MeasuredSlot[] | null) {
-  if (!parts) {
-    return false;
-  }
-
-  const bounds = union(parts.map(({ bounds }) => bounds));
-
-  return (
-    bounds.maxX - bounds.minX >= BACKDROP_MIN_WIDTH &&
-    bounds.maxY - bounds.minY >= BACKDROP_MIN_HEIGHT
-  );
-}
-
-/**
- * Finds the backdrop: the back-most large image under a background bone.
- * Only normally blended attachments count; light overlays are often larger
- * than the screen but use additive or multiply blending. Some rigs keep the
- * backdrop on other bones (D.Mutsuki's `full`), so when that finds nothing
- * backdrop-sized, any bone is considered. Expects `measured` in draw order.
- */
-function findBackdrop(measured: MeasuredSlot[]) {
-  const onBackgroundBone = findBackdropWith(measured, {
-    anyBone: false,
-  });
-  if (isPlausibleBackdrop(onBackgroundBone)) {
-    return onBackgroundBone;
-  }
-
-  const onAnyBone = findBackdropWith(measured, {
-    anyBone: true,
-  });
-  if (isPlausibleBackdrop(onAnyBone)) {
-    return onAnyBone;
-  }
-
-  return onBackgroundBone ?? onAnyBone;
-}
-
-function isInTriangle(x: number, y: number, t: number[], i: number): boolean {
-  const d1 =
-    (x - t[i + 2]) * (t[i + 1] - t[i + 3]) - (t[i] - t[i + 2]) * (y - t[i + 3]);
-
-  const d2 =
-    (x - t[i + 4]) * (t[i + 3] - t[i + 5]) -
-    (t[i + 2] - t[i + 4]) * (y - t[i + 5]);
-
-  const d3 =
-    (x - t[i]) * (t[i + 5] - t[i + 1]) - (t[i + 4] - t[i]) * (y - t[i + 1]);
-
-  const negative = d1 < 0 || d2 < 0 || d3 < 0;
-  const positive = d1 > 0 || d2 > 0 || d3 > 0;
-
-  return !(negative && positive);
-}
-
-function isCovered(x: number, y: number, art: MeasuredSlot[]) {
-  return art.some(({ bounds, triangles }) => {
-    if (
-      x < bounds.minX ||
-      x > bounds.maxX ||
-      y < bounds.minY ||
-      y > bounds.maxY
-    ) {
-      return false;
-    }
-
-    for (let i = 0; i < triangles.length; i += 6) {
-      if (isInTriangle(x, y, triangles, i)) {
-        return true;
-      }
-    }
-
-    return false;
-  });
-}
-
-// Sample points per side when checking that a view is covered by backdrop.
-const COVERAGE_SAMPLES = 9;
-
-/**
- * Shrinks a centered view until a grid of points across it all land on some
- * art, so no empty canvas shows. Backdrop images aren't always rectangles
- * (D.Mutsuki and S.Hiyori are painted with a tilted composition on irregular
- * meshes), so their bounding box can include empty corners.
- */
-function shrinkToCoverage(
-  view: {
+type LobbySkeleton = {
+  spine: Spine;
+  name: string;
+  active: boolean;
+  /** Where the skeleton sits (in the scene's space) and whether it shows before the intro. */
+  initial: {
     x: number;
     y: number;
-    width: number;
-    height: number;
-  },
-  art: MeasuredSlot[],
-) {
-  const cx = view.x + view.width / 2;
-  const cy = view.y + view.height / 2;
-
-  const covers = (scale: number) => {
-    for (let i = 0; i < COVERAGE_SAMPLES; i++) {
-      for (let j = 0; j < COVERAGE_SAMPLES; j++) {
-        const x = cx + (i / (COVERAGE_SAMPLES - 1) - 0.5) * view.width * scale;
-        const y = cy + (j / (COVERAGE_SAMPLES - 1) - 0.5) * view.height * scale;
-
-        if (!isCovered(x, y, art)) {
-          return false;
-        }
-      }
-    }
-
-    return true;
+    /** Radians. */
+    rotation: number;
+    scaleX: number;
+    scaleY: number;
+    visible: boolean;
   };
+};
 
-  if (covers(1)) {
-    return view;
-  }
-
-  // Binary search for the largest covered scale; give up below half size.
-  let low = 0.5;
-  let high = 1;
-
-  if (!covers(low)) {
-    return view;
-  }
-
-  for (let step = 0; step < 12; step++) {
-    const mid = (low + high) / 2;
-
-    if (covers(mid)) {
-      low = mid;
-    } else {
-      high = mid;
-    }
-  }
-
-  return {
-    x: cx - (view.width * low) / 2,
-    y: cy - (view.height * low) / 2,
-    width: view.width * low,
-    height: view.height * low,
-  };
-}
-
-/**
- * Picks the region to show for lobbies without scene data (those use the
- * prefab's camera): the game's usual fixed camera when the lobby's art covers
- * it (all lobbies checked do, intros included). Otherwise falls back to
- * framing the backdrop: background skeletons first, then the main one, then
- * everything in the main skeleton.
- */
-function measureFrame(main: Spine, backgrounds: Spine[]) {
-  const mainMeasured = measureIdlePose(main);
-  const backgroundMeasured = backgrounds.flatMap(measureIdlePose);
-
-  const art = [
-    ...backgroundMeasured,
-    ...mainMeasured,
-  ].filter(({ slot }) => slot.data.blendMode === BlendMode.Normal);
-
-  if (shrinkToCoverage(CAMERA, art) === CAMERA) {
-    return new PIXI.Rectangle(CAMERA.x, CAMERA.y, CAMERA.width, CAMERA.height);
-  }
-
-  const backdrop =
-    findBackdrop(backgroundMeasured) ?? findBackdrop(mainMeasured);
-
-  const bounds = union((backdrop ?? mainMeasured).map(({ bounds }) => bounds));
-
-  if (isEmpty(bounds)) {
-    return null;
-  }
-
-  // Crop the (inset) backdrop to a centered view with the scene's aspect
-  // ratio, then make sure that view doesn't run past the painted art.
-  const insetX = (bounds.maxX - bounds.minX) * FRAME_INSET;
-  const insetY = (bounds.maxY - bounds.minY) * FRAME_INSET;
-  const innerWidth = bounds.maxX - bounds.minX - insetX * 2;
-  const innerHeight = bounds.maxY - bounds.minY - insetY * 2;
-  const width = Math.min(innerWidth, innerHeight * SCENE_ASPECT);
-  const height = width / SCENE_ASPECT;
-  const view = {
-    x: (bounds.minX + bounds.maxX) / 2 - width / 2,
-    y: (bounds.minY + bounds.maxY) / 2 - height / 2,
-    width,
-    height,
-  };
-
-  const covered = backdrop ? shrinkToCoverage(view, art) : view;
-  return new PIXI.Rectangle(
-    covered.x,
-    covered.y,
-    covered.width,
-    covered.height,
-  );
-}
-
-/**
- * The finger art on the same side as the hand-follow bone (`R_hand_Pos2` →
- * `R_Finger_index_*`). P.Koyuki's interaction is triggered by touching the
- * the finger she points at the viewer, not her fist.
- */
-function findFingerSlots(spine: Spine, hand: Bone) {
-  const side = /^([lr])_/i.exec(hand.data.name)?.[1];
-  if (!side) {
-    return [];
-  }
-
-  const pattern = new RegExp(`^${side}_?finger_?index`, "i");
-  return spine.skeleton.slots.filter((slot) => pattern.test(slot.data.name));
-}
-
-/** The average position of the given slots' current vertices. */
-function centroid(slots: Slot[]) {
-  let x = 0;
-  let y = 0;
-
-  let count = 0;
-
-  for (const slot of slots) {
-    const measured = measureSlot(slot);
-    if (!measured) {
-      continue;
-    }
-
-    const { triangles } = measured;
-
-    for (let i = 0; i < triangles.length; i += 2) {
-      x += triangles[i];
-      y += triangles[i + 1];
-      count++;
-    }
-  }
-
-  return count > 0
-    ? {
-        x: x / count,
-        y: y / count,
-      }
-    : null;
-}
-
-// Cheek bones that can be dragged when the pinch doesn't re-wire the rig:
-// `cheek_01` (Hikari), `Chin_L_Root` (S.Hiyori), but not a central `Chin`.
-const CHEEK_BONE_RE = /cheek|chin.*root|root.*chin/i;
-
-/**
- * Finds the bones a cheek pinch can stretch. Some pinch animations re-wire the
- * rig so the head follows a cheek/chin bone, by switching on a transform
- * constraint from `Touch_Point` to it (S.Fubuki's `R_Chin_Root`, Kei's
- * `L_chin_rot`); dragging that bone stretches the cheek and the head follows.
- * Otherwise, the cheek bones the face mesh is weighted to are dragged directly
- * (whichever is nearest the press).
- */
-function findCheekDragBones(spine: Spine, prefix: string): Bone[] {
-  const { skeleton } = spine;
-
-  const names = touchAnimationNames(prefix, "_M");
-  const pinch = firstAnimation(spine, [
-    ...names.loop,
-    ...names.intro,
-  ]);
-  const idle = idleAnimation(skeleton.data);
-
-  if (!pinch) {
-    return [];
-  }
-
-  const mixes = () => skeleton.transformConstraints.map((c) => c.mixX);
-
-  skeleton.setToSetupPose();
-  idle?.apply(skeleton, 0, 0, false, [], 1, MixBlend.setup, MixDirection.mixIn);
-
-  const before = mixes();
-  const animation = skeleton.data.findAnimation(pinch);
-
-  animation?.apply(
-    skeleton,
-    0,
-    animation.duration,
-    false,
-    [],
-    1,
-    MixBlend.replace,
-    MixDirection.mixIn,
-  );
-
-  const after = mixes();
-  skeleton.setToSetupPose();
-
-  const switchedOn = (from: number, to: number) => from < 0.1 && to >= 0.5;
-
-  const fromTouchPoint = skeleton.transformConstraints.find(
-    (c, i) =>
-      switchedOn(before[i], after[i]) &&
-      c.bones.some((b) => /^touch_point$/i.test(b.data.name)),
-  );
-
-  if (fromTouchPoint) {
-    return [
-      fromTouchPoint.target,
-    ];
-  }
-
-  const head = skeleton.bones.find((b) =>
-    /^touch_eye$/i.test(b.data.name),
-  )?.parent;
-
-  const isUnderHead = (bone: Bone) => {
-    for (let b: Bone | null = bone.parent; b; b = b.parent) {
-      if (b === head) {
-        return true;
-      }
-    }
-
-    return false;
-  };
-
-  return skeleton.bones.filter(
-    (b) => CHEEK_BONE_RE.test(b.data.name) && isUnderHead(b),
-  );
-}
-
-/**
- * Finds the bone a hand-follow interaction drags: a dedicated `HandFollow`
- * bone when the rig has one (Armed Aris), otherwise the hand bone that the
- * most constraints follow, which drives the arm (P.Koyuki).
- */
-function findHandFollowBone(spine: Spine) {
-  const { skeleton } = spine;
-
-  const dedicated = skeleton.bones.find((b) =>
-    /^handfollow$/i.test(b.data.name),
-  );
-
-  if (dedicated) {
-    return dedicated;
-  }
-
-  const followers = new Map<string, number>();
-
-  for (const constraint of [
-    ...skeleton.data.ikConstraints,
-    ...skeleton.data.transformConstraints,
-  ]) {
-    const name = constraint.target.name;
-
-    if (/hand/i.test(name)) {
-      followers.set(name, (followers.get(name) ?? 0) + constraint.bones.length);
-    }
-  }
-
-  let best: string | null = null;
-
-  for (const [name, count] of followers) {
-    if (!best || count > (followers.get(best) ?? 0)) {
-      best = name;
-    }
-  }
-
-  return best ? skeleton.findBone(best) : null;
-}
+type RandomIdle = MemorialLobbyClip["random"];
 
 /** What pressing a touch area does, for the viewer's cursor and the overlay. */
 function touchAreaMode(area: MemorialLobbyTouchArea): TouchMode | null {
@@ -1398,31 +216,22 @@ function touchAreaMode(area: MemorialLobbyTouchArea): TouchMode | null {
   }
 }
 
-// Areas checked first win: small spots on the face and hands before the head,
-// and the head before the look area (which covers the whole screen).
-const TOUCH_AREA_PRIORITY: MemorialLobbyTouchArea["kind"][] = [
-  "pinch",
-  "poke",
-  "hand",
-  "pat",
-  "other",
-  "look",
-];
+/** Moves a skeleton to a transform in Spine coordinates (y up, the scene's y down). */
+function placeSkeleton(spine: Spine, transform: MemorialLobbyTransform) {
+  spine.position.set(transform.x, -transform.y);
+  spine.rotation = (-transform.rotation * Math.PI) / 180;
+  spine.scale.set(transform.scaleX, transform.scaleY);
+}
 
 /** Converts a point from the manifest (Spine coordinates, y up) to the scene's. */
-const fromSpine = (p: MemorialLobbyPoint) => ({
-  x: p.x,
-  y: -p.y,
-});
+function fromSpine(p: MemorialLobbyPoint) {
+  return {
+    x: p.x,
+    y: -p.y,
+  };
+}
 
-function isInPolygon(
-  x: number,
-  y: number,
-  polygon: {
-    x: number;
-    y: number;
-  }[],
-) {
+function isInPolygon(x: number, y: number, polygon: MemorialLobbyPoint[]) {
   let inside = false;
 
   for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
@@ -1440,22 +249,48 @@ function isInPolygon(
   return inside;
 }
 
-const clamp = (value: number, min: number, max: number) =>
-  Math.min(Math.max(value, Math.min(min, max)), Math.max(min, max));
+/**
+ * Where a skeleton is drawn: in the scene's draw order when the lobby has
+ * scene data, otherwise background skeletons go behind the character.
+ */
+function skeletonOrder(skeleton: MemorialLobbySkeleton) {
+  return skeleton.order ?? (skeleton.role === "background" ? 0 : 1);
+}
 
-/** A bone dragged by a touch area, easing towards its target. */
-type DraggedBone = {
-  area: MemorialLobbyTouchArea;
-  bone: Bone;
-  position: {
-    x: number;
-    y: number;
-  };
-  saved: {
-    x: number;
-    y: number;
-  } | null;
-};
+function randomBetween(min: number, max: number) {
+  return min + Math.random() * (max - min);
+}
+
+/** Seconds until a random idle clip first plays. */
+function firstRandomIdleDelay(random: RandomIdle) {
+  if (!random) {
+    return 0;
+  }
+
+  // A first delay of 0 means none of its own: the usual random delay.
+  if (random.firstDelay > 0) {
+    return random.firstDelay;
+  }
+
+  return randomBetween(random.minDelay, random.maxDelay);
+}
+
+/** The bone closest to a point, in skeleton space. */
+function nearestBone(bones: Bone[], point: MemorialLobbyPoint) {
+  return bones.reduce<Bone | null>(
+    (best, b) =>
+      !best ||
+      Math.hypot(b.worldX - point.x, b.worldY - point.y) <
+        Math.hypot(best.worldX - point.x, best.worldY - point.y)
+        ? b
+        : best,
+    null,
+  );
+}
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(Math.max(value, Math.min(min, max)), Math.max(min, max));
+}
 
 function maxRenderSize(gl: WebGLRenderingContext) {
   const viewport = gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array;
@@ -1465,6 +300,13 @@ function maxRenderSize(gl: WebGLRenderingContext) {
     viewport[0],
     viewport[1],
   );
+}
+
+function pointAlongHead(head: HeadFrame, distance: number) {
+  return {
+    x: head.x + head.ux * distance * head.size,
+    y: head.y + head.uy * distance * head.size,
+  };
 }
 
 export class MemorialLobbyRenderer {
@@ -1479,19 +321,21 @@ export class MemorialLobbyRenderer {
   private lookBone: Bone | null = null;
   private lookOrigin: Bone | null = null;
   private touchPointBone: Bone | null = null;
-  private lookTarget: {
-    x: number;
-    y: number;
-  } | null = null;
+
+  private lookTarget: MemorialLobbyPoint | null = null;
+
   private touchMode: TouchMode | null = null;
+
   private lookOffset = {
     x: 0,
     y: 0,
   };
+
   private lookApplied = {
     x: 0,
     y: 0,
   };
+
   private lastLookUpdate = 0;
 
   /** `Pinch` or `Touch` (poke), for lobbies with a cheek interaction. */
@@ -1512,47 +356,37 @@ export class MemorialLobbyRenderer {
   // The bone being dragged by the current (or last) touch, where it was when
   // pressed, and how far to let it go.
   private dragBone: Bone | null = null;
-  private dragRest: {
-    x: number;
-    y: number;
-  } | null = null;
+
+  private dragRest: MemorialLobbyPoint | null = null;
+
   private dragLimit = 0;
 
   /** For cheek stretches: the unit vector pointing away from the face. */
-  private dragOutward: {
-    x: number;
-    y: number;
-  } | null = null;
+  private dragOutward: MemorialLobbyPoint | null = null;
+
   private dragOffset = {
     x: 0,
     y: 0,
   };
+
   private dragApplied = {
     x: 0,
     y: 0,
   };
 
-  // Lobbies exported with their Unity prefab come with scene data: the intro
-  // timeline, the game's clip system and its touch areas.
-  private spines: {
-    spine: Spine;
-    name: string;
-    active: boolean;
-    /** Where the skeleton sits and whether it shows before the intro. */
-    initial: {
-      x: number;
-      y: number;
-      rotation: number;
-      scaleX: number;
-      scaleY: number;
-      visible: boolean;
-    };
-  }[] = [];
+  private spines: LobbySkeleton[] = [];
+
   private timelineSkeletons = new Set<string>();
 
   /** The animation played on its own instead of the lobby sequence. */
   private selected: MemorialLobbyAnimation | null = null;
+
+  /**
+   * Lobbies exported with their Unity prefab come with scene data: the intro
+   * timeline, the game's clip system and its touch areas.
+   */
   private sceneData: MemorialLobbyScene | null = null;
+
   private effects: MemorialLobbyEffectPlayer | null = null;
 
   /** Seconds since the lobby started. */
@@ -1582,6 +416,9 @@ export class MemorialLobbyRenderer {
   private activeAreaSince = 0;
   private activeAreaTriggered = false;
   private draggedBones = new Map<Bone, DraggedBone>();
+
+  /** Debug overlay of the touch zones (`setShowZones`). */
+  private zoneOverlay: PIXI.Graphics | null = null;
 
   /**
    * With `manual`, the lobby only advances through `renderFrame`, and draws
@@ -1634,15 +471,9 @@ export class MemorialLobbyRenderer {
   }
 
   async load(lobby: ResolvedMemorialLobby) {
-    // Skeletons come in draw order when the lobby has scene data; otherwise
-    // background skeletons go behind the character.
     const ordered = [
       ...lobby.skeletons,
-    ].sort(
-      (a, b) =>
-        (a.order ?? (a.role === "background" ? 0 : 1)) -
-        (b.order ?? (b.role === "background" ? 0 : 1)),
-    );
+    ].sort((a, b) => skeletonOrder(a) - skeletonOrder(b));
 
     const scene = lobby.scene;
 
@@ -1662,6 +493,7 @@ export class MemorialLobbyRenderer {
     this.scene.removeChildren().forEach((child) => {
       child.destroy();
     });
+
     this.effects?.destroy();
     this.effects = effects;
     this.effects?.setLinearOutput(!!this.linearFrame);
@@ -1680,18 +512,15 @@ export class MemorialLobbyRenderer {
 
     spines.forEach((spine, idx) => {
       const skeleton = ordered[idx];
+
       if (skeleton.role === "main") {
         this.main = spine;
       }
 
       // Scene skeletons sit where the prefab puts them, relative to the main
-      // one (Spine coordinates are y up, the scene's y down).
-      const t = skeleton.transform;
-
-      if (t) {
-        spine.position.set(t.x, -t.y);
-        spine.rotation = (-t.rotation * Math.PI) / 180;
-        spine.scale.set(t.scaleX, t.scaleY);
+      // one.
+      if (skeleton.transform) {
+        placeSkeleton(spine, skeleton.transform);
       }
 
       spine.visible = skeleton.active ?? true;
@@ -1761,6 +590,7 @@ export class MemorialLobbyRenderer {
     }
 
     const camera = this.sceneData?.camera;
+
     if (camera) {
       this.frame = new PIXI.Rectangle(
         camera.x,
@@ -1809,6 +639,7 @@ export class MemorialLobbyRenderer {
     // After the skeletons, so effects follow their bones' current pose.
     this.effects?.update(dt, (name) => {
       const spine = this.spineNamed(name);
+
       return spine
         ? {
             spine,
@@ -1829,6 +660,7 @@ export class MemorialLobbyRenderer {
    */
   private updateTimeline() {
     const timeline = this.sceneData?.timeline;
+
     if (!timeline || this.selected) {
       return;
     }
@@ -1886,6 +718,7 @@ export class MemorialLobbyRenderer {
 
     for (const { skeleton, keys } of timeline.activations) {
       const entry = this.spines.find((s) => s.name === skeleton);
+
       if (!entry) {
         continue;
       }
@@ -1908,9 +741,7 @@ export class MemorialLobbyRenderer {
       const key = keys.filter((k) => k.time <= this.time).at(-1);
 
       if (spine && key) {
-        spine.position.set(key.x, -key.y);
-        spine.rotation = (-key.rotation * Math.PI) / 180;
-        spine.scale.set(key.scaleX, key.scaleY);
+        placeSkeleton(spine, key);
       }
     }
 
@@ -1963,16 +794,7 @@ export class MemorialLobbyRenderer {
     this.startSceneryLoops();
 
     for (const idx of controller.randomIdle) {
-      const random = controller.clips[idx].random;
-
-      // A first delay of 0 means none of its own: the usual random delay.
-      const first =
-        random && random.firstDelay > 0
-          ? random.firstDelay
-          : random
-            ? random.minDelay +
-              Math.random() * (random.maxDelay - random.minDelay)
-            : 0;
+      const first = firstRandomIdleDelay(controller.clips[idx].random);
 
       this.randomIdleAt.set(idx, this.time + first);
     }
@@ -1985,6 +807,7 @@ export class MemorialLobbyRenderer {
    */
   private startSceneryLoops() {
     const controller = this.sceneData?.controller;
+
     if (!controller || this.sceneryLoopsStarted) {
       return;
     }
@@ -2000,6 +823,7 @@ export class MemorialLobbyRenderer {
 
   private updateRandomIdle() {
     const controller = this.sceneData?.controller;
+
     if (!controller) {
       return;
     }
@@ -2034,7 +858,7 @@ export class MemorialLobbyRenderer {
       }
 
       const delay = random
-        ? random.minDelay + Math.random() * (random.maxDelay - random.minDelay)
+        ? randomBetween(random.minDelay, random.maxDelay)
         : 10;
 
       this.randomIdleAt.set(idx, this.time + duration + delay);
@@ -2066,6 +890,7 @@ export class MemorialLobbyRenderer {
     // With nothing on the track, Spine would snap straight to the pose;
     // crossfade in from the setup pose instead.
     const playing = state.getCurrent(clip.track) !== null;
+
     if (!playing) {
       state.setEmptyAnimation(clip.track, 0);
     }
@@ -2138,6 +963,7 @@ export class MemorialLobbyRenderer {
 
       if (idle) {
         const entry = state.addAnimationWith(0, idle, true, 0);
+
         entry.listener = {
           start: startRepeats,
         };
@@ -2230,6 +1056,7 @@ export class MemorialLobbyRenderer {
     loop: number;
   } {
     const main = this.main;
+
     if (!main) {
       return {
         intro: 0,
@@ -2238,8 +1065,10 @@ export class MemorialLobbyRenderer {
     }
 
     const { data } = main.skeleton;
-    const length = (name: string | undefined) =>
-      (name && data.findAnimation(name)?.duration) || 0;
+
+    function length(name: string | undefined) {
+      return (name && data.findAnimation(name)?.duration) || 0;
+    }
 
     if (this.selected) {
       return {
@@ -2250,6 +1079,7 @@ export class MemorialLobbyRenderer {
 
     const timeline = this.sceneData?.timeline;
     const mainName = this.spines.find((s) => s.spine === main)?.name;
+
     const held = timeline?.clips.find(
       (clip) => clip.holdAfterEnd && clip.skeleton === mainName,
     );
@@ -2273,6 +1103,7 @@ export class MemorialLobbyRenderer {
   /** The size of the in-game screen at the scene's own scale, in pixels. */
   get nativeSize() {
     const bounds = this.frame;
+
     if (!bounds) {
       return null;
     }
@@ -2340,10 +1171,12 @@ export class MemorialLobbyRenderer {
     this.draggedBones.clear();
     this.dragBone = null;
     this.dragRest = null;
+
     this.lookOffset = {
       x: 0,
       y: 0,
     };
+
     this.dragOffset = {
       x: 0,
       y: 0,
@@ -2354,6 +1187,7 @@ export class MemorialLobbyRenderer {
 
   private startAnimation(animation: MemorialLobbyAnimation) {
     const main = this.main;
+
     if (!main) {
       return;
     }
@@ -2378,9 +1212,7 @@ export class MemorialLobbyRenderer {
         const key = keys.at(-1);
 
         if (spine && key) {
-          spine.position.set(key.x, -key.y);
-          spine.rotation = (-key.rotation * Math.PI) / 180;
-          spine.scale.set(key.scaleX, key.scaleY);
+          placeSkeleton(spine, key);
         }
       }
 
@@ -2473,6 +1305,7 @@ export class MemorialLobbyRenderer {
    */
   playInteraction(id: string) {
     const spine = this.main;
+
     if (!spine) {
       return;
     }
@@ -2527,6 +1360,7 @@ export class MemorialLobbyRenderer {
    */
   private collectReactionTracks() {
     const controller = this.sceneData?.controller;
+
     if (!controller) {
       return;
     }
@@ -2541,6 +1375,7 @@ export class MemorialLobbyRenderer {
       seen.add(idx);
 
       const clip = controller.clips[idx];
+
       if (!clip) {
         return;
       }
@@ -2583,6 +1418,7 @@ export class MemorialLobbyRenderer {
     }
 
     const state = this.main?.state;
+
     if (!state) {
       return false;
     }
@@ -2612,6 +1448,7 @@ export class MemorialLobbyRenderer {
     const bones = spine.skeleton.bones;
 
     this.lookBone = bones.find((b) => /^touch_eye$/i.test(b.data.name)) ?? null;
+
     this.touchPointBone =
       bones.find((b) => /^touch_point$/i.test(b.data.name)) ?? null;
 
@@ -2661,9 +1498,10 @@ export class MemorialLobbyRenderer {
    * vector towards the crown (`Touch_Point`) and the distance to it, which
    * scales with how big the head is on screen.
    */
-  private get headFrame() {
+  private get headFrame(): HeadFrame | null {
     const head = this.lookOrigin;
     const crown = this.touchPointBone;
+
     if (!head || !crown) {
       return null;
     }
@@ -2672,6 +1510,7 @@ export class MemorialLobbyRenderer {
     const dy = crown.worldY - head.worldY;
 
     const size = Math.hypot(dx, dy);
+
     if (size === 0) {
       return null;
     }
@@ -2691,21 +1530,12 @@ export class MemorialLobbyRenderer {
    */
   private get zones() {
     const head = this.headFrame;
+
     if (!head) {
       return [];
     }
 
-    const along = (distance: number) => ({
-      x: head.x + head.ux * distance * head.size,
-      y: head.y + head.uy * distance * head.size,
-    });
-
-    const zones: {
-      mode: ZoneMode;
-      x: number;
-      y: number;
-      radius: number;
-    }[] = [];
+    const zones: TouchZone[] = [];
 
     if (this.handBone) {
       const finger = centroid(this.handSpotSlots);
@@ -2721,14 +1551,14 @@ export class MemorialLobbyRenderer {
     if (this.cheekPrefix) {
       zones.push({
         mode: "cheek",
-        ...along(CHEEK_ZONE_CENTER),
+        ...pointAlongHead(head, CHEEK_ZONE_CENTER),
         radius: CHEEK_ZONE_RADIUS * head.size,
       });
     }
 
     zones.push({
       mode: "pat",
-      ...along(PAT_ZONE_CENTER),
+      ...pointAlongHead(head, PAT_ZONE_CENTER),
       radius: PAT_ZONE_RADIUS * head.size,
     });
 
@@ -2758,6 +1588,7 @@ export class MemorialLobbyRenderer {
     if (this.hasTouchAreas) {
       const area = this.touchAreaAt(x, y);
       const mode = area && touchAreaMode(area);
+
       return mode === "look" ? null : mode;
     }
 
@@ -2788,6 +1619,7 @@ export class MemorialLobbyRenderer {
    */
   startTouch(x: number, y: number): TouchMode | null {
     const spine = this.main;
+
     if (!spine || !this.canTouch) {
       return null;
     }
@@ -2800,33 +1632,14 @@ export class MemorialLobbyRenderer {
     const prefix = this.touchPrefix(mode);
 
     const variants = touchVariants(spine, prefix);
+
     this.touchVariant =
       variants[Math.floor(Math.random() * variants.length)] ?? "";
 
     this.touchMode = mode;
     this.lookTarget = this.toSkeletonSpace(x, y);
 
-    // Hand-follow drags the hand; pinching stretches the cheek nearest the
-    // press.
-    const point = this.lookTarget;
-
-    const nearest = (bones: Bone[]) =>
-      bones.reduce<Bone | null>(
-        (best, b) =>
-          !best ||
-          Math.hypot(b.worldX - point.x, b.worldY - point.y) <
-            Math.hypot(best.worldX - point.x, best.worldY - point.y)
-            ? b
-            : best,
-        null,
-      );
-
-    const dragBone =
-      mode === "hand"
-        ? this.handBone
-        : mode === "cheek"
-          ? nearest(this.cheekDragBones)
-          : null;
+    const dragBone = this.dragBoneFor(mode, this.lookTarget);
 
     if (dragBone) {
       // Let a previous drag's leftover offset settle on its own bone first.
@@ -2838,10 +1651,12 @@ export class MemorialLobbyRenderer {
       }
 
       this.dragBone = dragBone;
+
       this.dragRest = {
         x: dragBone.worldX,
         y: dragBone.worldY,
       };
+
       this.dragLimit = mode === "hand" ? HAND_MAX_OFFSET : CHEEK_MAX_STRETCH;
       this.dragOutward = null;
 
@@ -2852,6 +1667,7 @@ export class MemorialLobbyRenderer {
         const oy = dragBone.worldY - head.worldY;
 
         const length = Math.hypot(ox, oy);
+
         if (length > 0) {
           this.dragOutward = {
             x: ox / length,
@@ -2887,12 +1703,14 @@ export class MemorialLobbyRenderer {
       // starts where the transition ends. Either way `Pat_01` plays once:
       // looping a transition would keep snapping back to the idle pose, and a
       // non-looping entry holds its last frame.
+      //
       // With nothing on the track (the previous touch fully ended), Spine
       // would snap straight to the pose; crossfade in from the setup pose.
       if (spine.state.getCurrent(track)) {
         spine.state.setAnimation(track, intro, false);
       } else {
         spine.state.setEmptyAnimation(track, 0);
+
         spine.state.addAnimation(track, intro, false, 0).mixDuration =
           MIX_DURATION;
       }
@@ -2907,6 +1725,22 @@ export class MemorialLobbyRenderer {
   }
 
   /**
+   * The bone a touch drags: hand-follow drags the hand; pinching stretches the
+   * cheek nearest the press.
+   */
+  private dragBoneFor(mode: TouchMode, point: MemorialLobbyPoint) {
+    if (mode === "hand") {
+      return this.handBone;
+    }
+
+    if (mode === "cheek") {
+      return nearestBone(this.cheekDragBones, point);
+    }
+
+    return null;
+  }
+
+  /**
    * Starts a touch on one of the game's touch areas: its bone follows the
    * pointer within the area's limits, and once the press has lasted the
    * area's trigger delay, its clip plays.
@@ -2914,6 +1748,7 @@ export class MemorialLobbyRenderer {
   private startAreaTouch(x: number, y: number, spine: Spine) {
     const area = this.touchAreaAt(x, y);
     const mode = area && touchAreaMode(area);
+
     if (!area || !mode) {
       return null;
     }
@@ -2944,6 +1779,7 @@ export class MemorialLobbyRenderer {
     }
 
     this.updateTouchTrigger();
+
     return mode;
   }
 
@@ -3014,6 +1850,7 @@ export class MemorialLobbyRenderer {
   endTouch() {
     const spine = this.main;
     const mode = this.touchMode;
+
     if (!spine || !mode) {
       return;
     }
@@ -3094,6 +1931,7 @@ export class MemorialLobbyRenderer {
           distance / (frameWidth * LOOK_SATURATION_DISTANCE),
           1,
         );
+
         const magnitude = frameWidth * LOOK_MAX_OFFSET * strength;
 
         desiredX = (dx / distance) * magnitude;
@@ -3201,6 +2039,7 @@ export class MemorialLobbyRenderer {
         x: bone.x,
         y: bone.y,
       };
+
       bone.x = position.x;
       bone.y = position.y;
     }
@@ -3223,6 +2062,7 @@ export class MemorialLobbyRenderer {
 
     this.lookBone.x -= this.lookApplied.x;
     this.lookBone.y -= this.lookApplied.y;
+
     this.lookApplied = {
       x: 0,
       y: 0,
@@ -3232,16 +2072,16 @@ export class MemorialLobbyRenderer {
       this.dragBone.x -= this.dragApplied.x;
       this.dragBone.y -= this.dragApplied.y;
     }
+
     this.dragApplied = {
       x: 0,
       y: 0,
     };
   }
 
-  private zoneOverlay: PIXI.Graphics | null = null;
-
   private readonly drawZoneOverlay = () => {
     const overlay = this.zoneOverlay;
+
     if (!overlay) {
       return;
     }
@@ -3253,6 +2093,7 @@ export class MemorialLobbyRenderer {
     if (this.hasTouchAreas) {
       for (const area of this.sceneData?.touch ?? []) {
         const mode = touchAreaMode(area);
+
         if (!mode || mode === "look") {
           continue;
         }
@@ -3294,7 +2135,7 @@ export class MemorialLobbyRenderer {
   /**
    * Renders the current frame and encodes it as a PNG. With `native`, the
    * frame is rendered at the lobby's native resolution, as far as the GPU
-   * allows, instead of the canvas's resoultion.
+   * allows, instead of the canvas's resolution.
    */
   screenshot({ native = false }: { native?: boolean } = {}): Promise<Blob> {
     const renderer = this.app.renderer as PIXI.Renderer;
@@ -3309,6 +2150,7 @@ export class MemorialLobbyRenderer {
           maxRenderSize(renderer.gl) / Math.max(width, height),
         )
       : resolution;
+
     const upscaled = nativeResolution > resolution;
 
     if (upscaled) {
@@ -3322,6 +2164,7 @@ export class MemorialLobbyRenderer {
     this.render();
 
     const canvas = this.app.view as HTMLCanvasElement;
+
     const blob = new Promise<Blob>((resolve, reject) => {
       canvas.toBlob((blob) => {
         if (blob) {
@@ -3348,6 +2191,7 @@ export class MemorialLobbyRenderer {
 
   private fit() {
     const bounds = this.frame;
+
     if (!bounds) {
       return;
     }
@@ -3360,6 +2204,7 @@ export class MemorialLobbyRenderer {
     const scale = Math.max(width / windowWidth, height / windowHeight);
 
     this.scene.scale.set(scale);
+
     this.scene.position.set(
       width / 2 - (bounds.x + bounds.width / 2) * scale,
       height / 2 - (bounds.y + bounds.height / 2) * scale,
@@ -3373,6 +2218,7 @@ export class MemorialLobbyRenderer {
     this.linearFrame = null;
     this.effects?.destroy();
     this.effects = null;
+
     this.app.destroy(false, {
       children: true,
       texture: true,

@@ -30,11 +30,12 @@ export function ImportJustinPlannerDataDialog({
   children,
 }: ImportJustinPlannerDataDialogProps) {
   const t = useTranslations();
+
   const [jsonImport, setJsonImport] = useState("");
 
   const closeRef = useRef<HTMLButtonElement>(null);
 
-  function onWantsToImportStudentData() {
+  function handleImport() {
     try {
       const data = JSON.parse(jsonImport) as JustinPlannerExportData;
 
@@ -50,6 +51,7 @@ export function ImportJustinPlannerDataDialog({
       toast.success(t("common.dialogs.importJustinPlannerData.toasts.success"));
     } catch (err) {
       console.error(err);
+
       toast.error(
         t("common.dialogs.importJustinPlannerData.toasts.invalidData"),
       );
@@ -65,6 +67,7 @@ export function ImportJustinPlannerDataDialog({
           <DialogTitle>
             {t("common.dialogs.importJustinPlannerData.title")}
           </DialogTitle>
+
           <DialogDescription>
             {t("common.dialogs.importJustinPlannerData.description")}
           </DialogDescription>
@@ -78,7 +81,7 @@ export function ImportJustinPlannerDataDialog({
         />
 
         <DialogFooter>
-          <Button type="submit" onClick={onWantsToImportStudentData}>
+          <Button type="submit" onClick={handleImport}>
             {t("common.import")}
           </Button>
         </DialogFooter>

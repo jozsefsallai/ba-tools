@@ -20,12 +20,6 @@ import type {
   RoadmapStoryItem,
 } from "@/lib/roadmap/types";
 
-export type RoadmapSuggestions = {
-  suggestions: RoadmapSuggestion[];
-  syncedAt: string | null;
-  gameVersion: string | null;
-};
-
 const CONTENT_KINDS: Partial<
   Record<EditableRoadmapKind, readonly UpcomingContentKind[]>
 > = {
@@ -39,6 +33,12 @@ const CONTENT_KINDS: Partial<
   story: [
     "chapter",
   ],
+};
+
+export type RoadmapSuggestions = {
+  suggestions: RoadmapSuggestion[];
+  syncedAt: string | null;
+  gameVersion: string | null;
 };
 
 async function studentIdsByCharacterId(characterIds: number[]) {
@@ -98,24 +98,30 @@ export async function getRoadmapSuggestions(
         content.raids,
         existing as RoadmapRaidItem[],
       );
+
       break;
-    case "event":
+
+    case "event": {
+      const studentIds = await studentIdsByCharacterId([
+        ...new Set(content.events.flatMap((event) => event.rewardCharacterIds)),
+      ]);
+
       suggestions = suggestEvents(
         content.events,
         existing as RoadmapEventItem[],
-        await studentIdsByCharacterId([
-          ...new Set(
-            content.events.flatMap((event) => event.rewardCharacterIds),
-          ),
-        ]),
+        studentIds,
       );
+
       break;
+    }
+
     case "story":
       suggestions = suggestStories(
         content.chapters,
         existing as RoadmapStoryItem[],
         fallbackStartDate,
       );
+
       break;
   }
 

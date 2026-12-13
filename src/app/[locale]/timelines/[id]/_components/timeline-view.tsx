@@ -6,19 +6,15 @@ import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import slugify from "slugify";
 import { toast } from "sonner";
-import { v4 as uuid } from "uuid";
 import { FormationRowsReadonly } from "@/app/[locale]/formation-display/_components/formation-rows-readonly";
 import { CopyTextTimelineButton } from "@/app/[locale]/timeline-visualizer/_components/copy-text-timeline-button";
 import { TimelineDownloadButton } from "@/app/[locale]/timeline-visualizer/_components/timeline-download-button";
-import {
-  type TimelineItem,
-  TimelinePreview,
-} from "@/app/[locale]/timeline-visualizer/_components/timeline-preview";
+import { TimelinePreview } from "@/app/[locale]/timeline-visualizer/_components/timeline-preview";
+import { CreatorByline } from "@/components/common/creator-byline";
 import { ExportBackgroundControls } from "@/components/common/export-background-controls";
 import { MarkdownRenderer } from "@/components/common/markdown-renderer";
 import { MessageBox } from "@/components/common/message-box";
 import { RaidSummary } from "@/components/raid/raid-summary";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -33,7 +29,6 @@ import { Link } from "@/i18n/navigation";
 import { track } from "@/lib/analytics/posthog.client";
 import { compositeCanvasBackground, trimTransparentPixels } from "@/lib/canvas";
 import { useQueryWithStatus } from "@/lib/convex";
-import type { LayoutStudent } from "@/lib/data/layout-students";
 import { encodePngWithItxt } from "@/lib/png-metadata";
 import { prepareCdnImagesForScreenshot } from "@/lib/screenshot";
 import { sleep } from "@/lib/sleep";
@@ -46,8 +41,17 @@ import {
   formationSourceToState,
   hasFormationSlots,
 } from "@/lib/timeline-formation";
+import { deserializeTimelineItems } from "@/lib/timeline-items";
 import { api } from "~convex/api";
 import type { Id } from "~convex/dataModel";
+
+const EXPORT_SCALES = [
+  1,
+  2,
+  3,
+  4,
+  5,
+];
 
 export type TimelineViewProps = {
   id: string;
@@ -55,20 +59,25 @@ export type TimelineViewProps = {
 
 export function TimelineView({ id }: TimelineViewProps) {
   const t = useTranslations();
+
   const { students: allStudents } = useStudents();
 
   const containerRef = useRef<HTMLDivElement>(null);
 
   const [generationInProgress, setGenerationInProgress] = useState(false);
   const [scale, setScale] = useState(1);
+
   const [exportWithTransparentBackground, setExportWithTransparentBackground] =
     useState(DEFAULT_EXPORT_WITH_TRANSPARENT_BACKGROUND);
+
   const [exportBackgroundColor, setExportBackgroundColor] = useState(
     DEFAULT_EXPORT_BACKGROUND_COLOR,
   );
+
   const [exportBackgroundOpacity, setExportBackgroundOpacity] = useState(
     DEFAULT_EXPORT_BACKGROUND_OPACITY,
   );
+
   const [exportIncludeFormation, setExportIncludeFormation] = useState(true);
 
   const query = useQueryWithStatus(api.timeline.getById, {
@@ -84,12 +93,15 @@ export function TimelineView({ id }: TimelineViewProps) {
       query.data.exportWithTransparentBackground ??
         DEFAULT_EXPORT_WITH_TRANSPARENT_BACKGROUND,
     );
+
     setExportBackgroundColor(
       query.data.exportBackgroundColor ?? DEFAULT_EXPORT_BACKGROUND_COLOR,
     );
+
     setExportBackgroundOpacity(
       query.data.exportBackgroundOpacity ?? DEFAULT_EXPORT_BACKGROUND_OPACITY,
     );
+
     setExportIncludeFormation(query.data.exportIncludeFormation ?? true);
   }, [
     query.status,
@@ -110,53 +122,16 @@ export function TimelineView({ id }: TimelineViewProps) {
     ],
   );
 
-  const items = useMemo<TimelineItem[]>(() => {
-    if (!query.data) {
-      return [];
-    }
+  const items = useMemo(
+    () =>
+      query.data ? deserializeTimelineItems(query.data.items, allStudents) : [],
+    [
+      query.data,
+      allStudents,
+    ],
+  );
 
-    const items: TimelineItem[] = [];
-
-    for (const item of query.data.items) {
-      if (item.type === "student") {
-        const student = allStudents.find((s) => s.id === item.studentId);
-        if (!student) {
-          continue;
-        }
-
-        let target: LayoutStudent | undefined;
-        if (item.targetId) {
-          target = allStudents.find((s) => s.id === item.targetId);
-        }
-
-        const extraTargets = (item.extraTargetIds ?? []).map((id) =>
-          allStudents.find((student) => student.id === id),
-        );
-
-        items.push({
-          type: "student",
-          id: uuid(),
-          student,
-          target,
-          extraTargets,
-          copy: item.copy,
-          trigger: item.trigger,
-          variantId: item.variantId,
-          notes: item.notes,
-          highlightColor: item.highlightColor,
-        });
-      } else {
-        items.push({
-          ...item,
-          id: uuid(),
-        });
-      }
-    }
-
-    return items;
-  }, [
-    query.data,
-  ]);
+  const hasFormation = hasFormationSlots(formation);
 
   async function getTimelineImage() {
     if (!containerRef.current || generationInProgress || !query.data) {
@@ -186,6 +161,7 @@ export function TimelineView({ id }: TimelineViewProps) {
       }
 
       const trimmedName = (query.data.name ?? "").trim();
+
       const filename =
         trimmedName.length > 0
           ? slugify(trimmedName, {
@@ -233,9 +209,11 @@ export function TimelineView({ id }: TimelineViewProps) {
       });
     } catch (err) {
       console.error(err);
+
       track("timeline_image_export_failed", {
         source: "view",
       });
+
       toast.error(t("tools.timeline.exportFailed"));
     } finally {
       setGenerationInProgress(false);
@@ -273,23 +251,7 @@ export function TimelineView({ id }: TimelineViewProps) {
           </div>
 
           {"user" in query.data && query.data.showCreator && (
-            <div className="flex items-center gap-1 text-sm text-muted-foreground">
-              <span>{t("common.createdBy")}</span>
-
-              <Avatar className="size-6">
-                <AvatarFallback>
-                  {(query.data.user.name ?? query.data.user.username)[0]}
-                </AvatarFallback>
-
-                <AvatarImage src={query.data.user.avatar} />
-              </Avatar>
-
-              <span className="font-bold">
-                {query.data.user.name ??
-                  query.data.user.username ??
-                  t("common.unknownUser")}
-              </span>
-            </div>
+            <CreatorByline user={query.data.user} />
           )}
         </div>
 
@@ -302,7 +264,7 @@ export function TimelineView({ id }: TimelineViewProps) {
         )}
       </div>
 
-      {formation && hasFormationSlots(formation) && (
+      {formation && hasFormation && (
         <section className="flex flex-col gap-2">
           <h2 className="text-lg font-semibold">
             {t("tools.timeline.formation.title")}
@@ -332,9 +294,7 @@ export function TimelineView({ id }: TimelineViewProps) {
         horizontalSeparatorSize={query.data.horizontalSeparatorSize}
         busy={generationInProgress}
         exportHeader={
-          formation &&
-          hasFormationSlots(formation) &&
-          exportIncludeFormation ? (
+          formation && hasFormation && exportIncludeFormation ? (
             <FormationRowsReadonly
               className="w-max max-w-none"
               rows={formation.rows}
@@ -362,11 +322,11 @@ export function TimelineView({ id }: TimelineViewProps) {
               </SelectTrigger>
 
               <SelectContent>
-                <SelectItem value="1">1x</SelectItem>
-                <SelectItem value="2">2x</SelectItem>
-                <SelectItem value="3">3x</SelectItem>
-                <SelectItem value="4">4x</SelectItem>
-                <SelectItem value="5">5x</SelectItem>
+                {EXPORT_SCALES.map((value) => (
+                  <SelectItem key={value} value={value.toString()}>
+                    {value}x
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
@@ -379,9 +339,7 @@ export function TimelineView({ id }: TimelineViewProps) {
               disabled={items.length === 0 || generationInProgress}
               onDownload={getTimelineImage}
               includeFormation={
-                formation && hasFormationSlots(formation)
-                  ? exportIncludeFormation
-                  : undefined
+                hasFormation ? exportIncludeFormation : undefined
               }
               onIncludeFormationChange={setExportIncludeFormation}
             />

@@ -58,7 +58,7 @@ import {
 } from "~convex-lib/validators";
 
 const seasonFields = convexToZodShape(pvpSeasonArgs, pvpSeasonDocs);
-const seasonId = idInput("PvP season id from `list_pvp_seasons`.");
+const seasonId = idInput("PVP season id from `list_pvp_seasons`.");
 const matchId = idInput("Match id.");
 const presetId = idInput("Preset id.");
 const teamId = idInput("Enemy team id.");
@@ -69,9 +69,9 @@ function registerSeasonTools(server: McpServer) {
     server,
     "list_pvp_seasons",
     {
-      title: "List my PvP seasons",
+      title: "List my PVP seasons",
       description:
-        "The user's tracked PvP (Tactical Challenge) seasons. Matches, presets, and enemy teams all belong to a season.",
+        "The user's tracked PVP (Tactical Challenge) seasons. Matches, presets, and enemy teams all belong to a season.",
       kind: "read",
     },
     (_input, userId) => listPvpSeasons(userId),
@@ -81,8 +81,8 @@ function registerSeasonTools(server: McpServer) {
     server,
     "get_pvp_season",
     {
-      title: "Get PvP season",
-      description: "One tracked PvP season.",
+      title: "Get PVP season",
+      description: "One tracked PVP season.",
       kind: "read",
       input: {
         seasonId,
@@ -95,8 +95,8 @@ function registerSeasonTools(server: McpServer) {
     server,
     "create_pvp_season",
     {
-      title: "Create PvP season",
-      description: "Start tracking a PvP season on a game server.",
+      title: "Create PVP season",
+      description: "Start tracking a PVP season on a game server.",
       kind: "create",
       input: seasonFields,
     },
@@ -107,9 +107,9 @@ function registerSeasonTools(server: McpServer) {
     server,
     "update_pvp_season",
     {
-      title: "Update PvP season",
+      title: "Update PVP season",
       description:
-        "Change a PvP season, or archive it with `archived`. Only the fields sent change.",
+        "Change a PVP season, or archive it with `archived`. Only the fields sent change.",
       kind: "update",
       input: {
         seasonId,
@@ -128,9 +128,9 @@ function registerSeasonTools(server: McpServer) {
     server,
     "delete_pvp_season",
     {
-      title: "Delete PvP season",
+      title: "Delete PVP season",
       description:
-        "Permanently delete a PvP season with all of its matches, presets, and enemy teams.",
+        "Permanently delete a PVP season with all of its matches, presets, and enemy teams.",
       kind: "delete",
       input: {
         seasonId,
@@ -145,7 +145,7 @@ function registerMatchTools(server: McpServer) {
     server,
     "list_pvp_matches",
     {
-      title: "List PvP matches",
+      title: "List PVP matches",
       description:
         "The matches recorded in a season. `from` and `to` (Unix ms) narrow it to a date range.",
       kind: "read",
@@ -170,7 +170,7 @@ function registerMatchTools(server: McpServer) {
     server,
     "get_pvp_match",
     {
-      title: "Get PvP match",
+      title: "Get PVP match",
       description: "One recorded match.",
       kind: "read",
       input: {
@@ -185,7 +185,7 @@ function registerMatchTools(server: McpServer) {
     server,
     "create_pvp_match",
     {
-      title: "Record PvP match",
+      title: "Record PVP match",
       description:
         "Record a match. `date` is Unix ms. `ownTeam` and `opponentTeam` hold exactly six slots in order (four strikers, then two specials), and each slot can also record `level`, `starLevel`, `ueLevel` and `damage`; student ids come from `search_students`. `autoCreateEnemyPreset` files the opponent under an enemy preset named `opponentName`, creating it if needed.",
       kind: "create",
@@ -201,7 +201,7 @@ function registerMatchTools(server: McpServer) {
     server,
     "update_pvp_match",
     {
-      title: "Update PvP match",
+      title: "Update PVP match",
       description:
         "Change a recorded match. Only the fields sent change; teams sent replace the whole team.",
       kind: "update",
@@ -219,7 +219,7 @@ function registerMatchTools(server: McpServer) {
     server,
     "delete_pvp_match",
     {
-      title: "Delete PvP match",
+      title: "Delete PVP match",
       description: "Permanently delete a recorded match.",
       kind: "delete",
       input: {
@@ -237,7 +237,7 @@ function registerFormationPresetTools(server: McpServer) {
     server,
     "list_pvp_formation_presets",
     {
-      title: "List PvP formation presets",
+      title: "List PVP formation presets",
       description: "The user's saved teams in a season.",
       kind: "read",
       input: {
@@ -255,7 +255,7 @@ function registerFormationPresetTools(server: McpServer) {
     server,
     "get_pvp_formation_preset",
     {
-      title: "Get PvP formation preset",
+      title: "Get PVP formation preset",
       description: "One saved team.",
       kind: "read",
       input: {
@@ -271,7 +271,7 @@ function registerFormationPresetTools(server: McpServer) {
     server,
     "create_pvp_formation_preset",
     {
-      title: "Create PvP formation preset",
+      title: "Create PVP formation preset",
       description:
         "Save one of the user's teams for attack, defense, or both. `team` holds six slots in order (four strikers, then two specials).",
       kind: "create",
@@ -291,7 +291,7 @@ function registerFormationPresetTools(server: McpServer) {
     server,
     "update_pvp_formation_preset",
     {
-      title: "Update PvP formation preset",
+      title: "Update PVP formation preset",
       description: "Change a saved team. Only the fields sent change.",
       kind: "update",
       input: {
@@ -311,7 +311,7 @@ function registerFormationPresetTools(server: McpServer) {
     server,
     "delete_pvp_formation_preset",
     {
-      title: "Delete PvP formation preset",
+      title: "Delete PVP formation preset",
       description: "Permanently delete a saved team.",
       kind: "delete",
       input: {
@@ -329,7 +329,7 @@ function registerEnemyTools(server: McpServer) {
     server,
     "list_pvp_enemy_presets",
     {
-      title: "List PvP enemy presets",
+      title: "List PVP enemy presets",
       description:
         "Opponents the user tracks in a season, each grouping that opponent's teams. Paginated.",
       kind: "read",
@@ -354,7 +354,7 @@ function registerEnemyTools(server: McpServer) {
     server,
     "get_pvp_enemy_preset",
     {
-      title: "Get PvP enemy preset",
+      title: "Get PVP enemy preset",
       description: "One tracked opponent.",
       kind: "read",
       input: {
@@ -370,7 +370,7 @@ function registerEnemyTools(server: McpServer) {
     server,
     "list_pvp_enemy_preset_teams",
     {
-      title: "List PvP enemy preset teams",
+      title: "List PVP enemy preset teams",
       description: "The teams recorded for a tracked opponent.",
       kind: "read",
       input: {
@@ -386,7 +386,7 @@ function registerEnemyTools(server: McpServer) {
     server,
     "create_pvp_enemy_preset",
     {
-      title: "Create PvP enemy preset",
+      title: "Create PVP enemy preset",
       description: "Start tracking an opponent in a season.",
       kind: "create",
       input: {
@@ -402,7 +402,7 @@ function registerEnemyTools(server: McpServer) {
     server,
     "update_pvp_enemy_preset",
     {
-      title: "Update PvP enemy preset",
+      title: "Update PVP enemy preset",
       description: "Change a tracked opponent. Only the fields sent change.",
       kind: "update",
       input: {
@@ -419,7 +419,7 @@ function registerEnemyTools(server: McpServer) {
     server,
     "delete_pvp_enemy_preset",
     {
-      title: "Delete PvP enemy preset",
+      title: "Delete PVP enemy preset",
       description: "Permanently delete a tracked opponent.",
       kind: "delete",
       input: {
@@ -435,7 +435,7 @@ function registerEnemyTools(server: McpServer) {
     server,
     "get_pvp_enemy_team",
     {
-      title: "Get PvP enemy team",
+      title: "Get PVP enemy team",
       description: "One recorded enemy team.",
       kind: "read",
       input: {
@@ -450,7 +450,7 @@ function registerEnemyTools(server: McpServer) {
     server,
     "create_pvp_enemy_team",
     {
-      title: "Create PvP enemy team",
+      title: "Create PVP enemy team",
       description:
         "Record a team an opponent used, optionally under an enemy preset. `team` holds six slots in order (four strikers, then two specials).",
       kind: "create",
@@ -467,7 +467,7 @@ function registerEnemyTools(server: McpServer) {
     server,
     "update_pvp_enemy_team",
     {
-      title: "Update PvP enemy team",
+      title: "Update PVP enemy team",
       description:
         "Change a recorded enemy team. Only the fields sent change. The id can change if the team merges with an identical one.",
       kind: "update",
@@ -485,7 +485,7 @@ function registerEnemyTools(server: McpServer) {
     server,
     "delete_pvp_enemy_team",
     {
-      title: "Delete PvP enemy team",
+      title: "Delete PVP enemy team",
       description: "Permanently delete a recorded enemy team.",
       kind: "delete",
       input: {

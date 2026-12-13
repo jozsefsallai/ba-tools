@@ -56,6 +56,7 @@ export class PvpIconMatcher {
   private loading: Promise<void> | null = null;
   private generation = 0;
   private names = new Map<string, string>();
+
   private pending?: {
     resolve: (value: PvpIconMatch[]) => void;
     reject: (error: Error) => void;
@@ -68,63 +69,7 @@ export class PvpIconMatcher {
 
     const generation = this.generation;
 
-    this.loading = (async () => {
-      onProgress?.({
-        stage: "loading",
-        progress: 0,
-      });
-
-      const { catalog, templates } = await loadPvpIconCatalog();
-
-      if (generation !== this.generation) {
-        throw new DOMException("Import canceled", "AbortError");
-      }
-
-      this.names = new Map(
-        catalog.students.map((student) => [
-          student.id,
-          student.name,
-        ]),
-      );
-
-      this.worker = new Worker(
-        new URL("../../workers/pvp-icon-match.ts", import.meta.url),
-      );
-
-      this.worker.onmessage = (
-        event: MessageEvent<PvpWorkerResponse<PvpIconMatch[]>>,
-      ) => {
-        const pending = this.pending;
-        this.pending = undefined;
-
-        if (event.data.error !== undefined) {
-          pending?.reject(new Error(event.data.error));
-        } else {
-          pending?.resolve(event.data.result);
-        }
-      };
-
-      this.worker.onerror = (event) => {
-        this.pending?.reject(new Error(event.message));
-        this.pending = undefined;
-      };
-
-      await this.request(
-        {
-          kind: "init",
-          catalog,
-          templates,
-        },
-        [
-          templates.buffer,
-        ],
-      );
-
-      onProgress?.({
-        stage: "loading",
-        progress: 1,
-      });
-    })().catch((error) => {
+    this.loading = this.load(generation, onProgress).catch((error) => {
       if (generation === this.generation) {
         this.dispose();
       }
@@ -133,6 +78,67 @@ export class PvpIconMatcher {
     });
 
     return this.loading;
+  }
+
+  private async load(
+    generation: number,
+    onProgress?: (progress: PvpOcrProgress) => void,
+  ) {
+    onProgress?.({
+      stage: "loading",
+      progress: 0,
+    });
+
+    const { catalog, templates } = await loadPvpIconCatalog();
+
+    if (generation !== this.generation) {
+      throw new DOMException("Import canceled", "AbortError");
+    }
+
+    this.names = new Map(
+      catalog.students.map((student) => [
+        student.id,
+        student.name,
+      ]),
+    );
+
+    this.worker = new Worker(
+      new URL("../../workers/pvp-icon-match.ts", import.meta.url),
+    );
+
+    this.worker.onmessage = (
+      event: MessageEvent<PvpWorkerResponse<PvpIconMatch[]>>,
+    ) => {
+      const pending = this.pending;
+      this.pending = undefined;
+
+      if (event.data.error !== undefined) {
+        pending?.reject(new Error(event.data.error));
+      } else {
+        pending?.resolve(event.data.result);
+      }
+    };
+
+    this.worker.onerror = (event) => {
+      this.pending?.reject(new Error(event.message));
+      this.pending = undefined;
+    };
+
+    await this.request(
+      {
+        kind: "init",
+        catalog,
+        templates,
+      },
+      [
+        templates.buffer,
+      ],
+    );
+
+    onProgress?.({
+      stage: "loading",
+      progress: 1,
+    });
   }
 
   private request(
@@ -149,6 +155,7 @@ export class PvpIconMatcher {
         resolve,
         reject,
       };
+
       this.worker.postMessage(message, transfer);
     });
   }

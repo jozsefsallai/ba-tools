@@ -1,9 +1,8 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useMemo } from "react";
+import { StudentIconTile } from "@/components/common/student-icon-tile";
 import type { LayoutStudent } from "@/lib/data/layout-students";
-import { buildStudentIconUrl } from "@/lib/url";
 import { cn } from "@/lib/utils";
 
 export type TimelineQuickAddProps = {
@@ -12,58 +11,12 @@ export type TimelineQuickAddProps = {
   small?: boolean;
 };
 
-function StudentItem({
-  student,
-  small,
-}: {
-  student: LayoutStudent;
-  small?: boolean;
-}) {
-  const image = useMemo(() => {
-    return buildStudentIconUrl(student);
-  }, [
-    student,
-  ]);
-
-  return (
-    <div
-      className={cn(
-        "border border-black dark:border-white overflow-hidden skew-x-[-11deg]",
-        {
-          "w-14 h-14 rounded-md": !small,
-          "w-6 h-6 rounded-xs": small,
-          "bg-type-red": student.attackType === "Explosion",
-          "bg-type-yellow": student.attackType === "Pierce",
-          "bg-type-blue": student.attackType === "Mystic",
-          "bg-type-purple": student.attackType === "Sonic",
-          "bg-type-green": student.attackType === "Chemical",
-        },
-      )}
-    >
-      <img
-        src={image}
-        alt={student.name}
-        className="w-full h-full object-cover skew-x-[11deg]"
-      />
-    </div>
-  );
-}
-
 export function TimelineQuickAdd({
   students,
   onStudentClick,
   small,
 }: TimelineQuickAddProps) {
   const t = useTranslations();
-
-  const handleStudentClick = useCallback(
-    (student: LayoutStudent) => {
-      onStudentClick(student);
-    },
-    [
-      onStudentClick,
-    ],
-  );
 
   if (students.length === 0) {
     return null;
@@ -90,9 +43,13 @@ export function TimelineQuickAdd({
             key={student.id}
             type="button"
             className="cursor-pointer"
-            onClick={() => handleStudentClick(student)}
+            onClick={() => onStudentClick(student)}
           >
-            <StudentItem student={student} small={small} />
+            <StudentIconTile
+              student={student}
+              alt={student.name}
+              className={small ? "w-6 h-6 rounded-xs" : "w-14 h-14 rounded-md"}
+            />
           </button>
         ))}
       </div>

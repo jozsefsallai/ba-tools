@@ -32,21 +32,30 @@ import {
 } from "@/lib/date";
 import { buildStudentPortraitUrl } from "@/lib/url";
 
+type StudentFaceProps = {
+  student: LayoutStudent;
+  caption: string;
+  isOwn?: boolean;
+};
+
 function getNextDailyReset(): Date {
   const tomorrow = currentTimeJST();
   tomorrow.setDate(tomorrow.getDate() + 1);
+
   return resetTimeForDateJST(tomorrow);
 }
 
 function getNextCafeReset(): Date {
   const next = new Date(currentClosestCafeBreakpointJST());
   next.setHours(next.getHours() + 12);
+
   return next;
 }
 
 function getNextHeadpatReset(): Date {
   const next = new Date(currentClosestCafeHeadpatBreakpointJST());
   next.setHours(next.getHours() + 3);
+
   return next;
 }
 
@@ -88,18 +97,11 @@ function seededStudentIndex(seed: string, count: number) {
   const rng = seedrandom(
     Buffer.from(seed, "utf-8").toString("base64").replace(/=/g, ""),
   );
+
   return Math.floor(rng() * count);
 }
 
-function StudentFace({
-  student,
-  caption,
-  isOwn,
-}: {
-  student: LayoutStudent;
-  caption: string;
-  isOwn?: boolean;
-}) {
+function StudentFace({ student, caption, isOwn }: StudentFaceProps) {
   const t = useTranslations();
 
   return (
@@ -140,12 +142,14 @@ function StudentOfTheDay() {
   const { students } = useStudents();
 
   const { user } = useUser();
+
   const currentUser = useCurrentUser();
 
   const [showOwn, setShowOwn] = useState(false);
 
   const dayTimestamp = useMemo(() => {
     const reset = resetTimeForDateJST(currentTimeJST());
+
     return Math.floor(reset.getTime() / 1000);
   }, []);
 
@@ -168,6 +172,12 @@ function StudentOfTheDay() {
     ? t("tools.studentOfTheDay.viewGlobal")
     : t("tools.studentOfTheDay.viewYours");
 
+  const ownCaption = userName
+    ? t("tools.studentOfTheDay.userStudent", {
+        name: userName,
+      })
+    : t("tools.studentOfTheDay.yourStudent");
+
   return (
     <>
       <FlippableCard
@@ -181,17 +191,7 @@ function StudentOfTheDay() {
         }
         back={
           ownStudent ? (
-            <StudentFace
-              student={ownStudent}
-              caption={
-                userName
-                  ? t("tools.studentOfTheDay.userStudent", {
-                      name: userName,
-                    })
-                  : t("tools.studentOfTheDay.yourStudent")
-              }
-              isOwn
-            />
+            <StudentFace student={ownStudent} caption={ownCaption} isOwn />
           ) : null
         }
       />
@@ -221,6 +221,7 @@ function StudentOfTheDay() {
 
 function Birthdays() {
   const { students } = useStudents();
+
   const [today, setToday] = useState<Date | null>(null);
 
   useEffect(() => {

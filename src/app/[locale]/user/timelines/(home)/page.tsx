@@ -3,5 +3,6 @@ import { OwnTimelineGroupsBrowser } from "@/app/[locale]/user/timelines/_compone
 
 export default async function MyTimelinesPage() {
   await auth.protect();
+
   return <OwnTimelineGroupsBrowser />;
 }

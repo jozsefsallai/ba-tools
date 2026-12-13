@@ -48,12 +48,15 @@ export function RosterItem({ item, featured = false }: RosterItemProps) {
                 <RosterStatBadge label={t("tools.roster.view.exSkill")}>
                   {item.ex}
                 </RosterStatBadge>
+
                 <RosterStatBadge label={t("tools.roster.view.basicSkill")}>
                   {item.basic}
                 </RosterStatBadge>
+
                 <RosterStatBadge label={t("tools.roster.view.enhancedSkill")}>
                   {item.enhanced}
                 </RosterStatBadge>
+
                 <RosterStatBadge label={t("tools.roster.view.subskill")}>
                   {item.sub}
                 </RosterStatBadge>
@@ -68,6 +71,7 @@ export function RosterItem({ item, featured = false }: RosterItemProps) {
                 >
                   {item.equipmentSlot1 ? `T${item.equipmentSlot1}` : "XX"}
                 </RosterStatBadge>
+
                 <RosterStatBadge
                   label={
                     item.student.equipment[1] ??
@@ -76,6 +80,7 @@ export function RosterItem({ item, featured = false }: RosterItemProps) {
                 >
                   {item.equipmentSlot2 ? `T${item.equipmentSlot2}` : "XX"}
                 </RosterStatBadge>
+
                 <RosterStatBadge
                   label={
                     item.student.equipment[2] ??
@@ -84,6 +89,7 @@ export function RosterItem({ item, featured = false }: RosterItemProps) {
                 >
                   {item.equipmentSlot3 ? `T${item.equipmentSlot3}` : "XX"}
                 </RosterStatBadge>
+
                 {!!item.equipmentSlot4 && (
                   <RosterStatBadge label={t("tools.roster.view.bondItem")}>
                     T{item.equipmentSlot4}
@@ -100,6 +106,7 @@ export function RosterItem({ item, featured = false }: RosterItemProps) {
                       ATK{item.attackLevel}
                     </RosterStatBadge>
                   )}
+
                   {!!item.hpLevel && (
                     <RosterStatBadge
                       label={t("tools.roster.view.hpTalentLevel")}
@@ -107,6 +114,7 @@ export function RosterItem({ item, featured = false }: RosterItemProps) {
                       HP{item.hpLevel}
                     </RosterStatBadge>
                   )}
+
                   {!!item.healLevel && (
                     <RosterStatBadge
                       label={t("tools.roster.view.healTalentLevel")}

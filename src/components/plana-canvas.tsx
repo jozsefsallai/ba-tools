@@ -6,15 +6,17 @@ import { Plana as PlanaInstance } from "@/lib/plana";
 import type { PlanaExpression } from "@/lib/plana-expressions";
 import { cn } from "@/lib/utils";
 
+type PlanaCanvasProps = {
+  centered?: boolean;
+  expression?: PlanaExpression;
+  inline?: boolean;
+};
+
 export function PlanaCanvas({
   centered,
   expression,
   inline = false,
-}: {
-  centered?: boolean;
-  expression?: PlanaExpression;
-  inline?: boolean;
-}) {
+}: PlanaCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const planaRef = useRef<PlanaInstance | null>(null);
 
@@ -27,6 +29,7 @@ export function PlanaCanvas({
       planaRef.current = new PlanaInstance(canvasRef.current, {
         expression,
       });
+
       await planaRef.current.init();
     }
 
@@ -40,18 +43,14 @@ export function PlanaCanvas({
       return;
     }
 
-    if (planaRef.current) {
-      planaRef.current.setExpression(expression);
-    }
+    planaRef.current?.setExpression(expression);
   }, [
     expression,
   ]);
 
   useEffect(() => {
     return () => {
-      if (planaRef.current) {
-        planaRef.current.deinit();
-      }
+      planaRef.current?.deinit();
     };
   }, []);
 

@@ -3,7 +3,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { DetailSection } from "@/app/[locale]/students/[id]/_components/detail-section";
 import { StudentSkillsPanel } from "@/app/[locale]/students/[id]/_components/student-skills-panel";
 import { getStudentSkills } from "@/lib/data/student-skills.server";
-import type { AttackType } from "@/lib/db/client";
+import type { AttackType } from "~prisma";
 
 export async function StudentSkillsSection({
   studentId,

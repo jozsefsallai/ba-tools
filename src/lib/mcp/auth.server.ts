@@ -8,6 +8,7 @@ export const MCP_RESOURCE_METADATA_PATH =
 
 export function clerkIssuer() {
   const issuer = process.env.CLERK_JWT_ISSUER_DOMAIN;
+
   if (!issuer) {
     throw new Error("CLERK_JWT_ISSUER_DOMAIN is not set.");
   }
@@ -26,6 +27,7 @@ export async function verifyMcpToken(
   const result = await auth({
     acceptsToken: "oauth_token",
   });
+
   if (!result.isAuthenticated || !result.userId.startsWith("user_")) {
     return undefined;
   }
@@ -42,5 +44,6 @@ export async function verifyMcpToken(
 
 export function mcpUserId(authInfo: AuthInfo | undefined) {
   const userId = authInfo?.extra?.userId;
+
   return typeof userId === "string" ? userId : undefined;
 }

@@ -19,6 +19,7 @@ export default async function MissionsPage() {
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-2">
         <h1 className="text-xl font-bold">{t("tools.missions.title")}</h1>
+
         <p className="text-muted-foreground max-w-prose text-sm">
           {t("tools.missions.description")}
         </p>

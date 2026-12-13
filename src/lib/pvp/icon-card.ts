@@ -1,7 +1,5 @@
 import type { PvpPixelImage } from "@/lib/pvp";
 
-export type PvpIconCardKind = "team" | "representative";
-
 // Unclipped rectangular artwork bounds, including the parts hidden by the
 // tilted outline. The portrait itself is not sheared by the card frame.
 export const PVP_ICON_CARD_BOUNDS = {
@@ -159,6 +157,28 @@ export const PVP_ICON_CARD_POLYGONS = {
   ],
 } as const;
 
+export type PvpIconCardKind = "team" | "representative";
+
+// Even-odd ray casting
+function isInsidePolygon(
+  polygon: (typeof PVP_ICON_CARD_POLYGONS)[PvpIconCardKind],
+  u: number,
+  v: number,
+) {
+  let inside = false;
+
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const [xi, yi] = polygon[i];
+    const [xj, yj] = polygon[j];
+
+    if (yi > v !== yj > v && u < ((xj - xi) * (v - yi)) / (yj - yi) + xi) {
+      inside = !inside;
+    }
+  }
+
+  return inside;
+}
+
 export function maskPvpIconCard(
   image: PvpPixelImage,
   kind: PvpIconCardKind,
@@ -170,17 +190,8 @@ export function maskPvpIconCard(
     for (let x = 0; x < image.width; x++) {
       const u = (x + 0.5) / image.width;
       const v = (y + 0.5) / image.height;
-      let inside = false;
 
-      for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-        const [xi, yi] = polygon[i];
-        const [xj, yj] = polygon[j];
-        if (yi > v !== yj > v && u < ((xj - xi) * (v - yi)) / (yj - yi) + xi) {
-          inside = !inside;
-        }
-      }
-
-      if (!inside) {
+      if (!isInsidePolygon(polygon, u, v)) {
         pixels.fill(
           0,
           (y * image.width + x) * 4,

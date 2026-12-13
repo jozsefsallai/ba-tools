@@ -25,6 +25,27 @@ type FormSectionProps = {
   children: ReactNode;
 };
 
+type FieldProps = {
+  label: string;
+  htmlFor?: string;
+  hint?: string;
+  className?: string;
+  children: ReactNode;
+};
+
+type DatePickerProps = {
+  value: Date;
+  onChange: (date: Date) => void;
+};
+
+type PoolFieldsProps = {
+  kind: RecruitmentKind;
+  startCharge: NumericInputValue;
+  onStartChargeChange: (value: NumericInputValue) => void;
+  pulls: NumericInputValue;
+  onPullsChange: (value: NumericInputValue) => void;
+};
+
 export function FormSection({ title, action, children }: FormSectionProps) {
   return (
     <section className="flex flex-col gap-4 border-t pt-4">
@@ -37,14 +58,6 @@ export function FormSection({ title, action, children }: FormSectionProps) {
     </section>
   );
 }
-
-type FieldProps = {
-  label: string;
-  htmlFor?: string;
-  hint?: string;
-  className?: string;
-  children: ReactNode;
-};
 
 export function Field({
   label,
@@ -64,13 +77,9 @@ export function Field({
   );
 }
 
-type DatePickerProps = {
-  value: Date;
-  onChange: (date: Date) => void;
-};
-
 export function DatePicker({ value, onChange }: DatePickerProps) {
   const format = useFormatter();
+
   const [open, setOpen] = useState(false);
 
   return (
@@ -84,6 +93,7 @@ export function DatePicker({ value, onChange }: DatePickerProps) {
           {format.dateTime(value, {
             dateStyle: "medium",
           })}
+
           <CalendarIcon className="text-muted-foreground" />
         </Button>
       </PopoverTrigger>
@@ -116,14 +126,6 @@ export function DatePicker({ value, onChange }: DatePickerProps) {
     </Popover>
   );
 }
-
-type PoolFieldsProps = {
-  kind: RecruitmentKind;
-  startCharge: NumericInputValue;
-  onStartChargeChange: (value: NumericInputValue) => void;
-  pulls: NumericInputValue;
-  onPullsChange: (value: NumericInputValue) => void;
-};
 
 /** The starting charge and pull count of one banner type. */
 export function PoolFields({

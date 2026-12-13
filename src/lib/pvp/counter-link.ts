@@ -7,12 +7,8 @@ import {
   type PVPSeasonNumber,
 } from "@/lib/types";
 
-export type InitialCounterSearch = {
-  seasonNumber: PVPSeasonNumber;
-  defenseTeam: Array<PVPFormationStudentRecord | PVPCounterDefenseSlot>;
-};
-
 const STUDENT_ID_ALPHABET = "abcdefghijklmnopqrstuvwxyz_";
+
 const STUDENT_ID_CODE = new Map(
   [
     ...STUDENT_ID_ALPHABET,
@@ -21,10 +17,22 @@ const STUDENT_ID_CODE = new Map(
     index,
   ]),
 );
+
+const DEFENSE_SLOTS = 6;
+const STRIKER_SLOTS = 4;
+
+// Defense teams are encoded three ways. Old links have no prefix: six length
+// bytes, then each student id in 5-bit characters. "v2." links are either JSON
+// or, when the first byte is this marker, a bit-packed slot list.
 const FLEXIBLE_FORMAT_MARKER = 0xf2;
 const FLEXIBLE_STUDENT_SLOT = 0;
 const FLEXIBLE_RANGE_SLOT = 1;
 const FLEXIBLE_TANK_SLOT = 2;
+
+export type InitialCounterSearch = {
+  seasonNumber: PVPSeasonNumber;
+  defenseTeam: Array<PVPFormationStudentRecord | PVPCounterDefenseSlot>;
+};
 
 function appendBits(bits: number[], value: number, width: number) {
   for (let bit = width - 1; bit >= 0; bit -= 1) {
@@ -47,11 +55,24 @@ function encodeBase64Url(bytes: Uint8Array) {
 
 function decodeBase64Url(value: string) {
   const padded = value.replaceAll("-", "+").replaceAll("_", "/");
+
   const padding =
     padded.length % 4 === 0 ? "" : "=".repeat(4 - (padded.length % 4));
 
   const binary = atob(padded + padding);
+
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+
+function bytesToBits(bytes: Uint8Array) {
+  return Array.from(bytes, (byte) =>
+    Array.from(
+      {
+        length: 8,
+      },
+      (_, index) => (byte >> (7 - index)) & 1,
+    ),
+  ).flat();
 }
 
 function readBits(
@@ -75,64 +96,55 @@ function readBits(
   return value;
 }
 
+function readStudentId(
+  bits: number[],
+  offset: {
+    value: number;
+  },
+  length: number,
+) {
+  let studentId = "";
+
+  for (let character = 0; character < length; character += 1) {
+    const decodedCharacter = STUDENT_ID_ALPHABET[readBits(bits, offset, 5)];
+
+    if (!decodedCharacter) {
+      throw new Error("Invalid defense payload");
+    }
+
+    studentId += decodedCharacter;
+  }
+
+  return studentId;
+}
+
 function decodeDefenseTeam(value: string): PVPFormationStudentRecord[] {
   if (!/^[A-Za-z0-9_-]+$/.test(value)) {
     throw new Error("Invalid defense encoding");
   }
 
-  const padded = value.replaceAll("-", "+").replaceAll("_", "/");
-  const padding =
-    padded.length % 4 === 0 ? "" : "=".repeat(4 - (padded.length % 4));
+  const bytes = decodeBase64Url(value);
 
-  const binary = atob(padded + padding);
-  const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-
-  if (bytes.length < 6) {
+  if (bytes.length < DEFENSE_SLOTS) {
     throw new Error("Invalid defense payload");
   }
 
-  const bits = Array.from(bytes, (byte) =>
-    Array.from(
-      {
-        length: 8,
-      },
-      (_, index) => (byte >> (7 - index)) & 1,
-    ),
-  ).flat();
-
-  const lengths = bytes.slice(0, 6);
+  const bits = bytesToBits(bytes);
+  const lengths = bytes.slice(0, DEFENSE_SLOTS);
   const totalCharacters = lengths.reduce((total, length) => total + length, 0);
-  const requiredBits = 48 + totalCharacters * 5;
+  const requiredBits = DEFENSE_SLOTS * 8 + totalCharacters * 5;
 
   if (requiredBits > bits.length) {
     throw new Error("Invalid defense payload");
   }
 
-  let offset = 48;
-  const ids: string[] = [];
+  const offset = {
+    value: DEFENSE_SLOTS * 8,
+  };
 
-  for (const length of lengths) {
-    let studentId = "";
-
-    for (let character = 0; character < length; character += 1) {
-      let code = 0;
-
-      for (let bit = 0; bit < 5; bit += 1) {
-        code = (code << 1) | bits[offset];
-        offset += 1;
-      }
-
-      const decodedCharacter = STUDENT_ID_ALPHABET[code];
-
-      if (!decodedCharacter) {
-        throw new Error("Invalid defense payload");
-      }
-
-      studentId += decodedCharacter;
-    }
-
-    ids.push(studentId);
-  }
+  const ids = Array.from(lengths, (length) =>
+    readStudentId(bits, offset, length),
+  );
 
   if (bits.slice(requiredBits).some(Boolean)) {
     throw new Error("Invalid defense payload");
@@ -146,7 +158,7 @@ function decodeDefenseTeam(value: string): PVPFormationStudentRecord[] {
 function encodeFlexibleDefenseTeam(
   defenseTeam: Array<PVPFormationStudentRecord | PVPCounterDefenseSlot>,
 ) {
-  if (defenseTeam.length !== 6) {
+  if (defenseTeam.length !== DEFENSE_SLOTS) {
     throw new Error("A defense team must contain six slots");
   }
 
@@ -165,6 +177,7 @@ function encodeFlexibleDefenseTeam(
 
       for (const character of slot.studentId) {
         const code = STUDENT_ID_CODE.get(character);
+
         if (code === undefined) {
           throw new Error("Student ID contains an unsupported character");
         }
@@ -176,7 +189,7 @@ function encodeFlexibleDefenseTeam(
     }
 
     if ("range" in slot && slot.range !== undefined) {
-      if (index >= 4) {
+      if (index >= STRIKER_SLOTS) {
         throw new Error("Range criteria require a striker slot");
       }
 
@@ -195,7 +208,7 @@ function encodeFlexibleDefenseTeam(
     }
 
     if ("tank" in slot && slot.tank === true) {
-      if (index >= 4) {
+      if (index >= STRIKER_SLOTS) {
         throw new Error("Tank criteria require a striker slot");
       }
 
@@ -229,7 +242,7 @@ function decodeFlexibleDefenseTeam(value: string): PVPCounterDefenseSlot[] {
 
   const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
 
-  if (!Array.isArray(parsed) || parsed.length !== 6) {
+  if (!Array.isArray(parsed) || parsed.length !== DEFENSE_SLOTS) {
     throw new Error("Invalid defense payload");
   }
 
@@ -262,7 +275,7 @@ function decodeFlexibleDefenseTeam(value: string): PVPCounterDefenseSlot[] {
         throw new Error("Invalid defense payload");
       }
 
-      if (index >= 4) {
+      if (index >= STRIKER_SLOTS) {
         throw new Error("Range criteria require a striker slot");
       }
 
@@ -276,7 +289,7 @@ function decodeFlexibleDefenseTeam(value: string): PVPCounterDefenseSlot[] {
         throw new Error("Invalid defense payload");
       }
 
-      if (index >= 4) {
+      if (index >= STRIKER_SLOTS) {
         throw new Error("Tank criteria require a striker slot");
       }
 
@@ -292,46 +305,29 @@ function decodeFlexibleDefenseTeam(value: string): PVPCounterDefenseSlot[] {
 function decodePackedFlexibleDefenseTeam(
   bytes: Uint8Array,
 ): PVPCounterDefenseSlot[] {
-  const bits = Array.from(bytes, (byte) =>
-    Array.from(
-      {
-        length: 8,
-      },
-      (_, index) => (byte >> (7 - index)) & 1,
-    ),
-  ).flat();
+  const bits = bytesToBits(bytes);
 
   const offset = {
     value: 8,
   };
+
   const defenseTeam: PVPCounterDefenseSlot[] = [];
 
-  for (let index = 0; index < 6; index += 1) {
+  for (let index = 0; index < DEFENSE_SLOTS; index += 1) {
     const slotType = readBits(bits, offset, 2);
 
     if (slotType === FLEXIBLE_STUDENT_SLOT) {
-      const length = readBits(bits, offset, 8);
-      let studentId = "";
-
-      for (let character = 0; character < length; character += 1) {
-        const code = readBits(bits, offset, 5);
-        const decodedCharacter = STUDENT_ID_ALPHABET[code];
-
-        if (!decodedCharacter) {
-          throw new Error("Invalid defense payload");
-        }
-
-        studentId += decodedCharacter;
-      }
+      const studentId = readStudentId(bits, offset, readBits(bits, offset, 8));
 
       defenseTeam.push({
         studentId: studentId || undefined,
       });
+
       continue;
     }
 
     if (slotType === FLEXIBLE_RANGE_SLOT) {
-      if (index >= 4) {
+      if (index >= STRIKER_SLOTS) {
         throw new Error("Range criteria require a striker slot");
       }
 
@@ -345,17 +341,19 @@ function decodePackedFlexibleDefenseTeam(
       defenseTeam.push({
         range,
       });
+
       continue;
     }
 
     if (slotType === FLEXIBLE_TANK_SLOT) {
-      if (index >= 4) {
+      if (index >= STRIKER_SLOTS) {
         throw new Error("Tank criteria require a striker slot");
       }
 
       defenseTeam.push({
         tank: true,
       });
+
       continue;
     }
 
@@ -401,7 +399,8 @@ export function parsePvpCounterSearchParams(
     const decoded = defenseValue.startsWith("v2.")
       ? decodeFlexibleDefenseTeam(defenseValue)
       : decodeDefenseTeam(defenseValue);
-    if (decoded.length !== 6) {
+
+    if (decoded.length !== DEFENSE_SLOTS) {
       return null;
     }
 

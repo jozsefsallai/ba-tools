@@ -37,6 +37,7 @@ export async function generateMetadata({
     if (!token) {
       return fallback;
     }
+
     const formation = await fetchQuery(
       api.formation.getById,
       {
@@ -73,6 +74,7 @@ export default async function FormationDisplayPage() {
           <h1 className="text-xl font-bold">
             {t("tools.formationDisplay.title")}
           </h1>
+
           <HelpSheet document="formation-display">
             <Button variant="ghost">
               <HelpCircleIcon />

@@ -48,6 +48,7 @@ export function DonationList({
             <span className="truncate">
               {donation.supporterName?.trim() || anonymousLabel}
             </span>
+
             <span className="font-medium tabular-nums text-muted-foreground">
               {formatAmount(donation.amount, donation.currency)}
             </span>

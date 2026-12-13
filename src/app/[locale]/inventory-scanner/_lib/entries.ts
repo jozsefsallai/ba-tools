@@ -56,20 +56,6 @@ export type Upload =
       lastFrame: string | null;
     } & VideoState);
 
-export const isLive = (video: VideoState) =>
-  video.source.kind === "screen" && video.status === "reading";
-
-/** Some systems leave the type of recordings empty. */
-export function isVideoFile(file: File) {
-  return file.type.startsWith("video/") || /\.(mp4|mov|webm)$/i.test(file.name);
-}
-
-/** "1:05" */
-export function formatVideoTime(seconds: number) {
-  const whole = Math.floor(seconds);
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
-}
-
 /** Counts the user typed in, by item key. An empty string means no count. */
 export type Edits = Record<string, string>;
 
@@ -89,11 +75,29 @@ export type InventoryEntry = {
   missing: MissingSpot | null;
 };
 
-export const entryKey = (item: Pick<ScopedItem, "parcelType" | "itemId">) =>
-  `${item.parcelType}:${item.itemId}`;
+export function isLive(video: VideoState) {
+  return video.source.kind === "screen" && video.status === "reading";
+}
+
+/** Some systems leave the type of recordings empty. */
+export function isVideoFile(file: File) {
+  return file.type.startsWith("video/") || /\.(mp4|mov|webm)$/i.test(file.name);
+}
+
+/** "1:05" */
+export function formatVideoTime(seconds: number) {
+  const whole = Math.floor(seconds);
+
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+}
+
+export function entryKey(item: Pick<ScopedItem, "parcelType" | "itemId">) {
+  return `${item.parcelType}:${item.itemId}`;
+}
 
 function parseCount(text: string) {
   const value = Number.parseInt(text, 10);
+
   return Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
@@ -113,6 +117,7 @@ export function buildEntries(
     const key = entryKey(item);
     const scanned = scannedItems.get(key) ?? null;
     const edited = key in edits;
+
     const absent =
       !scanned && (inventory?.isAbsent(item.parcelType, item.itemId) ?? false);
 

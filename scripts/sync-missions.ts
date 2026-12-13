@@ -37,10 +37,12 @@ if (values.out) {
   await mkdir(dirname(values.out), {
     recursive: true,
   });
+
   await writeFile(values.out, `${JSON.stringify(result, null, 2)}\n`);
   logger.info(`Wrote ${result.missions.length} missions to ${values.out}`);
 } else {
   const saved = await saveMissions(result, logger.info);
+
   console.log(
     JSON.stringify(
       {

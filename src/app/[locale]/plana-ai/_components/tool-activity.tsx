@@ -15,8 +15,25 @@ import {
   type PlanaToolView,
 } from "@/lib/ai/tool-parts";
 
+function ToolStatusIcon({ status }: { status: PlanaToolView["status"] }) {
+  if (status === "running") {
+    return <LoaderCircleIcon className="size-3.5 animate-spin" />;
+  }
+
+  if (status === "done") {
+    return <CheckIcon className="size-3.5" />;
+  }
+
+  if (status === "error") {
+    return <AlertCircleIcon className="size-3.5 text-destructive" />;
+  }
+
+  return <XIcon className="size-3.5" />;
+}
+
 export function ToolActivity({ tool }: { tool: PlanaToolView }) {
   const t = useTranslations();
+
   const isWrite = isWriteTool(tool.toolName);
   const verb = getWriteVerb(tool.toolName);
 
@@ -34,6 +51,7 @@ export function ToolActivity({ tool }: { tool: PlanaToolView }) {
           ? t(`tools.plana.tools.writes.${verb}.running`)
           : t("tools.plana.tools.running.fallback");
       }
+
       case "done": {
         const key =
           `tools.plana.tools.done.${tool.toolName}` as "tools.plana.tools.done.fallback";
@@ -46,10 +64,13 @@ export function ToolActivity({ tool }: { tool: PlanaToolView }) {
           ? t(`tools.plana.tools.writes.${verb}.done`)
           : t("tools.plana.tools.done.fallback");
       }
+
       case "denied":
         return t("tools.plana.tools.declined");
+
       case "pending":
         return t("tools.plana.tools.notSaved");
+
       default:
         return isWrite
           ? t("tools.plana.tools.saveFailed")
@@ -60,15 +81,7 @@ export function ToolActivity({ tool }: { tool: PlanaToolView }) {
   return (
     <div className="flex min-w-0 items-center gap-2 text-muted-foreground text-xs">
       <span className="flex size-4 shrink-0 items-center justify-center">
-        {tool.status === "running" ? (
-          <LoaderCircleIcon className="size-3.5 animate-spin" />
-        ) : tool.status === "done" ? (
-          <CheckIcon className="size-3.5" />
-        ) : tool.status === "error" ? (
-          <AlertCircleIcon className="size-3.5 text-destructive" />
-        ) : (
-          <XIcon className="size-3.5" />
-        )}
+        <ToolStatusIcon status={tool.status} />
       </span>
 
       <span className="shrink-0">{getLabel()}</span>

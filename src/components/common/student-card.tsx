@@ -7,7 +7,7 @@ import { StudentRoleIcon } from "@/components/common/student-role-icon";
 import { StudentStar } from "@/components/common/student-star";
 import { useSkillCardVariants } from "@/hooks/use-students";
 import { findSkillCardVariant } from "@/lib/skill-card";
-
+import { ATTACK_TYPE_COLORS } from "@/lib/type-colors";
 import type { StarLevel, Student, UELevel } from "@/lib/types";
 import { buildSkillPortraitUrl, buildStudentIconUrl } from "@/lib/url";
 import { cn } from "@/lib/utils";
@@ -51,6 +51,7 @@ export function StudentCard({
     : buildStudentIconUrl(student);
 
   const variants = useSkillCardVariants(variantId ? student.id : undefined);
+
   const iconUrl =
     findSkillCardVariant(variants, student.id, variantId)?.image ?? fallback;
 
@@ -68,20 +69,14 @@ export function StudentCard({
         })}
       >
         <div
-          className={cn("flex relative h-[86px] w-[93px] p-[2px]", {
-            "rounded-[11%] pb-[10px]": !isSkillCard,
-            "rounded-[2px]": isSkillCard,
-            "bg-type-red":
-              !noAttackTypeStyling && student.attackType === "Explosion",
-            "bg-type-yellow":
-              !noAttackTypeStyling && student.attackType === "Pierce",
-            "bg-type-blue":
-              !noAttackTypeStyling && student.attackType === "Mystic",
-            "bg-type-purple":
-              !noAttackTypeStyling && student.attackType === "Sonic",
-            "bg-type-green":
-              !noAttackTypeStyling && student.attackType === "Chemical",
-          })}
+          className={cn(
+            "flex relative h-[86px] w-[93px] p-[2px]",
+            {
+              "rounded-[11%] pb-[10px]": !isSkillCard,
+              "rounded-[2px]": isSkillCard,
+            },
+            !noAttackTypeStyling && ATTACK_TYPE_COLORS[student.attackType],
+          )}
         >
           {!isSkillCard && (
             <div
@@ -93,7 +88,7 @@ export function StudentCard({
           )}
 
           <div
-            className={cn("absolute  overflow-hidden", {
+            className={cn("absolute overflow-hidden", {
               "rounded-[11%]": !isSkillCard,
               "rounded-[2px]": isSkillCard,
               "top-0.5 left-0.5 right-0.5 bottom-2.5":

@@ -6,6 +6,11 @@ import { Spine as PixiSpine } from "pixi-spine";
 const CHARA_BASE_PATH = "/assets/{charaId}/";
 const CHARA_SKEL_PATH = `${CHARA_BASE_PATH}/{charaId}_spr.skel`;
 
+type CharaOptions = {
+  charaId: string;
+  charaName: string;
+};
+
 export type SpineRendererOpts = {
   canvas: HTMLCanvasElement;
   width: number;
@@ -38,13 +43,7 @@ export class SpineRenderer {
     PIXI.Assets.loader.reset();
   }
 
-  async loadChara({
-    charaId,
-    charaName,
-  }: {
-    charaId: string;
-    charaName: string;
-  }) {
+  async loadChara({ charaId, charaName }: CharaOptions) {
     const skelPath = CHARA_SKEL_PATH.replace(/{charaId}/g, charaId);
 
     // biome-ignore lint/style/noNonNullAssertion: pixi-spine always registers its .skel and .atlas loader parsers
@@ -72,6 +71,7 @@ export class SpineRenderer {
       return spine;
     } catch (err) {
       console.error("Failed to load chara", err);
+
       return null;
     }
   }
@@ -91,6 +91,7 @@ export class SpineRenderer {
 
   private center(spine: PixiSpine) {
     spine.x = this.pixi.renderer.width / 2;
+
     spine.y =
       this.pixi.renderer.height / 2 + (spine.height * spine.scale.y) / 2;
   }
@@ -129,9 +130,7 @@ export class SpineRenderer {
     charaId,
     charaName,
     startAnim,
-  }: {
-    charaId: string;
-    charaName: string;
+  }: CharaOptions & {
     startAnim?: string;
   }) {
     this.clear();
@@ -143,6 +142,7 @@ export class SpineRenderer {
 
     if (!chara) {
       console.error("Failed to load chara");
+
       return;
     }
 

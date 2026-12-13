@@ -14,19 +14,17 @@ export const offsetGameBanners: Task<
 > = task({
   id: "offset-game-banners",
   run: async (payload: OffsetGameBannersPayload) => {
-    let data: OffsetGameBannersPayload;
+    const parsed = offsetGameBannersPayload.safeParse(payload);
 
-    try {
-      data = offsetGameBannersPayload.parse(payload);
-    } catch (err) {
+    if (!parsed.success) {
       logger.error("Invalid payload for offsetGameBanners", {
-        error: err,
+        error: parsed.error,
       });
 
       return;
     }
 
-    const { currentStart, offsetDays } = data;
+    const { currentStart, offsetDays } = parsed.data;
 
     const currentStartDate = new Date(
       Date.UTC(currentStart[0], currentStart[1] - 1, currentStart[2], 2, 0, 0),

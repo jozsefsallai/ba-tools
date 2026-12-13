@@ -1,8 +1,7 @@
 "use client";
 
-import Image from "next/image";
+import Image, { type StaticImageData } from "next/image";
 import { useLocale, useTranslations } from "next-intl";
-import { useMemo } from "react";
 import type {
   GiftWithStudents,
   StudentWithGifts,
@@ -13,34 +12,104 @@ import giftLovedImage from "@/assets/images/gift_loved.png";
 import giftNormalImage from "@/assets/images/gift_normal.png";
 import { ItemCard } from "@/components/common/item-card";
 import { StudentCard } from "@/components/common/student-card";
+import {
+  type GiftAffinity,
+  getGiftAffinity,
+  getGiftExpValue,
+} from "@/lib/bond/gift-utils";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import { cn } from "@/lib/utils";
+import type { Gift } from "~prisma";
+
+export const GIFT_AFFINITY_IMAGES: Record<GiftAffinity, StaticImageData> = {
+  adored: giftAdoredImage,
+  loved: giftLovedImage,
+  liked: giftLikedImage,
+  normal: giftNormalImage,
+};
+
+export const GIFT_AFFINITY_LABEL_KEYS = {
+  adored: "tools.bond.item.adored",
+  loved: "tools.bond.item.loved",
+  liked: "tools.bond.item.liked",
+  normal: "tools.bond.item.normal",
+} as const satisfies Record<GiftAffinity, string>;
+
+type GiftAffinityIconProps = {
+  gift: GiftWithStudents;
+  student: StudentWithGifts;
+  className?: string;
+};
+
+type PreferenceGroupProps = {
+  image: StaticImageData;
+  imageAlt: string;
+  title: string;
+  students: LayoutStudent[];
+};
+
+export function getGiftName(
+  gift: Pick<Gift, "name" | "nameJP">,
+  locale: string,
+) {
+  if (locale === "ja") {
+    return gift.nameJP || gift.name;
+  }
+
+  return gift.name;
+}
+
+function getGiftDescription(
+  gift: Pick<Gift, "description" | "descriptionJP">,
+  locale: string,
+) {
+  if (locale === "ja") {
+    return gift.descriptionJP || gift.description;
+  }
+
+  return gift.description;
+}
+
+function PreferenceGroup({
+  image,
+  imageAlt,
+  title,
+  students,
+}: PreferenceGroupProps) {
+  if (students.length === 0) {
+    return null;
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="font-semibold flex gap-2 items-center">
+        <Image src={image} alt={imageAlt} className="size-6" />
+
+        {title}
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        {students.map((student) => (
+          <div
+            key={student.id}
+            style={{
+              zoom: 0.6,
+            }}
+            title={student.name}
+          >
+            <StudentCard student={student} noDisplayRole />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export function GiftItemCard({ gift }: { gift: GiftWithStudents }) {
   const locale = useLocale();
 
-  const giftName = useMemo(() => {
-    switch (locale) {
-      case "en":
-        return gift.name;
-      case "ja":
-        return gift.nameJP || gift.name;
-    }
-  }, [
-    gift,
-    locale,
-  ]);
-
-  const giftDescription = useMemo(() => {
-    switch (locale) {
-      case "en":
-        return gift.description;
-      case "ja":
-        return gift.descriptionJP || gift.description;
-    }
-  }, [
-    gift,
-    locale,
-  ]);
+  const giftName = getGiftName(gift, locale);
+  const giftDescription = getGiftDescription(gift, locale);
 
   return (
     <ItemCard
@@ -56,31 +125,14 @@ export function GiftItemCard({ gift }: { gift: GiftWithStudents }) {
 
 export function GiftInfo({ gift }: { gift: GiftWithStudents }) {
   const t = useTranslations();
+
   const locale = useLocale();
 
-  const giftName = useMemo(() => {
-    switch (locale) {
-      case "en":
-        return gift.name;
-      case "ja":
-        return gift.nameJP || gift.name;
-    }
-  }, [
-    gift,
-    locale,
-  ]);
+  const giftName = getGiftName(gift, locale);
+  const giftDescription = getGiftDescription(gift, locale);
 
-  const giftDescription = useMemo(() => {
-    switch (locale) {
-      case "en":
-        return gift.description;
-      case "ja":
-        return gift.descriptionJP || gift.description;
-    }
-  }, [
-    gift,
-    locale,
-  ]);
+  // Universally loved gifts worth 60 EXP are adored by everyone
+  const isUniversallyAdored = gift.expValue === 60;
 
   return (
     <div
@@ -98,108 +150,49 @@ export function GiftInfo({ gift }: { gift: GiftWithStudents }) {
       {gift.isLovedByEveryone && (
         <div className="flex gap-2 items-center justify-center">
           <Image
-            src={gift.expValue === 60 ? giftAdoredImage : giftLovedImage}
+            src={isUniversallyAdored ? giftAdoredImage : giftLovedImage}
             alt={
-              gift.expValue === 60
+              isUniversallyAdored
                 ? t("tools.bond.item.adored")
                 : t("tools.bond.item.loved")
             }
             className="size-6"
           />
+
           {t.rich("tools.bond.item.universal", {
             strong: (children) => <strong>{children}</strong>,
             expValue: gift.expValue,
-            exp: (gift.expValue === 60 ? 4 : 3) * gift.expValue,
+            exp: (isUniversallyAdored ? 4 : 3) * gift.expValue,
           })}
         </div>
       )}
 
-      {gift.adoredBy.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <div className="font-semibold flex gap-2 items-center">
-            <Image
-              src={giftAdoredImage}
-              alt={t("tools.bond.item.adored")}
-              className="size-6"
-            />
-            {t("tools.bond.item.adoredBy", {
-              exp: 4 * gift.expValue,
-            })}
-          </div>
+      <PreferenceGroup
+        image={giftAdoredImage}
+        imageAlt={t("tools.bond.item.adored")}
+        title={t("tools.bond.item.adoredBy", {
+          exp: 4 * gift.expValue,
+        })}
+        students={gift.adoredBy}
+      />
 
-          <div className="flex flex-wrap gap-2">
-            {gift.adoredBy.map((student) => (
-              <div
-                key={student.id}
-                style={{
-                  zoom: 0.6,
-                }}
-                title={student.name}
-              >
-                <StudentCard student={student} noDisplayRole />
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      <PreferenceGroup
+        image={giftLovedImage}
+        imageAlt={t("tools.bond.item.loved")}
+        title={t("tools.bond.item.lovedBy", {
+          exp: 3 * gift.expValue,
+        })}
+        students={gift.lovedBy}
+      />
 
-      {gift.lovedBy.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <div className="font-semibold flex gap-2 items-center">
-            <Image
-              src={giftLovedImage}
-              alt={t("tools.bond.item.loved")}
-              className="size-6"
-            />
-            {t("tools.bond.item.lovedBy", {
-              exp: 3 * gift.expValue,
-            })}
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            {gift.lovedBy.map((student) => (
-              <div
-                key={student.id}
-                style={{
-                  zoom: 0.6,
-                }}
-                title={student.name}
-              >
-                <StudentCard student={student} noDisplayRole />
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {gift.likedBy.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <div className="font-semibold flex gap-2 items-center">
-            <Image
-              src={giftLikedImage}
-              alt={t("tools.bond.item.liked")}
-              className="size-6"
-            />
-            {t("tools.bond.item.likedBy", {
-              exp: 2 * gift.expValue,
-            })}
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            {gift.likedBy.map((student) => (
-              <div
-                key={student.id}
-                style={{
-                  zoom: 0.6,
-                }}
-                title={student.name}
-              >
-                <StudentCard student={student} noDisplayRole />
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      <PreferenceGroup
+        image={giftLikedImage}
+        imageAlt={t("tools.bond.item.liked")}
+        title={t("tools.bond.item.likedBy", {
+          exp: 2 * gift.expValue,
+        })}
+        students={gift.likedBy}
+      />
 
       {!gift.isLovedByEveryone && (
         <div className="flex gap-2 items-center justify-center">
@@ -208,6 +201,7 @@ export function GiftInfo({ gift }: { gift: GiftWithStudents }) {
             alt={gift.rarity === "SSR" ? "Liked" : "Normal"}
             className="size-6"
           />
+
           {t.rich("tools.bond.item.everyoneElse", {
             strong: (children) => <strong>{children}</strong>,
             exp: gift.rarity === "SSR" ? gift.expValue * 2 : gift.expValue,
@@ -222,60 +216,23 @@ export function GiftAffinityIcon({
   gift,
   student,
   className = "size-6 shrink-0",
-}: {
-  gift: GiftWithStudents;
-  student: StudentWithGifts;
-  className?: string;
-}) {
+}: GiftAffinityIconProps) {
   const t = useTranslations();
 
-  const isAdored =
-    student.giftsAdored.some((g) => g.id === gift.id) ||
-    (gift.isLovedByEveryone && gift.expValue === 60);
-  const isLoved =
-    student.giftsLoved.some((g) => g.id === gift.id) ||
-    (gift.isLovedByEveryone && gift.expValue !== 60);
-  const isLiked = student.giftsLiked.some((g) => g.id === gift.id);
+  const affinity = getGiftAffinity(gift, student);
 
-  if (isAdored) {
-    return (
-      <Image
-        src={giftAdoredImage}
-        alt={t("tools.bond.item.adored")}
-        className={className}
-        title={`${gift.expValue * 4} EXP`}
-      />
-    );
-  }
-
-  if (isLoved) {
-    return (
-      <Image
-        src={giftLovedImage}
-        alt={t("tools.bond.item.loved")}
-        className={className}
-        title={`${gift.expValue * 3} EXP`}
-      />
-    );
-  }
-
-  if (isLiked) {
-    return (
-      <Image
-        src={giftLikedImage}
-        alt={t("tools.bond.item.liked")}
-        className={className}
-        title={`${gift.expValue * 2} EXP`}
-      />
-    );
-  }
+  // SSR gifts give double EXP even to students without a preference, so they show the liked icon
+  const image =
+    affinity === "normal" && gift.rarity === "SSR"
+      ? giftLikedImage
+      : GIFT_AFFINITY_IMAGES[affinity];
 
   return (
     <Image
-      src={gift.rarity === "SSR" ? giftLikedImage : giftNormalImage}
-      alt={t("tools.bond.item.normal")}
+      src={image}
+      alt={t(GIFT_AFFINITY_LABEL_KEYS[affinity])}
       className={className}
-      title={`${gift.rarity === "SSR" ? gift.expValue * 2 : gift.expValue} EXP`}
+      title={`${getGiftExpValue(gift, student)} EXP`}
     />
   );
 }

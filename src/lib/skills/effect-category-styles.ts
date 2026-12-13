@@ -1,4 +1,4 @@
-import type { SkillEffectCategory } from "@/lib/db/client";
+import type { SkillEffectCategory } from "~prisma";
 
 // The colors the game uses for each kind of effect.
 export const SKILL_EFFECT_CATEGORY_TEXT: Record<SkillEffectCategory, string> = {

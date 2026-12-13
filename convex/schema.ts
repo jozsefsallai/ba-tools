@@ -15,14 +15,61 @@ import {
   UE_LEVELS,
 } from "@/lib/types";
 
+export const visibility = v.union(v.literal("private"), v.literal("public"));
+
+export const gameServer = v.union(
+  ...GAME_SERVERS.map((server) => v.literal(server)),
+);
+
+export const pvpSeasonNumber = v.union(
+  ...PVP_SEASONS.map((season) => v.literal(season)),
+);
+
+export const pvpPresetMatchType = v.union(
+  v.literal("attack"),
+  v.literal("defense"),
+  v.literal("both"),
+);
+
+export const pvpMatchType = v.union(v.literal("attack"), v.literal("defense"));
+
+export const pvpMatchResult = v.union(v.literal("win"), v.literal("loss"));
+
+export const formationType = v.union(
+  v.literal("normal"),
+  v.literal("finalRestrictionRelease"),
+  v.literal("tacticalRelay"),
+);
+
+export const giftCount = v.object({
+  id: v.number(),
+  count: v.number(),
+});
+
+export const recruitmentPickup = v.object({
+  charge: v.number(),
+  studentId: v.string(),
+  kind: v.optional(v.union(v.literal("permanent"), v.literal("limited"))),
+});
+
+const starLevel = v.union(...STAR_LEVELS.map((level) => v.literal(level)));
+
+const ueLevel = v.union(...UE_LEVELS.map((level) => v.literal(level)));
+
+export const pvpStatsTeam = v.array(
+  v.object({
+    studentId: v.optional(v.string()),
+  }),
+);
+
+const refreshPhase = v.union(v.literal("stats"), v.literal("rankings"));
+
 export const formationStudentItem = v.object({
   studentId: v.optional(v.string()),
   starter: v.optional(v.boolean()),
   starterOrder: v.optional(v.number()),
-  starLevel: v.optional(
-    v.union(...STAR_LEVELS.map((level) => v.literal(level))),
-  ),
-  ueLevel: v.optional(v.union(...UE_LEVELS.map((level) => v.literal(level)))),
+  starLevel: v.optional(starLevel),
+  ueLevel: v.optional(ueLevel),
   borrowed: v.optional(v.boolean()),
   level: v.optional(v.number()),
 });
@@ -51,13 +98,7 @@ export const formationRow = v.object({
 
 export const timelineFormation = v.object({
   name: v.optional(v.string()),
-  type: v.optional(
-    v.union(
-      v.literal("normal"),
-      v.literal("finalRestrictionRelease"),
-      v.literal("tacticalRelay"),
-    ),
-  ),
+  type: v.optional(formationType),
   rows: v.array(formationRow),
   rowGap: v.optional(v.number()),
   displayOverline: v.optional(v.boolean()),
@@ -140,8 +181,8 @@ export const inventoryManagementCoords = v.object({
 
 export const rosterItem = v.object({
   studentId: v.string(),
-  starLevel: v.union(...STAR_LEVELS.map((level) => v.literal(level))),
-  ueLevel: v.optional(v.union(...UE_LEVELS.map((level) => v.literal(level)))),
+  starLevel,
+  ueLevel: v.optional(ueLevel),
   level: v.number(),
   relationshipRank: v.number(),
   ex: v.number(),
@@ -163,10 +204,8 @@ export const rosterItem = v.object({
 export const pvpFormationStudentItem = v.object({
   studentId: v.optional(v.string()),
   level: v.optional(v.number()),
-  starLevel: v.optional(
-    v.union(...STAR_LEVELS.map((level) => v.literal(level))),
-  ),
-  ueLevel: v.optional(v.union(...UE_LEVELS.map((level) => v.literal(level)))),
+  starLevel: v.optional(starLevel),
+  ueLevel: v.optional(ueLevel),
   damage: v.optional(v.number()),
 });
 
@@ -227,9 +266,7 @@ const recruitmentComputedStats = v.object({
   ),
   pickupClassifications: v.array(
     v.object({
-      charge: v.number(),
-      studentId: v.string(),
-      kind: v.optional(v.union(v.literal("permanent"), v.literal("limited"))),
+      ...recruitmentPickup.fields,
       classification: v.union(
         v.literal("beforeSoftPity"),
         v.literal("softWin"),
@@ -295,9 +332,7 @@ export default defineSchema({
       defaultExportWithTransparentBackground: v.optional(v.boolean()),
       defaultExportBackgroundColor: v.optional(v.string()),
       defaultExportBackgroundOpacity: v.optional(v.number()),
-      defaultVisibility: v.optional(
-        v.union(v.literal("private"), v.literal("public")),
-      ),
+      defaultVisibility: v.optional(visibility),
       defaultShowCreator: v.optional(v.boolean()),
     }),
     formationDisplay: v.object({
@@ -327,13 +362,7 @@ export default defineSchema({
   formation: defineTable({
     userId: v.id("users"),
     name: v.optional(v.string()),
-    type: v.optional(
-      v.union(
-        v.literal("normal"),
-        v.literal("finalRestrictionRelease"),
-        v.literal("tacticalRelay"),
-      ),
-    ),
+    type: v.optional(formationType),
     strikers: v.array(formationStudentItem),
     specials: v.array(formationStudentItem),
     rows: v.optional(v.array(formationRow)),
@@ -349,7 +378,7 @@ export default defineSchema({
     userId: v.id("users"),
     name: v.optional(v.string()),
     description: v.optional(v.string()),
-    visibility: v.union(v.literal("private"), v.literal("public")),
+    visibility,
     showCreator: v.optional(v.boolean()),
     items: v.array(
       v.union(timelineStudentItem, timelineSeparatorItem, timelineTextItem),
@@ -373,7 +402,7 @@ export default defineSchema({
     userId: v.id("users"),
     name: v.string(),
     description: v.optional(v.string()),
-    visibility: v.union(v.literal("private"), v.literal("public")),
+    visibility,
     showCreator: v.optional(v.boolean()),
     timelines: v.array(v.id("timeline")),
     raid: v.optional(raidInfo),
@@ -388,8 +417,8 @@ export default defineSchema({
     introduction: v.optional(v.string()),
     accountLevel: v.number(),
     studentRepId: v.optional(v.string()),
-    visibility: v.union(v.literal("private"), v.literal("public")),
-    gameServer: v.union(...GAME_SERVERS.map((level) => v.literal(level))),
+    visibility,
+    gameServer,
     friendCode: v.string(),
     students: v.array(rosterItem),
     lastUpdated: v.number(),
@@ -416,12 +445,7 @@ export default defineSchema({
   giftInventory: defineTable({
     userId: v.id("users"),
     name: v.optional(v.string()),
-    gifts: v.array(
-      v.object({
-        id: v.number(),
-        count: v.number(),
-      }),
-    ),
+    gifts: v.array(giftCount),
     giftBoxes: v.optional(v.number()),
   }).index("by_userId", [
     "userId",
@@ -456,12 +480,10 @@ export default defineSchema({
   pvpSeason: defineTable({
     userId: v.id("users"),
     name: v.string(),
-    gameServer: v.union(...GAME_SERVERS.map((level) => v.literal(level))),
+    gameServer,
     sortOrder: v.optional(v.number()),
     archived: v.optional(v.boolean()),
-    seasonNumber: v.optional(
-      v.union(...PVP_SEASONS.map((season) => v.literal(season))),
-    ),
+    seasonNumber: v.optional(pvpSeasonNumber),
   }).index("by_userId", [
     "userId",
   ]),
@@ -470,9 +492,7 @@ export default defineSchema({
     userId: v.id("users"),
     seasonId: v.id("pvpSeason"),
     name: v.string(),
-    matchType: v.optional(
-      v.union(v.literal("attack"), v.literal("defense"), v.literal("both")),
-    ),
+    matchType: v.optional(pvpPresetMatchType),
     team: v.array(pvpFormationStudentItem),
     teamKey: v.optional(v.string()),
     usedByMe: v.boolean(),
@@ -525,11 +545,7 @@ export default defineSchema({
     enemyPresetId: v.optional(v.id("pvpEnemyPreset")),
     teamKey: v.optional(v.string()),
     team: v.array(pvpFormationStudentItem),
-    matchType: v.union(
-      v.literal("attack"),
-      v.literal("defense"),
-      v.literal("both"),
-    ),
+    matchType: pvpPresetMatchType,
     updatedAt: v.number(),
   })
     .index("by_enemyPresetId", [
@@ -556,12 +572,12 @@ export default defineSchema({
     opponentStudentRepId: v.optional(v.string()),
     enemyPresetId: v.optional(v.id("pvpEnemyPreset")),
     opponentRank: v.optional(v.number()),
-    matchType: v.union(v.literal("attack"), v.literal("defense")),
+    matchType: pvpMatchType,
     ownTeam: v.array(pvpFormationStudentItem),
     ownTeamKey: v.optional(v.string()),
     opponentTeam: v.array(pvpFormationStudentItem),
     opponentTeamKey: v.optional(v.string()),
-    result: v.union(v.literal("win"), v.literal("loss")),
+    result: pvpMatchResult,
     videoUrl: v.optional(v.string()),
     includeInStatistics: v.optional(v.boolean()),
   })
@@ -597,25 +613,11 @@ export default defineSchema({
     matchId: v.id("pvpMatchRecord"),
     queuedAt: v.number(),
     remove: v.boolean(),
-    seasonNumber: v.optional(
-      v.union(...PVP_SEASONS.map((season) => v.literal(season))),
-    ),
+    seasonNumber: v.optional(pvpSeasonNumber),
     attackTeamKey: v.optional(v.string()),
     defenseTeamKey: v.optional(v.string()),
-    attackTeam: v.optional(
-      v.array(
-        v.object({
-          studentId: v.optional(v.string()),
-        }),
-      ),
-    ),
-    defenseTeam: v.optional(
-      v.array(
-        v.object({
-          studentId: v.optional(v.string()),
-        }),
-      ),
-    ),
+    attackTeam: v.optional(pvpStatsTeam),
+    defenseTeam: v.optional(pvpStatsTeam),
     attackWon: v.optional(v.boolean()),
   })
     .index("by_matchId", [
@@ -627,7 +629,7 @@ export default defineSchema({
 
   pvpStatsContribution: defineTable({
     matchId: v.id("pvpMatchRecord"),
-    seasonNumber: v.union(...PVP_SEASONS.map((season) => v.literal(season))),
+    seasonNumber: pvpSeasonNumber,
     attackTeamKey: v.string(),
     defenseTeamKey: v.string(),
     attackWon: v.boolean(),
@@ -644,23 +646,11 @@ export default defineSchema({
     ]),
 
   pvpStatsAggregate: defineTable({
-    seasonNumber: v.union(...PVP_SEASONS.map((season) => v.literal(season))),
+    seasonNumber: pvpSeasonNumber,
 
     // Optional compatibility fields for migration
-    attackTeam: v.optional(
-      v.array(
-        v.object({
-          studentId: v.optional(v.string()),
-        }),
-      ),
-    ),
-    defenseTeam: v.optional(
-      v.array(
-        v.object({
-          studentId: v.optional(v.string()),
-        }),
-      ),
-    ),
+    attackTeam: v.optional(pvpStatsTeam),
+    defenseTeam: v.optional(pvpStatsTeam),
 
     attackTeamKey: v.string(),
     a1StudentId: v.optional(v.string()),
@@ -821,14 +811,10 @@ export default defineSchema({
 
   pvpStatsFormation: defineTable({
     snapshot: v.string(),
-    seasonNumber: v.union(...PVP_SEASONS.map((season) => v.literal(season))),
-    role: v.union(v.literal("attack"), v.literal("defense")),
+    seasonNumber: pvpSeasonNumber,
+    role: pvpMatchType,
     formationKey: v.string(),
-    team: v.array(
-      v.object({
-        studentId: v.optional(v.string()),
-      }),
-    ),
+    team: pvpStatsTeam,
     s1StudentId: v.optional(v.string()),
     s2StudentId: v.optional(v.string()),
     s3StudentId: v.optional(v.string()),
@@ -873,7 +859,7 @@ export default defineSchema({
     ]),
 
   pvpStatsSummary: defineTable({
-    seasonNumber: v.union(...PVP_SEASONS.map((season) => v.literal(season))),
+    seasonNumber: pvpSeasonNumber,
     totalMatches: v.number(),
     clears: v.number(),
   }).index("by_seasonNumber", [
@@ -891,23 +877,19 @@ export default defineSchema({
     // Legacy: moved to `pvpStatsRefresh`
     refreshRunId: v.optional(v.string()),
     refreshHeartbeatAt: v.optional(v.number()),
-    refreshPhase: v.optional(
-      v.union(v.literal("stats"), v.literal("rankings")),
-    ),
+    refreshPhase: v.optional(refreshPhase),
     rankingCursor: v.optional(v.string()),
   }).index("by_key", [
     "key",
   ]),
 
-  // Internal progress of the PvP stats refresh.
+  // Internal progress of the PVP stats refresh.
   pvpStatsRefresh: defineTable({
     key: v.literal("global"),
     refreshRunId: v.optional(v.string()),
     refreshHeartbeatAt: v.optional(v.number()),
     // Set while a refresh runs
-    refreshPhase: v.optional(
-      v.union(v.literal("stats"), v.literal("rankings")),
-    ),
+    refreshPhase: v.optional(refreshPhase),
     rankingCursor: v.optional(v.string()),
     // Whether this run changed the aggregates, so the rankings needs rebuilding
     rankingsDirty: v.optional(v.boolean()),
@@ -936,7 +918,7 @@ export default defineSchema({
   recruitmentAccount: defineTable({
     userId: v.id("users"),
     name: v.string(),
-    gameServer: v.union(...GAME_SERVERS.map((level) => v.literal(level))),
+    gameServer,
     sortOrder: v.optional(v.number()),
     archived: v.optional(v.boolean()),
 
@@ -1007,13 +989,7 @@ export default defineSchema({
 
     // list of PUs obtained in the session, including dupes + at what charge
     // you obtained them
-    pickupsObtained: v.array(
-      v.object({
-        charge: v.number(),
-        studentId: v.string(),
-        kind: v.optional(v.union(v.literal("permanent"), v.literal("limited"))),
-      }),
-    ),
+    pickupsObtained: v.array(recruitmentPickup),
 
     threeStarCount: v.number(),
     computedStats: v.optional(recruitmentComputedStats),

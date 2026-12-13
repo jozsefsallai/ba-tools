@@ -47,6 +47,10 @@ export function SaveDialog({
   const closeRef = useRef<HTMLButtonElement>(null);
   const closing = useRef(false);
 
+  const finalYesText = yesText ?? t("common.dialogs.save.yes");
+  const finalNoText = noText ?? t("common.dialogs.save.no");
+  const finalCancelText = cancelText ?? t("common.dialogs.save.cancel");
+
   function closeDialog() {
     closing.current = true;
 
@@ -57,52 +61,19 @@ export function SaveDialog({
     }
   }
 
-  const finalYesText = yesText ?? t("common.dialogs.save.yes");
-  const finalNoText = noText ?? t("common.dialogs.save.no");
-  const finalCancelText = cancelText ?? t("common.dialogs.save.cancel");
-
-  async function handleYes() {
+  async function run(action: () => unknown, close: boolean) {
     if (inProgress) {
       return;
     }
 
     setInProgress(true);
-    try {
-      await onYes();
 
-      if (closeOnSave) {
+    try {
+      await action();
+
+      if (close) {
         closeDialog();
       }
-    } finally {
-      setInProgress(false);
-    }
-  }
-
-  async function handleNo() {
-    if (inProgress) {
-      return;
-    }
-
-    setInProgress(true);
-
-    try {
-      await onNo?.();
-      closeDialog();
-    } finally {
-      setInProgress(false);
-    }
-  }
-
-  async function handleCancel() {
-    if (inProgress) {
-      return;
-    }
-
-    setInProgress(true);
-
-    try {
-      await onCancel();
-      closeDialog();
     } finally {
       setInProgress(false);
     }
@@ -131,17 +102,21 @@ export function SaveDialog({
         <DialogFooter>
           <DialogClose ref={closeRef} />
 
-          <Button onClick={handleYes} disabled={inProgress}>
+          <Button onClick={() => run(onYes, closeOnSave)} disabled={inProgress}>
             {finalYesText}
           </Button>
 
-          <Button variant="outline" onClick={handleNo} disabled={inProgress}>
+          <Button
+            variant="outline"
+            onClick={() => run(() => onNo?.(), true)}
+            disabled={inProgress}
+          >
             {finalNoText}
           </Button>
 
           <Button
             variant="outline"
-            onClick={handleCancel}
+            onClick={() => run(onCancel, true)}
             disabled={inProgress}
           >
             {finalCancelText}

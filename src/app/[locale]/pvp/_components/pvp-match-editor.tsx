@@ -16,10 +16,16 @@ import { PvpMatchDatePicker } from "@/app/[locale]/pvp/_components/pvp-match-dat
 import { PVPMatchFormationEditor } from "@/app/[locale]/pvp/_components/pvp-match-formation-editor";
 import { PVPPresetPicker } from "@/app/[locale]/pvp/_components/pvp-preset-picker";
 import { usePVPSeasonDefaults } from "@/app/[locale]/pvp/_components/pvp-season-provider";
+import {
+  emptyTeam,
+  toFormationItem,
+  toFormationRecord,
+} from "@/app/[locale]/pvp/_lib/team";
 import type {
   PVPEnemyTeam,
   PVPFormationPresetType,
   PVPFormationStudentItem,
+  PVPFormationStudentRecord,
   PVPMatchResult,
   PVPMatchType,
 } from "@/app/[locale]/pvp/_lib/types";
@@ -59,6 +65,7 @@ import { usePVPEnemyPresetSearch } from "@/hooks/use-pvp-enemy-preset-search";
 import { usePvpMatchDate } from "@/hooks/use-pvp-match-date";
 import { useStudents } from "@/hooks/use-students";
 import { Link, useRouter } from "@/i18n/navigation";
+import type { Translate } from "@/i18n/types";
 import { track } from "@/lib/analytics/posthog.client";
 import type { LayoutStudent } from "@/lib/data/layout-students";
 import {
@@ -91,80 +98,174 @@ export type PVPMatchEditor = {
   review?: PvpMatchReview;
 };
 
+type FormationKind = "own" | "enemy";
+
+type StudentMap = ReturnType<typeof useStudents>["studentMap"];
+
+type SaveFormationPresetFormProps = {
+  seasonId: Id<"pvpSeason">;
+  kind: FormationKind;
+  team: PVPFormationStudentItem[];
+  matchType: PVPMatchType;
+  onClose: () => void;
+};
+
+type SaveFormationPresetDialogProps = Omit<
+  SaveFormationPresetFormProps,
+  "onClose"
+> & {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+};
+
+type SaveEnemyPresetFormProps = {
+  seasonId: Id<"pvpSeason">;
+  attachedPresetId?: Id<"pvpEnemyPreset">;
+  defaultName: string;
+  opponentName: string;
+  opponentStudentRep?: LayoutStudent;
+  onSaved: (presetId: Id<"pvpEnemyPreset">) => void;
+  onClose: () => void;
+};
+
+type SaveEnemyPresetDialogProps = Omit<SaveEnemyPresetFormProps, "onClose"> & {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+};
+
+type KnownEnemyTeamSelectProps = {
+  teams: PVPEnemyTeam[];
+  studentMap: StudentMap;
+  onSelect: (team: PVPEnemyTeam) => void;
+};
+
+type ReviewActionsProps = {
+  review: PvpMatchReview;
+  isSaving: boolean;
+  onSave: () => void;
+};
+
+function oppositeMatchType(matchType: PVPMatchType): PVPMatchType {
+  return matchType === "attack" ? "defense" : "attack";
+}
+
+function presetFitsMatchType(
+  preset: Pick<Doc<"pvpFormationPreset">, "matchType">,
+  matchType: PVPMatchType,
+) {
+  return (
+    !preset.matchType ||
+    preset.matchType === "both" ||
+    preset.matchType === matchType
+  );
+}
+
+function parseRank(value: string) {
+  const rank = Number.parseInt(value, 10);
+
+  return Number.isNaN(rank) ? undefined : rank;
+}
+
+function formatTeamRoles(roles: PVPFormationPresetType, t: Translate) {
+  if (roles === "both") {
+    return `${t("tools.pvp.presets.attack")} / ${t("tools.pvp.presets.defense")}`;
+  }
+
+  return roles === "attack"
+    ? t("tools.pvp.presets.attack")
+    : t("tools.pvp.presets.defense");
+}
+
+function formatTeamStudents(
+  team: PVPFormationStudentRecord[],
+  studentMap: StudentMap,
+) {
+  return team
+    .map((slot) => slot.studentId && studentMap[slot.studentId]?.name)
+    .filter(Boolean)
+    .join(", ");
+}
+
+function getReviewSaveLabelKey(review: PvpMatchReview, isSaving: boolean) {
+  if (isSaving) {
+    return "common.saving";
+  }
+
+  if (review.pending) {
+    return "common.loading";
+  }
+
+  return review.final
+    ? "tools.pvp.screenshotImport.saveAndFinish"
+    : "tools.pvp.screenshotImport.saveAndNext";
+}
+
 export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
   const t = useTranslations();
+
   const { studentMap } = useStudents();
+
   const { preferences } = useUserPreferences();
 
   const router = useRouter();
 
+  const defaults = usePVPSeasonDefaults();
+
   const matchDate = usePvpMatchDate(!!current || !!review);
   const { date, setDate, rememberDate } = matchDate;
+
   const [ownRank, setOwnRank] = useState<number | undefined>();
   const [ownRankStr, setOwnRankStr] = useState<string>("");
   const [opponentName, setOpponentName] = useState<string>("");
   const [opponentRank, setOpponentRank] = useState<number | undefined>();
   const [opponentRankStr, setOpponentRankStr] = useState<string>("");
-  const [opponentStudentRep, setOpponentStudentRep] = useState<
-    LayoutStudent | undefined
-  >();
+  const [opponentStudentRep, setOpponentStudentRep] = useState<LayoutStudent>();
   const [matchType, setMatchType] = useState<PVPMatchType>("attack");
-
-  const [ownTeam, setOwnTeam] = useState<PVPFormationStudentItem[]>([
-    {},
-    {},
-    {},
-    {},
-    {},
-    {},
-  ]);
-
-  const [opponentTeam, setOpponentTeam] = useState<PVPFormationStudentItem[]>([
-    {},
-    {},
-    {},
-    {},
-    {},
-    {},
-  ]);
-
+  const [ownTeam, setOwnTeam] = useState(emptyTeam);
+  const [opponentTeam, setOpponentTeam] = useState(emptyTeam);
   const [result, setResult] = useState<PVPMatchResult>("win");
   const [includeInStatistics, setIncludeInStatistics] = useState(false);
-  const statisticsPreferenceTouched = useRef(false);
   const [videoUrl, setVideoUrl] = useState<string>("");
   const [enemyPresetId, setEnemyPresetId] = useState<Id<"pvpEnemyPreset">>();
-  const nameReceiptRef = useRef<string | undefined>(undefined);
-  const nameCacheEligibleRef = useRef(false);
   const [nameUncertain, setNameUncertain] = useState(false);
-  const [savePresetKind, setSavePresetKind] = useState<"own" | "enemy">("own");
-  const [savePresetName, setSavePresetName] = useState("");
-  const [savePresetUsedByMe, setSavePresetUsedByMe] = useState(true);
-  const [savePresetMatchType, setSavePresetMatchType] =
-    useState<PVPFormationPresetType>("attack");
+  const [savePresetKind, setSavePresetKind] = useState<FormationKind>("own");
   const [savePresetDialogOpen, setSavePresetDialogOpen] = useState(false);
+
   const [saveEnemyPresetDialogOpen, setSaveEnemyPresetDialogOpen] =
     useState(false);
-  const [saveEnemyPresetName, setSaveEnemyPresetName] = useState("");
+
   const [ownFormationSearch, setOwnFormationSearch] = useState("");
   const [enemyFormationSearch, setEnemyFormationSearch] = useState("");
   const [enemyPresetSearch, setEnemyPresetSearch] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState(false);
+
+  const statisticsPreferenceTouched = useRef(false);
+  const nameReceiptRef = useRef<string | undefined>(undefined);
+  const nameCacheEligibleRef = useRef(false);
+  const saveInFlight = useRef(false);
+  const reviewInitialized = useRef(false);
 
   const recordMatchMutation = useMutation(api.pvp.recordMatch);
   const updateMatchMutation = useMutation(api.pvp.updateMatch);
+
   const formationPresets = useQuery(api.pvp.listFormationPresets, {
     seasonId,
     search: useDebounce(ownFormationSearch, 250),
   });
+
   const enemyFormationPresets = useQuery(api.pvp.listFormationPresets, {
     seasonId,
     search: useDebounce(enemyFormationSearch, 250),
   });
+
   const {
     results: enemyPresets,
     repResults: enemyRepPresets,
     status: enemyPresetStatus,
     loadMore: loadMoreEnemyPresets,
   } = usePVPEnemyPresetSearch(seasonId, enemyPresetSearch);
+
   const selectedEnemyPreset = useQuery(
     api.pvp.getEnemyPreset,
     enemyPresetId
@@ -174,6 +275,7 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
         }
       : "skip",
   );
+
   const matchingEnemyPreset = useQuery(
     api.pvp.getEnemyPresetByName,
     opponentName.trim()
@@ -184,6 +286,7 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
         }
       : "skip",
   );
+
   const resolvedEnemyPresetId =
     enemyPresetId ?? (review ? matchingEnemyPreset?._id : undefined);
 
@@ -196,35 +299,14 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
         }
       : "skip",
   );
-  const defaults = usePVPSeasonDefaults();
-  const createFormationPreset = useMutation(api.pvp.createFormationPreset);
-  const createEnemyPreset = useMutation(api.pvp.createEnemyPreset);
-  const updateEnemyPreset = useMutation(api.pvp.updateEnemyPreset);
-
-  const [isSaving, setIsSaving] = useState(false);
-  const [saveError, setSaveError] = useState(false);
-  const saveInFlight = useRef(false);
-  const reviewInitialized = useRef(false);
 
   const hasValidStatisticsTeams =
     ownTeam.slice(0, 4).some((item) => item.student) &&
     opponentTeam.slice(0, 4).some((item) => item.student);
 
-  useEffect(() => {
-    if (current || review || statisticsPreferenceTouched.current) {
-      return;
-    }
-
-    setIncludeInStatistics(preferences.pvp.includeMatchesInStatisticsByDefault);
-  }, [
-    current,
-    review,
-    preferences.pvp.includeMatchesInStatisticsByDefault,
-  ]);
-
   const handleItemUpdate = useCallback(
     (
-      kind: "own" | "enemy",
+      kind: FormationKind,
       idx: number,
       params: Partial<PVPFormationStudentItem>,
     ) => {
@@ -238,6 +320,7 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
       const updatedTeam = [
         ...targetTeam,
       ];
+
       updatedTeam[idx] = updatedItem;
 
       if (kind === "own") {
@@ -271,7 +354,7 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
   );
 
   const handleItemMove = useCallback(
-    (kind: "own" | "enemy", from: number, to: number) => {
+    (kind: FormationKind, from: number, to: number) => {
       if (from === to || from < 4 !== to < 4) {
         return;
       }
@@ -286,7 +369,9 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
         const updated = [
           ...team,
         ];
+
         const [item] = updated.splice(from, 1);
+
         updated.splice(to, 0, item);
 
         return updated;
@@ -296,26 +381,26 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
   );
 
   useEffect(() => {
+    if (current || review || statisticsPreferenceTouched.current) {
+      return;
+    }
+
+    setIncludeInStatistics(preferences.pvp.includeMatchesInStatisticsByDefault);
+  }, [
+    current,
+    review,
+    preferences.pvp.includeMatchesInStatisticsByDefault,
+  ]);
+
+  useEffect(() => {
     if (current || review || !defaults) {
       return;
     }
 
     setOwnTeam(
-      defaults.ownTeam.map((item) => {
-        const value = item as {
-          studentId?: string;
-          level?: number;
-          starLevel?: PVPFormationStudentItem["starLevel"];
-          ueLevel?: PVPFormationStudentItem["ueLevel"];
-        };
-
-        return {
-          student: value.studentId ? studentMap[value.studentId] : undefined,
-          level: value.level,
-          starLevel: value.starLevel,
-          ueLevel: value.ueLevel,
-        };
-      }),
+      defaults.ownTeam.map((item) =>
+        toFormationItem(item as PVPFormationStudentRecord, studentMap),
+      ),
     );
   }, [
     current,
@@ -324,7 +409,7 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
     studentMap,
   ]);
 
-  function applyFormationPreset(kind: "own" | "enemy", presetId: string) {
+  function applyFormationPreset(kind: FormationKind, presetId: string) {
     const preset = (
       kind === "own" ? formationPresets : enemyFormationPresets
     )?.find((item) => item._id === presetId);
@@ -333,12 +418,7 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
       return;
     }
 
-    const team = preset.team.map((item) => ({
-      student: item.studentId ? studentMap[item.studentId] : undefined,
-      level: item.level,
-      starLevel: item.starLevel,
-      ueLevel: item.ueLevel,
-    }));
+    const team = preset.team.map((item) => toFormationItem(item, studentMap));
 
     if (kind === "own") {
       setOwnTeam(team);
@@ -347,96 +427,53 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
     }
   }
 
-  function openSavePresetDialog(kind: "own" | "enemy") {
+  function openSavePresetDialog(kind: FormationKind) {
     setSavePresetKind(kind);
-    setSavePresetName("");
-    setSavePresetUsedByMe(kind === "own");
-    setSavePresetMatchType(
-      kind === "own"
-        ? matchType
-        : matchType === "attack"
-          ? "defense"
-          : "attack",
-    );
     setSavePresetDialogOpen(true);
   }
 
-  async function saveFormationPreset() {
-    if (!savePresetName.trim()) {
+  function selectEnemyPreset(value: string) {
+    setEnemyPresetId(value as Id<"pvpEnemyPreset">);
+
+    const preset =
+      value === selectedEnemyPreset?._id
+        ? selectedEnemyPreset
+        : [
+            ...enemyPresets,
+            ...enemyRepPresets,
+          ].find((item) => item._id === value);
+
+    if (!preset) {
       return;
     }
 
-    const kind = savePresetKind;
-    const team = kind === "own" ? ownTeam : opponentTeam;
+    setOpponentName(preset.opponentName ?? "");
+    nameCacheEligibleRef.current = true;
+    setNameUncertain(false);
 
-    await createFormationPreset({
-      seasonId,
-      name: savePresetName,
-      matchType: savePresetMatchType,
-      usedByMe: savePresetUsedByMe,
-      team: team.map((item) => ({
-        studentId: item.student?.id,
-        level: item.level,
-        starLevel: item.starLevel,
-        ueLevel: item.ueLevel,
-      })),
-    });
+    setOpponentStudentRep(
+      preset.opponentStudentRepId
+        ? studentMap[preset.opponentStudentRepId]
+        : undefined,
+    );
 
-    track("pvp_formation_preset_saved", {
-      is_new: true,
-      source: "match_editor",
-      match_type: savePresetMatchType,
-      student_count: team.filter((item) => item.student).length,
-    });
-
-    setSavePresetDialogOpen(false);
-    toast.success(t("tools.pvp.presets.formationSaved"), {
-      position: "top-right",
-    });
-  }
-
-  async function saveOpponentPreset() {
-    if (!saveEnemyPresetName.trim()) {
-      return;
+    if (!opponentTeam.some((item) => item.student) && preset.latestTeam) {
+      setOpponentTeam(
+        (preset.latestTeam as PVPEnemyTeam["team"]).map((item) =>
+          toFormationItem(item, studentMap),
+        ),
+      );
     }
-
-    const attachedPreset =
-      selectedEnemyPreset ??
-      enemyPresets.find((preset) => preset._id === enemyPresetId);
-
-    const presetName = saveEnemyPresetName.trim();
-
-    const id = attachedPreset
-      ? await updateEnemyPreset({
-          presetId: attachedPreset._id,
-          name: presetName,
-          opponentName: opponentName.trim() || presetName,
-          opponentStudentRepId: opponentStudentRep?.id,
-        }).then(() => attachedPreset._id)
-      : await createEnemyPreset({
-          seasonId,
-          name: presetName,
-          opponentName: opponentName.trim() || presetName,
-          opponentStudentRepId: opponentStudentRep?.id,
-        });
-
-    track("pvp_enemy_preset_saved", {
-      is_new: !attachedPreset,
-      source: "match_editor",
-      has_representative: !!opponentStudentRep,
-    });
-
-    setEnemyPresetId(id);
-    setSaveEnemyPresetDialogOpen(false);
-    toast.success(t("tools.pvp.presets.enemySaved"), {
-      position: "top-right",
-    });
   }
+
+  const attachedEnemyPreset =
+    selectedEnemyPreset ??
+    enemyPresets.find((preset) => preset._id === enemyPresetId);
 
   const attachedOpponentPreset =
-    selectedEnemyPreset ??
-    enemyPresets.find((preset) => preset._id === enemyPresetId) ??
-    (review ? matchingEnemyPreset : undefined);
+    attachedEnemyPreset ?? (review ? matchingEnemyPreset : undefined);
+
+  const attachedEnemyPresetId = attachedEnemyPreset?._id;
 
   const normalizedOpponentName = opponentName.trim().toLocaleLowerCase();
 
@@ -458,6 +495,7 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
   function handleReportImported(battle: PvpBattleInfo) {
     const students = Object.values(studentMap);
     const reportOwnTeam = resolvePvpReportTeam(battle.myUnits, students);
+
     const reportOpponentTeam = resolvePvpReportTeam(
       battle.enemyUnits,
       students,
@@ -497,6 +535,7 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
     setEnemyPresetId(undefined);
 
     const recognizedRep = battle.enemyStudentRep.iconMatch.studentId;
+
     setOpponentStudentRep(
       recognizedRep ? studentMap[recognizedRep] : undefined,
     );
@@ -505,10 +544,12 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
       const preset = enemyPresets.find(
         (candidate) => candidate.opponentName === battle.enemyName.value,
       );
+
       if (preset) {
         setEnemyPresetId(preset._id);
       }
     }
+
     toast.success(t("tools.pvp.reportImport.success"), {
       position: "top-right",
     });
@@ -528,23 +569,15 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
       ownRank,
       opponentName,
       opponentRank,
-      opponentStudentRepId: opponentStudentRep
-        ? opponentStudentRep.id
-        : undefined,
+      opponentStudentRepId: opponentStudentRep?.id,
       enemyPresetId: resolvedEnemyPresetId,
       matchType,
       ownTeam: ownTeam.map((item) => ({
-        studentId: item.student ? item.student.id : undefined,
-        level: item.level,
-        starLevel: item.starLevel,
-        ueLevel: item.ueLevel,
+        ...toFormationRecord(item),
         damage: item.damage,
       })),
       opponentTeam: opponentTeam.map((item) => ({
-        studentId: item.student ? item.student.id : undefined,
-        level: item.level,
-        starLevel: item.starLevel,
-        ueLevel: item.ueLevel,
+        ...toFormationRecord(item),
         damage: item.damage,
       })),
       result,
@@ -554,7 +587,8 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
     };
 
     const fromCombatReport = !!nameReceiptRef.current;
-    const trackSaved = (isNew: boolean) =>
+
+    function trackSaved(isNew: boolean) {
       track("pvp_match_saved", {
         is_new: isNew,
         match_type: matchData.matchType,
@@ -568,12 +602,13 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
           (item) => item.studentId,
         ).length,
       });
+    }
 
     const cacheReceipt = nameCacheEligibleRef.current
       ? nameReceiptRef.current
       : undefined;
 
-    const cacheSavedName = async (matchId: Id<"pvpMatchRecord">) => {
+    async function cacheSavedName(matchId: Id<"pvpMatchRecord">) {
       if (!cacheReceipt) {
         return;
       }
@@ -585,7 +620,8 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
           position: "top-right",
         });
       }
-    };
+    }
+
     try {
       if (review) {
         await review.onSubmit(matchData);
@@ -617,16 +653,19 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
         toast.success(t("tools.pvp.toasts.matchRecorded"), {
           position: "top-right",
         });
+
         router.push(`/pvp/${seasonId}`);
       }
     } catch (err) {
       setSaveError(true);
       console.error(err);
+
       if (!review) {
         track("pvp_match_save_failed", {
           is_new: !current,
         });
       }
+
       toast.error(t("tools.pvp.toasts.matchSaveFail"), {
         position: "top-right",
       });
@@ -650,6 +689,7 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
     setNameUncertain(false);
 
     const initial = review?.initial ?? current;
+
     if (!initial) {
       return;
     }
@@ -665,6 +705,7 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
 
     if (initial.opponentStudentRepId) {
       const student = studentMap[initial.opponentStudentRepId];
+
       if (student) {
         setOpponentStudentRep(student);
       }
@@ -674,20 +715,14 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
 
     setOwnTeam(
       initial.ownTeam.map((item) => ({
-        student: item.studentId ? studentMap[item.studentId] : undefined,
-        level: item.level,
-        starLevel: item.starLevel,
-        ueLevel: item.ueLevel,
+        ...toFormationItem(item, studentMap),
         damage: item.damage,
       })),
     );
 
     setOpponentTeam(
       initial.opponentTeam.map((item) => ({
-        student: item.studentId ? studentMap[item.studentId] : undefined,
-        level: item.level,
-        starLevel: item.starLevel,
-        ueLevel: item.ueLevel,
+        ...toFormationItem(item, studentMap),
         damage: item.damage,
       })),
     );
@@ -756,143 +791,25 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
         </div>
       )}
 
-      <Dialog
+      <SaveFormationPresetDialog
         open={savePresetDialogOpen}
         onOpenChange={setSavePresetDialogOpen}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>
-              {t("tools.pvp.presets.saveFormationTitle")}
-            </DialogTitle>
+        seasonId={seasonId}
+        kind={savePresetKind}
+        team={savePresetKind === "own" ? ownTeam : opponentTeam}
+        matchType={matchType}
+      />
 
-            <DialogDescription>
-              {t("tools.pvp.presets.saveFormationDescription")}
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="flex flex-col gap-5">
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="save-pvp-preset-name">
-                {t("tools.pvp.presets.formationName")}
-              </Label>
-
-              <Input
-                id="save-pvp-preset-name"
-                value={savePresetName}
-                onChange={(event) => setSavePresetName(event.target.value)}
-                autoFocus
-              />
-            </div>
-
-            <div className="flex flex-col gap-4">
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="save-pvp-preset-type">
-                  {t("tools.pvp.presets.formationType")}
-                </Label>
-
-                <Select
-                  value={savePresetMatchType}
-                  onValueChange={(value) =>
-                    setSavePresetMatchType(value as PVPFormationPresetType)
-                  }
-                >
-                  <SelectTrigger id="save-pvp-preset-type">
-                    <SelectValue />
-                  </SelectTrigger>
-
-                  <SelectContent>
-                    <SelectItem value="attack">
-                      {t("tools.pvp.presets.attack")}
-                    </SelectItem>
-
-                    <SelectItem value="defense">
-                      {t("tools.pvp.presets.defense")}
-                    </SelectItem>
-
-                    <SelectItem value="both">
-                      {t("tools.pvp.presets.both")}
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <Switch
-                  id="save-pvp-preset-used-by-me"
-                  checked={savePresetUsedByMe}
-                  onCheckedChange={setSavePresetUsedByMe}
-                />
-
-                <Label htmlFor="save-pvp-preset-used-by-me">
-                  {t("tools.pvp.presets.usedByMe")}
-                </Label>
-              </div>
-            </div>
-          </div>
-
-          <DialogFooter className="mt-1">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setSavePresetDialogOpen(false)}
-            >
-              {t("tools.pvp.reportImport.cancel")}
-            </Button>
-
-            <Button
-              type="button"
-              disabled={!savePresetName.trim()}
-              onClick={() => void saveFormationPreset()}
-            >
-              {t("tools.pvp.presets.savePreset")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog
+      <SaveEnemyPresetDialog
         open={saveEnemyPresetDialogOpen}
         onOpenChange={setSaveEnemyPresetDialogOpen}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t("tools.pvp.presets.saveEnemyTitle")}</DialogTitle>
-            <DialogDescription>
-              {t("tools.pvp.presets.saveEnemyDescription")}
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="save-enemy-preset-name">
-              {t("tools.pvp.presets.enemyName")}
-            </Label>
-
-            <Input
-              id="save-enemy-preset-name"
-              value={saveEnemyPresetName}
-              onChange={(event) => setSaveEnemyPresetName(event.target.value)}
-              autoFocus
-            />
-          </div>
-
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setSaveEnemyPresetDialogOpen(false)}
-            >
-              {t("tools.pvp.presets.cancel")}
-            </Button>
-
-            <Button
-              disabled={!saveEnemyPresetName.trim()}
-              onClick={() => void saveOpponentPreset()}
-            >
-              {t("tools.pvp.presets.savePreset")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        seasonId={seasonId}
+        attachedPresetId={attachedEnemyPresetId}
+        defaultName={attachedOpponentPreset?.name || opponentName}
+        opponentName={opponentName}
+        opponentStudentRep={opponentStudentRep}
+        onSaved={setEnemyPresetId}
+      />
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
         <PvpMatchDatePicker
@@ -1009,20 +926,8 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
                   min={1}
                   value={ownRankStr}
                   onChange={(e) => {
-                    const val = e.target.value;
-                    setOwnRankStr(val);
-
-                    if (val === "") {
-                      setOwnRank(undefined);
-                      return;
-                    }
-
-                    const num = Number.parseInt(val, 10);
-                    if (!Number.isNaN(num)) {
-                      setOwnRank(num);
-                    } else {
-                      setOwnRank(undefined);
-                    }
+                    setOwnRankStr(e.target.value);
+                    setOwnRank(parseRank(e.target.value));
                   }}
                 />
               </div>
@@ -1032,13 +937,7 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
 
             <PVPPresetPicker
               presets={formationPresets
-                ?.slice()
-                .filter(
-                  (preset) =>
-                    !preset.matchType ||
-                    preset.matchType === "both" ||
-                    preset.matchType === matchType,
-                )
+                ?.filter((preset) => presetFitsMatchType(preset, matchType))
                 .sort((a, b) => Number(b.usedByMe) - Number(a.usedByMe))}
               placeholder={t("tools.pvp.presetPicker.autofill")}
               studentMap={studentMap}
@@ -1082,46 +981,7 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
               onSearchChange={setEnemyPresetSearch}
               paginationStatus={enemyPresetStatus}
               loadMore={loadMoreEnemyPresets}
-              onSelect={(value) => {
-                setEnemyPresetId(value as Id<"pvpEnemyPreset">);
-
-                const preset =
-                  value === selectedEnemyPreset?._id
-                    ? selectedEnemyPreset
-                    : [
-                        ...enemyPresets,
-                        ...enemyRepPresets,
-                      ].find((item) => item._id === value);
-
-                if (!preset) {
-                  return;
-                }
-
-                setOpponentName(preset.opponentName ?? "");
-                nameCacheEligibleRef.current = true;
-                setNameUncertain(false);
-                setOpponentStudentRep(
-                  preset.opponentStudentRepId
-                    ? studentMap[preset.opponentStudentRepId]
-                    : undefined,
-                );
-
-                if (
-                  !opponentTeam.some((item) => item.student) &&
-                  preset.latestTeam
-                ) {
-                  setOpponentTeam(
-                    (preset.latestTeam as PVPEnemyTeam["team"]).map((item) => ({
-                      student: item.studentId
-                        ? studentMap[item.studentId]
-                        : undefined,
-                      level: item.level,
-                      starLevel: item.starLevel,
-                      ueLevel: item.ueLevel,
-                    })),
-                  );
-                }
-              }}
+              onSelect={selectEnemyPreset}
             />
           </CardHeader>
 
@@ -1167,20 +1027,8 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
                   min={1}
                   value={opponentRankStr}
                   onChange={(e) => {
-                    const val = e.target.value;
-                    setOpponentRankStr(val);
-
-                    if (val === "") {
-                      setOpponentRank(undefined);
-                      return;
-                    }
-
-                    const num = Number.parseInt(val, 10);
-                    if (!Number.isNaN(num)) {
-                      setOpponentRank(num);
-                    } else {
-                      setOpponentRank(undefined);
-                    }
+                    setOpponentRankStr(e.target.value);
+                    setOpponentRank(parseRank(e.target.value));
                   }}
                 />
               </div>
@@ -1201,6 +1049,7 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
                           ? opponentStudentRep.name
                           : t("common.selectStudent")}
                       </span>
+
                       <ChevronDownIcon className="shrink-0" />
                     </Button>
                   </StudentPicker>
@@ -1228,12 +1077,7 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
                         size="icon"
                         disabled={!canSaveOpponent}
                         aria-label={t("tools.pvp.presets.saveEnemy")}
-                        onClick={() => {
-                          setSaveEnemyPresetName(
-                            attachedOpponentPreset?.name || opponentName,
-                          );
-                          setSaveEnemyPresetDialogOpen(true);
-                        }}
+                        onClick={() => setSaveEnemyPresetDialogOpen(true)}
                       >
                         <SaveIcon />
                       </Button>
@@ -1246,66 +1090,24 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
                 </Tooltip>
               </TooltipProvider>
             </div>
+
             <Separator />
 
             {enemyTeams && enemyTeams.teams.length > 0 && (
-              <Select
-                onValueChange={(value) => {
-                  const selected = (enemyTeams.teams as PVPEnemyTeam[]).find(
-                    (item) => item.teamKey === value,
-                  );
-
-                  if (selected) {
-                    setOpponentTeam(
-                      selected.team.map((item) => ({
-                        student: item.studentId
-                          ? studentMap[item.studentId]
-                          : undefined,
-                        level: item.level,
-                        starLevel: item.starLevel,
-                        ueLevel: item.ueLevel,
-                      })),
-                    );
-                  }
-                }}
-              >
-                <SelectTrigger>
-                  <SelectValue
-                    placeholder={t("tools.pvp.presets.selectKnownTeam")}
-                  />
-                </SelectTrigger>
-
-                <SelectContent>
-                  {(enemyTeams.teams as PVPEnemyTeam[]).map((item) => (
-                    <SelectItem key={item.teamKey} value={item.teamKey}>
-                      {item.roles === "both"
-                        ? `${t("tools.pvp.presets.attack")} / ${t("tools.pvp.presets.defense")}`
-                        : item.roles === "attack"
-                          ? t("tools.pvp.presets.attack")
-                          : t("tools.pvp.presets.defense")}{" "}
-                      —{" "}
-                      {item.team
-                        .filter((slot) => slot.studentId)
-                        .map((slot) =>
-                          slot.studentId
-                            ? studentMap[slot.studentId]?.name
-                            : "",
-                        )
-                        .filter(Boolean)
-                        .join(", ")}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <KnownEnemyTeamSelect
+                teams={enemyTeams.teams as PVPEnemyTeam[]}
+                studentMap={studentMap}
+                onSelect={(team) =>
+                  setOpponentTeam(
+                    team.team.map((item) => toFormationItem(item, studentMap)),
+                  )
+                }
+              />
             )}
 
             <PVPPresetPicker
-              presets={enemyFormationPresets?.filter(
-                (preset) =>
-                  !preset.matchType ||
-                  preset.matchType === "both" ||
-                  preset.matchType ===
-                    (matchType === "attack" ? "defense" : "attack"),
+              presets={enemyFormationPresets?.filter((preset) =>
+                presetFitsMatchType(preset, oppositeMatchType(matchType)),
               )}
               placeholder={t("tools.pvp.presetPicker.autofill")}
               studentMap={studentMap}
@@ -1341,34 +1143,11 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
       )}
 
       {review && (
-        <div className="sticky -bottom-6 -mx-6 -mb-6 flex flex-wrap justify-end gap-2 border-t bg-background px-6 py-4 max-sm:-bottom-3 max-sm:-mx-3 max-sm:-mb-3 max-sm:px-3">
-          <Button variant="outline" disabled={isSaving} onClick={review.onStop}>
-            {t("tools.pvp.screenshotImport.stop")}
-          </Button>
-
-          <Button
-            variant="outline"
-            disabled={isSaving || review.pending}
-            onClick={review.onSkip}
-          >
-            {t("tools.pvp.screenshotImport.skip")}
-          </Button>
-
-          <Button
-            disabled={isSaving || review.pending}
-            onClick={handleWantsToUpdate}
-          >
-            {isSaving
-              ? t("common.saving")
-              : review.pending
-                ? t("common.loading")
-                : t(
-                    review.final
-                      ? "tools.pvp.screenshotImport.saveAndFinish"
-                      : "tools.pvp.screenshotImport.saveAndNext",
-                  )}
-          </Button>
-        </div>
+        <ReviewActions
+          review={review}
+          isSaving={isSaving}
+          onSave={handleWantsToUpdate}
+        />
       )}
 
       {!review && (
@@ -1381,6 +1160,319 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
           {isSaving ? t("common.saving") : t("common.saveChanges")}
         </Button>
       )}
+    </div>
+  );
+}
+
+function SaveFormationPresetDialog({
+  open,
+  onOpenChange,
+  ...formProps
+}: SaveFormationPresetDialogProps) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <SaveFormationPresetForm
+          {...formProps}
+          onClose={() => onOpenChange(false)}
+        />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// Mounted only while the dialog is open, so every opening starts from fresh defaults.
+function SaveFormationPresetForm({
+  seasonId,
+  kind,
+  team,
+  matchType,
+  onClose,
+}: SaveFormationPresetFormProps) {
+  const t = useTranslations();
+
+  const [name, setName] = useState("");
+  const [usedByMe, setUsedByMe] = useState(kind === "own");
+
+  const [presetMatchType, setPresetMatchType] =
+    useState<PVPFormationPresetType>(
+      kind === "own" ? matchType : oppositeMatchType(matchType),
+    );
+
+  const createFormationPreset = useMutation(api.pvp.createFormationPreset);
+
+  async function save() {
+    if (!name.trim()) {
+      return;
+    }
+
+    await createFormationPreset({
+      seasonId,
+      name,
+      matchType: presetMatchType,
+      usedByMe,
+      team: team.map(toFormationRecord),
+    });
+
+    track("pvp_formation_preset_saved", {
+      is_new: true,
+      source: "match_editor",
+      match_type: presetMatchType,
+      student_count: team.filter((item) => item.student).length,
+    });
+
+    onClose();
+
+    toast.success(t("tools.pvp.presets.formationSaved"), {
+      position: "top-right",
+    });
+  }
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{t("tools.pvp.presets.saveFormationTitle")}</DialogTitle>
+
+        <DialogDescription>
+          {t("tools.pvp.presets.saveFormationDescription")}
+        </DialogDescription>
+      </DialogHeader>
+
+      <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="save-pvp-preset-name">
+            {t("tools.pvp.presets.formationName")}
+          </Label>
+
+          <Input
+            id="save-pvp-preset-name"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            autoFocus
+          />
+        </div>
+
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="save-pvp-preset-type">
+              {t("tools.pvp.presets.formationType")}
+            </Label>
+
+            <Select
+              value={presetMatchType}
+              onValueChange={(value) =>
+                setPresetMatchType(value as PVPFormationPresetType)
+              }
+            >
+              <SelectTrigger id="save-pvp-preset-type">
+                <SelectValue />
+              </SelectTrigger>
+
+              <SelectContent>
+                <SelectItem value="attack">
+                  {t("tools.pvp.presets.attack")}
+                </SelectItem>
+
+                <SelectItem value="defense">
+                  {t("tools.pvp.presets.defense")}
+                </SelectItem>
+
+                <SelectItem value="both">
+                  {t("tools.pvp.presets.both")}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <Switch
+              id="save-pvp-preset-used-by-me"
+              checked={usedByMe}
+              onCheckedChange={setUsedByMe}
+            />
+
+            <Label htmlFor="save-pvp-preset-used-by-me">
+              {t("tools.pvp.presets.usedByMe")}
+            </Label>
+          </div>
+        </div>
+      </div>
+
+      <DialogFooter className="mt-1">
+        <Button type="button" variant="outline" onClick={onClose}>
+          {t("tools.pvp.reportImport.cancel")}
+        </Button>
+
+        <Button
+          type="button"
+          disabled={!name.trim()}
+          onClick={() => void save()}
+        >
+          {t("tools.pvp.presets.savePreset")}
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+function SaveEnemyPresetDialog({
+  open,
+  onOpenChange,
+  ...formProps
+}: SaveEnemyPresetDialogProps) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <SaveEnemyPresetForm
+          {...formProps}
+          onClose={() => onOpenChange(false)}
+        />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// Mounted only while the dialog is open, so the name resets to `defaultName` on every opening.
+function SaveEnemyPresetForm({
+  seasonId,
+  attachedPresetId,
+  defaultName,
+  opponentName,
+  opponentStudentRep,
+  onSaved,
+  onClose,
+}: SaveEnemyPresetFormProps) {
+  const t = useTranslations();
+
+  const [name, setName] = useState(defaultName);
+
+  const createEnemyPreset = useMutation(api.pvp.createEnemyPreset);
+  const updateEnemyPreset = useMutation(api.pvp.updateEnemyPreset);
+
+  async function save() {
+    if (!name.trim()) {
+      return;
+    }
+
+    const presetName = name.trim();
+
+    const id = attachedPresetId
+      ? await updateEnemyPreset({
+          presetId: attachedPresetId,
+          name: presetName,
+          opponentName: opponentName.trim() || presetName,
+          opponentStudentRepId: opponentStudentRep?.id,
+        }).then(() => attachedPresetId)
+      : await createEnemyPreset({
+          seasonId,
+          name: presetName,
+          opponentName: opponentName.trim() || presetName,
+          opponentStudentRepId: opponentStudentRep?.id,
+        });
+
+    track("pvp_enemy_preset_saved", {
+      is_new: !attachedPresetId,
+      source: "match_editor",
+      has_representative: !!opponentStudentRep,
+    });
+
+    onSaved(id);
+    onClose();
+
+    toast.success(t("tools.pvp.presets.enemySaved"), {
+      position: "top-right",
+    });
+  }
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{t("tools.pvp.presets.saveEnemyTitle")}</DialogTitle>
+
+        <DialogDescription>
+          {t("tools.pvp.presets.saveEnemyDescription")}
+        </DialogDescription>
+      </DialogHeader>
+
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="save-enemy-preset-name">
+          {t("tools.pvp.presets.enemyName")}
+        </Label>
+
+        <Input
+          id="save-enemy-preset-name"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          autoFocus
+        />
+      </div>
+
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>
+          {t("tools.pvp.presets.cancel")}
+        </Button>
+
+        <Button disabled={!name.trim()} onClick={() => void save()}>
+          {t("tools.pvp.presets.savePreset")}
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+function KnownEnemyTeamSelect({
+  teams,
+  studentMap,
+  onSelect,
+}: KnownEnemyTeamSelectProps) {
+  const t = useTranslations();
+
+  return (
+    <Select
+      onValueChange={(value) => {
+        const selected = teams.find((item) => item.teamKey === value);
+
+        if (selected) {
+          onSelect(selected);
+        }
+      }}
+    >
+      <SelectTrigger>
+        <SelectValue placeholder={t("tools.pvp.presets.selectKnownTeam")} />
+      </SelectTrigger>
+
+      <SelectContent>
+        {teams.map((item) => (
+          <SelectItem key={item.teamKey} value={item.teamKey}>
+            {formatTeamRoles(item.roles, t)} —{" "}
+            {formatTeamStudents(item.team, studentMap)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+function ReviewActions({ review, isSaving, onSave }: ReviewActionsProps) {
+  const t = useTranslations();
+
+  return (
+    <div className="sticky -bottom-6 -mx-6 -mb-6 flex flex-wrap justify-end gap-2 border-t bg-background px-6 py-4 max-sm:-bottom-3 max-sm:-mx-3 max-sm:-mb-3 max-sm:px-3">
+      <Button variant="outline" disabled={isSaving} onClick={review.onStop}>
+        {t("tools.pvp.screenshotImport.stop")}
+      </Button>
+
+      <Button
+        variant="outline"
+        disabled={isSaving || review.pending}
+        onClick={review.onSkip}
+      >
+        {t("tools.pvp.screenshotImport.skip")}
+      </Button>
+
+      <Button disabled={isSaving || review.pending} onClick={onSave}>
+        {t(getReviewSaveLabelKey(review, isSaving))}
+      </Button>
     </div>
   );
 }

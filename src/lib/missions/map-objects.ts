@@ -1,9 +1,11 @@
 import type { MissionObjectType } from "@/lib/game-data/contract";
 
 /** Tiles echelons can be deployed on; `FixedStartNN` counts too. */
-export const isStartObject = (type: MissionObjectType) =>
-  type === "Start" || type.startsWith("FixedStart");
+export function isStartObject(type: MissionObjectType) {
+  return type === "Start" || type.startsWith("FixedStart");
+}
 
 /** The Pyroxene box on Hard missions. */
-export const isBoxObject = (type: MissionObjectType) =>
-  type === "Parcel" || type === "ParcelOneTimePerAccount";
+export function isBoxObject(type: MissionObjectType) {
+  return type === "Parcel" || type === "ParcelOneTimePerAccount";
+}

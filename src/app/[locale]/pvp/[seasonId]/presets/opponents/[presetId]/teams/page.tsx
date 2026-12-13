@@ -20,7 +20,9 @@ export default async function OpponentPresetTeamsRoute({
   }>;
 }) {
   await auth.protect();
+
   const resolved = await params;
+
   return (
     <PVPEnemyPresetTeamsPage
       seasonId={resolved.seasonId as Id<"pvpSeason">}

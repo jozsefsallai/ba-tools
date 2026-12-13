@@ -38,13 +38,17 @@ function collectArguments(
       case TYPE.time:
         out.add(`{${element.value}}`);
         break;
+
       case TYPE.select:
       case TYPE.plural:
         out.add(`{${element.value}}`);
+
         for (const option of Object.values(element.options)) {
           collectArguments(option.value, out);
         }
+
         break;
+
       case TYPE.tag:
         out.add(`<${element.value}>`);
         collectArguments(element.children, out);
@@ -138,6 +142,7 @@ function checkFile(locale: string, file: string) {
 
     const expected = parseArguments(sourceMessage);
     const unknown = actual.filter((name) => !expected.includes(name));
+
     const missing = expected.filter(
       (name) => name.startsWith("{") && !actual.includes(name),
     );
@@ -166,6 +171,7 @@ function checkFile(locale: string, file: string) {
 }
 
 const sourceFiles = readdirSync(join(TRANSLATIONS_DIR, DEFAULT_LOCALE));
+
 const locales = readdirSync(TRANSLATIONS_DIR).filter(
   (locale) => locale !== DEFAULT_LOCALE,
 );

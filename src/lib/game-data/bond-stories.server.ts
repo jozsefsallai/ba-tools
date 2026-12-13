@@ -1,10 +1,10 @@
 import { db } from "../db";
 import type { ExtractBondStoriesResult } from "./contract";
 
-export interface SaveBondStoriesResult {
+export type SaveBondStoriesResult = {
   students: number;
   episodes: number;
-}
+};
 
 export async function saveBondStories(
   result: ExtractBondStoriesResult,

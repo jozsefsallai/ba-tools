@@ -1,10 +1,7 @@
 import { format } from "date-fns";
 import { getTranslations } from "next-intl/server";
 import { BannerItem } from "@/app/[locale]/global/banners/_components/banner-item";
-import type {
-  BannerStudent,
-  PublicGameBanner,
-} from "@/app/[locale]/global/banners/types";
+import type { PublicGameBanner } from "@/app/[locale]/global/banners/types";
 import {
   Card,
   CardContent,
@@ -12,50 +9,35 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { formatBannerDistance } from "@/lib/game-banners";
 import { cn } from "@/lib/utils";
+
+const DAY_MS = 1000 * 60 * 60 * 24;
+
+const DATE_FORMAT = "MMM d, yyyy";
 
 export type BannerGroupProps = {
   dates: [
     number,
     number,
   ];
-  banners: Array<
-    Omit<PublicGameBanner, "pickupStudents"> & {
-      pickupStudents: BannerStudent[];
-    }
-  >;
+  banners: PublicGameBanner[];
 };
 
 export async function BannerGroup({ dates, banners }: BannerGroupProps) {
   const t = await getTranslations();
 
-  const formattedStartDate = format(new Date(dates[0]), "MMM d, yyyy");
-  const formattedEndDate = format(new Date(dates[1]), "MMM d, yyyy");
-
-  const distanceDaysVal = Math.ceil(
-    (dates[0] - Date.now()) / (1000 * 60 * 60 * 24),
-  );
-  let distanceDays: string;
-  if (distanceDaysVal > 1) {
-    distanceDays = t("static.banners.group.inDays", {
-      count: distanceDaysVal,
-    });
-  } else if (distanceDaysVal === 1) {
-    distanceDays = t("static.banners.group.tomorrow");
-  } else if (distanceDaysVal === 0) {
-    distanceDays = t("static.banners.group.today");
-  } else if (distanceDaysVal === -1) {
-    distanceDays = t("static.banners.group.yesterday");
-  } else {
-    distanceDays = t("static.banners.group.daysAgo", {
-      count: Math.abs(distanceDaysVal),
-    });
-  }
-
-  const durationDays = Math.ceil((dates[1] - dates[0]) / (1000 * 60 * 60 * 24));
+  const [startDate, endDate] = dates;
 
   const now = Date.now();
-  const isCurrent = dates[0] <= now && now <= dates[1];
+  const isCurrent = startDate <= now && now <= endDate;
+
+  const distance = formatBannerDistance(
+    t,
+    Math.ceil((startDate - now) / DAY_MS),
+  );
+
+  const durationDays = Math.ceil((endDate - startDate) / DAY_MS);
 
   const forDaysRich = t.rich("static.banners.group.forDays", {
     strong: (chunks) => <strong>{chunks}</strong>,
@@ -77,11 +59,12 @@ export async function BannerGroup({ dates, banners }: BannerGroupProps) {
       <CardHeader>
         <CardTitle className="flex items-center justify-between gap-4">
           <div className="text-sm md:text-lg">
-            {formattedStartDate} - {formattedEndDate}
+            {format(new Date(startDate), DATE_FORMAT)} -{" "}
+            {format(new Date(endDate), DATE_FORMAT)}
           </div>
 
           <div className="text-sm md:text-base text-muted-foreground">
-            {distanceDays}
+            {distance}
           </div>
         </CardTitle>
       </CardHeader>
@@ -102,6 +85,7 @@ export async function BannerGroup({ dates, banners }: BannerGroupProps) {
               : t("static.banners.group.currentBanners")}
           </div>
         )}
+
         {!isCurrent && <div />}
 
         <div>

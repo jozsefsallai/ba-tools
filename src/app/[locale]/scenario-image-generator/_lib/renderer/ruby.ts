@@ -10,21 +10,6 @@ const LATIN_REFERENCE_GLYPH = "H";
 const CJK_REFERENCE_GLYPH = "国";
 const CJK_REGEX = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uff00-\uffef]/;
 
-let measureContext: CanvasRenderingContext2D | null = null;
-
-function measureGlyphAscent(text: string, style: TextStyle): number {
-  if (!measureContext) {
-    measureContext = document.createElement("canvas").getContext("2d");
-  }
-
-  if (!measureContext) {
-    return style.fontSize * 0.75;
-  }
-
-  measureContext.font = style._fontString;
-  return measureContext.measureText(text).actualBoundingBoxAscent;
-}
-
 export type RubyAnnotation = {
   start: number;
   base: string;
@@ -43,6 +28,22 @@ export type RubyPlacement = {
   lineIndex: number;
   revealAt: number;
 };
+
+let measureContext: CanvasRenderingContext2D | null = null;
+
+function measureGlyphAscent(text: string, style: TextStyle): number {
+  if (!measureContext) {
+    measureContext = document.createElement("canvas").getContext("2d");
+  }
+
+  if (!measureContext) {
+    return style.fontSize * 0.75;
+  }
+
+  measureContext.font = style._fontString;
+
+  return measureContext.measureText(text).actualBoundingBoxAscent;
+}
 
 export function parseRubyMarkup(content: string): ParsedRubyText {
   const annotations: RubyAnnotation[] = [];
@@ -75,6 +76,16 @@ export function parseRubyMarkup(content: string): ParsedRubyText {
   };
 }
 
+function findLineIndex(lineOffsets: number[], position: number): number {
+  for (let i = lineOffsets.length - 1; i >= 0; i--) {
+    if (lineOffsets[i] <= position) {
+      return i;
+    }
+  }
+
+  return -1;
+}
+
 function measureWidth(text: string, style: TextStyle): number {
   if (!text) {
     return 0;
@@ -105,6 +116,7 @@ export function layoutRuby(
   for (const line of lines) {
     const offset = text.indexOf(line, cursor);
     const resolved = offset < 0 ? cursor : offset;
+
     lineOffsets.push(resolved);
     cursor = resolved + line.length;
   }
@@ -112,14 +124,7 @@ export function layoutRuby(
   const placements: RubyPlacement[] = [];
 
   for (const annotation of annotations) {
-    let lineIndex = -1;
-
-    for (let i = lines.length - 1; i >= 0; i--) {
-      if (lineOffsets[i] <= annotation.start) {
-        lineIndex = i;
-        break;
-      }
-    }
+    const lineIndex = findLineIndex(lineOffsets, annotation.start);
 
     if (lineIndex < 0) {
       continue;
@@ -142,18 +147,17 @@ export function layoutRuby(
     const baseWidth = measureWidth(annotation.base, style);
     const baseline = halfStroke + fontProperties.ascent + lineShift;
 
+    const referenceGlyph = CJK_REGEX.test(annotation.base)
+      ? CJK_REFERENCE_GLYPH
+      : LATIN_REFERENCE_GLYPH;
+
+    // The ruby sits on the top of the base glyphs, overlapping them slightly.
+    const glyphTop = baseline - measureGlyphAscent(referenceGlyph, style);
+
     placements.push({
       ruby: annotation.ruby,
       x: halfStroke + prefixWidth + baseWidth / 2,
-      y:
-        baseline -
-        measureGlyphAscent(
-          CJK_REGEX.test(annotation.base)
-            ? CJK_REFERENCE_GLYPH
-            : LATIN_REFERENCE_GLYPH,
-          style,
-        ) +
-        style.fontSize * RUBY_OVERLAP_RATIO,
+      y: glyphTop + style.fontSize * RUBY_OVERLAP_RATIO,
       lineIndex,
       revealAt,
     });

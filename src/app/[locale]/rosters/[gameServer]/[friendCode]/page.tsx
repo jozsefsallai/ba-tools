@@ -9,18 +9,27 @@ import { getCachedPublicRoster } from "@/lib/roster-cache.server";
 import { truncateText } from "@/lib/text-utils";
 import { GAME_SERVERS, type GameServer } from "@/lib/types";
 
-export const revalidate = 86_400;
-
-type PageParams = {
-  gameServer: GameServer;
-  friendCode: string;
+type RosterPageProps = {
+  params: Promise<{
+    gameServer: GameServer;
+    friendCode: string;
+  }>;
 };
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<PageParams>;
-}) {
+export const revalidate = 86_400;
+
+function introductionSummary(introduction: string) {
+  return truncateText(
+    removeMd(introduction)
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0)
+      .join(" "),
+    160,
+  );
+}
+
+export async function generateMetadata({ params }: RosterPageProps) {
   const { gameServer, friendCode } = await params;
 
   if (!GAME_SERVERS.includes(gameServer) || !isValidFriendCode(friendCode)) {
@@ -38,6 +47,7 @@ export async function generateMetadata({
     }
 
     const locale = await getLocale();
+
     const t = await getTranslations({
       locale,
     });
@@ -61,14 +71,7 @@ export async function generateMetadata({
     });
 
     const description =
-      truncateText(
-        removeMd(roster.introduction ?? "")
-          .split("\n")
-          .map((l) => l.trim())
-          .filter((l) => l.length > 0)
-          .join(" "),
-        160,
-      ) ||
+      introductionSummary(roster.introduction ?? "") ||
       t("common.sharing.roster.description", {
         name: name || roster.friendCode,
       });
@@ -90,11 +93,7 @@ export async function generateMetadata({
   }
 }
 
-export default async function RosterPage({
-  params,
-}: {
-  params: Promise<PageParams>;
-}) {
+export default async function RosterPage({ params }: RosterPageProps) {
   const { gameServer, friendCode } = await params;
 
   if (!GAME_SERVERS.includes(gameServer) || !isValidFriendCode(friendCode)) {

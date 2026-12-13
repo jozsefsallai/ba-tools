@@ -33,32 +33,43 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import type { PlanaProviderId } from "@/lib/ai/plana-config";
 import { track } from "@/lib/analytics/posthog.client";
 
-type Provider = "openrouter" | "gateway";
-
-const DEFAULT_CHAT_MODELS: Record<Provider, string> = {
+const DEFAULT_CHAT_MODELS: Record<PlanaProviderId, string> = {
   gateway: "deepseek/deepseek-v3.1",
   openrouter: "deepseek/deepseek-v4-flash",
 };
+
+const PROVIDER_HELP_URLS: Record<PlanaProviderId, string> = {
+  gateway: "https://vercel.com/docs/ai-gateway",
+  openrouter: "https://openrouter.ai/keys",
+};
+
+type PlanaSettingsDialogProps = PropsWithChildren<{
+  onOpenChange: (open: boolean) => void;
+  onSaved?: (hasKey: boolean) => void;
+  open: boolean;
+}>;
 
 export function PlanaSettingsDialog({
   children,
   onOpenChange,
   onSaved,
   open,
-}: PropsWithChildren<{
-  onOpenChange: (open: boolean) => void;
-  onSaved?: (hasKey: boolean) => void;
-  open: boolean;
-}>) {
+}: PlanaSettingsDialogProps) {
   const t = useTranslations();
-  const setOpen = onOpenChange;
-  const [provider, setProvider] = useState<Provider>("openrouter");
+
+  const [provider, setProvider] = useState<PlanaProviderId>("openrouter");
   const [apiKey, setApiKey] = useState("");
   const [chatModel, setChatModel] = useState("");
-  const [savedProvider, setSavedProvider] = useState<Provider | null>(null);
+
+  const [savedProvider, setSavedProvider] = useState<PlanaProviderId | null>(
+    null,
+  );
+
   const [showApiKey, setShowApiKey] = useState(false);
+
   const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
@@ -82,14 +93,16 @@ export function PlanaSettingsDialog({
   const hasSavedKey = savedProvider === provider;
 
   function handleSave() {
+    const customModel = chatModel.trim();
+
     startTransition(async () => {
       try {
         await savePlanaConfig({
           apiKey,
-          chatModel: chatModel.trim() || undefined,
+          chatModel: customModel || undefined,
           provider,
         });
-        const customModel = chatModel.trim();
+
         track("plana_config_saved", {
           provider,
           key_changed: Boolean(apiKey.trim()),
@@ -97,11 +110,13 @@ export function PlanaSettingsDialog({
           uses_custom_model:
             customModel !== "" && customModel !== DEFAULT_CHAT_MODELS[provider],
         });
+
         setSavedProvider(provider);
         setApiKey("");
         onSaved?.(true);
+
         toast.success(t("tools.plana.settings.toasts.saved"));
-        setOpen(false);
+        onOpenChange(false);
       } catch {
         toast.error(t("tools.plana.settings.toasts.failed"));
       }
@@ -112,11 +127,13 @@ export function PlanaSettingsDialog({
     startTransition(async () => {
       try {
         await clearPlanaConfig();
+
         setApiKey("");
         setChatModel("");
         setSavedProvider(null);
         setProvider("openrouter");
         onSaved?.(false);
+
         track("plana_config_cleared");
         toast.success(t("tools.plana.settings.toasts.cleared"));
       } catch {
@@ -126,11 +143,13 @@ export function PlanaSettingsDialog({
   }
 
   return (
-    <Dialog onOpenChange={setOpen} open={open}>
+    <Dialog onOpenChange={onOpenChange} open={open}>
       {children ? <DialogTrigger asChild>{children}</DialogTrigger> : null}
+
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("tools.plana.settings.title")}</DialogTitle>
+
           <DialogDescription>
             {t("tools.plana.settings.subtitle")}
           </DialogDescription>
@@ -141,18 +160,21 @@ export function PlanaSettingsDialog({
             <Label htmlFor="plana-provider">
               {t("tools.plana.settings.provider")}
             </Label>
+
             <Select
               disabled={isPending}
-              onValueChange={(value) => setProvider(value as Provider)}
+              onValueChange={(value) => setProvider(value as PlanaProviderId)}
               value={provider}
             >
               <SelectTrigger id="plana-provider">
                 <SelectValue />
               </SelectTrigger>
+
               <SelectContent>
                 <SelectItem value="openrouter">
                   {t("tools.plana.settings.providers.openrouter")}
                 </SelectItem>
+
                 <SelectItem value="gateway">
                   {t("tools.plana.settings.providers.gateway")}
                 </SelectItem>
@@ -164,6 +186,7 @@ export function PlanaSettingsDialog({
             <Label htmlFor="plana-api-key">
               {t("tools.plana.settings.apiKey")}
             </Label>
+
             <div className="flex gap-2">
               <Input
                 autoComplete="off"
@@ -178,6 +201,7 @@ export function PlanaSettingsDialog({
                 type={showApiKey ? "text" : "password"}
                 value={apiKey}
               />
+
               <Button
                 aria-label={t("tools.plana.settings.toggleApiKeyVisibility")}
                 onClick={() => setShowApiKey((visible) => !visible)}
@@ -194,6 +218,7 @@ export function PlanaSettingsDialog({
             <Label htmlFor="plana-chat-model">
               {t("tools.plana.settings.chatModel")}
             </Label>
+
             <Input
               disabled={isPending}
               id="plana-chat-model"
@@ -201,31 +226,21 @@ export function PlanaSettingsDialog({
               placeholder={DEFAULT_CHAT_MODELS[provider]}
               value={chatModel}
             />
+
             <p className="text-muted-foreground text-xs">
               {t("tools.plana.settings.chatModelHint")}
             </p>
           </div>
 
           <p className="text-muted-foreground text-sm">
-            {provider === "openrouter" ? (
-              <a
-                className="underline underline-offset-4"
-                href="https://openrouter.ai/keys"
-                rel="noreferrer"
-                target="_blank"
-              >
-                {t("tools.plana.settings.providerHelp.openrouter")}
-              </a>
-            ) : (
-              <a
-                className="underline underline-offset-4"
-                href="https://vercel.com/docs/ai-gateway"
-                rel="noreferrer"
-                target="_blank"
-              >
-                {t("tools.plana.settings.providerHelp.gateway")}
-              </a>
-            )}
+            <a
+              className="underline underline-offset-4"
+              href={PROVIDER_HELP_URLS[provider]}
+              rel="noreferrer"
+              target="_blank"
+            >
+              {t(`tools.plana.settings.providerHelp.${provider}`)}
+            </a>
           </p>
         </div>
 
@@ -238,6 +253,7 @@ export function PlanaSettingsDialog({
           >
             {t("tools.plana.settings.clear")}
           </Button>
+
           <Button
             disabled={isPending || (!apiKey.trim() && !hasSavedKey)}
             onClick={handleSave}

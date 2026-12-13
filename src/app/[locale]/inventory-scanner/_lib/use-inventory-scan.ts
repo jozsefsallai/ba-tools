@@ -34,6 +34,46 @@ const FRAME_BATCH_DELAY = 1000;
 
 export type InventoryScan = ReturnType<typeof useInventoryScan>;
 
+type VideoProblem = "unsupported" | "failed" | "noList";
+
+/** The object URL an upload holds, to release when it's removed. */
+function objectUrlOf(upload: ScreenshotState | VideoState) {
+  if ("url" in upload) {
+    return upload.url;
+  }
+
+  return upload.source.kind === "file" ? upload.source.url : null;
+}
+
+/** How much of an upload has been read, with videos counting by how far. */
+function uploadProgress(upload: Upload) {
+  if (upload.kind === "video") {
+    return upload.status === "reading" ? upload.progress : 1;
+  }
+
+  return upload.status === "queued" ? 0 : 1;
+}
+
+/** Why a video gave nothing to review, if it didn't. */
+function videoProblem(
+  video: VideoState,
+  screenshots: ScreenshotState[],
+): VideoProblem | null {
+  if (video.status === "unsupported" || video.status === "failed") {
+    return video.status;
+  }
+
+  const hasFrames = screenshots.some(
+    ({ video: frame }) => frame?.upload === video.id,
+  );
+
+  if (video.status === "done" && !hasFrames) {
+    return "noList";
+  }
+
+  return null;
+}
+
 /**
  * Reads screenshots, recordings and shared screens, and keeps the counts of
  * `items` found in them, with the user's corrections.
@@ -55,13 +95,20 @@ export function useInventoryScan(
   const client = useRef<InventoryScanClient | null>(null);
   const urls = useRef(new Set<string>());
   const readers = useRef(new Map<string, AbortController>());
+
   // Ends the reading of a shared screen without discarding it
   const stops = useRef(new Map<string, AbortController>());
   const nextOrder = useRef(0);
 
+  // Frames are added in batches: rendering the page after each one slows the
+  // video down, which then skips frames
+  const queuedFrames = useRef<ScreenshotState[]>([]);
+  const frameFlush = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const scanTrackedRef = useRef(false);
+
   useEffect(() => {
     const ownedUrls = urls.current;
-
     const ownedReaders = readers.current;
 
     return () => {
@@ -106,11 +153,6 @@ export function useInventoryScan(
     );
   }
 
-  // Frames are added in batches: rendering the page after each one slows the
-  // video down, which then skips frames
-  const queuedFrames = useRef<ScreenshotState[]>([]);
-  const frameFlush = useRef<ReturnType<typeof setTimeout> | null>(null);
-
   function flushFrames() {
     if (frameFlush.current) {
       clearTimeout(frameFlush.current);
@@ -118,6 +160,7 @@ export function useInventoryScan(
     }
 
     const frames = queuedFrames.current;
+
     queuedFrames.current = [];
 
     if (frames.length > 0) {
@@ -135,13 +178,15 @@ export function useInventoryScan(
 
   async function readVideo({ id, name, source, order }: VideoState) {
     client.current ??= new InventoryScanClient();
+
     const scanner = client.current;
     const reader = new AbortController();
     const stop = new AbortController();
+
     readers.current.set(id, reader);
     stops.current.set(id, stop);
 
-    const onFrame = async (frame: ImageBitmap, time: number) => {
+    async function onFrame(frame: ImageBitmap, time: number) {
       const result = await scanner.scan(frame, {
         keepImage: true,
       });
@@ -151,11 +196,12 @@ export function useInventoryScan(
       }
 
       const url = URL.createObjectURL(result.image);
+
       urls.current.add(url);
 
       queueFrame({
         id: uuid(),
-        file: result.image as Blob,
+        file: result.image,
         name: t("tools.inventoryScanner.label.frameName", {
           name,
           time: formatVideoTime(time),
@@ -169,7 +215,7 @@ export function useInventoryScan(
           time,
         },
       });
-    };
+    }
 
     try {
       if (source.kind === "file") {
@@ -194,6 +240,7 @@ export function useInventoryScan(
       }
 
       flushFrames();
+
       updateVideo(id, {
         status: "done",
         progress: 1,
@@ -204,6 +251,7 @@ export function useInventoryScan(
       }
 
       console.error(error);
+
       updateVideo(id, {
         status:
           error instanceof UnsupportedVideoError ? "unsupported" : "failed",
@@ -227,6 +275,7 @@ export function useInventoryScan(
           max: MAX_UPLOADS,
         }),
       );
+
       return;
     }
 
@@ -290,6 +339,7 @@ export function useInventoryScan(
       }
 
       console.error(error);
+
       update(id, {
         status: "failed",
       });
@@ -312,9 +362,9 @@ export function useInventoryScan(
 
     for (const file of accepted) {
       const url = URL.createObjectURL(file);
-      urls.current.add(url);
-
       const order = nextOrder.current++;
+
+      urls.current.add(url);
 
       if (isVideoFile(file)) {
         addedVideos.push({
@@ -363,12 +413,7 @@ export function useInventoryScan(
 
   function release(removed: (ScreenshotState | VideoState)[]) {
     for (const upload of removed) {
-      const url =
-        "url" in upload
-          ? upload.url
-          : upload.source.kind === "file"
-            ? upload.source.url
-            : null;
+      const url = objectUrlOf(upload);
 
       if (url) {
         URL.revokeObjectURL(url);
@@ -379,8 +424,9 @@ export function useInventoryScan(
 
   /** Removes a screenshot, or a video with its frames. */
   function remove(id: string) {
-    const isRemoved = (screenshot: ScreenshotState) =>
-      screenshot.id === id || screenshot.video?.upload === id;
+    function isRemoved(screenshot: ScreenshotState) {
+      return screenshot.id === id || screenshot.video?.upload === id;
+    }
 
     readers.current.get(id)?.abort();
 
@@ -465,19 +511,11 @@ export function useInventoryScan(
       ? upload.status === "reading"
       : upload.status === "queued",
   ).length;
+
   const finished = pending === 0 && screenshots.length > 0;
 
-  // Progress of all uploads, with videos counting by how far they've been read
   const progress = batch.reduce(
-    (total, upload) =>
-      total +
-      (upload.kind === "video"
-        ? upload.status === "reading"
-          ? upload.progress
-          : 1
-        : upload.status === "queued"
-          ? 0
-          : 1),
+    (total, upload) => total + uploadProgress(upload),
     0,
   );
 
@@ -492,22 +530,24 @@ export function useInventoryScan(
     const upload = screenshot.video?.upload ?? screenshot.id;
     const number = uploads.findIndex(({ id }) => id === upload) + 1;
 
+    if (!screenshot.video) {
+      return t("tools.inventoryScanner.label.screenshot", {
+        number,
+      });
+    }
+
     const screen =
       videos.find(({ id }) => id === upload)?.source.kind === "screen";
 
-    return screenshot.video
-      ? t(
-          screen
-            ? "tools.inventoryScanner.label.screenFrame"
-            : "tools.inventoryScanner.label.frame",
-          {
-            number,
-            time: formatVideoTime(screenshot.video.time),
-          },
-        )
-      : t("tools.inventoryScanner.label.screenshot", {
-          number,
-        });
+    return t(
+      screen
+        ? "tools.inventoryScanner.label.screenFrame"
+        : "tools.inventoryScanner.label.frame",
+      {
+        number,
+        time: formatVideoTime(screenshot.video.time),
+      },
+    );
   }
 
   const inventory = useMemo(
@@ -557,13 +597,7 @@ export function useInventoryScan(
   ).length;
 
   const failedVideos = videos.flatMap((video) => {
-    const problem: "unsupported" | "failed" | "noList" | null =
-      video.status === "unsupported" || video.status === "failed"
-        ? video.status
-        : video.status === "done" &&
-            !screenshots.some(({ video: frame }) => frame?.upload === video.id)
-          ? "noList"
-          : null;
+    const problem = videoProblem(video, screenshots);
 
     return problem
       ? [
@@ -575,11 +609,10 @@ export function useInventoryScan(
       : [];
   });
 
-  const scanTrackedRef = useRef(false);
-
   useEffect(() => {
     if (!inventory || live) {
       scanTrackedRef.current = false;
+
       return;
     }
 

@@ -47,25 +47,13 @@ export function ConfirmDialog({
   const finalConfirmText = confirmText ?? t("common.dialogs.confirm.confirm");
   const finalCancelText = cancelText ?? t("common.dialogs.confirm.cancel");
 
-  async function handleConfirm() {
+  async function runAndClose(action: (() => unknown) | undefined) {
     if (inProgress) {
       return;
     }
 
     setInProgress(true);
-    await onConfirm?.();
-    setInProgress(false);
-
-    closeRef.current?.click();
-  }
-
-  async function handleCancel() {
-    if (inProgress) {
-      return;
-    }
-
-    setInProgress(true);
-    await onCancel?.();
+    await action?.();
     setInProgress(false);
 
     closeRef.current?.click();
@@ -86,7 +74,7 @@ export function ConfirmDialog({
 
           <Button
             variant={confirmVariant}
-            onClick={handleConfirm}
+            onClick={() => runAndClose(onConfirm)}
             disabled={inProgress}
           >
             {finalConfirmText}
@@ -94,7 +82,7 @@ export function ConfirmDialog({
 
           <Button
             variant="outline"
-            onClick={handleCancel}
+            onClick={() => runAndClose(onCancel)}
             disabled={inProgress}
           >
             {finalCancelText}

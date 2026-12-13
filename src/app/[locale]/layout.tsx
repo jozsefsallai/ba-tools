@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import localFont from "next/font/local";
 import { notFound } from "next/navigation";
 import { hasLocale, NextIntlClientProvider } from "next-intl";
 import { getLocale } from "next-intl/server";
 import NextTopLoader from "nextjs-toploader";
+import nexonFootballGothic from "@/app/_fonts/nexon-football-gothic";
 import notoSans from "@/app/_fonts/noto-sans";
 import notoSansJP from "@/app/_fonts/noto-sans-jp";
 import outfit from "@/app/_fonts/outfit";
@@ -23,20 +23,6 @@ import { deploymentCommitSha } from "@/lib/deployment";
 import { getCardMetadata, SITE_ORIGIN } from "@/lib/og-metadata.server";
 
 import "../globals.css";
-
-const nexonFootballGothic = localFont({
-  src: [
-    {
-      path: "../_fonts/nexon-football-gothic/NEXON-Football-Gothic-L.otf",
-      weight: "300",
-    },
-    {
-      path: "../_fonts/nexon-football-gothic/NEXON-Football-Gothic-B.otf",
-      weight: "700",
-    },
-  ],
-  variable: "--font-nexon-football-gothic",
-});
 
 export async function generateMetadata(): Promise<Metadata> {
   return {

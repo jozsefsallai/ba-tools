@@ -1,7 +1,11 @@
 "use client";
 
 import { arrayMove } from "@dnd-kit/sortable";
-import { usePaginatedQuery, useQuery } from "convex/react";
+import {
+  type PaginatedQueryItem,
+  usePaginatedQuery,
+  useQuery,
+} from "convex/react";
 import {
   CheckIcon,
   ImagePlusIcon,
@@ -19,6 +23,8 @@ import { PVPCounterVideos } from "@/app/[locale]/pvp/_components/pvp-counter-vid
 import { PVPDefenseTeamStrip } from "@/app/[locale]/pvp/_components/pvp-defense-team-strip";
 import { PVPFormation } from "@/app/[locale]/pvp/_components/pvp-formation";
 import { PVPStatsStatus } from "@/app/[locale]/pvp/_components/pvp-stats-status";
+import { emptyTeam } from "@/app/[locale]/pvp/_lib/team";
+import type { PVPFormationStudentItem } from "@/app/[locale]/pvp/_lib/types";
 import { MessageBox } from "@/components/common/message-box";
 import { StudentPicker } from "@/components/common/student-picker";
 import { Badge } from "@/components/ui/badge";
@@ -40,7 +46,9 @@ import {
 } from "@/components/ui/select";
 import { usePvpStatsFilters } from "@/hooks/use-pvp-stats-filters";
 import { useStudents } from "@/hooks/use-students";
+import type { Translate } from "@/i18n/types";
 import { track } from "@/lib/analytics/posthog.client";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import { type PvpBattleInfo, resolvePvpReportTeam } from "@/lib/pvp";
 import {
   buildPvpCounterSearchHref,
@@ -56,24 +64,10 @@ import { buildStudentIconUrl } from "@/lib/url";
 import { cn } from "@/lib/utils";
 import { api } from "~convex/api";
 import type { Doc } from "~convex/dataModel";
-import type { PVPFormationStudentItem } from "../_lib/types";
 
-const blankTeam = (): PVPFormationStudentItem[] => [
-  {},
-  {},
-  {},
-  {},
-  {},
-  {},
-];
+const PAGE_SIZE = 20;
 
-type SubmittedSearch = {
-  seasonNumber: PVPSeasonNumber;
-  defenseTeam: PVPCounterDefenseSlot[];
-  excludedStudentIds: string[];
-};
-
-const successRateStyles = {
+const SUCCESS_RATE_STYLES = {
   perfect: {
     card: "border-green-500/70 bg-green-500/[0.14]",
     accent: "text-green-500/70",
@@ -111,90 +105,237 @@ const successRateStyles = {
   },
 } as const;
 
+type SubmittedSearch = {
+  seasonNumber: PVPSeasonNumber;
+  defenseTeam: PVPCounterDefenseSlot[];
+  excludedStudentIds: string[];
+};
+
+type StudentMap = Record<string, LayoutStudent>;
+
+type CounterResult = PaginatedQueryItem<typeof api.pvpStats.search>;
+
+type CounterResultCardProps = {
+  result: CounterResult;
+  search: SubmittedSearch;
+  videosKey?: string;
+};
+
+type ResultTeamProps = {
+  label: string;
+  accentClassName: string;
+  kind: "attack" | "defense";
+  team: CounterResult["attackTeam"];
+  slotTooltips?: ReturnType<typeof getDefenseChangeTooltips>;
+};
+
 function getSuccessRateClasses(
   successRate: number,
-  element: keyof (typeof successRateStyles)["perfect"] = "card",
+  element: keyof (typeof SUCCESS_RATE_STYLES)["perfect"] = "card",
 ) {
   if (successRate === 1) {
-    return successRateStyles.perfect[element];
+    return SUCCESS_RATE_STYLES.perfect[element];
   }
 
   if (successRate === 0) {
-    return successRateStyles.zero[element];
+    return SUCCESS_RATE_STYLES.zero[element];
   }
 
   if (successRate >= 0.8) {
-    return successRateStyles.high[element];
+    return SUCCESS_RATE_STYLES.high[element];
   }
 
   if (successRate >= 0.6) {
-    return successRateStyles.aboveAverage[element];
+    return SUCCESS_RATE_STYLES.aboveAverage[element];
   }
 
   if (successRate >= 0.4) {
-    return successRateStyles.average[element];
+    return SUCCESS_RATE_STYLES.average[element];
   }
 
   if (successRate >= 0.2) {
-    return successRateStyles.low[element];
+    return SUCCESS_RATE_STYLES.low[element];
   }
 
-  return successRateStyles.veryLow[element];
+  return SUCCESS_RATE_STYLES.veryLow[element];
+}
+
+function getDefenseChangeTooltips(
+  criteria: PVPCounterDefenseSlot[],
+  observed: Array<{
+    studentId?: string;
+  }>,
+  t: Translate,
+) {
+  return criteria.map((slot, index) => {
+    // Special positions are interchangeable and cannot change a defense
+    if (index >= 4) {
+      return undefined;
+    }
+
+    const observedStudentId = observed[index]?.studentId;
+    const requestedStudentId = "studentId" in slot ? slot.studentId : undefined;
+
+    let changed = false;
+
+    if (requestedStudentId !== undefined) {
+      changed = requestedStudentId !== observedStudentId;
+    } else {
+      const isEmpty =
+        !Object.hasOwn(slot, "range") && !Object.hasOwn(slot, "tank");
+
+      changed = isEmpty && observedStudentId !== undefined;
+    }
+
+    if (!changed) {
+      return undefined;
+    }
+
+    if ("tank" in slot && slot.tank === true) {
+      return t.rich("tools.pvp.stats.changedDefenseTank", {
+        b: (chunks) => <strong>{chunks}</strong>,
+      });
+    }
+
+    if ("range" in slot && slot.range !== undefined) {
+      return t.rich("tools.pvp.stats.changedDefenseRange", {
+        range: slot.range,
+        b: (chunks) => <strong>{chunks}</strong>,
+      });
+    }
+
+    return t.rich("tools.pvp.stats.changedDefenseStudent", {
+      b: (chunks) => <strong>{chunks}</strong>,
+    });
+  });
+}
+
+function withStudentTraits(
+  slot: PVPCounterDefenseSlot,
+  index: number,
+  studentMap: StudentMap,
+): PVPCounterDefenseSlot {
+  if (!("studentId" in slot) || !slot.studentId) {
+    return slot;
+  }
+
+  if (index >= 4) {
+    return {
+      studentId: slot.studentId,
+    };
+  }
+
+  const student = studentMap[slot.studentId];
+
+  return {
+    studentId: slot.studentId,
+    range: student?.range,
+    tank: student?.combatRole === "Tanker",
+  };
+}
+
+function toEditorSlot(
+  slot: PVPCounterDefenseSlot,
+  studentMap: StudentMap,
+): PVPFormationStudentItem {
+  if ("range" in slot && slot.range !== undefined) {
+    return {
+      counter: {
+        kind: "range",
+        value: slot.range as PVPCounterRange,
+      },
+    };
+  }
+
+  if ("tank" in slot) {
+    return {
+      counter: {
+        kind: "tank",
+      },
+    };
+  }
+
+  return {
+    student: slot.studentId ? studentMap[slot.studentId] : undefined,
+  };
+}
+
+function toDefenseCriteria(defenseTeam: PVPFormationStudentItem[]) {
+  return defenseTeam.map((item, index) => {
+    if (item.counter?.kind === "range") {
+      return {
+        range: item.counter.value,
+      };
+    }
+
+    if (item.counter?.kind === "tank") {
+      return {
+        tank: true as const,
+      };
+    }
+
+    if (item.student) {
+      if (index >= 4) {
+        return {
+          studentId: item.student.id,
+        };
+      }
+
+      return {
+        studentId: item.student.id,
+        range: item.student.range,
+        tank: item.student.combatRole === "Tanker",
+      };
+    }
+
+    return {
+      studentId: undefined,
+    };
+  });
+}
+
+function isValidLinkedDefense(
+  defenseTeam: PVPCounterDefenseSlot[],
+  studentMap: StudentMap,
+) {
+  const ids = defenseTeam
+    .map((slot) => ("studentId" in slot ? slot.studentId : undefined))
+    .filter((id): id is string => Boolean(id));
+
+  return (
+    defenseTeam.length === 6 &&
+    defenseTeam
+      .slice(0, 4)
+      .some((slot) => ("studentId" in slot ? Boolean(slot.studentId) : true)) &&
+    ids.every((id) => Boolean(studentMap[id])) &&
+    ids.length === new Set(ids).size
+  );
+}
+
+function hasStrikerWithTraits(defenseTeam: PVPCounterDefenseSlot[]) {
+  return defenseTeam.some(
+    (slot, index) =>
+      index < 4 &&
+      "studentId" in slot &&
+      Boolean(slot.studentId) &&
+      typeof slot.range === "number" &&
+      slot.range > 0 &&
+      typeof slot.tank === "boolean",
+  );
+}
+
+function getSearchKey(search: SubmittedSearch) {
+  return `${search.seasonNumber}-${search.defenseTeam
+    .map((item) =>
+      "studentId" in item ? item.studentId : JSON.stringify(item),
+    )
+    .join("-")}`;
 }
 
 export function PVPStatsSearch() {
   const t = useTranslations();
+
   const { students, studentMap } = useStudents();
-
-  function getDefenseChangeTooltips(
-    criteria: PVPCounterDefenseSlot[],
-    observed: Array<{
-      studentId?: string;
-    }>,
-  ) {
-    return criteria.map((slot, index) => {
-      // Special positions are interchangeable and cannot change a defense
-      if (index >= 4) {
-        return undefined;
-      }
-
-      const observedStudentId = observed[index]?.studentId;
-
-      const requestedStudentId =
-        "studentId" in slot ? slot.studentId : undefined;
-
-      let changed = false;
-
-      if (requestedStudentId !== undefined) {
-        changed = requestedStudentId !== observedStudentId;
-      } else {
-        const isEmpty =
-          !Object.hasOwn(slot, "range") && !Object.hasOwn(slot, "tank");
-        changed = isEmpty && observedStudentId !== undefined;
-      }
-
-      if (!changed) {
-        return undefined;
-      }
-
-      if ("tank" in slot && slot.tank === true) {
-        return t.rich("tools.pvp.stats.changedDefenseTank", {
-          b: (chunks) => <strong>{chunks}</strong>,
-        });
-      }
-
-      if ("range" in slot && slot.range !== undefined) {
-        return t.rich("tools.pvp.stats.changedDefenseRange", {
-          range: slot.range,
-          b: (chunks) => <strong>{chunks}</strong>,
-        });
-      }
-
-      return t.rich("tools.pvp.stats.changedDefenseStudent", {
-        b: (chunks) => <strong>{chunks}</strong>,
-      });
-    });
-  }
 
   const searchParams = useSearchParams();
   const searchParamsKey = searchParams.toString();
@@ -218,14 +359,17 @@ export function PVPStatsSearch() {
     loaded: excludedStudentsLoaded,
   } = usePvpStatsFilters();
 
-  const [defenseTeam, setDefenseTeam] = useState(blankTeam);
+  const [defenseTeam, setDefenseTeam] = useState(emptyTeam);
   const [minimumWins, setMinimumWins] = useState(0);
   const [shareFeedback, setShareFeedback] = useState<"idle" | "copied">("idle");
+
   const [submittedSearch, setSubmittedSearch] =
     useState<SubmittedSearch | null>(null);
+
   const resultsRef = useRef<HTMLDivElement>(null);
   const scrollToResultsRef = useRef(false);
   const appliedInitialSearchRef = useRef<string | null>(null);
+
   const shareFeedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
@@ -253,76 +397,25 @@ export function PVPStatsSearch() {
       return;
     }
 
-    const ids = initialSearch.defenseTeam
-      .map((slot) => ("studentId" in slot ? slot.studentId : undefined))
-      .filter((id): id is string => Boolean(id));
-
-    const valid =
-      initialSearch.defenseTeam.length === 6 &&
-      initialSearch.defenseTeam
-        .slice(0, 4)
-        .some((slot) =>
-          "studentId" in slot ? Boolean(slot.studentId) : true,
-        ) &&
-      ids.every((id) => Boolean(studentMap[id])) &&
-      ids.length === new Set(ids).size;
-
     appliedInitialSearchRef.current = key;
 
-    if (!valid) {
+    if (!isValidLinkedDefense(initialSearch.defenseTeam, studentMap)) {
       return;
     }
 
     setSeasonNumber(initialSearch.seasonNumber);
 
     setDefenseTeam(
-      initialSearch.defenseTeam.map((slot) => {
-        if ("range" in slot && slot.range !== undefined) {
-          return {
-            counter: {
-              kind: "range",
-              value: slot.range as PVPCounterRange,
-            },
-          };
-        }
-
-        if ("tank" in slot) {
-          return {
-            counter: {
-              kind: "tank",
-            },
-          };
-        }
-
-        return {
-          student: slot.studentId ? studentMap[slot.studentId] : undefined,
-        };
-      }),
+      initialSearch.defenseTeam.map((slot) => toEditorSlot(slot, studentMap)),
     );
 
     scrollToResultsRef.current = true;
 
     setSubmittedSearch({
       seasonNumber: initialSearch.seasonNumber,
-      defenseTeam: initialSearch.defenseTeam.map((slot, index) => {
-        if ("studentId" in slot && slot.studentId) {
-          const student = studentMap[slot.studentId];
-
-          if (index >= 4) {
-            return {
-              studentId: slot.studentId,
-            };
-          }
-
-          return {
-            studentId: slot.studentId,
-            range: student?.range,
-            tank: student?.combatRole === "Tanker",
-          };
-        }
-
-        return slot;
-      }),
+      defenseTeam: initialSearch.defenseTeam.map((slot, index) =>
+        withStudentTraits(slot, index, studentMap),
+      ),
       excludedStudentIds,
     });
   }, [
@@ -336,6 +429,7 @@ export function PVPStatsSearch() {
   const canSearch = defenseTeam
     .slice(0, 4)
     .some((item) => item.student || item.counter);
+
   const queryArgs = useMemo(
     () => submittedSearch ?? "skip",
     [
@@ -354,23 +448,18 @@ export function PVPStatsSearch() {
 
   const traitsStatus = useQuery(api.pvpStats.getStatus);
 
+  const traitsUpdating =
+    traitsStatus !== undefined && traitsStatus.traitsReady !== true;
+
   const primaryQuery = usePaginatedQuery(api.pvpStats.search, queryArgs, {
-    initialNumItems: 20,
+    initialNumItems: PAGE_SIZE,
   });
 
   const similarArgs = useMemo(() => {
     if (
       !submittedSearch ||
-      (traitsStatus !== undefined && traitsStatus.traitsReady !== true) ||
-      !submittedSearch.defenseTeam.some(
-        (slot, index) =>
-          index < 4 &&
-          "studentId" in slot &&
-          Boolean(slot.studentId) &&
-          typeof slot.range === "number" &&
-          slot.range > 0 &&
-          typeof slot.tank === "boolean",
-      )
+      traitsUpdating ||
+      !hasStrikerWithTraits(submittedSearch.defenseTeam)
     ) {
       return "skip";
     }
@@ -382,10 +471,11 @@ export function PVPStatsSearch() {
     };
   }, [
     submittedSearch,
-    traitsStatus,
+    traitsUpdating,
   ]);
+
   const similarQuery = usePaginatedQuery(api.pvpStats.search, similarArgs, {
-    initialNumItems: 20,
+    initialNumItems: PAGE_SIZE,
   });
 
   const { results, status, loadMore } = primaryQuery;
@@ -398,6 +488,7 @@ export function PVPStatsSearch() {
       minimumWins,
     ],
   );
+
   const filteredSimilarResults = useMemo(
     () => similarResults.filter((result) => result.wins >= minimumWins),
     [
@@ -425,7 +516,7 @@ export function PVPStatsSearch() {
       status === "CanLoadMore" &&
       filteredResults.length < primaryResultTarget.current
     ) {
-      loadMore(20);
+      loadMore(PAGE_SIZE);
     }
   }, [
     submittedSearch,
@@ -441,7 +532,7 @@ export function PVPStatsSearch() {
       similarStatus === "CanLoadMore" &&
       filteredSimilarResults.length < similarResultTarget.current
     ) {
-      loadMoreSimilar(20);
+      loadMoreSimilar(PAGE_SIZE);
     }
   }, [
     similarArgs,
@@ -481,10 +572,12 @@ export function PVPStatsSearch() {
       const next = [
         ...current,
       ];
+
       next[index] = {
         ...next[index],
         ...item,
       };
+
       return next;
     });
   }
@@ -550,7 +643,7 @@ export function PVPStatsSearch() {
 
     scrollToResultsRef.current = true;
 
-    const defenseTeamPayload = getDefenseTeamPayload();
+    const defenseTeamPayload = toDefenseCriteria(defenseTeam);
 
     setSubmittedSearch({
       seasonNumber,
@@ -579,7 +672,7 @@ export function PVPStatsSearch() {
     const target = new URL(
       buildPvpCounterSearchHref({
         seasonNumber,
-        defenseTeam: getDefenseTeamPayload(),
+        defenseTeam: toDefenseCriteria(defenseTeam),
       }),
       window.location.origin,
     );
@@ -612,39 +705,6 @@ export function PVPStatsSearch() {
     }
   }
 
-  function getDefenseTeamPayload() {
-    return defenseTeam.map((item, index) => {
-      if (item.counter?.kind === "range") {
-        return {
-          range: item.counter.value,
-        };
-      }
-
-      if (item.counter?.kind === "tank") {
-        return {
-          tank: true as const,
-        };
-      }
-
-      if (item.student) {
-        if (index >= 4) {
-          return {
-            studentId: item.student.id,
-          };
-        }
-
-        return {
-          studentId: item.student.id,
-          range: item.student.range,
-          tank: item.student.combatRole === "Tanker",
-        };
-      }
-      return {
-        studentId: undefined,
-      };
-    });
-  }
-
   function moveDefense(from: number, to: number) {
     setDefenseTeam((current) => {
       if (
@@ -668,9 +728,10 @@ export function PVPStatsSearch() {
 
     scrollToResultsRef.current = true;
     setExcludedStudentIds([]);
+
     setSubmittedSearch({
       seasonNumber,
-      defenseTeam: getDefenseTeamPayload(),
+      defenseTeam: toDefenseCriteria(defenseTeam),
       excludedStudentIds: [],
     });
   }
@@ -751,6 +812,7 @@ export function PVPStatsSearch() {
       <Card>
         <CardHeader className="max-md:grid-cols-1!">
           <CardTitle>{t("tools.pvp.stats.defenseTeam")}</CardTitle>
+
           <p className="text-sm text-muted-foreground">
             {t("tools.pvp.stats.exactDefenseHint")}
           </p>
@@ -798,6 +860,7 @@ export function PVPStatsSearch() {
             <div className="flex flex-wrap gap-2">
               {excludedStudentIds.map((studentId) => {
                 const student = studentMap[studentId];
+
                 if (!student) {
                   return null;
                 }
@@ -858,6 +921,7 @@ export function PVPStatsSearch() {
               value={minimumWins}
               onChange={(event) => {
                 const value = Number.parseInt(event.currentTarget.value, 10);
+
                 setMinimumWins(Number.isNaN(value) ? 0 : Math.max(0, value));
               }}
             />
@@ -876,6 +940,7 @@ export function PVPStatsSearch() {
               onClick={() => void shareSearch()}
             >
               {shareFeedback === "copied" ? <CheckIcon /> : <Share2Icon />}
+
               {shareFeedback === "copied"
                 ? t("tools.pvp.stats.shareCopied")
                 : t("tools.pvp.stats.share")}
@@ -889,10 +954,12 @@ export function PVPStatsSearch() {
           <h2 className="text-lg font-semibold">
             {t("tools.pvp.stats.exactResults")}
           </h2>
+
           <p className="text-sm text-muted-foreground">
             {t("tools.pvp.stats.exactResultsDescription")}
           </p>
         </div>
+
         {submittedSearch &&
           (status === "LoadingFirstPage" || status === "LoadingMore") && (
             <MessageBox>{t("common.loading")}</MessageBox>
@@ -928,102 +995,15 @@ export function PVPStatsSearch() {
             </MessageBox>
           )}
 
-        {filteredResults.map((result, index) => (
-          <Card
-            key={`${result.matchupId}-${index}`}
-            className={cn(
-              "gap-0 border-l-2 py-3",
-              getSuccessRateClasses(result.successRate),
-            )}
-          >
-            <CardContent className="flex flex-wrap items-center justify-between gap-4 px-4 py-0 sm:px-5">
-              <div className="flex flex-wrap items-start gap-8">
-                <div className="flex flex-col items-center gap-1">
-                  <div
-                    className={cn(
-                      "text-xs font-semibold uppercase tracking-wide",
-                      getSuccessRateClasses(result.successRate, "accent"),
-                    )}
-                  >
-                    {t("tools.pvp.stats.attackTeam")}
-                  </div>
-
-                  <PVPFormation
-                    name={t("tools.pvp.stats.attackTeam")}
-                    kind="attack"
-                    result="win"
-                    formation={
-                      result.attackTeam as Doc<"pvpMatchRecord">["ownTeam"]
-                    }
-                    damageChartOpen={false}
-                    highestDamage={0}
-                    showHeader={false}
-                  />
-                </div>
-
-                <div className="flex flex-col items-center gap-1">
-                  <div
-                    className={cn(
-                      "text-xs font-semibold uppercase tracking-wide",
-                      getSuccessRateClasses(result.successRate, "accent"),
-                    )}
-                  >
-                    {t("tools.pvp.stats.observedDefense")}
-                  </div>
-
-                  <PVPFormation
-                    name={t("tools.pvp.stats.observedDefense")}
-                    kind="defense"
-                    result="loss"
-                    formation={
-                      result.defenseTeam as Doc<"pvpMatchRecord">["ownTeam"]
-                    }
-                    slotTooltips={getDefenseChangeTooltips(
-                      submittedSearch?.defenseTeam ?? [],
-                      result.defenseTeam,
-                    )}
-                    damageChartOpen={false}
-                    highestDamage={0}
-                    showHeader={false}
-                  />
-                </div>
-              </div>
-
-              <div className="text-right">
-                <div className="text-2xl font-bold">
-                  {(result.successRate * 100).toFixed(1)}%
-                </div>
-
-                <div className="text-sm text-muted-foreground">
-                  {t("tools.pvp.stats.record", {
-                    wins: result.wins,
-                    losses: result.losses,
-                    total: result.total,
-                  })}
-                </div>
-              </div>
-
-              {submittedSearch && (
-                <PVPCounterVideos
-                  key={`${submittedSearch.seasonNumber}-${submittedSearch.defenseTeam
-                    .map((item) =>
-                      "studentId" in item
-                        ? item.studentId
-                        : JSON.stringify(item),
-                    )
-                    .join("-")}`}
-                  seasonNumber={submittedSearch.seasonNumber}
-                  attackTeam={result.attackTeam}
-                  defenseTeam={result.defenseTeam}
-                  dividerClassName={getSuccessRateClasses(
-                    result.successRate,
-                    "divider",
-                  )}
-                />
-              )}
-            </CardContent>
-          </Card>
-        ))}
+        {submittedSearch &&
+          filteredResults.map((result, index) => (
+            <CounterResultCard
+              key={`${result.matchupId}-${index}`}
+              result={result}
+              search={submittedSearch}
+              videosKey={getSearchKey(submittedSearch)}
+            />
+          ))}
 
         {submittedSearch &&
           status === "CanLoadMore" &&
@@ -1032,7 +1012,7 @@ export function PVPStatsSearch() {
               variant="outline"
               onClick={() => {
                 primaryResultTarget.current = filteredResults.length + 1;
-                loadMore(20);
+                loadMore(PAGE_SIZE);
               }}
             >
               {t("tools.pvp.stats.loadMoreExact")}
@@ -1043,6 +1023,7 @@ export function PVPStatsSearch() {
           <h2 className="text-lg font-semibold">
             {t("tools.pvp.stats.similarResults")}
           </h2>
+
           <p className="text-sm text-muted-foreground">
             {t("tools.pvp.stats.similarResultsDescription")}
           </p>
@@ -1050,7 +1031,7 @@ export function PVPStatsSearch() {
 
         {submittedSearch && similarArgs === "skip" && (
           <MessageBox>
-            {traitsStatus !== undefined && traitsStatus.traitsReady !== true
+            {traitsUpdating
               ? t("tools.pvp.stats.status.traitsUpdating")
               : t("tools.pvp.stats.similarRequiresStudent")}
           </MessageBox>
@@ -1058,91 +1039,11 @@ export function PVPStatsSearch() {
 
         {submittedSearch &&
           filteredSimilarResults.map((result, index) => (
-            <Card
+            <CounterResultCard
               key={`similar-${result.matchupId}-${index}`}
-              className={cn(
-                "gap-0 border-l-2 py-3",
-                getSuccessRateClasses(result.successRate),
-              )}
-            >
-              <CardContent className="flex flex-wrap items-center justify-between gap-4 px-4 py-0 sm:px-5">
-                <div className="flex flex-wrap items-start gap-8">
-                  <div className="flex flex-col items-center gap-1">
-                    <div
-                      className={cn(
-                        "text-xs font-semibold uppercase tracking-wide",
-                        getSuccessRateClasses(result.successRate, "accent"),
-                      )}
-                    >
-                      {t("tools.pvp.stats.attackTeam")}
-                    </div>
-
-                    <PVPFormation
-                      name={t("tools.pvp.stats.attackTeam")}
-                      kind="attack"
-                      result="win"
-                      formation={
-                        result.attackTeam as Doc<"pvpMatchRecord">["ownTeam"]
-                      }
-                      damageChartOpen={false}
-                      highestDamage={0}
-                      showHeader={false}
-                    />
-                  </div>
-
-                  <div className="flex flex-col items-center gap-1">
-                    <div
-                      className={cn(
-                        "text-xs font-semibold uppercase tracking-wide",
-                        getSuccessRateClasses(result.successRate, "accent"),
-                      )}
-                    >
-                      {t("tools.pvp.stats.observedDefense")}
-                    </div>
-
-                    <PVPFormation
-                      name={t("tools.pvp.stats.observedDefense")}
-                      kind="defense"
-                      result="loss"
-                      formation={
-                        result.defenseTeam as Doc<"pvpMatchRecord">["ownTeam"]
-                      }
-                      slotTooltips={getDefenseChangeTooltips(
-                        submittedSearch?.defenseTeam ?? [],
-                        result.defenseTeam,
-                      )}
-                      damageChartOpen={false}
-                      highestDamage={0}
-                      showHeader={false}
-                    />
-                  </div>
-                </div>
-
-                <div className="text-right">
-                  <div className="text-2xl font-bold">
-                    {(result.successRate * 100).toFixed(1)}%
-                  </div>
-
-                  <div className="text-sm text-muted-foreground">
-                    {t("tools.pvp.stats.record", {
-                      wins: result.wins,
-                      losses: result.losses,
-                      total: result.total,
-                    })}
-                  </div>
-                </div>
-
-                <PVPCounterVideos
-                  seasonNumber={submittedSearch.seasonNumber}
-                  attackTeam={result.attackTeam}
-                  defenseTeam={result.defenseTeam}
-                  dividerClassName={getSuccessRateClasses(
-                    result.successRate,
-                    "divider",
-                  )}
-                />
-              </CardContent>
-            </Card>
+              result={result}
+              search={submittedSearch}
+            />
           ))}
 
         {submittedSearch &&
@@ -1178,7 +1079,7 @@ export function PVPStatsSearch() {
               variant="outline"
               onClick={() => {
                 similarResultTarget.current = filteredSimilarResults.length + 1;
-                loadMoreSimilar(20);
+                loadMoreSimilar(PAGE_SIZE);
               }}
             >
               {t("tools.pvp.stats.loadMoreSimilar")}
@@ -1186,5 +1087,104 @@ export function PVPStatsSearch() {
           )}
       </div>
     </div>
+  );
+}
+
+function ResultTeam({
+  label,
+  accentClassName,
+  kind,
+  team,
+  slotTooltips,
+}: ResultTeamProps) {
+  return (
+    <div className="flex flex-col items-center gap-1">
+      <div
+        className={cn(
+          "text-xs font-semibold uppercase tracking-wide",
+          accentClassName,
+        )}
+      >
+        {label}
+      </div>
+
+      <PVPFormation
+        name={label}
+        kind={kind}
+        result={kind === "attack" ? "win" : "loss"}
+        formation={team as Doc<"pvpMatchRecord">["ownTeam"]}
+        slotTooltips={slotTooltips}
+        damageChartOpen={false}
+        highestDamage={0}
+        showHeader={false}
+      />
+    </div>
+  );
+}
+
+function CounterResultCard({
+  result,
+  search,
+  videosKey,
+}: CounterResultCardProps) {
+  const t = useTranslations();
+
+  const accentClassName = getSuccessRateClasses(result.successRate, "accent");
+
+  return (
+    <Card
+      className={cn(
+        "gap-0 border-l-2 py-3",
+        getSuccessRateClasses(result.successRate),
+      )}
+    >
+      <CardContent className="flex flex-wrap items-center justify-between gap-4 px-4 py-0 sm:px-5">
+        <div className="flex flex-wrap items-start gap-8">
+          <ResultTeam
+            label={t("tools.pvp.stats.attackTeam")}
+            accentClassName={accentClassName}
+            kind="attack"
+            team={result.attackTeam}
+          />
+
+          <ResultTeam
+            label={t("tools.pvp.stats.observedDefense")}
+            accentClassName={accentClassName}
+            kind="defense"
+            team={result.defenseTeam}
+            slotTooltips={getDefenseChangeTooltips(
+              search.defenseTeam,
+              result.defenseTeam,
+              t,
+            )}
+          />
+        </div>
+
+        <div className="text-right">
+          <div className="text-2xl font-bold">
+            {(result.successRate * 100).toFixed(1)}%
+          </div>
+
+          <div className="text-sm text-muted-foreground">
+            {t("tools.pvp.stats.record", {
+              wins: result.wins,
+              losses: result.losses,
+              total: result.total,
+            })}
+          </div>
+        </div>
+
+        <PVPCounterVideos
+          key={videosKey}
+          seasonNumber={search.seasonNumber}
+          attackTeam={result.attackTeam}
+          defenseTeam={result.defenseTeam}
+          dividerClassName={getSuccessRateClasses(
+            result.successRate,
+            "divider",
+          )}
+        />
+      </CardContent>
+    </Card>
   );
 }

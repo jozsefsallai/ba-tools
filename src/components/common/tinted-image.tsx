@@ -2,6 +2,11 @@
 
 import { useEffect, useState } from "react";
 
+export type TintedImageProps = {
+  src: string;
+  tint: string;
+} & Omit<React.ImgHTMLAttributes<HTMLImageElement>, "src">;
+
 const tintCache = new Map<string, Promise<string>>();
 
 // Recolors every opaque pixel of the image, keeping its alpha.
@@ -20,6 +25,7 @@ function tintImage(src: string, color: string) {
         canvas.height = image.naturalHeight;
 
         const ctx = canvas.getContext("2d");
+
         if (!ctx) {
           reject(new Error("Canvas 2D is unavailable"));
           return;
@@ -42,11 +48,6 @@ function tintImage(src: string, color: string) {
 
   return tinted;
 }
-
-export type TintedImageProps = {
-  src: string;
-  tint: string;
-} & Omit<React.ImgHTMLAttributes<HTMLImageElement>, "src">;
 
 /**
  * A recolored copy of a single-color image as a plain `<img>`. Unlike

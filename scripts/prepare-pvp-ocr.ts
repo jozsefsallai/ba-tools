@@ -19,6 +19,7 @@ import config from "@/lib/pvp/ocr-assets.json";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const require = createRequire(import.meta.url);
 const runtime = dirname(require.resolve("tesseract.js/package.json"));
+
 const core = dirname(
   createRequire(join(runtime, "package.json")).resolve(
     "tesseract.js-core/package.json",
@@ -38,6 +39,12 @@ for (const directory of [
       `Update the OCR asset version before using runtime ${version}`,
     );
   }
+}
+
+async function isPrepared(path: string) {
+  return stat(path)
+    .then((stats) => stats.size > 0)
+    .catch(() => false);
 }
 
 const assetUrl = getPvpOcrAssetBaseUrl();
@@ -65,18 +72,23 @@ if (
 await mkdir(join(target, "core"), {
   recursive: true,
 });
+
 await mkdir(join(target, "lang"), {
   recursive: true,
 });
+
 await copyFile(
   join(runtime, "dist/worker.min.js"),
   join(target, "worker.min.js"),
 );
+
 await copyFile(join(runtime, "LICENSE.md"), join(target, "TESSERACT-LICENSE"));
+
 await copyFile(
   join(runtime, "dist/worker.min.js.LICENSE.txt"),
   join(target, "worker.min.js.LICENSE.txt"),
 );
+
 await copyFile(join(core, "LICENSE"), join(target, "CORE-LICENSE"));
 
 for (const suffix of PVP_OCR_CORE_VARIANTS) {
@@ -85,6 +97,7 @@ for (const suffix of PVP_OCR_CORE_VARIANTS) {
     "wasm.js",
   ]) {
     const filename = `tesseract-core-${suffix}.${extension}`;
+
     await copyFile(join(core, filename), join(target, "core", filename));
   }
 }
@@ -93,15 +106,12 @@ await Promise.all(
   config.languages.map(async (language) => {
     const filename = join(target, "lang", `${language}.traineddata.gz`);
 
-    if (
-      await stat(filename)
-        .then((s) => s.size > 0)
-        .catch(() => false)
-    ) {
+    if (await isPrepared(filename)) {
       return;
     }
 
     const url = `https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/${config.languageRevision}/${language}.traineddata`;
+
     const response = await fetch(url, {
       signal: AbortSignal.timeout(120_000),
     });
@@ -113,12 +123,14 @@ await Promise.all(
     }
 
     const bytes = Buffer.from(await response.arrayBuffer());
+
     await writeFile(
       `${filename}.tmp`,
       gzipSync(bytes, {
         level: 9,
       }),
     );
+
     await rename(`${filename}.tmp`, filename);
 
     console.log(
@@ -132,5 +144,5 @@ await writeFile(
   `${JSON.stringify(config, null, 2)}\n`,
 );
 
-console.log(`PvP OCR assets ready: ${target}`);
+console.log(`PVP OCR assets ready: ${target}`);
 console.log(`Upload this directory to ${assetUrl.href}`);

@@ -1,28 +1,19 @@
 "use client";
 
-import {
-  DndContext,
-  type DragEndEvent,
-  type DragStartEvent,
-  KeyboardSensor,
-  MouseSensor,
-  TouchSensor,
-  useSensor,
-  useSensors,
-} from "@dnd-kit/core";
+import { DndContext, type DragEndEvent } from "@dnd-kit/core";
 import {
   arrayMove,
   rectSortingStrategy,
   SortableContext,
-  sortableKeyboardCoordinates,
   useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { type SetStateAction, useCallback, useState } from "react";
+import { type SetStateAction, useCallback } from "react";
 import { FormationItemPopover } from "@/app/[locale]/formation-display/_components/formation-item-popover";
 import { EmptyCard } from "@/components/common/empty-card";
 import { StudentCard } from "@/components/common/student-card";
 import { Popover, PopoverAnchor } from "@/components/ui/popover";
+import { useSortableSensors } from "@/hooks/use-sortable-sensors";
 import {
   preventTouchContextMenu,
   TOUCH_DRAG_CLASS,
@@ -73,6 +64,32 @@ export type FormationPreviewProps = {
   editableConfig?: EditableConfig;
 };
 
+type PreviewStudentCardProps = {
+  entry: StudentItem;
+  noDisplayRole?: boolean;
+  starterOrder?: number;
+  starterThreshold: number;
+};
+
+type SortablePreviewItemProps = {
+  id: string;
+  children: React.ReactNode;
+  isSelected: boolean;
+  onSelect: () => void;
+  onOpenChange: (open: boolean) => void;
+  popoverContent: React.ReactNode;
+};
+
+type SortableGroupProps = {
+  items: StudentItem[];
+  setItems: React.Dispatch<SetStateAction<StudentItem[]>>;
+  noDisplayRole?: boolean;
+  resolvedStarterOrders: Map<string, number>;
+  starterThreshold: number;
+  disableStarter?: boolean;
+  editableConfig: EditableConfig;
+};
+
 function Overline({
   color,
   hasStarter,
@@ -95,14 +112,26 @@ function Overline({
   );
 }
 
-type SortablePreviewItemProps = {
-  id: string;
-  children: React.ReactNode;
-  isSelected: boolean;
-  onSelect: () => void;
-  onOpenChange: (open: boolean) => void;
-  popoverContent: React.ReactNode;
-};
+function PreviewStudentCard({
+  entry,
+  noDisplayRole,
+  starterOrder,
+  starterThreshold,
+}: PreviewStudentCardProps) {
+  if (!entry.student) {
+    return <EmptyCard />;
+  }
+
+  return (
+    <StudentCard
+      {...entry}
+      noDisplayRole={noDisplayRole}
+      student={entry.student}
+      starterOrder={starterOrder}
+      starterPastThreshold={(starterOrder ?? 0) > starterThreshold}
+    />
+  );
+}
 
 function SortablePreviewItem({
   id,
@@ -123,6 +152,7 @@ function SortablePreviewItem({
     id,
     animateLayoutChanges: () => false,
   });
+
   const transform = useZoomCorrectedTransform(rawTransform);
 
   const style: React.CSSProperties = {
@@ -157,20 +187,11 @@ function SortablePreviewItem({
           {children}
         </div>
       </PopoverAnchor>
+
       {popoverContent}
     </Popover>
   );
 }
-
-type SortableGroupProps = {
-  items: StudentItem[];
-  setItems: React.Dispatch<SetStateAction<StudentItem[]>>;
-  noDisplayRole?: boolean;
-  resolvedStarterOrders: Map<string, number>;
-  starterThreshold: number;
-  disableStarter?: boolean;
-  editableConfig: EditableConfig;
-};
 
 function SortableGroup({
   items,
@@ -181,34 +202,18 @@ function SortableGroup({
   disableStarter,
   editableConfig,
 }: SortableGroupProps) {
-  const [, setActiveDragId] = useState<string | null>(null);
-
-  const sensors = useSensors(
-    useSensor(MouseSensor, {
-      activationConstraint: {
-        distance: 8,
-      },
-    }),
-    useSensor(TouchSensor, {
-      activationConstraint: {
-        delay: 200,
-        tolerance: 5,
-      },
-    }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    }),
-  );
+  const sensors = useSortableSensors();
 
   const handleDragEnd = useCallback(
     ({ active, over }: DragEndEvent) => {
-      setActiveDragId(null);
       if (!over || active.id === over.id) {
         return;
       }
+
       setItems((current) => {
         const oldIndex = current.findIndex((item) => item.id === active.id);
         const newIndex = current.findIndex((item) => item.id === over.id);
+
         return arrayMove(current, oldIndex, newIndex);
       });
     },
@@ -217,19 +222,11 @@ function SortableGroup({
     ],
   );
 
-  const handleDragStart = useCallback(
-    ({ active }: DragStartEvent) => {
-      editableConfig.onItemSelected(null);
-      setActiveDragId(active.id as string);
-    },
-    [
-      editableConfig,
-    ],
-  );
-
-  const handleDragCancel = useCallback(() => {
-    setActiveDragId(null);
-  }, []);
+  const handleDragStart = useCallback(() => {
+    editableConfig.onItemSelected(null);
+  }, [
+    editableConfig,
+  ]);
 
   const {
     selectedItemId,
@@ -245,7 +242,6 @@ function SortableGroup({
       sensors={sensors}
       onDragEnd={handleDragEnd}
       onDragStart={handleDragStart}
-      onDragCancel={handleDragCancel}
     >
       <SortableContext items={items} strategy={rectSortingStrategy}>
         <div className="flex items-center gap-[2px]">
@@ -273,20 +269,12 @@ function SortableGroup({
                 />
               }
             >
-              {entry.student ? (
-                <StudentCard
-                  {...entry}
-                  noDisplayRole={noDisplayRole}
-                  student={entry.student}
-                  starterOrder={resolvedStarterOrders.get(entry.id)}
-                  starterPastThreshold={
-                    (resolvedStarterOrders.get(entry.id) ?? 0) >
-                    starterThreshold
-                  }
-                />
-              ) : (
-                <EmptyCard />
-              )}
+              <PreviewStudentCard
+                entry={entry}
+                noDisplayRole={noDisplayRole}
+                starterOrder={resolvedStarterOrders.get(entry.id)}
+                starterThreshold={starterThreshold}
+              />
             </SortablePreviewItem>
           ))}
         </div>
@@ -320,6 +308,7 @@ export function FormationPreview({
     ...strikers,
     ...specials,
   ]);
+
   const starterThreshold = starterThresholdFor(formationType);
 
   const strikersContent = (
@@ -342,22 +331,15 @@ export function FormationPreview({
         />
       ) : (
         <div className="flex items-center gap-[2px]">
-          {strikers.map((entry) =>
-            entry.student ? (
-              <StudentCard
-                key={entry.id}
-                {...entry}
-                noDisplayRole={noDisplayRole}
-                student={entry.student}
-                starterOrder={resolvedStarterOrders.get(entry.id)}
-                starterPastThreshold={
-                  (resolvedStarterOrders.get(entry.id) ?? 0) > starterThreshold
-                }
-              />
-            ) : (
-              <EmptyCard key={entry.id} />
-            ),
-          )}
+          {strikers.map((entry) => (
+            <PreviewStudentCard
+              key={entry.id}
+              entry={entry}
+              noDisplayRole={noDisplayRole}
+              starterOrder={resolvedStarterOrders.get(entry.id)}
+              starterThreshold={starterThreshold}
+            />
+          ))}
         </div>
       )}
     </div>
@@ -383,22 +365,15 @@ export function FormationPreview({
         />
       ) : (
         <div className="flex items-center gap-[2px]">
-          {specials.map((entry) =>
-            entry.student ? (
-              <StudentCard
-                key={entry.id}
-                {...entry}
-                noDisplayRole={noDisplayRole}
-                student={entry.student}
-                starterOrder={resolvedStarterOrders.get(entry.id)}
-                starterPastThreshold={
-                  (resolvedStarterOrders.get(entry.id) ?? 0) > starterThreshold
-                }
-              />
-            ) : (
-              <EmptyCard key={entry.id} />
-            ),
-          )}
+          {specials.map((entry) => (
+            <PreviewStudentCard
+              key={entry.id}
+              entry={entry}
+              noDisplayRole={noDisplayRole}
+              starterOrder={resolvedStarterOrders.get(entry.id)}
+              starterThreshold={starterThreshold}
+            />
+          ))}
         </div>
       )}
     </div>

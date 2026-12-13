@@ -29,11 +29,9 @@ export function CountdownTimer({
         setMinutes(0);
         setSeconds(0);
 
-        if (onComplete) {
-          onComplete();
-        }
-
+        onComplete?.();
         clearInterval(interval);
+
         return;
       }
 

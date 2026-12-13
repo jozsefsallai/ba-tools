@@ -2,6 +2,18 @@ import { commandScore } from "@/lib/text-score";
 
 export const STUDENT_FUZZY_SCORE_THRESHOLD = 0.15;
 
+type FuzzySearchCandidate = {
+  id: string;
+  name: string;
+  searchTags: string[];
+};
+
+type FuzzyNameQueryResult<T> = {
+  ordered: T[];
+  primaryScores: Map<string, number>;
+  secondaryScores: Map<string, number>;
+};
+
 export function normalizeStudentSearchQuery(query: string): string {
   return query
     .replace(/[^\p{L}\p{N}\s]/gu, "")
@@ -12,96 +24,97 @@ export function normalizeStudentSearchQuery(query: string): string {
 export function swapStudentSearchQueryOnFirstSpace(
   query: string,
 ): string | null {
-  const t = query.trim();
-  const i = t.indexOf(" ");
+  const trimmed = query.trim();
+  const space = trimmed.indexOf(" ");
 
-  if (i <= 0 || i >= t.length - 1) {
+  if (space <= 0 || space >= trimmed.length - 1) {
     return null;
   }
 
-  const first = t.slice(0, i).trim();
-  const rest = t.slice(i + 1).trim();
+  const first = trimmed.slice(0, space).trim();
+  const rest = trimmed.slice(space + 1).trim();
 
   if (!first || !rest) {
     return null;
   }
 
   const swapped = `${rest} ${first}`;
-  if (swapped === t) {
+
+  if (swapped === trimmed) {
     return null;
   }
 
   return swapped;
 }
 
-export function orderStudentsByFuzzyNameQuery<
-  T extends {
-    id: string;
-    name: string;
-    searchTags: string[];
-  },
->(
+/** The candidates scoring above the threshold, best first, then by name. */
+function rankByScore<T extends FuzzySearchCandidate>(
   candidates: T[],
-  searchInput: string,
-  scoreThreshold = STUDENT_FUZZY_SCORE_THRESHOLD,
-): {
-  ordered: T[];
-  primaryScores: Map<string, number>;
-  secondaryScores: Map<string, number>;
-} {
-  const trimmed = normalizeStudentSearchQuery(searchInput);
-  const scoreQuery = (s: T, q: string) => commandScore(s.name, q, s.searchTags);
+  query: string,
+  scoreThreshold: number,
+) {
+  const scores = new Map<string, number>();
 
-  const primaryScores = new Map<string, number>();
-  const primary = candidates
-    .filter((s) => {
-      const score = scoreQuery(s, trimmed);
-      if (score > scoreThreshold) {
-        primaryScores.set(s.id, score);
-        return true;
-      }
-      return false;
-    })
+  for (const candidate of candidates) {
+    const score = commandScore(candidate.name, query, candidate.searchTags);
+
+    if (score > scoreThreshold) {
+      scores.set(candidate.id, score);
+    }
+  }
+
+  const ranked = candidates
+    .filter((candidate) => scores.has(candidate.id))
     .sort((a, b) => {
-      const scoreA = primaryScores.get(a.id) ?? 0;
-      const scoreB = primaryScores.get(b.id) ?? 0;
+      const scoreA = scores.get(a.id) ?? 0;
+      const scoreB = scores.get(b.id) ?? 0;
+
       if (scoreA === scoreB) {
         return a.name.localeCompare(b.name);
       }
+
       return scoreB - scoreA;
     });
 
-  const primaryIds = new Set(primary.map((s) => s.id));
+  return {
+    ranked,
+    scores,
+  };
+}
+
+/**
+ * Matches the query as typed first, then with its first word moved to the end,
+ * so "swimsuit hoshino" finds "Hoshino (Swimsuit)".
+ */
+export function orderStudentsByFuzzyNameQuery<T extends FuzzySearchCandidate>(
+  candidates: T[],
+  searchInput: string,
+  scoreThreshold = STUDENT_FUZZY_SCORE_THRESHOLD,
+): FuzzyNameQueryResult<T> {
+  const trimmed = normalizeStudentSearchQuery(searchInput);
+
+  const primary = rankByScore(candidates, trimmed, scoreThreshold);
+
   const swappedQuery = swapStudentSearchQueryOnFirstSpace(trimmed);
-  const secondaryScores = new Map<string, number>();
+
   const secondary =
     swappedQuery != null
-      ? candidates
-          .filter((s) => !primaryIds.has(s.id))
-          .filter((s) => {
-            const score = scoreQuery(s, swappedQuery);
-            if (score > scoreThreshold) {
-              secondaryScores.set(s.id, score);
-              return true;
-            }
-            return false;
-          })
-          .sort((a, b) => {
-            const scoreA = secondaryScores.get(a.id) ?? 0;
-            const scoreB = secondaryScores.get(b.id) ?? 0;
-            if (scoreA === scoreB) {
-              return a.name.localeCompare(b.name);
-            }
-            return scoreB - scoreA;
-          })
-      : [];
+      ? rankByScore(
+          candidates.filter((s) => !primary.scores.has(s.id)),
+          swappedQuery,
+          scoreThreshold,
+        )
+      : {
+          ranked: [],
+          scores: new Map<string, number>(),
+        };
 
   return {
     ordered: [
-      ...primary,
-      ...secondary,
+      ...primary.ranked,
+      ...secondary.ranked,
     ],
-    primaryScores,
-    secondaryScores,
+    primaryScores: primary.scores,
+    secondaryScores: secondary.scores,
   };
 }

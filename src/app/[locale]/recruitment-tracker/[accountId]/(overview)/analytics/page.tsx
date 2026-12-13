@@ -9,6 +9,7 @@ export default async function RecruitmentAnalyticsRoute({
   }>;
 }) {
   const { accountId } = await params;
+
   return (
     <RecruitmentAnalyticsPage
       accountId={accountId as Id<"recruitmentAccount">}

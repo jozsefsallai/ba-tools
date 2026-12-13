@@ -18,7 +18,9 @@ export type RoadmapLabels = ReturnType<typeof useRoadmapLabels>;
 
 export function useRoadmapLabels() {
   const t = useTranslations();
+
   const locale = useLocale();
+
   const tz = useRoadmapTimeZone();
 
   return useMemo(() => {
@@ -83,6 +85,7 @@ export function useRoadmapLabels() {
           return (
             item.name ?? item.students.map((student) => student.name).join(", ")
           );
+
         case "raid":
         case "frr":
           return raidName(item);
@@ -92,13 +95,16 @@ export function useRoadmapLabels() {
         case "workLog":
         case "battlePass":
           return item.name;
+
         case "bonus":
           return t("static.roadmap.bonusTitle", {
             multiplier: item.bonusMultiply,
             type: t(`static.roadmap.bonusTypes.${item.type}`),
           });
+
         case "birthday":
           return item.students.map((student) => student.name).join(", ");
+
         case "gaTicket":
           return t("static.roadmap.gaTicket", {
             boss: item.raidBoss
@@ -107,6 +113,7 @@ export function useRoadmapLabels() {
                 )
               : t("static.roadmap.unknownBoss"),
           });
+
         case "shopReset":
           return t("static.roadmap.shopReset");
         case "etc":
@@ -133,6 +140,7 @@ export function useRoadmapLabels() {
 
     function fullTitle(item: RoadmapItem): string {
       const sub = subtitle(item);
+
       return sub ? `${sub}: ${title(item)}` : title(item);
     }
 

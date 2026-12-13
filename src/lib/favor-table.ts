@@ -4,6 +4,15 @@ export type FavorTableEntry = {
   totalExp: number;
 };
 
+export type LessonsFavorTableEntry = {
+  minRank: number;
+  maxRank: number;
+  level: number;
+  exp: number;
+  bonusExp: number;
+  bonusChance: number;
+};
+
 export const favorTable = [
   {
     level: 1,
@@ -515,6 +524,7 @@ export const favorTable = [
 export const favorTableMap: Record<number, FavorTableEntry> = favorTable.reduce(
   (acc, entry) => {
     acc[entry.level] = entry;
+
     return acc;
   },
   {} as Record<number, FavorTableEntry>,
@@ -525,6 +535,7 @@ export function getBondLevelFromTotalExp(exp: number): number {
 
   for (const entry of favorTable) {
     nextLevel = entry;
+
     if (entry.totalExp > exp) {
       break;
     }
@@ -539,15 +550,6 @@ export function getBondLevelFromTotalExp(exp: number): number {
     favorTable[0]
   ).level;
 }
-
-export type LessonsFavorTableEntry = {
-  minRank: number;
-  maxRank: number;
-  level: number;
-  exp: number;
-  bonusExp: number;
-  bonusChance: number;
-};
 
 export const lessonsFavorTable: LessonsFavorTableEntry[] = [
   {

@@ -16,10 +16,10 @@ import { toApiError } from "@/lib/public-api/convex.server";
 import {
   type RateLimitTier,
   rateLimit,
+  rateLimitedError,
+  retryAfterSeconds,
 } from "@/lib/public-api/rate-limit.server";
 import { ApiError } from "@/lib/public-api/response";
-
-type ToolKind = "read" | "create" | "update" | "delete";
 
 const ANNOTATIONS: Record<ToolKind, ToolAnnotations> = {
   read: {
@@ -44,6 +44,8 @@ const ANNOTATIONS: Record<ToolKind, ToolAnnotations> = {
     openWorldHint: false,
   },
 };
+
+type ToolKind = "read" | "create" | "update" | "delete";
 
 type ToolConfig<S extends z.ZodRawShape> = {
   title: string;
@@ -95,11 +97,12 @@ export function defineTool<S extends z.ZodRawShape = z.ZodRawShape>(
     userId: string,
   ) => Promise<unknown> | unknown,
 ) {
-  const callback = async (
+  async function callback(
     args: z.output<z.ZodObject<S>>,
     extra: Parameters<ToolCallback>[0],
-  ): Promise<CallToolResult> => {
+  ): Promise<CallToolResult> {
     const userId = mcpUserId(extra.authInfo);
+
     if (!userId) {
       return errorResult(new ApiError("UNAUTHORIZED", "Sign-in required."));
     }
@@ -111,20 +114,11 @@ export function defineTool<S extends z.ZodRawShape = z.ZodRawShape>(
       );
 
       if (state && !state.success) {
-        const retryAfter = Math.max(
-          1,
-          Math.ceil((state.reset - Date.now()) / 1000),
-        );
-
-        return errorResult(
-          new ApiError(
-            "RATE_LIMITED",
-            `Too many requests. Try again in ${retryAfter} seconds.`,
-          ),
-        );
+        return errorResult(rateLimitedError(retryAfterSeconds(state)));
       }
 
       const result = await run(args, userId);
+
       if (result === undefined) {
         return textResult("Done.");
       }
@@ -149,7 +143,7 @@ export function defineTool<S extends z.ZodRawShape = z.ZodRawShape>(
 
       return errorResult(apiError);
     }
-  };
+  }
 
   server.registerTool(
     name,

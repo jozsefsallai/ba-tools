@@ -2,6 +2,10 @@ import "server-only";
 
 import { db } from "@/lib/db";
 
+const ID_SELECT = {
+  id: true,
+} as const;
+
 export type ResolvedStudentIdentifier = {
   id: string;
   canonical: boolean;
@@ -16,6 +20,7 @@ export async function resolveStudentIdentifier(
   identifier: string,
 ): Promise<ResolvedStudentIdentifier | null> {
   const decoded = decodeURIComponent(identifier).trim();
+
   if (!decoded) {
     return null;
   }
@@ -24,9 +29,7 @@ export async function resolveStudentIdentifier(
     where: {
       id: decoded,
     },
-    select: {
-      id: true,
-    },
+    select: ID_SELECT,
   });
 
   if (byId) {
@@ -41,9 +44,7 @@ export async function resolveStudentIdentifier(
       where: {
         schaleDbId: Number.parseInt(decoded, 10),
       },
-      select: {
-        id: true,
-      },
+      select: ID_SELECT,
     });
 
     if (bySchaleDbId) {
@@ -59,9 +60,7 @@ export async function resolveStudentIdentifier(
       where: {
         devName: decoded,
       },
-      select: {
-        id: true,
-      },
+      select: ID_SELECT,
     })) ??
     (await db.student.findFirst({
       where: {
@@ -70,9 +69,7 @@ export async function resolveStudentIdentifier(
           mode: "insensitive",
         },
       },
-      select: {
-        id: true,
-      },
+      select: ID_SELECT,
     }));
 
   if (byDevName) {

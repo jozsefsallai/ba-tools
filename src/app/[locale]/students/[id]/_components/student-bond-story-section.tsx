@@ -77,12 +77,14 @@ export async function StudentBondStorySection({
                 })}
               >
                 <img src={bondIcon.src} alt="" aria-hidden className="size-5" />
+
                 <span
                   aria-hidden
                   className="font-nexon-football-gothic w-5 text-right font-bold tabular-nums"
                 >
                   {story.bondRank}
                 </span>
+
                 <span className="sr-only">
                   {t("tools.students.detail.bondStory.bondRank", {
                     rank: story.bondRank,

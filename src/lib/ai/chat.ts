@@ -1,9 +1,8 @@
-import type { LanguageModel } from "ai";
-
 import {
   convertToModelMessages,
   generateText,
   isToolUIPart,
+  type LanguageModel,
   Output,
   smoothStream,
   stepCountIs,
@@ -32,29 +31,46 @@ const MAX_STEPS = 8;
 // One CJK character at a time, since those texts have no spaces to split on.
 const STREAM_CHUNKING = /[\u3040-\u30ff\u3400-\u9fff\uff00-\uffef]|\S+\s+/;
 
-function formatContextForPrompt(context: LoreContext): string {
-  if (context.summaries.length === 0 && context.passages.length === 0) {
-    return "";
-  }
+export type PlanaProvider = Awaited<ReturnType<typeof getPlanaProvider>>;
 
-  const sections = [
-    `### CONTEXT & MEMORIES ###
-These are your memories of what happened in Kivotos, each labelled with where it comes from. Use them to answer. The labels and the words "story" or "chapter" in them are only for your reference, so never repeat them to Sensei.
-- The Main Story and Special Operations are the main plot. Event, Group, Mini and Bond stories are side stories and can be lighthearted, so don't present them as main plot events.
-- "Sensei (choice N)" lines are options the player can pick, so don't state that Sensei said any particular one.
-- If these memories don't cover what was asked, say that you don't remember it instead of guessing.`,
-  ];
+type FallbackOptions = {
+  abortSignal?: AbortSignal;
+  attemptTimeoutMs: number;
+  totalTimeoutMs: number;
+};
 
-  sections.push(formatLoreSections(context));
+type LoreQueryPlan = z.infer<typeof loreQueryPlan>;
 
-  return sections.join("\n\n");
-}
+export type PlanaResponseOptions = {
+  abortSignal?: AbortSignal;
+  provider: PlanaProvider;
+  locale: "en" | "ja";
+  onStatus?: (key: PlanaStatusKey) => void;
+  senseiName?: string;
+  timeZone?: string;
+  userId: string;
+};
 
 const loreQueryPlan = z.object({
   needsLoreContext: z.boolean(),
   question: z.string().nullish(),
   searchQueries: z.array(z.string()).nullish(),
 });
+
+function formatContextForPrompt(context: LoreContext): string {
+  if (context.summaries.length === 0 && context.passages.length === 0) {
+    return "";
+  }
+
+  return [
+    `### CONTEXT & MEMORIES ###
+These are your memories of what happened in Kivotos, each labelled with where it comes from. Use them to answer. The labels and the words "story" or "chapter" in them are only for your reference, so never repeat them to Sensei.
+- The Main Story and Special Operations are the main plot. Event, Group, Mini and Bond stories are side stories and can be lighthearted, so don't present them as main plot events.
+- "Sensei (choice N)" lines are options the player can pick, so don't state that Sensei said any particular one.
+- If these memories don't cover what was asked, say that you don't remember it instead of guessing.`,
+    formatLoreSections(context),
+  ].join("\n\n");
+}
 
 /**
  * Runs a small background task on the cheap model, then on the chat model if
@@ -65,15 +81,7 @@ async function withChatModelFallback<T>(
   label: string,
   provider: PlanaProvider,
   run: (model: LanguageModel, abortSignal: AbortSignal) => Promise<T>,
-  {
-    abortSignal,
-    attemptTimeoutMs,
-    totalTimeoutMs,
-  }: {
-    abortSignal?: AbortSignal;
-    attemptTimeoutMs: number;
-    totalTimeoutMs: number;
-  },
+  { abortSignal, attemptTimeoutMs, totalTimeoutMs }: FallbackOptions,
 ) {
   const deadline = AbortSignal.timeout(totalTimeoutMs);
 
@@ -135,6 +143,7 @@ async function planLoreQuery(
     );
   } catch (err) {
     console.error("Plana lore planner failed", err);
+
     return null;
   }
 }
@@ -147,11 +156,19 @@ function getTextFromMessage(message: PlanaChatMessage) {
 }
 
 function getLatestUserMessage(messages: PlanaChatMessage[]) {
-  return [
-    ...messages,
-  ]
-    .reverse()
-    .find((message) => message.role === "user");
+  return messages.findLast((message) => message.role === "user");
+}
+
+function getLoreQueries(plan: LoreQueryPlan | null) {
+  if (plan?.searchQueries?.length) {
+    return plan.searchQueries;
+  }
+
+  return plan?.question
+    ? [
+        plan.question,
+      ]
+    : [];
 }
 
 function formatPlannerConversation(messages: PlanaChatMessage[]) {
@@ -184,6 +201,7 @@ function toModelReadyMessages(messages: PlanaChatMessage[]) {
       index === recent.length - 1 &&
       message.role === "assistant" &&
       hasAnsweredApproval(message);
+
     const parts = message.parts.filter(
       (part) =>
         part.type === "text" ||
@@ -220,19 +238,15 @@ function getSafeTimeZone(timeZone: string | undefined) {
     new Intl.DateTimeFormat("en-US", {
       timeZone,
     }).format();
+
     return timeZone;
   } catch {
     return "UTC";
   }
 }
 
-function formatCurrentDateTimePrompt({
-  date = new Date(),
-  timeZone,
-}: {
-  date?: Date;
-  timeZone?: string;
-} = {}) {
+function formatCurrentDateTimePrompt(timeZone: string | undefined) {
+  const date = new Date();
   const safeTimeZone = getSafeTimeZone(timeZone);
 
   return `### CURRENT DATE & TIME ###
@@ -254,24 +268,13 @@ User time zone: ${safeTimeZone}
 Use this when Sensei asks about the date, time, schedule, greetings, or time-sensitive context.`;
 }
 
-export type PlanaProvider = Awaited<ReturnType<typeof getPlanaProvider>>;
-
-export type PlanaResponseOptions = {
-  abortSignal?: AbortSignal;
-  provider: PlanaProvider;
-  locale: "en" | "ja";
-  onStatus?: (key: PlanaStatusKey) => void;
-  senseiName?: string;
-  timeZone?: string;
-  userId: string;
-};
-
 export async function streamPlanaResponse(
   messages: PlanaChatMessage[],
   options: PlanaResponseOptions,
 ) {
   const { provider } = options;
   const latestUserMessage = getLatestUserMessage(messages);
+
   const userMessage = latestUserMessage
     ? getTextFromMessage(latestUserMessage)
     : "";
@@ -281,6 +284,7 @@ export async function streamPlanaResponse(
   }
 
   const isContinuation = messages.at(-1)?.role === "assistant";
+
   const plan = isContinuation
     ? null
     : await planLoreQuery(
@@ -288,13 +292,9 @@ export async function streamPlanaResponse(
         provider,
         options.abortSignal,
       );
-  const queries = plan?.searchQueries?.length
-    ? plan.searchQueries
-    : plan?.question
-      ? [
-          plan.question,
-        ]
-      : [];
+
+  const queries = getLoreQueries(plan);
+
   const needsLore = !!plan?.needsLoreContext && queries.length > 0;
 
   if (needsLore) {
@@ -303,10 +303,12 @@ export async function streamPlanaResponse(
 
   const context = needsLore ? await queryLore(queries) : null;
   const formattedContext = context ? formatContextForPrompt(context) : "";
+
   const tools = createPlanaTools({
     locale: options.locale,
     userId: options.userId,
   });
+
   const modelMessages = await convertToModelMessages(
     toModelReadyMessages(messages),
     {
@@ -317,9 +319,7 @@ export async function streamPlanaResponse(
   const system = [
     PLANA_CHARACTER_BIBLE,
     formatSenseiIdentityPrompt(options.senseiName),
-    formatCurrentDateTimePrompt({
-      timeZone: options.timeZone,
-    }),
+    formatCurrentDateTimePrompt(options.timeZone),
     formattedContext,
   ]
     .filter(Boolean)

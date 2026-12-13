@@ -10,6 +10,20 @@ export type FormationRowLabelViewProps = {
   label: FormationRowLabel;
 };
 
+export type FormationRowsStackItem = {
+  key: string;
+  label?: FormationRowLabel;
+  children: ReactNode;
+};
+
+export type FormationRowsStackProps = {
+  items: FormationRowsStackItem[];
+  rowGap?: number;
+  className?: string;
+  style?: CSSProperties;
+  ref?: Ref<HTMLDivElement>;
+};
+
 export function FormationRowLabelView({ label }: FormationRowLabelViewProps) {
   if (!label.text) {
     return null;
@@ -17,6 +31,7 @@ export function FormationRowLabelView({ label }: FormationRowLabelViewProps) {
 
   const fontSize = label.fontSize ?? DEFAULT_FORMATIONATION_ROW_LABEL.fontSize;
   const color = label.color ?? DEFAULT_FORMATIONATION_ROW_LABEL.color;
+
   const shadowEnabled =
     label.shadowEnabled ?? DEFAULT_FORMATIONATION_ROW_LABEL.shadowEnabled;
 
@@ -35,20 +50,6 @@ export function FormationRowLabelView({ label }: FormationRowLabelViewProps) {
     </div>
   );
 }
-
-export type FormationRowsStackItem = {
-  key: string;
-  label?: FormationRowLabel;
-  children: ReactNode;
-};
-
-export type FormationRowsStackProps = {
-  items: FormationRowsStackItem[];
-  rowGap?: number;
-  className?: string;
-  style?: CSSProperties;
-  ref?: Ref<HTMLDivElement>;
-};
 
 export function FormationRowsStack({
   items,
@@ -70,8 +71,10 @@ export function FormationRowsStack({
     >
       {items.map((item) => {
         const label = item.label?.text ? item.label : undefined;
+
         const distance =
           label?.distance ?? DEFAULT_FORMATIONATION_ROW_LABEL.distance;
+
         const leftLabel = label?.side === "left" ? label : undefined;
         const rightLabel = label?.side === "right" ? label : undefined;
 

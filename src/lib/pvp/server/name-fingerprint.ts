@@ -17,6 +17,10 @@ export type NameDescriptor = {
   reliable: boolean;
 };
 
+// Thresholds the name crop into an ink mask (leaving out the level label and
+// the underline), scales the ink's bounding box to NAME_MASK_HEIGHT and hashes
+// it. `perceptual` is a coarse 16x8 grid of the mask, split into the buckets
+// similar names are looked up by.
 export function fingerprintName(
   image: PvpPixelImage,
   levelEnd?: number,
@@ -37,18 +41,19 @@ export function fingerprintName(
     histogram[gray[i]]++;
   }
 
-  const percentile = (fraction: number) => {
+  function percentile(fraction: number) {
     let count = 0;
 
     for (let i = 0; i < 256; i++) {
       count += histogram[i];
+
       if (count >= gray.length * fraction) {
         return i;
       }
     }
 
     return 255;
-  };
+  }
 
   const dark = percentile(0.02);
   const background = percentile(0.75);
@@ -67,6 +72,7 @@ export function fingerprintName(
       ink += mask[i];
     }
 
+    // A nearly solid row low in the crop is the underline
     if (y > height * 0.65 && ink > (width - start) * 0.7) {
       mask.fill(0, y * width, (y + 1) * width);
     }
@@ -94,6 +100,7 @@ export function fingerprintName(
   const sourceHeight = Math.max(1, bottom - top + 1);
 
   const targetHeight = NAME_MASK_HEIGHT;
+
   const targetWidth = Math.max(
     1,
     Math.min(
@@ -199,6 +206,80 @@ export function decodeNameMask(
   });
 }
 
+// Connected ink blobs (8-neighborhood) of at least four pixels
+function componentCount(mask: Buffer, width: number) {
+  const seen = new Uint8Array(mask.length);
+
+  let count = 0;
+
+  for (let start = 0; start < mask.length; start++) {
+    if (!mask[start] || seen[start]) {
+      continue;
+    }
+
+    const queue = [
+      start,
+    ];
+
+    seen[start] = 1;
+
+    for (let i = 0; i < queue.length; i++) {
+      const x = queue[i] % width;
+      const y = Math.floor(queue[i] / width);
+
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx;
+          const ny = y + dy;
+
+          const next = ny * width + nx;
+
+          if (
+            nx >= 0 &&
+            nx < width &&
+            ny >= 0 &&
+            ny < NAME_MASK_HEIGHT &&
+            mask[next] &&
+            !seen[next]
+          ) {
+            seen[next] = 1;
+            queue.push(next);
+          }
+        }
+      }
+    }
+
+    if (queue.length >= 4) {
+      count++;
+    }
+  }
+
+  return count;
+}
+
+function nearInk(mask: Buffer, width: number, x: number, y: number) {
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx;
+      const ny = y + dy;
+
+      if (
+        nx >= 0 &&
+        nx < width &&
+        ny >= 0 &&
+        ny < NAME_MASK_HEIGHT &&
+        mask[ny * width + nx]
+      ) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+// Same name when both have as many blobs and, strip by 8px strip, about as
+// much ink, with almost every inked pixel next to ink in the other
 export function verifyNameSimilarity(a: NameDescriptor, b: NameDescriptor) {
   if (
     !a.reliable ||
@@ -217,79 +298,9 @@ export function verifyNameSimilarity(a: NameDescriptor, b: NameDescriptor) {
   const am = decodeNameMask(a);
   const bm = decodeNameMask(b);
 
-  const componentCount = (mask: Buffer, width: number) => {
-    const seen = new Uint8Array(mask.length);
-
-    let count = 0;
-
-    for (let start = 0; start < mask.length; start++) {
-      if (!mask[start] || seen[start]) {
-        continue;
-      }
-
-      const queue = [
-        start,
-      ];
-      seen[start] = 1;
-
-      for (let i = 0; i < queue.length; i++) {
-        const x = queue[i] % width;
-        const y = Math.floor(queue[i] / width);
-
-        for (let dy = -1; dy <= 1; dy++) {
-          for (let dx = -1; dx <= 1; dx++) {
-            const nx = x + dx;
-            const ny = y + dy;
-
-            const next = ny * width + nx;
-
-            if (
-              nx >= 0 &&
-              nx < width &&
-              ny >= 0 &&
-              ny < NAME_MASK_HEIGHT &&
-              mask[next] &&
-              !seen[next]
-            ) {
-              seen[next] = 1;
-              queue.push(next);
-            }
-          }
-        }
-      }
-
-      if (queue.length >= 4) {
-        count++;
-      }
-    }
-
-    return count;
-  };
-
   if (componentCount(am, a.width) !== componentCount(bm, b.width)) {
     return false;
   }
-
-  const nearInk = (mask: Buffer, width: number, x: number, y: number) => {
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        const nx = x + dx;
-        const ny = y + dy;
-
-        if (
-          nx >= 0 &&
-          nx < width &&
-          ny >= 0 &&
-          ny < NAME_MASK_HEIGHT &&
-          mask[ny * width + nx]
-        ) {
-          return true;
-        }
-      }
-    }
-
-    return false;
-  };
 
   for (let left = 0; left < a.width; left += 8) {
     let ai = 0;

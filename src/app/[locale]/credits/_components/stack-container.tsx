@@ -23,7 +23,7 @@ type StackItem = {
 export async function StackContainer() {
   const t = await getTranslations();
 
-  const STACK_ITEMS: StackItem[] = [
+  const stackItems: StackItem[] = [
     {
       role: t("static.credits.stack.webFramework"),
       name: "Next.js",
@@ -100,17 +100,14 @@ export async function StackContainer() {
 
   return (
     <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-      {STACK_ITEMS.map((item) => (
+      {stackItems.map((item) => (
         <a
           href={item.url}
           target="_blank"
           rel="noopener noreferrer"
           key={item.name}
         >
-          <div
-            key={item.name}
-            className="flex items-center space-x-4 border rounded-md p-4 hover:bg-accent"
-          >
+          <div className="flex items-center space-x-4 border rounded-md p-4 hover:bg-accent">
             <item.component className="size-14 text-foreground" />
 
             <div>

@@ -7,13 +7,15 @@ export const runtime = "nodejs";
 
 export async function GET(req: Request) {
   const { error } = await requireContentManager();
+
   if (error) {
     return error;
   }
 
   const params = new URL(req.url).searchParams;
   const kind = params.get("kind") ?? "";
-  // where an item without a date in the game files goes
+
+  // Where an item without a date in the game files goes.
   const date = new Date(params.get("date") ?? "");
 
   if (!isEditableKind(kind) || Number.isNaN(date.getTime())) {

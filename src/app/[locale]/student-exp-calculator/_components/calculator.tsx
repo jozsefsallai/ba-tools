@@ -11,7 +11,10 @@ import expSsrImage from "@/app/[locale]/student-exp-calculator/_assets/exp_ssr.w
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
-import { studentExpStorage } from "@/lib/storage/student-exp";
+import {
+  type StudentExpCalculatorData,
+  studentExpStorage,
+} from "@/lib/storage/student-exp";
 import {
   calculateStudentExpCapacity,
   type ReportCounts,
@@ -42,69 +45,76 @@ const REPORT_INPUTS = [
     labelKey: "ssr",
     image: expSsrImage,
   },
-] as const satisfies {
-  rarity: ReportRarity;
-  labelKey: string;
-  image: StaticImageData;
-}[];
+] as const satisfies ReportInput[];
 
-const DEFAULT_REPORTS: Record<ReportRarity, string> = {
+const DEFAULT_REPORTS: ReportInputs = {
   N: "",
   R: "",
   SR: "",
   SSR: "",
 };
 
+type ReportInput = {
+  rarity: ReportRarity;
+  labelKey: string;
+  image: StaticImageData;
+};
+
+type ReportInputs = StudentExpCalculatorData["reports"];
+
+type LevelRange = [
+  number,
+  number,
+];
+
 function parseNonNegativeInt(value: string): number {
   const parsed = Number.parseInt(value.replace(/,/g, ""), 10);
+
   if (Number.isNaN(parsed) || parsed < 0) {
     return 0;
   }
+
   return parsed;
 }
 
-function isReportCountsRecord(
-  value: unknown,
-): value is Record<ReportRarity, string> {
+function isReportCountsRecord(value: unknown): value is ReportInputs {
   if (!value || typeof value !== "object") {
     return false;
   }
 
   return REPORT_INPUTS.every(({ rarity }) => {
-    const entry = (value as Record<string, unknown>)[rarity];
-    return typeof entry === "string";
+    return typeof (value as Record<string, unknown>)[rarity] === "string";
   });
 }
 
 export function StudentExpCalculator() {
   const t = useTranslations();
 
-  const [reports, setReports] =
-    useState<Record<ReportRarity, string>>(DEFAULT_REPORTS);
-  const [levelRange, setLevelRange] = useState<
-    [
-      number,
-      number,
-    ]
-  >([
+  const [reports, setReports] = useState<ReportInputs>(DEFAULT_REPORTS);
+
+  const [levelRange, setLevelRange] = useState<LevelRange>([
     MIN_LEVEL,
     MAX_LEVEL,
   ]);
+
   const [hydrated, setHydrated] = useState(false);
 
   const [fromLevel, toLevel] = levelRange;
 
   useEffect(() => {
     const saved = studentExpStorage.get();
+
     if (saved) {
       if (isReportCountsRecord(saved.reports)) {
         setReports(saved.reports);
       }
+
       setLevelRange([
         saved.fromLevel,
         saved.toLevel,
       ]);
     }
+
     setHydrated(true);
   }, []);
 
@@ -152,10 +162,12 @@ export function StudentExpCalculator() {
               height={64}
               className="size-16 shrink-0 object-contain"
             />
+
             <div className="flex flex-col gap-2 min-w-0 flex-1">
               <Label htmlFor={`report-${rarity}`}>
                 {t(`tools.studentExp.reports.${labelKey}.label`)}
               </Label>
+
               <Input
                 id={`report-${rarity}`}
                 type="number"
@@ -176,18 +188,21 @@ export function StudentExpCalculator() {
 
         <div className="flex flex-col gap-3 pt-1">
           <Label>{t("tools.studentExp.levelRange.label")}</Label>
+
           <div className="flex justify-between text-sm tabular-nums">
             <span>
               {t("tools.studentExp.levelRange.from", {
                 level: fromLevel,
               })}
             </span>
+
             <span>
               {t("tools.studentExp.levelRange.to", {
                 level: toLevel,
               })}
             </span>
           </div>
+
           <Slider
             min={MIN_LEVEL}
             max={MAX_LEVEL}
@@ -195,9 +210,11 @@ export function StudentExpCalculator() {
             value={levelRange}
             onValueChange={(value) => {
               const [nextFrom, nextTo] = value;
+
               if (nextFrom === undefined || nextTo === undefined) {
                 return;
               }
+
               setLevelRange([
                 nextFrom,
                 nextTo,
@@ -217,14 +234,17 @@ export function StudentExpCalculator() {
             label={t("tools.studentExp.results.students")}
             value={result.students.toLocaleString("en-US")}
           />
+
           <ResultStat
             label={t("tools.studentExp.results.expPerStudent")}
             value={result.expPerStudent.toLocaleString("en-US")}
           />
+
           <ResultStat
             label={t("tools.studentExp.results.totalExp")}
             value={result.totalExp.toLocaleString("en-US")}
           />
+
           <ResultStat
             label={t("tools.studentExp.results.leftoverExp")}
             value={result.leftoverExp.toLocaleString("en-US")}
@@ -235,6 +255,7 @@ export function StudentExpCalculator() {
           <h3 className="font-medium">
             {t("tools.studentExp.results.leftoverReports")}
           </h3>
+
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             {REPORT_INPUTS.map(({ rarity, labelKey, image }) => (
               <div
@@ -248,9 +269,11 @@ export function StudentExpCalculator() {
                   height={56}
                   className="size-14 object-contain"
                 />
+
                 <div className="text-xs text-muted-foreground">
                   {t(`tools.studentExp.reports.${labelKey}.short`)}
                 </div>
+
                 <div className="text-xl font-semibold tabular-nums">
                   {result.leftoverReports[rarity].toLocaleString("en-US")}
                 </div>
@@ -267,6 +290,7 @@ function ResultStat({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col gap-1 rounded-md border p-3">
       <div className="text-xs text-muted-foreground">{label}</div>
+
       <div className="text-xl font-semibold tabular-nums">{value}</div>
     </div>
   );

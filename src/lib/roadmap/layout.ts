@@ -19,8 +19,39 @@ import type {
   RoadmapShopResetItem,
 } from "@/lib/roadmap/types";
 
+export type BirthdaySource = RoadmapBannerStudent & {
+  birthday: string;
+};
+
+export type LaneAssignment = {
+  lanes: Map<string, number>;
+  laneCount: number;
+};
+
+type Interval = {
+  start: number;
+  end: number;
+};
+
+type LaneEntry = {
+  id: string;
+  interval: Interval;
+  createdAt: number;
+};
+
+type AssignLanesOptions = {
+  longestFirst?: boolean;
+};
+
+type BirthdayDate = {
+  month: number;
+  day: number;
+  students: RoadmapBannerStudent[];
+};
+
 export function startOfUTCDay(date: Date | string | number): Date {
   const d = new Date(date);
+
   return new Date(
     Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()),
   );
@@ -28,7 +59,9 @@ export function startOfUTCDay(date: Date | string | number): Date {
 
 export function addUTCDays(date: Date | string, days: number): Date {
   const d = new Date(date);
+
   d.setUTCDate(d.getUTCDate() + days);
+
   return d;
 }
 
@@ -55,6 +88,7 @@ export function generateShopResets(
   to: Date,
 ): RoadmapShopResetItem[] {
   const items: RoadmapShopResetItem[] = [];
+
   const cursor = new Date(
     Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), 1, SHOP_RESET_HOUR_UTC),
   );
@@ -65,12 +99,14 @@ export function generateShopResets(
 
   while (cursor < to) {
     const start = cursor.toISOString();
+
     items.push({
       kind: "shopReset",
       id: `shop-reset-${start}`,
       startDate: start,
       endDate: start,
     });
+
     cursor.setUTCMonth(cursor.getUTCMonth() + 1);
   }
 
@@ -89,6 +125,7 @@ export function generateGaTickets(items: RoadmapItem[]): RoadmapGaTicketItem[] {
     )
     .map((raid) => {
       const end = new Date(raid.endDate);
+
       const issued = new Date(
         Date.UTC(
           end.getUTCFullYear(),
@@ -117,36 +154,28 @@ export function generateGaTickets(items: RoadmapItem[]): RoadmapGaTicketItem[] {
     .sort((a, b) => a.startDate.localeCompare(b.startDate));
 }
 
-export type BirthdaySource = RoadmapBannerStudent & {
-  birthday: string;
-};
-
 export function generateBirthdays(
   from: Date,
   to: Date,
   students: BirthdaySource[],
   tz: RoadmapTimeZone = "utc",
 ): RoadmapBirthdayItem[] {
-  const byDate = new Map<
-    string,
-    {
-      month: number;
-      day: number;
-      students: RoadmapBannerStudent[];
-    }
-  >();
+  const byDate = new Map<string, BirthdayDate>();
 
   for (const { birthday, ...student } of students) {
     const parsed = parseBirthday(birthday);
+
     if (!parsed) {
       continue;
     }
 
     const key = `${parsed.month}-${parsed.day}`;
+
     const entry = byDate.get(key) ?? {
       ...parsed,
       students: [],
     };
+
     entry.students.push(student);
     byDate.set(key, entry);
   }
@@ -154,6 +183,7 @@ export function generateBirthdays(
   const items: RoadmapBirthdayItem[] = [];
   const firstYear = calendarDate(from, tz).year;
   const lastYear = calendarDate(to, tz).year;
+
   for (let year = firstYear; year <= lastYear; year++) {
     for (const { month, day, students: dayStudents } of byDate.values()) {
       const date = fromCalendarDate(
@@ -170,6 +200,7 @@ export function generateBirthdays(
       }
 
       const start = date.toISOString();
+
       items.push({
         kind: "birthday",
         id: `birthday-${start}`,
@@ -191,21 +222,8 @@ export function isDotItem(item: RoadmapItem): boolean {
   return isInstantItem(item) || isPermanent(item.startDate, item.endDate);
 }
 
-export type LaneAssignment = {
-  lanes: Map<string, number>;
-  laneCount: number;
-};
-
-type Interval = {
-  start: number;
-  end: number;
-};
-
 function packIntoLanes(
-  entries: {
-    id: string;
-    interval: Interval;
-  }[],
+  entries: LaneEntry[],
   lanes: Map<string, number>,
   laneOffset: number,
 ): number {
@@ -217,6 +235,7 @@ function packIntoLanes(
         (other) => other.end <= interval.start || other.start >= interval.end,
       ),
     );
+
     if (lane === -1) {
       lane = laneIntervals.length;
       laneIntervals.push([]);
@@ -229,54 +248,59 @@ function packIntoLanes(
   return laneIntervals.length;
 }
 
+function toLaneEntry(
+  item: RoadmapItem,
+  getDotWidthMs: (item: RoadmapItem) => number,
+): LaneEntry {
+  const start = new Date(item.startDate).getTime();
+
+  const end = isDotItem(item)
+    ? start + getDotWidthMs(item)
+    : new Date(item.endDate).getTime();
+
+  return {
+    id: item.id,
+    interval: {
+      start,
+      end,
+    },
+    createdAt: item.createdAt
+      ? new Date(item.createdAt).getTime()
+      : Number.POSITIVE_INFINITY,
+  };
+}
+
+function chronological(a: LaneEntry, b: LaneEntry) {
+  return a.interval.start - b.interval.start || b.interval.end - a.interval.end;
+}
+
+function byCreatedAt(a: LaneEntry, b: LaneEntry) {
+  return a.createdAt === b.createdAt
+    ? chronological(a, b)
+    : a.createdAt - b.createdAt;
+}
+
+function longestFirstThenCreatedAt(a: LaneEntry, b: LaneEntry) {
+  return (
+    b.interval.end - b.interval.start - (a.interval.end - a.interval.start) ||
+    byCreatedAt(a, b)
+  );
+}
+
 export function assignLanes(
   items: RoadmapItem[],
   getDotWidthMs: (item: RoadmapItem) => number,
-  {
-    longestFirst = false,
-  }: {
-    longestFirst?: boolean;
-  } = {},
+  { longestFirst = false }: AssignLanesOptions = {},
 ): LaneAssignment {
-  const toEntry = (item: RoadmapItem) => {
-    const start = new Date(item.startDate).getTime();
-    const end = isDotItem(item)
-      ? start + getDotWidthMs(item)
-      : new Date(item.endDate).getTime();
-    return {
-      id: item.id,
-      interval: {
-        start,
-        end,
-      },
-      createdAt: item.createdAt
-        ? new Date(item.createdAt).getTime()
-        : Number.POSITIVE_INFINITY,
-    };
-  };
-
-  type Entry = ReturnType<typeof toEntry>;
-
-  const chronological = (a: Entry, b: Entry) =>
-    a.interval.start - b.interval.start || b.interval.end - a.interval.end;
-
-  const byCreatedAt = (a: Entry, b: Entry) =>
-    a.createdAt === b.createdAt
-      ? chronological(a, b)
-      : a.createdAt - b.createdAt;
-
   const timed = items
     .filter((item) => !isDotItem(item))
-    .map(toEntry)
-    .sort(
-      longestFirst
-        ? (a, b) =>
-            b.interval.end -
-              b.interval.start -
-              (a.interval.end - a.interval.start) || byCreatedAt(a, b)
-        : byCreatedAt,
-    );
-  const dots = items.filter(isDotItem).map(toEntry).sort(byCreatedAt);
+    .map((item) => toLaneEntry(item, getDotWidthMs))
+    .sort(longestFirst ? longestFirstThenCreatedAt : byCreatedAt);
+
+  const dots = items
+    .filter(isDotItem)
+    .map((item) => toLaneEntry(item, getDotWidthMs))
+    .sort(byCreatedAt);
 
   const lanes = new Map<string, number>();
   const timedLaneCount = packIntoLanes(timed, lanes, 0);

@@ -17,6 +17,7 @@ import { useStudents } from "@/hooks/use-students";
 import { Link } from "@/i18n/navigation";
 import { track } from "@/lib/analytics/posthog.client";
 import { buildPvpCounterSearchHref } from "@/lib/pvp/counter-link";
+import type { PVPSeasonNumber } from "@/lib/types";
 import { api } from "~convex/api";
 import type { Doc, Id } from "~convex/dataModel";
 
@@ -28,6 +29,7 @@ export type PVPMatchProps = {
 
 export function PVPMatch({ seasonId, match, seasonNumber }: PVPMatchProps) {
   const t = useTranslations();
+
   const { studentMap } = useStudents();
 
   const [displayDamageChart, setDisplayDamageChart] = useState(false);
@@ -80,10 +82,12 @@ export function PVPMatch({ seasonId, match, seasonNumber }: PVPMatchProps) {
       await deleteMatchMutation({
         matchId: match._id,
       });
+
       track("pvp_match_deleted", {
         match_type: match.matchType,
         result: match.result,
       });
+
       toast.success(t("tools.pvp.match.deleteSuccess"));
     } catch (err) {
       console.error(err);
@@ -134,7 +138,7 @@ export function PVPMatch({ seasonId, match, seasonNumber }: PVPMatchProps) {
             <Button variant="outline" size="sm" asChild>
               <Link
                 href={buildPvpCounterSearchHref({
-                  seasonNumber: seasonNumber as any,
+                  seasonNumber: seasonNumber as PVPSeasonNumber,
                   defenseTeam: match.opponentTeam,
                 })}
               >
@@ -151,6 +155,7 @@ export function PVPMatch({ seasonId, match, seasonNumber }: PVPMatchProps) {
             >
               {displayDamageChart && <ChevronDownIcon />}
               {!displayDamageChart && <ChevronRightIcon />}
+
               {displayDamageChart
                 ? t("tools.pvp.match.hideDamageChart")
                 : t("tools.pvp.match.showDamageChart")}

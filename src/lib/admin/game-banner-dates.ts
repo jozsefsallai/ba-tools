@@ -1,5 +1,5 @@
-/** Match Trigger job convention: start 02:00:00 UTC, end 01:59:59 UTC. */
-
+// Banners start at 02:00:00 UTC and end at 01:59:59 UTC, like the Trigger jobs
+// expect.
 export function toBannerStartDate(
   year: number,
   month: number,
@@ -34,6 +34,7 @@ export function toBannerEndFromCalendar(date: Date): Date {
 
 export function calendarDateFromBannerTimestamp(value: string | Date): Date {
   const d = new Date(value);
+
   return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
 }
 
@@ -49,6 +50,7 @@ export function parseBannerGroupKey(key: string): [
   number,
 ] {
   const [start, end] = key.split(",").map((part) => Number.parseInt(part, 10));
+
   return [
     start,
     end,
@@ -58,5 +60,6 @@ export function parseBannerGroupKey(key: string): [
 export function offsetBannerDate(date: Date, offsetDays: number): Date {
   const next = new Date(date);
   next.setUTCDate(next.getUTCDate() + offsetDays);
+
   return next;
 }

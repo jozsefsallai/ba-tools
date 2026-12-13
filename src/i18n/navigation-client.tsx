@@ -19,6 +19,7 @@ import {
 import { isHashOnlyNavigation } from "@/lib/navigation-guard";
 
 type LinkProps = ComponentPropsWithoutRef<typeof LocaleLink>;
+type LinkLocale = NonNullable<LinkProps["locale"]>;
 
 function linkHref(href: LinkProps["href"]) {
   if (typeof href === "string") {
@@ -29,11 +30,13 @@ function linkHref(href: LinkProps["href"]) {
 
   if (href.query && typeof href.query === "object") {
     for (const [key, value] of Object.entries(href.query)) {
-      for (const item of Array.isArray(value)
+      const items = Array.isArray(value)
         ? value
         : [
             value,
-          ]) {
+          ];
+
+      for (const item of items) {
         query.append(key, item == null ? "" : String(item));
       }
     }
@@ -53,17 +56,29 @@ function linkHref(href: LinkProps["href"]) {
   return `${href.pathname ?? ""}${searchSuffix}${hashSuffix}`;
 }
 
-function localizeLinkPathname(
-  pathname: string,
-  locale: NonNullable<LinkProps["locale"]>,
-) {
-  return pathname.startsWith("/") && !pathname.startsWith("//")
-    ? getPathname({
-        href: pathname,
-        locale,
-        forcePrefix: true,
-      })
-    : pathname;
+function localizeLinkPathname(pathname: string, locale: LinkLocale) {
+  if (!pathname.startsWith("/") || pathname.startsWith("//")) {
+    return pathname;
+  }
+
+  return getPathname({
+    href: pathname,
+    locale,
+    forcePrefix: true,
+  });
+}
+
+function localizeLinkHref(href: LinkProps["href"], locale: LinkLocale) {
+  if (typeof href === "string") {
+    return localizeLinkPathname(href, locale);
+  }
+
+  return {
+    ...href,
+    pathname: href.pathname
+      ? localizeLinkPathname(href.pathname, locale)
+      : href.pathname,
+  };
 }
 
 export const Link = forwardRef<HTMLAnchorElement, LinkProps>(function Link(
@@ -80,7 +95,9 @@ export const Link = forwardRef<HTMLAnchorElement, LinkProps>(function Link(
   ref,
 ) {
   const controller = useNavigationGuardController();
+
   const nextRouter = useNextRouter();
+
   const localeRouter = useLocaleRouter();
 
   const anchor = useRef<HTMLAnchorElement | null>(null);
@@ -117,6 +134,7 @@ export const Link = forwardRef<HTMLAnchorElement, LinkProps>(function Link(
     }
 
     const destination = anchor.current?.href;
+
     if (!destination) {
       return;
     }
@@ -132,7 +150,7 @@ export const Link = forwardRef<HTMLAnchorElement, LinkProps>(function Link(
 
     event.preventDefault();
 
-    const navigate = () => {
+    function navigate(to: string) {
       const options = {
         scroll,
         transitionTypes,
@@ -140,20 +158,22 @@ export const Link = forwardRef<HTMLAnchorElement, LinkProps>(function Link(
 
       if (locale != null) {
         const method = replace ? localeRouter.replace : localeRouter.push;
+
         method(linkHref(href), {
           ...options,
           locale,
         });
       } else {
         const method = replace ? nextRouter.replace : nextRouter.push;
-        method(destination, options);
+
+        method(to, options);
       }
-    };
+    }
 
     if (needsGuard) {
-      controller.request(navigate);
+      controller.request(() => navigate(destination));
     } else {
-      navigate();
+      navigate(destination);
     }
   };
 
@@ -171,22 +191,20 @@ export const Link = forwardRef<HTMLAnchorElement, LinkProps>(function Link(
     return <LocaleLink {...common} href={href} />;
   }
 
-  const localizedHref =
-    typeof href === "string"
-      ? localizeLinkPathname(href, locale)
-      : {
-          ...href,
-          pathname: href.pathname
-            ? localizeLinkPathname(href.pathname, locale)
-            : href.pathname,
-        };
-
-  return <NextLink {...common} href={localizedHref} hrefLang={locale} />;
+  return (
+    <NextLink
+      {...common}
+      href={localizeLinkHref(href, locale)}
+      hrefLang={locale}
+    />
+  );
 });
 
 export function useRouter(): ReturnType<typeof useLocaleRouter> {
   const router = useLocaleRouter();
+
   const controller = useNavigationGuardController();
+
   const locale = useLocale();
 
   return useMemo(() => {
@@ -200,7 +218,9 @@ export function useRouter(): ReturnType<typeof useLocaleRouter> {
           forcePrefix: options?.locale != null || undefined,
         });
 
-        const action = () => router[method](...args);
+        function action() {
+          router[method](...args);
+        }
 
         if (!controller || isHashOnlyNavigation(destination)) {
           action();

@@ -3,15 +3,23 @@
 import { CheckIcon } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { CountInput } from "@/app/[locale]/inventory-scanner/_components/count-input";
-import { itemName } from "@/app/[locale]/inventory-scanner/_components/inventory-section";
 import { ScanCrop } from "@/app/[locale]/inventory-scanner/_components/scan-crop";
 import type { ViewedScreenshot } from "@/app/[locale]/inventory-scanner/_components/screenshot-viewer";
 import type {
   InventoryEntry,
   ScreenshotState,
 } from "@/app/[locale]/inventory-scanner/_lib/entries";
-import { DropIcon } from "@/app/[locale]/missions/_components/mission-drops";
+import { GameItemIcon } from "@/components/common/game-item-icon";
 import { Button } from "@/components/ui/button";
+import { itemName } from "@/lib/inventory-scan/scope";
+
+type CheckListProps = {
+  entries: InventoryEntry[];
+  screenshots: ScreenshotState[];
+  onChange: (key: string, value: string) => void;
+  onConfirm: (entry: InventoryEntry) => void;
+  onView: (viewed: ViewedScreenshot) => void;
+};
 
 export function CheckList({
   entries,
@@ -19,14 +27,9 @@ export function CheckList({
   onChange,
   onConfirm,
   onView,
-}: {
-  entries: InventoryEntry[];
-  screenshots: ScreenshotState[];
-  onChange: (key: string, value: string) => void;
-  onConfirm: (entry: InventoryEntry) => void;
-  onView: (viewed: ViewedScreenshot) => void;
-}) {
+}: CheckListProps) {
   const t = useTranslations();
+
   const locale = useLocale();
 
   return (
@@ -45,7 +48,7 @@ export function CheckList({
 
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,21rem),1fr))] gap-3">
         {entries.map((entry) => {
-          const name = itemName(entry, locale);
+          const name = itemName(entry.item, locale);
           const source = entry.scanned?.source;
 
           return (
@@ -77,7 +80,7 @@ export function CheckList({
 
               <div className="flex min-w-0 flex-1 flex-col gap-2 text-sm">
                 <div className="flex items-center gap-2">
-                  <DropIcon
+                  <GameItemIcon
                     iconName={entry.item.iconName}
                     rarity={entry.item.rarity}
                     alt=""

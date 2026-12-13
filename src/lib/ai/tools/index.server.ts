@@ -46,40 +46,11 @@ const MAX_ROSTER_CHARS = 48_000;
 
 const CHANGE_SUMMARY_FIELD = "change_summary";
 
-const changeSummaryInput = {
-  [CHANGE_SUMMARY_FIELD]: z
-    .string()
-    .describe(
-      "One short sentence for Sensei's approval request saying exactly what will change, naming the item rather than its id. Write it in Sensei's language.",
-    ),
-};
-
 const APPROVAL_NOTE =
   "Sensei must approve this before it runs, so call it only after they've asked for it.";
 
 const DELETE_NOTE =
   "This is permanent, so only call it when Sensei explicitly asked to delete this item.";
-
-const enumFilters = [
-  "school",
-  "club",
-  "attackType",
-  "defenseType",
-  "combatClass",
-  "combatRole",
-  "weaponType",
-] as const;
-
-const studentSearchInput = {
-  ...studentSearchSchema.shape,
-  ...Object.fromEntries(
-    enumFilters.map((key) => [
-      key,
-      studentSearchSchema.shape[key].describe(describeEnumInput(key)),
-    ]),
-  ),
-  limit: z.number().int().min(1).max(50).default(20),
-} as typeof studentSearchSchema.shape;
 
 const EDIT_AREAS = [
   "formations",
@@ -91,57 +62,24 @@ const EDIT_AREAS = [
   "preferences",
 ] as const;
 
+const ENUM_FILTERS = [
+  "school",
+  "club",
+  "attackType",
+  "defenseType",
+  "combatClass",
+  "combatRole",
+  "weaponType",
+] as const;
+
+const SAVED_LINKS: Record<string, (id: string) => string> = {
+  create_formation: (id) => `/formation-display?id=${id}`,
+  update_formation: (id) => `/formation-display?id=${id}`,
+  create_timeline: (id) => `/timeline-visualizer?id=${id}`,
+  update_timeline: (id) => `/timeline-visualizer?id=${id}`,
+};
+
 type EditArea = (typeof EDIT_AREAS)[number];
-
-function getEditArea(toolName: string): EditArea | null {
-  if (!/^(create|update|delete)_/.test(toolName)) {
-    return null;
-  }
-
-  if (toolName.includes("pvp")) {
-    return "pvp";
-  }
-
-  if (toolName.includes("preferences")) {
-    return "preferences";
-  }
-
-  return (
-    EDIT_AREAS.find((area) => toolName.includes(area.replace(/s$/, ""))) ?? null
-  );
-}
-
-export function getActivePlanaTools(
-  tools: ToolSet,
-  steps: {
-    toolCalls: {
-      toolName: string;
-      input: unknown;
-    }[];
-  }[],
-) {
-  const requested = new Set(
-    steps.flatMap(({ toolCalls }) =>
-      toolCalls.flatMap(({ toolName, input }) =>
-        toolName === PREPARE_CHANGES_TOOL
-          ? [
-              (
-                input as {
-                  area?: EditArea;
-                }
-              ).area,
-            ]
-          : [],
-      ),
-    ),
-  );
-
-  return Object.keys(tools).filter((name) => {
-    const area = getEditArea(name);
-
-    return !area || requested.has(area);
-  });
-}
 
 type McpToolConfig = {
   description?: string;
@@ -168,35 +106,113 @@ type McpTool = {
   callback: McpToolCallback;
 };
 
-const SAVED_LINKS: Record<string, (id: string) => string> = {
-  create_formation: (id) => `/formation-display?id=${id}`,
-  update_formation: (id) => `/formation-display?id=${id}`,
-  create_timeline: (id) => `/timeline-visualizer?id=${id}`,
-  update_timeline: (id) => `/timeline-visualizer?id=${id}`,
+type ToolCallStep = {
+  toolCalls: {
+    toolName: string;
+    input: unknown;
+  }[];
 };
+
+type RecruitmentAccount = {
+  id: string;
+  name?: string;
+  gameServer?: string;
+};
+
+type RosterUpdateInput = Record<string, unknown> & {
+  rosterId: string;
+  upsertStudents?: {
+    studentId: string;
+  }[];
+  removeStudentIds?: string[];
+};
+
+const changeSummaryInput = {
+  [CHANGE_SUMMARY_FIELD]: z
+    .string()
+    .describe(
+      "One short sentence for Sensei's approval request saying exactly what will change, naming the item rather than its id. Write it in Sensei's language.",
+    ),
+};
+
+const studentSearchInput = {
+  ...studentSearchSchema.shape,
+  ...Object.fromEntries(
+    ENUM_FILTERS.map((key) => [
+      key,
+      studentSearchSchema.shape[key].describe(describeEnumInput(key)),
+    ]),
+  ),
+  limit: z.number().int().min(1).max(50).default(20),
+} as typeof studentSearchSchema.shape;
+
+function getEditArea(toolName: string): EditArea | null {
+  if (!/^(create|update|delete)_/.test(toolName)) {
+    return null;
+  }
+
+  if (toolName.includes("pvp")) {
+    return "pvp";
+  }
+
+  if (toolName.includes("preferences")) {
+    return "preferences";
+  }
+
+  return (
+    EDIT_AREAS.find((area) => toolName.includes(area.replace(/s$/, ""))) ?? null
+  );
+}
+
+export function getActivePlanaTools(tools: ToolSet, steps: ToolCallStep[]) {
+  const requested = new Set(
+    steps.flatMap(({ toolCalls }) =>
+      toolCalls.flatMap(({ toolName, input }) =>
+        toolName === PREPARE_CHANGES_TOOL
+          ? [
+              (
+                input as {
+                  area?: EditArea;
+                }
+              ).area,
+            ]
+          : [],
+      ),
+    ),
+  );
+
+  return Object.keys(tools).filter((name) => {
+    const area = getEditArea(name);
+
+    return !area || requested.has(area);
+  });
+}
 
 let mcpTools: McpTool[] | undefined;
 
+// The MCP tools, collected by registering them on a stand-in server.
 function getMcpTools() {
-  if (!mcpTools) {
-    const collected: McpTool[] = [];
-
-    registerMcpTools({
-      registerTool: (
-        name: string,
-        config: McpToolConfig,
-        callback: McpToolCallback,
-      ) => {
-        collected.push({
-          name,
-          config,
-          callback,
-        });
-      },
-    } as unknown as McpServer);
-
-    mcpTools = collected;
+  if (mcpTools) {
+    return mcpTools;
   }
+
+  const collected: McpTool[] = [];
+
+  registerMcpTools({
+    registerTool: (
+      name: string,
+      config: McpToolConfig,
+      callback: McpToolCallback,
+    ) => {
+      collected.push({
+        name,
+        config,
+        callback,
+      });
+    },
+  } as unknown as McpServer);
+
+  mcpTools = collected;
 
   return mcpTools;
 }
@@ -241,43 +257,41 @@ function describeSaved(name: string, result: unknown) {
   }
 
   const id = record.id;
-  const link =
-    typeof id === "string" && SAVED_LINKS[name]?.(id)
-      ? {
-          id,
-          link: SAVED_LINKS[name](id),
-        }
-      : {};
+  const link = typeof id === "string" ? SAVED_LINKS[name]?.(id) : undefined;
 
   return {
     saved: true,
     note: "Sensei approved this and it's done. No further confirmation is needed.",
-    ...link,
     // Other tools may need the new item's details, such as its id.
-    ...(link.link ? {} : record),
+    ...(link
+      ? {
+          id,
+          link,
+        }
+      : record),
   };
 }
 
 async function resolveRecruitmentAccountId(userId: string, account: string) {
-  const accounts = (await listRecruitmentAccounts(userId)) as {
-    id: string;
-    name?: string;
-    gameServer?: string;
-  }[];
+  const accounts = (await listRecruitmentAccounts(
+    userId,
+  )) as RecruitmentAccount[];
+
   const wanted = account.trim().toLowerCase();
+
   const match =
     accounts.find(({ id }) => id === account.trim()) ??
     accounts.find(({ name }) => name?.toLowerCase() === wanted) ??
     accounts.find(({ gameServer }) => gameServer?.toLowerCase() === wanted);
 
   if (!match) {
+    const accountList = accounts
+      .map(({ name, gameServer }) => `${name ?? "Unnamed"} (${gameServer})`)
+      .join(", ");
+
     throw new ApiError(
       "NOT_FOUND",
-      `No recruitment account matches that. Sensei's accounts: ${
-        accounts
-          .map(({ name, gameServer }) => `${name ?? "Unnamed"} (${gameServer})`)
-          .join(", ") || "none"
-      }.`,
+      `No recruitment account matches that. Sensei's accounts: ${accountList || "none"}.`,
     );
   }
 
@@ -338,16 +352,16 @@ export function createPlanaTools({
     });
   }
 
+  const extra = {
+    authInfo: {
+      extra: {
+        userId,
+      },
+    },
+  };
+
   const mcp = Object.fromEntries(
     getMcpTools().map(({ name, config, callback }) => {
-      const extra = {
-        authInfo: {
-          extra: {
-            userId,
-          },
-        },
-      };
-
       if (config.annotations?.readOnlyHint) {
         return [
           name,
@@ -416,7 +430,7 @@ export function createPlanaTools({
     ),
 
     search_students: read(
-      "Search students by fuzzy name (`q`) and combat filters. Use the `…Label` fields when talking to Sensei.",
+      "Search students by fuzzy name (`q`) and combat filters. Use the `...Label` fields when talking to Sensei.",
       studentSearchInput,
       (input) => listStudents(input),
     ),
@@ -498,13 +512,7 @@ export function createPlanaTools({
           removeStudentIds,
           students: _students,
           ...patch
-        } = withoutChangeSummary(input) as Record<string, unknown> & {
-          rosterId: string;
-          upsertStudents?: {
-            studentId: string;
-          }[];
-          removeStudentIds?: string[];
-        };
+        } = withoutChangeSummary(input) as RosterUpdateInput;
 
         return describeSaved(
           "update_roster",
@@ -518,6 +526,7 @@ export function createPlanaTools({
                 studentId: string;
               }[];
             };
+
             return await updateRoster(userId, rosterId, {
               ...patch,
               students: mergeRosterStudents(

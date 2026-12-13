@@ -17,6 +17,8 @@ export default async function PVPMatchPage({
   }>;
 }) {
   await auth.protect();
+
   const { seasonId, matchId } = await params;
+
   return <PVPMatchEditView seasonId={seasonId} matchId={matchId} />;
 }

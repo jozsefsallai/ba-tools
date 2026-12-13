@@ -1,17 +1,14 @@
 import { paginationOptsValidator } from "convex/server";
-import { v } from "convex/values";
+import { type Infer, v } from "convex/values";
 import { stream } from "convex-helpers/server/stream";
 import {
   type GameServer,
   isPvpSeasonAvailable,
   LATEST_PVP_SEASON_BY_SERVER,
-  PVP_SEASONS,
   type PVPFormationPresetType,
   type PVPMatchType,
-  type StarLevel,
-  type UELevel,
 } from "@/lib/types";
-import type { Doc, Id } from "~convex/dataModel";
+import type { Doc, Id, TableNames } from "~convex/dataModel";
 import type { MutationCtx, QueryCtx } from "~convex/server";
 import {
   authenticatedMutation,
@@ -19,6 +16,12 @@ import {
   staffMutation,
 } from "./lib/auth";
 import { invalid, notFound } from "./lib/errors";
+import { type AuthenticatedCtx, getOwnDoc } from "./lib/ownership";
+import {
+  latestCreationTime,
+  mergeEnemyRoles,
+  roleFromSet,
+} from "./lib/pvpEnemies";
 import { getPvpTeamKey } from "./lib/teamKey";
 import {
   pvpEnemyPresetCreateArgs,
@@ -38,16 +41,65 @@ import {
   queueSeasonRebuild,
   validatePvpTeam,
 } from "./pvpStats";
-import schema from "./schema";
+import schema, {
+  type pvpFormationStudentItem,
+  pvpSeasonNumber,
+  pvpStatsTeam,
+} from "./schema";
 
-const emptyTeam = () => [
-  {},
-  {},
-  {},
-  {},
-  {},
-  {},
-];
+const ENEMY_REP_SEARCH_MAX_STUDENTS = 10;
+const ENEMY_REP_SEARCH_MAX_RESULTS = 30;
+const MAX_PAGE_SIZE = 30;
+const MAX_BULK_IMPORT_MATCHES = 100;
+
+type PvpTeam = Infer<typeof pvpFormationStudentItem>[];
+
+type EnemyTeamEntry = {
+  team: ReturnType<typeof withoutDamage>;
+  teamKey: string;
+  roles: Set<PVPMatchType>;
+  updatedAt: number;
+  manualTeamId?: Id<"pvpEnemyTeam">;
+  encounterCounts: Record<PVPMatchType | "total", number>;
+};
+
+type EnemyTeamSource = {
+  manualTeamId?: Id<"pvpEnemyTeam">;
+  countEncounter?: boolean;
+};
+
+function emptyTeam() {
+  return [
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+  ];
+}
+
+function boundedPagination<
+  Options extends {
+    numItems: number;
+  },
+>(paginationOpts: Options) {
+  return {
+    ...paginationOpts,
+    numItems: Math.min(Math.max(paginationOpts.numItems, 1), MAX_PAGE_SIZE),
+  };
+}
+
+async function deleteDocs(
+  ctx: MutationCtx,
+  docs: {
+    _id: Id<TableNames>;
+  }[],
+) {
+  for (const doc of docs) {
+    await ctx.db.delete(doc._id);
+  }
+}
 
 async function findEnemyPresetByName(
   ctx: QueryCtx,
@@ -72,9 +124,6 @@ async function findEnemyPresetByName(
   );
 }
 
-const ENEMY_REP_SEARCH_MAX_STUDENTS = 10;
-const ENEMY_REP_SEARCH_MAX_RESULTS = 30;
-
 function enemyPresetMatchesName(
   preset: Pick<Doc<"pvpEnemyPreset">, "name" | "opponentName">,
   query: string,
@@ -85,26 +134,22 @@ function enemyPresetMatchesName(
   );
 }
 
-async function updateEnemyPresetRecency(ctx: any, presetId: any) {
+async function updateEnemyPresetRecency(
+  ctx: MutationCtx,
+  presetId: Id<"pvpEnemyPreset">,
+) {
   const preset = await ctx.db.get(presetId);
+
   if (!preset) {
     return;
   }
 
   const matches = await ctx.db
     .query("pvpMatchRecord")
-    .withIndex("by_enemyPresetId_date", (q: any) =>
-      q.eq("enemyPresetId", presetId),
-    )
+    .withIndex("by_enemyPresetId_date", (q) => q.eq("enemyPresetId", presetId))
     .collect();
 
-  const lastRecordedAt = matches.reduce(
-    (latest: number | undefined, match: any) =>
-      latest === undefined || match._creationTime > latest
-        ? match._creationTime
-        : latest,
-    undefined,
-  );
+  const lastRecordedAt = latestCreationTime(matches);
 
   if (preset.lastRecordedAt !== lastRecordedAt) {
     await ctx.db.patch(presetId, {
@@ -114,9 +159,9 @@ async function updateEnemyPresetRecency(ctx: any, presetId: any) {
 }
 
 async function validateEnemyPresetForMatch(
-  ctx: any,
-  presetId: any,
-  seasonId: any,
+  ctx: AuthenticatedCtx,
+  presetId: Id<"pvpEnemyPreset"> | undefined,
+  seasonId: Id<"pvpSeason">,
 ) {
   if (!presetId) {
     return;
@@ -133,21 +178,21 @@ async function validateEnemyPresetForMatch(
   }
 }
 
-function withoutDamage(
-  team: Array<{
-    studentId?: string;
-    level?: number;
-    starLevel?: StarLevel;
-    ueLevel?: UELevel;
-    damage?: number;
-  }>,
-) {
+function withoutDamage(team: PvpTeam) {
   return team.map(({ damage: _damage, ...item }) => item);
 }
 
-const enemyTeamRole = (matchType: PVPMatchType): PVPMatchType => {
+function enemyTeamRole(matchType: PVPMatchType): PVPMatchType {
   return matchType === "attack" ? "defense" : "attack";
-};
+}
+
+// Two records of one team count for both roles unless they agree.
+function combinedRole(
+  first: PVPFormationPresetType,
+  second: PVPFormationPresetType,
+): PVPFormationPresetType {
+  return first === second ? first : "both";
+}
 
 async function getOpponentMatches(
   ctx: QueryCtx,
@@ -191,21 +236,55 @@ async function findManualEnemyTeam(
   return teams.find((team) => getPvpTeamKey(team.team) === teamKey);
 }
 
-function mergeEnemyRoles(
-  current: Set<"attack" | "defense">,
+function addEnemyTeam(
+  byKey: Map<string, EnemyTeamEntry>,
+  team: PvpTeam,
   role: PVPFormationPresetType,
+  updatedAt: number,
+  { manualTeamId, countEncounter = false }: EnemyTeamSource = {},
 ) {
-  if (role === "both" || role === "attack") {
-    current.add("attack");
+  if (!team.some((item) => item.studentId)) {
+    return;
   }
 
-  if (role === "both" || role === "defense") {
-    current.add("defense");
-  }
-}
+  const normalized = withoutDamage(team);
+  const key = getPvpTeamKey(normalized);
+  let entry = byKey.get(key);
 
-function roleFromSet(roles: Set<"attack" | "defense">): PVPFormationPresetType {
-  return roles.size === 2 ? "both" : roles.has("attack") ? "attack" : "defense";
+  if (!entry) {
+    entry = {
+      team: normalized,
+      teamKey: key,
+      roles: new Set(),
+      updatedAt,
+      manualTeamId,
+      encounterCounts: {
+        attack: 0,
+        defense: 0,
+        total: 0,
+      },
+    };
+
+    byKey.set(key, entry);
+  }
+
+  mergeEnemyRoles(entry.roles, role);
+  entry.manualTeamId = manualTeamId ?? entry.manualTeamId;
+
+  if (countEncounter) {
+    if (role === "attack") {
+      entry.encounterCounts.attack += 1;
+    } else if (role === "defense") {
+      entry.encounterCounts.defense += 1;
+    }
+
+    entry.encounterCounts.total += 1;
+  }
+
+  if (updatedAt >= entry.updatedAt) {
+    entry.team = normalized;
+    entry.updatedAt = updatedAt;
+  }
 }
 
 async function getUniqueEnemyTeamsForPreset(
@@ -220,86 +299,24 @@ async function getUniqueEnemyTeamsForPreset(
     getManualEnemyTeams(ctx, preset.seasonId, preset._id),
   ]);
 
-  const byKey = new Map<string, any>();
-
-  const add = (
-    team: any[],
-    role: PVPFormationPresetType,
-    updatedAt: number,
-    manualTeamId?: any,
-    countEncounter = false,
-  ) => {
-    if (!team.some((item) => item.studentId)) {
-      return;
-    }
-
-    const normalized = withoutDamage(team);
-    const key = getPvpTeamKey(normalized);
-    const existing = byKey.get(key);
-
-    if (!existing) {
-      const roles = new Set<"attack" | "defense">();
-
-      mergeEnemyRoles(roles, role);
-
-      const encounterCounts = {
-        attack: 0,
-        defense: 0,
-        total: 0,
-      };
-
-      if (countEncounter) {
-        encounterCounts.total = 1;
-
-        if (role === "attack") {
-          encounterCounts.attack = 1;
-        } else if (role === "defense") {
-          encounterCounts.defense = 1;
-        }
-      }
-
-      byKey.set(key, {
-        team: normalized,
-        teamKey: key,
-        roles,
-        updatedAt,
-        manualTeamId,
-        encounterCounts,
-      });
-
-      return;
-    }
-
-    mergeEnemyRoles(existing.roles, role);
-    existing.manualTeamId = manualTeamId ?? existing.manualTeamId;
-
-    if (countEncounter) {
-      if (role === "attack") {
-        existing.encounterCounts.attack += 1;
-      } else if (role === "defense") {
-        existing.encounterCounts.defense += 1;
-      }
-      existing.encounterCounts.total += 1;
-    }
-
-    if (updatedAt >= existing.updatedAt) {
-      existing.team = normalized;
-      existing.updatedAt = updatedAt;
-    }
-  };
+  const byKey = new Map<string, EnemyTeamEntry>();
 
   for (const match of matches) {
-    add(
+    addEnemyTeam(
+      byKey,
       match.opponentTeam,
       enemyTeamRole(match.matchType),
       match.date,
-      undefined,
-      true,
+      {
+        countEncounter: true,
+      },
     );
   }
 
   for (const manual of manualTeams) {
-    add(manual.team, manual.matchType, manual.updatedAt, manual._id);
+    addEnemyTeam(byKey, manual.team, manual.matchType, manual.updatedAt, {
+      manualTeamId: manual._id,
+    });
   }
 
   return [
@@ -310,6 +327,18 @@ async function getUniqueEnemyTeamsForPreset(
       ...item,
       roles: roleFromSet(item.roles),
     }));
+}
+
+async function withLatestTeam<Preset extends Doc<"pvpEnemyPreset">>(
+  ctx: QueryCtx,
+  preset: Preset,
+) {
+  const teams = await getUniqueEnemyTeamsForPreset(ctx, preset);
+
+  return {
+    ...preset,
+    latestTeam: teams[0]?.team,
+  };
 }
 
 function assertPvpSeasonAvailable(
@@ -323,14 +352,11 @@ function assertPvpSeasonAvailable(
   }
 }
 
-async function getSeasonForUser(ctx: any, seasonId: any) {
-  const season = await ctx.db.get(seasonId);
-
-  if (!season || season.userId !== ctx.user._id) {
-    throw notFound("Season not found");
-  }
-
-  return season;
+async function getSeasonForUser(
+  ctx: AuthenticatedCtx,
+  seasonId: Id<"pvpSeason">,
+) {
+  return await getOwnDoc(ctx, seasonId, "Season not found");
 }
 
 function getSeasonSortOrder(season: {
@@ -378,19 +404,18 @@ export const createSeason = authenticatedMutation({
       .collect();
 
     const activeSeasons = seasons.filter((season) => !season.archived);
+
     const sortOrder = activeSeasons.length
       ? Math.min(...activeSeasons.map(getSeasonSortOrder)) - 1
       : 0;
 
-    const seasonId = await ctx.db.insert("pvpSeason", {
+    return await ctx.db.insert("pvpSeason", {
       userId: ctx.user._id,
       name,
       gameServer,
       seasonNumber,
       sortOrder,
     });
-
-    return seasonId;
   },
 });
 
@@ -434,6 +459,7 @@ export const setSeasonArchived = authenticatedMutation({
       await ctx.db.patch(seasonId, {
         archived: true,
       });
+
       return;
     }
 
@@ -460,14 +486,17 @@ export const setSeasonArchived = authenticatedMutation({
 export const updateSeasonNumber = authenticatedMutation({
   args: {
     seasonId: v.id("pvpSeason"),
-    seasonNumber: v.union(...PVP_SEASONS.map((season) => v.literal(season))),
+    seasonNumber: pvpSeasonNumber,
   },
   handler: async (ctx, { seasonId, seasonNumber }) => {
     const season = await getSeasonForUser(ctx, seasonId);
+
     assertPvpSeasonAvailable(season.gameServer, seasonNumber);
+
     await ctx.db.patch(seasonId, {
       seasonNumber,
     });
+
     await queueSeasonRebuild(ctx, seasonId);
   },
 });
@@ -481,6 +510,7 @@ export const updateSeason = authenticatedMutation({
     const season = await getSeasonForUser(ctx, seasonId);
 
     const trimmedName = name.trim();
+
     if (!trimmedName) {
       throw invalid("Season name cannot be empty.");
     }
@@ -504,10 +534,7 @@ export const getMatchesForSeason = authenticatedQuery({
     seasonId: v.id("pvpSeason"),
   },
   handler: async (ctx, { seasonId }) => {
-    const season = await ctx.db.get(seasonId);
-    if (!season || season.userId !== ctx.user._id) {
-      throw notFound("Season not found");
-    }
+    const season = await getSeasonForUser(ctx, seasonId);
 
     const matches = await ctx.db
       .query("pvpMatchRecord")
@@ -575,18 +602,13 @@ export const getMatchesForDay = authenticatedQuery({
   handler: async (ctx, { seasonId, dayStart, dayEnd, paginationOpts }) => {
     await getSeasonForUser(ctx, seasonId);
 
-    const boundedPaginationOpts = {
-      ...paginationOpts,
-      numItems: Math.min(Math.max(paginationOpts.numItems, 1), 30),
-    };
-
     return await ctx.db
       .query("pvpMatchRecord")
       .withIndex("by_seasonId_date", (q) =>
         q.eq("seasonId", seasonId).gte("date", dayStart).lt("date", dayEnd),
       )
       .order("desc")
-      .paginate(boundedPaginationOpts);
+      .paginate(boundedPagination(paginationOpts));
   },
 });
 
@@ -663,32 +685,24 @@ export const listEnemyPresets = authenticatedQuery({
   },
   handler: async (ctx, { seasonId, search, paginationOpts }) => {
     await getSeasonForUser(ctx, seasonId);
-    const query = search?.trim().toLowerCase();
 
-    const boundedPaginationOpts = {
-      ...paginationOpts,
-      numItems: Math.min(Math.max(paginationOpts.numItems, 1), 30),
-    };
+    const query = search?.trim().toLowerCase();
 
     const page = await stream(ctx.db, schema)
       .query("pvpEnemyPreset")
-      .withIndex("by_userId_seasonId_lastRecordedAt", (q: any) =>
+      .withIndex("by_userId_seasonId_lastRecordedAt", (q) =>
         q.eq("userId", ctx.user._id).eq("seasonId", seasonId),
       )
       .order("desc")
-      .filterWith(async (preset: any) =>
+      .filterWith(async (preset) =>
         query ? enemyPresetMatchesName(preset, query) : true,
       )
-      .paginate(boundedPaginationOpts);
+      .paginate(boundedPagination(paginationOpts));
 
     return {
       ...page,
       page: await Promise.all(
-        page.page.map(async (preset: any) => ({
-          ...preset,
-          latestTeam: (await getUniqueEnemyTeamsForPreset(ctx, preset))[0]
-            ?.team,
-        })),
+        page.page.map((preset) => withLatestTeam(ctx, preset)),
       ),
     };
   },
@@ -702,6 +716,7 @@ export const listEnemyPresetsByStudentRep = authenticatedQuery({
   },
   handler: async (ctx, { seasonId, search, studentIds }) => {
     await getSeasonForUser(ctx, seasonId);
+
     const query = search.trim().toLowerCase();
 
     if (!query) {
@@ -737,10 +752,9 @@ export const listEnemyPresetsByStudentRep = authenticatedQuery({
     }
 
     return Promise.all(
-      presets.slice(0, ENEMY_REP_SEARCH_MAX_RESULTS).map(async (preset) => ({
-        ...preset,
-        latestTeam: (await getUniqueEnemyTeamsForPreset(ctx, preset))[0]?.team,
-      })),
+      presets
+        .slice(0, ENEMY_REP_SEARCH_MAX_RESULTS)
+        .map((preset) => withLatestTeam(ctx, preset)),
     );
   },
 });
@@ -761,10 +775,7 @@ export const getEnemyPreset = authenticatedQuery({
       throw notFound("Preset not found");
     }
 
-    return {
-      ...preset,
-      latestTeam: (await getUniqueEnemyTeamsForPreset(ctx, preset))[0]?.team,
-    };
+    return await withLatestTeam(ctx, preset);
   },
 });
 
@@ -830,6 +841,7 @@ export const getMatchById = authenticatedQuery({
   },
   handler: async (ctx, { matchId, seasonId }) => {
     const match = await ctx.db.get(matchId);
+
     if (
       !match ||
       match.userId !== ctx.user._id ||
@@ -866,10 +878,7 @@ export const recordMatch = authenticatedMutation({
       includeInStatistics,
     },
   ) => {
-    const season = await ctx.db.get(seasonId);
-    if (!season || season.userId !== ctx.user._id) {
-      throw notFound("Season not found");
-    }
+    await getSeasonForUser(ctx, seasonId);
 
     validatePvpTeam(ownTeam, "Your team");
     validatePvpTeam(opponentTeam, "Opponent team");
@@ -919,7 +928,11 @@ export const recordMatch = authenticatedMutation({
       includeInStatistics,
     });
 
-    await queueMatchStats(ctx, await ctx.db.get(matchId));
+    const match = await ctx.db.get(matchId);
+
+    if (match) {
+      await queueMatchStats(ctx, match);
+    }
 
     if (savedEnemyPresetId) {
       await updateEnemyPresetRecency(ctx, savedEnemyPresetId);
@@ -934,32 +947,22 @@ export const bulkImportMatches = staffMutation({
     seasonId: v.id("pvpSeason"),
     matches: v.array(
       v.object({
-        attackTeam: v.array(
-          v.object({
-            studentId: v.optional(v.string()),
-          }),
-        ),
-        defenseTeam: v.array(
-          v.object({
-            studentId: v.optional(v.string()),
-          }),
-        ),
+        attackTeam: pvpStatsTeam,
+        defenseTeam: pvpStatsTeam,
         attackWins: v.boolean(),
         videoUrl: v.optional(v.string()),
       }),
     ),
   },
   handler: async (ctx, { seasonId, matches }) => {
-    if (matches.length > 100) {
+    if (matches.length > MAX_BULK_IMPORT_MATCHES) {
       throw invalid("Bulk imports are limited to 100 matches per batch.");
     }
 
-    const season = await ctx.db.get(seasonId);
-    if (!season || season.userId !== ctx.user._id) {
-      throw notFound("Season not found.");
-    }
+    const season = await getOwnDoc(ctx, seasonId, "Season not found.");
 
     const date = Date.now();
+
     for (const imported of matches) {
       validatePvpTeam(imported.attackTeam, "Attack team");
       validatePvpTeam(imported.defenseTeam, "Defense team");
@@ -978,7 +981,11 @@ export const bulkImportMatches = staffMutation({
         includeInStatistics: true,
       });
 
-      await queueMatchStatsForSeason(ctx, await ctx.db.get(matchId), season);
+      const match = await ctx.db.get(matchId);
+
+      if (match) {
+        await queueMatchStatsForSeason(ctx, match, season);
+      }
     }
 
     return matches.length;
@@ -991,10 +998,7 @@ export const clearSeasonMatches = staffMutation({
     cursor: v.optional(v.string()),
   },
   handler: async (ctx, { seasonId, cursor }) => {
-    const season = await ctx.db.get(seasonId);
-    if (!season || season.userId !== ctx.user._id) {
-      throw notFound("Season not found.");
-    }
+    await getOwnDoc(ctx, seasonId, "Season not found.");
 
     const page = await ctx.db
       .query("pvpMatchRecord")
@@ -1006,6 +1010,7 @@ export const clearSeasonMatches = staffMutation({
 
     for (const match of page.page) {
       const presetId = match.enemyPresetId;
+
       await queueMatchRemoval(ctx, match._id);
       await ctx.db.delete(match._id);
 
@@ -1045,48 +1050,14 @@ export const updateMatch = authenticatedMutation({
       includeInStatistics,
     },
   ) => {
-    const match = await ctx.db.get(matchId);
-    if (!match || match.userId !== ctx.user._id) {
-      throw notFound("Match not found");
-    }
+    const match = await getOwnDoc(ctx, matchId, "Match not found");
 
-    const nextOwnTeam = ownTeam ?? match.ownTeam;
-    const nextOpponentTeam = opponentTeam ?? match.opponentTeam;
-    validatePvpTeam(nextOwnTeam, "Your team");
-    validatePvpTeam(nextOpponentTeam, "Opponent team");
-
-    const nextEnemyPresetId = enemyPresetId ?? match.enemyPresetId;
-    await validateEnemyPresetForMatch(ctx, nextEnemyPresetId, match.seasonId);
-
-    const previousEnemyPresetId = match.enemyPresetId;
-
-    await ctx.db.patch(matchId, {
+    const next = {
       date: date ?? match.date,
       ownRank: ownRank ?? match.ownRank,
       opponentName: opponentName ?? match.opponentName,
       opponentStudentRepId: opponentStudentRepId ?? match.opponentStudentRepId,
-      enemyPresetId: nextEnemyPresetId,
-      opponentRank: opponentRank ?? match.opponentRank,
-      matchType: matchType ?? match.matchType,
-      ownTeam: nextOwnTeam,
-      ownTeamKey: ownTeam ? getPvpTeamKey(ownTeam) : match.ownTeamKey,
-      opponentTeam: nextOpponentTeam,
-      opponentTeamKey: opponentTeam
-        ? getPvpTeamKey(opponentTeam)
-        : match.opponentTeamKey,
-      result: result ?? match.result,
-      videoUrl: videoUrl ?? match.videoUrl,
-      includeInStatistics:
-        includeInStatistics ?? match.includeInStatistics ?? false,
-    });
-
-    await queueMatchStats(ctx, {
-      ...match,
-      date: date ?? match.date,
-      ownRank: ownRank ?? match.ownRank,
-      opponentName: opponentName ?? match.opponentName,
-      opponentStudentRepId: opponentStudentRepId ?? match.opponentStudentRepId,
-      enemyPresetId: nextEnemyPresetId,
+      enemyPresetId: enemyPresetId ?? match.enemyPresetId,
       opponentRank: opponentRank ?? match.opponentRank,
       matchType: matchType ?? match.matchType,
       ownTeam: ownTeam ?? match.ownTeam,
@@ -1095,7 +1066,28 @@ export const updateMatch = authenticatedMutation({
       videoUrl: videoUrl ?? match.videoUrl,
       includeInStatistics:
         includeInStatistics ?? match.includeInStatistics ?? false,
+    };
+
+    validatePvpTeam(next.ownTeam, "Your team");
+    validatePvpTeam(next.opponentTeam, "Opponent team");
+
+    await validateEnemyPresetForMatch(ctx, next.enemyPresetId, match.seasonId);
+
+    await ctx.db.patch(matchId, {
+      ...next,
+      ownTeamKey: ownTeam ? getPvpTeamKey(ownTeam) : match.ownTeamKey,
+      opponentTeamKey: opponentTeam
+        ? getPvpTeamKey(opponentTeam)
+        : match.opponentTeamKey,
     });
+
+    await queueMatchStats(ctx, {
+      ...match,
+      ...next,
+    });
+
+    const previousEnemyPresetId = match.enemyPresetId;
+    const nextEnemyPresetId = next.enemyPresetId;
 
     if (previousEnemyPresetId) {
       await updateEnemyPresetRecency(ctx, previousEnemyPresetId);
@@ -1114,12 +1106,9 @@ export const deleteMatch = authenticatedMutation({
     matchId: v.id("pvpMatchRecord"),
   },
   handler: async (ctx, { matchId }) => {
-    const match = await ctx.db.get(matchId);
-    if (!match || match.userId !== ctx.user._id) {
-      throw notFound("Match not found");
-    }
-
+    const match = await getOwnDoc(ctx, matchId, "Match not found");
     const presetId = match.enemyPresetId;
+
     await queueMatchRemoval(ctx, matchId);
     await ctx.db.delete(matchId);
 
@@ -1134,12 +1123,8 @@ export const deleteSeason = authenticatedMutation({
     seasonId: v.id("pvpSeason"),
   },
   handler: async (ctx, { seasonId }) => {
-    const season = await ctx.db.get(seasonId);
-    if (!season || season.userId !== ctx.user._id) {
-      throw notFound("Season not found");
-    }
+    await getSeasonForUser(ctx, seasonId);
 
-    // Delete all matches associated with this season
     const matches = await ctx.db
       .query("pvpMatchRecord")
       .withIndex("by_seasonId", (q) => q.eq("seasonId", seasonId))
@@ -1155,32 +1140,27 @@ export const deleteSeason = authenticatedMutation({
       .withIndex("by_seasonId", (q) => q.eq("seasonId", seasonId))
       .collect();
 
-    for (const preset of formationPresets) {
-      await ctx.db.delete(preset._id);
-    }
+    await deleteDocs(ctx, formationPresets);
 
     const enemyPresets = await ctx.db
       .query("pvpEnemyPreset")
       .withIndex("by_seasonId", (q) => q.eq("seasonId", seasonId))
       .collect();
 
-    for (const preset of enemyPresets) {
-      await ctx.db.delete(preset._id);
-    }
+    await deleteDocs(ctx, enemyPresets);
 
     const enemyTeams = await ctx.db
       .query("pvpEnemyTeam")
       .withIndex("by_seasonId", (q) => q.eq("seasonId", seasonId))
       .collect();
 
-    for (const team of enemyTeams) {
-      await ctx.db.delete(team._id);
-    }
+    await deleteDocs(ctx, enemyTeams);
 
     const rebuild = await ctx.db
       .query("pvpStatsRebuild")
       .withIndex("by_seasonId", (q) => q.eq("seasonId", seasonId))
       .unique();
+
     if (rebuild) {
       await ctx.db.delete(rebuild._id);
     }
@@ -1215,11 +1195,7 @@ export const updateFormationPreset = authenticatedMutation({
     ...pvpFormationPresetUpdateArgs,
   },
   handler: async (ctx, { presetId, name, matchType, team, usedByMe }) => {
-    const preset = await ctx.db.get(presetId);
-
-    if (!preset || preset.userId !== ctx.user._id) {
-      throw notFound("Preset not found");
-    }
+    const preset = await getOwnDoc(ctx, presetId, "Preset not found");
 
     await ctx.db.patch(presetId, {
       name: name?.trim() ?? preset.name,
@@ -1236,12 +1212,7 @@ export const deleteFormationPreset = authenticatedMutation({
     presetId: v.id("pvpFormationPreset"),
   },
   handler: async (ctx, { presetId }) => {
-    const preset = await ctx.db.get(presetId);
-
-    if (!preset || preset.userId !== ctx.user._id) {
-      throw notFound("Preset not found");
-    }
-
+    await getOwnDoc(ctx, presetId, "Preset not found");
     await ctx.db.delete(presetId);
   },
 });
@@ -1270,11 +1241,7 @@ export const updateEnemyPreset = authenticatedMutation({
     ...pvpEnemyPresetUpdateArgs,
   },
   handler: async (ctx, { presetId, ...changes }) => {
-    const preset = await ctx.db.get(presetId);
-
-    if (!preset || preset.userId !== ctx.user._id) {
-      throw notFound("Preset not found");
-    }
+    const preset = await getOwnDoc(ctx, presetId, "Preset not found");
 
     await ctx.db.patch(presetId, {
       ...changes,
@@ -1310,7 +1277,8 @@ async function mergeManualEnemyTeams(
       continue;
     }
 
-    const roles = new Set<"attack" | "defense">();
+    const roles = new Set<PVPMatchType>();
+
     mergeEnemyRoles(roles, existing.matchType);
     mergeEnemyRoles(roles, team.matchType);
 
@@ -1347,10 +1315,7 @@ export const mergeEnemyPresets = authenticatedMutation({
       throw invalid("Choose a different opponent preset");
     }
 
-    const source = await ctx.db.get(sourcePresetId);
-    if (!source || source.userId !== ctx.user._id) {
-      throw notFound("Preset not found");
-    }
+    const source = await getOwnDoc(ctx, sourcePresetId, "Preset not found");
 
     await getSeasonForUser(ctx, source.seasonId);
     await validateEnemyPresetForMatch(ctx, targetPresetId, source.seasonId);
@@ -1386,10 +1351,7 @@ export const anonymizeEnemyPreset = authenticatedMutation({
     presetId: v.id("pvpEnemyPreset"),
   },
   handler: async (ctx, { presetId }) => {
-    const preset = await ctx.db.get(presetId);
-    if (!preset || preset.userId !== ctx.user._id) {
-      throw notFound("Preset not found");
-    }
+    const preset = await getOwnDoc(ctx, presetId, "Preset not found");
 
     await getSeasonForUser(ctx, preset.seasonId);
 
@@ -1413,11 +1375,7 @@ export const deleteEnemyPreset = authenticatedMutation({
     presetId: v.id("pvpEnemyPreset"),
   },
   handler: async (ctx, { presetId }) => {
-    const preset = await ctx.db.get(presetId);
-
-    if (!preset || preset.userId !== ctx.user._id) {
-      throw notFound("Preset not found");
-    }
+    await getOwnDoc(ctx, presetId, "Preset not found");
 
     const matches = await ctx.db
       .query("pvpMatchRecord")
@@ -1437,9 +1395,7 @@ export const deleteEnemyPreset = authenticatedMutation({
       .withIndex("by_enemyPresetId", (q) => q.eq("enemyPresetId", presetId))
       .collect();
 
-    for (const team of teams) {
-      await ctx.db.delete(team._id);
-    }
+    await deleteDocs(ctx, teams);
 
     await ctx.db.delete(presetId);
   },
@@ -1476,23 +1432,20 @@ export const createEnemyTeam = authenticatedMutation({
 
     const team = withoutDamage(args.team);
     const teamKey = getPvpTeamKey(team);
+
     const existing = await findManualEnemyTeam(
       ctx,
       args.seasonId,
       args.enemyPresetId,
       teamKey,
     );
+
     const updatedAt = Date.now();
 
     if (existing) {
       await ctx.db.patch(existing._id, {
         team,
-        matchType:
-          existing.matchType === "both" || args.matchType === "both"
-            ? "both"
-            : existing.matchType === args.matchType
-              ? existing.matchType
-              : "both",
+        matchType: combinedRole(existing.matchType, args.matchType),
         updatedAt,
       });
 
@@ -1517,11 +1470,7 @@ export const updateEnemyTeam = authenticatedMutation({
     ...pvpEnemyTeamUpdateArgs,
   },
   handler: async (ctx, args) => {
-    const current = await ctx.db.get(args.teamId);
-
-    if (!current || current.userId !== ctx.user._id) {
-      throw notFound("Team not found");
-    }
+    const current = await getOwnDoc(ctx, args.teamId, "Team not found");
 
     if (args.team && !args.team.some((item) => item.studentId)) {
       throw invalid("Team must contain at least one student");
@@ -1529,6 +1478,7 @@ export const updateEnemyTeam = authenticatedMutation({
 
     const team = args.team ? withoutDamage(args.team) : current.team;
     const teamKey = getPvpTeamKey(team);
+
     const collision =
       getPvpTeamKey(current.team) === teamKey
         ? null
@@ -1541,18 +1491,16 @@ export const updateEnemyTeam = authenticatedMutation({
 
     if (collision) {
       await ctx.db.patch(collision._id, {
-        matchType:
-          collision.matchType === "both" ||
-          (args.matchType ?? current.matchType) === "both"
-            ? "both"
-            : collision.matchType === (args.matchType ?? current.matchType)
-              ? collision.matchType
-              : "both",
+        matchType: combinedRole(
+          collision.matchType,
+          args.matchType ?? current.matchType,
+        ),
         team,
         updatedAt: Date.now(),
       });
 
       await ctx.db.delete(current._id);
+
       return collision._id;
     }
 
@@ -1562,6 +1510,7 @@ export const updateEnemyTeam = authenticatedMutation({
       matchType: args.matchType ?? current.matchType,
       updatedAt: Date.now(),
     });
+
     return current._id;
   },
 });
@@ -1571,12 +1520,7 @@ export const deleteEnemyTeam = authenticatedMutation({
     teamId: v.id("pvpEnemyTeam"),
   },
   handler: async (ctx, { teamId }) => {
-    const team = await ctx.db.get(teamId);
-
-    if (!team || team.userId !== ctx.user._id) {
-      throw notFound("Team not found");
-    }
-
+    await getOwnDoc(ctx, teamId, "Team not found");
     await ctx.db.delete(teamId);
   },
 });

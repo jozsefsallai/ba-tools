@@ -3,5 +3,6 @@ import { OwnTimelineBrowser } from "@/app/[locale]/user/timelines/_components/ow
 
 export default async function UngroupedTimelinesPage() {
   await auth.protect();
+
   return <OwnTimelineBrowser />;
 }

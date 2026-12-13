@@ -11,7 +11,7 @@ export function saveStudentListQuery(query: string) {
   try {
     sessionStorage.setItem(LIST_QUERY_STORAGE_KEY, query);
   } catch {
-    // ¯\_(ツ)_/¯
+    // Storage can be blocked; the list link then just has no filters.
   }
 }
 
@@ -22,7 +22,7 @@ export function useStudentListLink() {
     try {
       setQuery(sessionStorage.getItem(LIST_QUERY_STORAGE_KEY) ?? "");
     } catch {
-      // ¯\_(ツ)_/¯
+      // Storage can be blocked; the list link then just has no filters.
     }
   }, []);
 

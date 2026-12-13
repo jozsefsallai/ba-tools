@@ -8,6 +8,15 @@ import type { LayoutStudent } from "@/lib/data/layout-students";
 import { getShorthand } from "@/lib/student-utils";
 import { commandScore } from "@/lib/text-score";
 
+const MIN_NAME_MATCH_SCORE = 0.15;
+
+// "Student → Target, Target"
+const TARGETED_STUDENT_PATTERN = /^(.+?)\s*(?:→|->)\s*(.+)$/;
+const COPY_MARKER_PATTERN = /^c$/i;
+
+// Tokens: newlines, {text}, [bracketed], (parenthesized) and bare words.
+const TOKEN_PATTERN = /\n|\{[^}]*}|\[[^\]]*]|\([^)]*\)|[^\s[\](){}]+/g;
+
 type ParsedTimelineItem =
   | Omit<StudentItem, "id">
   | Omit<SeparatorItem, "id">
@@ -18,6 +27,14 @@ type ParseTimelineResult = {
   unresolved: string[];
 };
 
+type StudentTokenData =
+  | {
+      student: LayoutStudent;
+      target?: LayoutStudent;
+      extraTargets?: LayoutStudent[];
+    }
+  | undefined;
+
 function buildShorthandIndex(
   students: LayoutStudent[],
 ): Map<string, LayoutStudent> {
@@ -25,6 +42,7 @@ function buildShorthandIndex(
 
   for (const student of students) {
     const shorthand = getShorthand(student).trim().toLowerCase();
+
     if (!shorthand || index.has(shorthand)) {
       continue;
     }
@@ -41,11 +59,13 @@ function resolveStudent(
   raw: string,
 ): LayoutStudent | null {
   const normalized = raw.trim().toLowerCase();
+
   if (!/\p{L}/u.test(normalized)) {
     return null;
   }
 
   const exactMatch = shorthandIndex.get(normalized);
+
   if (exactMatch) {
     return exactMatch;
   }
@@ -62,7 +82,7 @@ function resolveStudent(
           student.searchTags ?? [],
         );
 
-        if (score > 0.15) {
+        if (score > MIN_NAME_MATCH_SCORE) {
           scores.set(student.id, score);
           return true;
         }
@@ -82,13 +102,33 @@ function resolveStudent(
   );
 }
 
-type StudentTokenData =
-  | {
-      student: LayoutStudent;
-      target?: LayoutStudent;
-      extraTargets?: LayoutStudent[];
-    }
-  | undefined;
+function resolveTargetedStudent(
+  targetMatch: RegExpMatchArray,
+  shorthandIndex: Map<string, LayoutStudent>,
+  students: LayoutStudent[],
+): StudentTokenData {
+  const sourceStudent = resolveStudent(
+    shorthandIndex,
+    students,
+    targetMatch[1],
+  );
+
+  const targetStudents = targetMatch[2]
+    .split(",")
+    .map((target) => resolveStudent(shorthandIndex, students, target));
+
+  if (!sourceStudent || targetStudents.some((target) => !target)) {
+    return undefined;
+  }
+
+  const [target, ...extraTargets] = targetStudents as LayoutStudent[];
+
+  return {
+    student: sourceStudent,
+    target,
+    extraTargets,
+  };
+}
 
 function parseStudentToken(
   token: string,
@@ -96,36 +136,14 @@ function parseStudentToken(
   students: LayoutStudent[],
 ): StudentTokenData {
   if (token.startsWith("(") && token.endsWith(")")) {
-    const inner = token.slice(1, -1).trim();
-    if (/^c$/i.test(inner)) {
-      return undefined;
-    }
+    const targetMatch = token
+      .slice(1, -1)
+      .trim()
+      .match(TARGETED_STUDENT_PATTERN);
 
-    const targetMatch = inner.match(/^(.+?)\s*(?:→|->)\s*(.+)$/);
-    if (!targetMatch) {
-      return undefined;
-    }
-
-    const sourceStudent = resolveStudent(
-      shorthandIndex,
-      students,
-      targetMatch[1],
-    );
-    const targetStudents = targetMatch[2]
-      .split(",")
-      .map((target) => resolveStudent(shorthandIndex, students, target));
-
-    if (!sourceStudent || targetStudents.some((target) => !target)) {
-      return undefined;
-    }
-
-    const [target, ...extraTargets] = targetStudents as LayoutStudent[];
-
-    return {
-      student: sourceStudent,
-      target,
-      extraTargets,
-    };
+    return targetMatch
+      ? resolveTargetedStudent(targetMatch, shorthandIndex, students)
+      : undefined;
   }
 
   if (token.startsWith("[") && token.endsWith("]")) {
@@ -133,6 +151,7 @@ function parseStudentToken(
   }
 
   const student = resolveStudent(shorthandIndex, students, token);
+
   if (!student) {
     return undefined;
   }
@@ -151,13 +170,8 @@ function emitVerticalSeparators(items: ParsedTimelineItem[], count: number) {
   }
 }
 
-/**
- * Serialize timeline items into the text timeline format used by the visualizer.
- *
- * Notes:
- * - Horizontal separators are omitted in text output.
- * - Text format cannot preserve separator size overrides or student variant IDs.
- */
+// The text format has no horizontal separators, separator sizes, skill card
+// variants or highlight colors, so those are left out.
 export function serializeTimelineToText(items: TimelineItem[]): string {
   let output = "";
 
@@ -179,14 +193,12 @@ export function serializeTimelineToText(items: TimelineItem[]): string {
     if (item.type === "student") {
       const shorthand = getShorthand(item.student);
 
-      let ex = "";
+      let entry = "";
 
       if (item.trigger) {
-        if (item.trigger.includes(" ")) {
-          ex += `\n[${item.trigger}] `;
-        } else {
-          ex += `\n${item.trigger} `;
-        }
+        entry += item.trigger.includes(" ")
+          ? `\n[${item.trigger}] `
+          : `\n${item.trigger} `;
       }
 
       const targetShorthands = [
@@ -198,20 +210,20 @@ export function serializeTimelineToText(items: TimelineItem[]): string {
 
       if (targetShorthands.length > 0) {
         const targets = targetShorthands.join(", ");
-        ex += `(${shorthand} → ${targets}) `;
+        entry += `(${shorthand} → ${targets}) `;
       } else {
-        ex += `${shorthand} `;
+        entry += `${shorthand} `;
       }
 
       if (item.notes) {
-        ex += `[${item.notes.split("\n").join(" ")}] `;
+        entry += `[${item.notes.split("\n").join(" ")}] `;
       }
 
       if (item.copy) {
-        ex += "(C) ";
+        entry += "(C) ";
       }
 
-      output += ex;
+      output += entry;
     }
   }
 
@@ -226,8 +238,7 @@ export function parseTimelineFromText(
   const unresolved: string[] = [];
   const items: ParsedTimelineItem[] = [];
 
-  const tokens =
-    raw.match(/\n|\{[^}]*}|\[[^\]]*]|\([^)]*\)|[^\s[\](){}]+/g) ?? [];
+  const tokens = raw.match(TOKEN_PATTERN) ?? [];
 
   let i = 0;
   let pendingNewlines = 0;
@@ -249,11 +260,13 @@ export function parseTimelineFromText(
     const isBracketToken = token.startsWith("[") && token.endsWith("]");
     const isBareToken = !token.startsWith("[") && !token.startsWith("(");
     const canBeTrigger = isBracketToken || isBareToken;
+
     const currentStudentToken = parseStudentToken(
       token,
       shorthandIndex,
       students,
     );
+
     const nextStudentToken = nextToken
       ? parseStudentToken(nextToken, shorthandIndex, students)
       : undefined;
@@ -266,8 +279,11 @@ export function parseTimelineFromText(
     ) {
       const trigger = isBracketToken ? token.slice(1, -1).trim() : token.trim();
 
+      // A triggered student starts its own line, so the newline before it
+      // isn't a separator.
       const newlinesForSeparators =
         pendingNewlines > 0 ? pendingNewlines - 1 : pendingNewlines;
+
       emitVerticalSeparators(items, newlinesForSeparators);
       pendingNewlines = 0;
 
@@ -292,10 +308,12 @@ export function parseTimelineFromText(
 
     if (token.startsWith("{") && token.endsWith("}")) {
       const textContent = token.slice(1, -1).trim();
+
       items.push({
         type: "text",
         text: textContent,
       });
+
       activeStudentIndex = null;
       atLineStart = false;
       i += 1;
@@ -304,19 +322,23 @@ export function parseTimelineFromText(
 
     if (token.startsWith("[") && token.endsWith("]")) {
       const content = token.slice(1, -1).trim();
+
       const activeItem =
         activeStudentIndex !== null ? items[activeStudentIndex] : null;
+
       if (activeItem?.type === "student") {
         const updatedStudent: Omit<StudentItem, "id"> = {
           ...activeItem,
           notes: content,
         };
+
         items[activeStudentIndex as number] = updatedStudent;
       } else {
         items.push({
           type: "text",
           text: content,
         });
+
         activeStudentIndex = null;
       }
 
@@ -328,22 +350,26 @@ export function parseTimelineFromText(
     if (token.startsWith("(") && token.endsWith(")")) {
       const content = token.slice(1, -1).trim();
 
-      if (/^c$/i.test(content)) {
+      if (COPY_MARKER_PATTERN.test(content)) {
         const activeItem =
           activeStudentIndex !== null ? items[activeStudentIndex] : null;
+
         if (activeItem?.type === "student") {
           const updatedStudent: Omit<StudentItem, "id"> = {
             ...activeItem,
             copy: true,
           };
+
           items[activeStudentIndex as number] = updatedStudent;
         }
+
         atLineStart = false;
         i += 1;
         continue;
       }
 
-      const targetMatch = content.match(/^(.+?)\s*(?:→|->)\s*(.+)$/);
+      const targetMatch = content.match(TARGETED_STUDENT_PATTERN);
+
       if (!targetMatch) {
         unresolved.push(token);
         activeStudentIndex = null;
@@ -352,16 +378,13 @@ export function parseTimelineFromText(
         continue;
       }
 
-      const sourceStudent = resolveStudent(
+      const targetedStudent = resolveTargetedStudent(
+        targetMatch,
         shorthandIndex,
         students,
-        targetMatch[1],
       );
-      const targetStudents = targetMatch[2]
-        .split(",")
-        .map((target) => resolveStudent(shorthandIndex, students, target));
 
-      if (!sourceStudent || targetStudents.some((target) => !target)) {
+      if (!targetedStudent) {
         unresolved.push(content);
         activeStudentIndex = null;
         atLineStart = false;
@@ -369,13 +392,9 @@ export function parseTimelineFromText(
         continue;
       }
 
-      const [target, ...extraTargets] = targetStudents as LayoutStudent[];
-
       items.push({
         type: "student",
-        student: sourceStudent,
-        target,
-        extraTargets,
+        ...targetedStudent,
       });
 
       activeStudentIndex = items.length - 1;
@@ -386,6 +405,7 @@ export function parseTimelineFromText(
     }
 
     const studentData = parseStudentToken(token, shorthandIndex, students);
+
     if (!studentData) {
       unresolved.push(token);
       activeStudentIndex = null;

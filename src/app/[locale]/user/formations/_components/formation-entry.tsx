@@ -12,13 +12,16 @@ import { track } from "@/lib/analytics/posthog.client";
 import { formationDocToRows } from "@/lib/formation-display-utils";
 import { api } from "~convex/api";
 
+const DELETE_CONFIRM_MS = 5000;
+
 export type FormationEntryProps = {
   entry: FunctionReturnType<typeof api.formation.getOwn>[number];
 };
 
 export function FormationEntry({ entry }: FormationEntryProps) {
-  const { students: allStudents } = useStudents();
   const t = useTranslations();
+
+  const { students: allStudents } = useStudents();
 
   const [deleteConfirm, setDeleteConfirm] = useState(false);
 
@@ -38,7 +41,7 @@ export function FormationEntry({ entry }: FormationEntryProps) {
 
       setTimeout(() => {
         setDeleteConfirm(false);
-      }, 5000);
+      }, DELETE_CONFIRM_MS);
 
       return;
     }

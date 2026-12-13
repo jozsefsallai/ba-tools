@@ -1,5 +1,5 @@
 // Vertex shader for drawing the linear frame onto the canvas; see
-// `LinearFrame` in renderer.ts.
+// `LinearFrame` in linear-color.ts.
 attribute vec2 aVertexPosition;
 attribute vec2 aTextureCoord;
 

@@ -1,58 +1,65 @@
+// Screenshots are read two at a time, ahead of the one being saved
+const IMPORT_LANES = 2;
+
+type ImportOutcome<T> =
+  | {
+      value: T;
+    }
+  | {
+      error: unknown;
+    };
+
+type OrderedScreenshotImportOptions<T> = {
+  count: number;
+  signal: AbortSignal;
+  extract: (index: number, lane: number) => Promise<T>;
+  save: (index: number, value: T) => Promise<void>;
+  onError: (index: number, phase: "extract" | "save", error: unknown) => void;
+};
+
+function createImportSlot<T>() {
+  let resolve!: (outcome: ImportOutcome<T>) => void;
+  let release!: () => void;
+
+  const promise = new Promise<ImportOutcome<T>>((settle) => {
+    resolve = settle;
+  });
+
+  const consumed = new Promise<void>((settle) => {
+    release = settle;
+  });
+
+  return {
+    promise,
+    resolve,
+    consumed,
+    release,
+  };
+}
+
 export async function runOrderedScreenshotImport<T>({
   count,
   signal,
   extract,
   save,
   onError,
-}: {
-  count: number;
-  signal: AbortSignal;
-  extract: (index: number, lane: number) => Promise<T>;
-  save: (index: number, value: T) => Promise<void>;
-  onError: (index: number, phase: "extract" | "save", error: unknown) => void;
-}) {
-  type Outcome =
-    | {
-        value: T;
-      }
-    | {
-        error: unknown;
-      };
-
+}: OrderedScreenshotImportOptions<T>) {
   const slots = Array.from(
     {
       length: count,
     },
-    () => {
-      let resolve!: (outcome: Outcome) => void;
-
-      let release!: () => void;
-
-      const promise = new Promise<Outcome>((settle) => {
-        resolve = settle;
-      });
-
-      const consumed = new Promise<void>((settle) => {
-        release = settle;
-      });
-
-      return {
-        promise,
-        resolve,
-        consumed,
-        release,
-      };
-    },
+    () => createImportSlot<T>(),
   );
 
-  const cancel = () => {
+  function cancel() {
     for (const slot of slots) {
       slot.resolve({
         error: signal.reason,
       });
+
       slot.release();
     }
-  };
+  }
 
   signal.addEventListener("abort", cancel, {
     once: true,
@@ -66,7 +73,7 @@ export async function runOrderedScreenshotImport<T>({
 
   const workers = Array.from(
     {
-      length: Math.min(2, count),
+      length: Math.min(IMPORT_LANES, count),
     },
     async (_, lane) => {
       while (!signal.aborted && next < count) {
@@ -106,9 +113,11 @@ export async function runOrderedScreenshotImport<T>({
 
       if ("error" in outcome) {
         slots[index].release();
+
         slots[index].promise = Promise.resolve({
           error: undefined,
         });
+
         continue;
       }
 

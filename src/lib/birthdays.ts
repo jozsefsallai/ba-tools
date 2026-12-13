@@ -1,5 +1,7 @@
 import type { LayoutStudent } from "@/lib/data/layout-students";
 
+const MS_PER_DAY = 86_400_000;
+
 export const MONTH_NAMES = [
   "January",
   "February",
@@ -59,19 +61,23 @@ export type BirthdayStudent = {
 
 export function parseBirthday(input: string): ParsedBirthday | null {
   const match = input.trim().match(/^([A-Za-z]+)\s+(\d{1,2})/);
+
   if (!match) {
     return null;
   }
 
   const monthName = match[1].toLowerCase();
+
   const monthIndex = MONTH_NAMES.findIndex(
     (item) => item.toLowerCase() === monthName,
   );
+
   if (monthIndex < 0) {
     return null;
   }
 
   const day = Number(match[2]);
+
   if (!Number.isFinite(day) || day < 1 || day > 31) {
     return null;
   }
@@ -88,12 +94,15 @@ export function birthdayKey(month: number, day: number) {
 
 export function extractBirthdayStudents(students: LayoutStudent[]) {
   const rows: BirthdayStudent[] = [];
+
   for (const student of students) {
     const parsed = parseBirthday(student.birthday);
+
     if (!parsed) {
       if (process.env.NODE_ENV !== "production") {
         console.warn(`[birthdays] unparseable birthday: ${student.birthday}`);
       }
+
       continue;
     }
 
@@ -113,6 +122,7 @@ export function groupStudentsByDate(students: BirthdayStudent[]) {
 
   for (const row of students) {
     const current = map.get(row.key) ?? [];
+
     current.push(row);
     map.set(row.key, current);
   }
@@ -125,13 +135,12 @@ function isLeapYear(year: number) {
 }
 
 function resolveBirthdayDate(year: number, month: number, day: number) {
-  if (month === 2 && day === 29) {
-    if (!isLeapYear(year)) {
-      return null;
-    }
+  if (month === 2 && day === 29 && !isLeapYear(year)) {
+    return null;
   }
 
   const date = new Date(year, month - 1, day);
+
   if (date.getMonth() !== month - 1 || date.getDate() !== day) {
     return null;
   }
@@ -141,6 +150,7 @@ function resolveBirthdayDate(year: number, month: number, day: number) {
 
 export function daysUntilNextBirthday(month: number, day: number, now: Date) {
   const nowStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
   let year = nowStart.getFullYear();
   let target = resolveBirthdayDate(year, month, day);
 
@@ -149,5 +159,5 @@ export function daysUntilNextBirthday(month: number, day: number, now: Date) {
     target = resolveBirthdayDate(year, month, day);
   }
 
-  return Math.round((target.getTime() - nowStart.getTime()) / 86400000);
+  return Math.round((target.getTime() - nowStart.getTime()) / MS_PER_DAY);
 }

@@ -14,22 +14,29 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { usePvpMatchDate } from "@/hooks/use-pvp-match-date";
 
+const DATE_MODE_ITEM_CLASS =
+  "rounded-md px-3 text-xs font-semibold hover:text-foreground data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:text-primary-foreground data-[state=on]:shadow-sm";
+
+type PvpMatchDatePickerProps = {
+  value: ReturnType<typeof usePvpMatchDate>;
+  editing?: boolean;
+  disabled?: boolean;
+};
+
 export function PvpMatchDatePicker({
   value,
   editing = false,
   disabled = false,
-}: {
-  value: ReturnType<typeof usePvpMatchDate>;
-  editing?: boolean;
-  disabled?: boolean;
-}) {
-  const t = useTranslations("tools.pvp.match");
+}: PvpMatchDatePickerProps) {
+  const t = useTranslations();
+
   const id = useId();
+
   const [open, setOpen] = useState(false);
 
   return (
     <div className="flex flex-col gap-1">
-      <Label htmlFor={id}>{t("date")}</Label>
+      <Label htmlFor={id}>{t("tools.pvp.match.date")}</Label>
 
       <div className="flex items-center gap-2 max-md:flex-col max-md:items-stretch">
         <Popover open={open && !disabled} onOpenChange={setOpen}>
@@ -67,7 +74,7 @@ export function PvpMatchDatePicker({
             size="sm"
             variant="default"
             className="gap-1 rounded-lg border bg-muted/40 p-1 shadow-sm"
-            aria-label={t("date")}
+            aria-label={t("tools.pvp.match.date")}
             onValueChange={(mode) => {
               if (mode === "today" || mode === "last") {
                 value.setDateModeAndDefault(mode);
@@ -77,16 +84,13 @@ export function PvpMatchDatePicker({
             <ToggleGroupItem
               value="last"
               disabled={disabled || !value.lastDate}
-              className="rounded-md px-3 text-xs font-semibold hover:text-foreground data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:text-primary-foreground data-[state=on]:shadow-sm"
+              className={DATE_MODE_ITEM_CLASS}
             >
-              {t("last")}
+              {t("tools.pvp.match.last")}
             </ToggleGroupItem>
 
-            <ToggleGroupItem
-              value="today"
-              className="rounded-md px-3 text-xs font-semibold hover:text-foreground data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:text-primary-foreground data-[state=on]:shadow-sm"
-            >
-              {t("today")}
+            <ToggleGroupItem value="today" className={DATE_MODE_ITEM_CLASS}>
+              {t("tools.pvp.match.today")}
             </ToggleGroupItem>
           </ToggleGroup>
         )}

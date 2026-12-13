@@ -1,4 +1,5 @@
 import type * as PIXI from "pixi.js-v7";
+import { clamp } from "@/lib/math";
 import type { PlanaExpression } from "@/lib/plana-expressions";
 import { SpineRenderer } from "@/lib/spine";
 
@@ -6,10 +7,6 @@ type SpineBone = {
   x: number;
   y: number;
 };
-
-function clamp(value: number, min: number, max: number) {
-  return Math.min(Math.max(value, min), max);
-}
 
 export type PlanaOpts = {
   expression?: PlanaExpression;
@@ -119,6 +116,7 @@ export class Plana {
     });
 
     this.touchPoint = this.renderer.findBone("Touch_Point") as SpineBone | null;
+
     if (this.touchPoint) {
       this.originalX = this.touchPoint.x;
       this.originalY = this.touchPoint.y;
@@ -132,6 +130,7 @@ export class Plana {
       "touchstart",
       this.handleTouchStart.bind(this),
     );
+
     this.canvas.addEventListener("touchmove", this.handleTouchMove.bind(this));
     document.addEventListener("touchend", this.handleTouchEnd.bind(this));
     document.addEventListener("touchcancel", this.handleTouchEnd.bind(this));
@@ -150,20 +149,24 @@ export class Plana {
       "mousedown",
       this.handleMouseDown.bind(this),
     );
+
     this.canvas.removeEventListener(
       "mousemove",
       this.handleMouseMove.bind(this),
     );
+
     document.removeEventListener("mouseup", this.handleMouseUp.bind(this));
 
     this.canvas.removeEventListener(
       "touchstart",
       this.handleTouchStart.bind(this),
     );
+
     this.canvas.removeEventListener(
       "touchmove",
       this.handleTouchMove.bind(this),
     );
+
     document.removeEventListener("touchend", this.handleTouchEnd.bind(this));
     document.removeEventListener("touchcancel", this.handleTouchEnd.bind(this));
 
@@ -175,18 +178,20 @@ export class Plana {
   }
 
   async refreshExpression() {
-    if (this.expression !== "idle") {
-      this.renderer.playAnimation(1, this.expressionAnim, true);
-    } else {
-      this.renderer.stopAnimation(1);
-    }
-
     if (this.expression === "idle") {
+      this.renderer.stopAnimation(1);
+
       this.blinkIntervalId = setInterval(
         this.blink.bind(this),
         Plana.BLINK_INTERVAL,
       );
-    } else if (this.blinkIntervalId) {
+
+      return;
+    }
+
+    this.renderer.playAnimation(1, this.expressionAnim, true);
+
+    if (this.blinkIntervalId) {
       clearInterval(this.blinkIntervalId);
       this.blinkIntervalId = null;
     }
@@ -227,24 +232,20 @@ export class Plana {
     return Plana.HEADPAT_HITBOX;
   }
 
-  private handleMouseDown(e: MouseEvent) {
-    const x = e.offsetX;
-    const y = e.offsetY;
-
+  private isInHeadpatHitbox(x: number, y: number) {
     const hitbox = this.getHeadpatHitbox();
 
-    if (x >= hitbox.x && x <= hitbox.dx && y >= hitbox.y && y <= hitbox.dy) {
+    return x >= hitbox.x && x <= hitbox.dx && y >= hitbox.y && y <= hitbox.dy;
+  }
+
+  private handleMouseDown(e: MouseEvent) {
+    if (this.isInHeadpatHitbox(e.offsetX, e.offsetY)) {
       this.pat();
     }
   }
 
   private handleMouseMove(e: MouseEvent) {
-    const x = e.offsetX;
-    const y = e.offsetY;
-    const dx = e.movementX;
-    const dy = e.movementY;
-
-    this.rub(x, y, dx, dy);
+    this.rub(e.offsetX, e.movementX);
   }
 
   private handleMouseUp() {
@@ -254,6 +255,7 @@ export class Plana {
   private getTouchPos(touchEvent: TouchEvent) {
     const rect = this.canvas.getBoundingClientRect();
     const touch = touchEvent.touches[0];
+
     return {
       x: (touch.clientX - rect.left) / (rect.width / this.canvas.width),
       y: (touch.clientY - rect.top) / (rect.height / this.canvas.height),
@@ -264,9 +266,8 @@ export class Plana {
     e.preventDefault();
 
     const { x, y } = this.getTouchPos(e);
-    const hitbox = this.getHeadpatHitbox();
 
-    if (x >= hitbox.x && x <= hitbox.dx && y >= hitbox.y && y <= hitbox.dy) {
+    if (this.isInHeadpatHitbox(x, y)) {
       this.pat();
     }
   }
@@ -277,10 +278,7 @@ export class Plana {
     const { x, y } = this.getTouchPos(e);
 
     if (this.lastTouchX !== null && this.lastTouchY !== null) {
-      const dx = x - this.lastTouchX;
-      const dy = y - this.lastTouchY;
-
-      this.rub(x, y, dx, dy);
+      this.rub(x, x - this.lastTouchX);
     }
 
     this.lastTouchX = x;
@@ -289,6 +287,7 @@ export class Plana {
 
   private handleTouchEnd() {
     this.unpat();
+
     this.lastTouchX = null;
     this.lastTouchY = null;
   }
@@ -330,7 +329,7 @@ export class Plana {
     }, Plana.EMBARRASSED_FACE_TIMEOUT);
   }
 
-  private rub(x: number, _y: number, dx: number, _dy: number) {
+  private rub(x: number, dx: number) {
     if (!this.touchPoint || !this.isPatting) {
       return;
     }
@@ -378,7 +377,7 @@ export class Plana {
       this.canvas.classList.remove("embarrassed-shake");
     }
 
-    // slowly reset head position
+    // Eases the head back to where it was before the pat.
     const interval = setInterval(() => {
       if (!this.touchPoint) {
         return clearInterval(interval);
@@ -434,6 +433,7 @@ export class Plana {
     ];
 
     debugText.text = debugInfo.join("\n");
+
     requestAnimationFrame(() => this.renderDebugInfo(debugText));
   }
 
@@ -443,6 +443,7 @@ export class Plana {
     }
 
     const headpatHitbox = this.getHeadpatHitbox();
+
     this.renderer.drawDebugRect(
       headpatHitbox.x,
       headpatHitbox.y,
@@ -452,6 +453,7 @@ export class Plana {
     );
 
     const debugText = this.renderer.drawDebugText("init", 30, 80, 0xff0000);
+
     this.renderDebugInfo(debugText);
   }
 }

@@ -15,6 +15,12 @@ import {
   type PvpStatusTemplates,
 } from "@/lib/pvp/status-match";
 
+// Unit portraits are 92x76 crops (the size icon-card.ts's polygons are relative
+// to), starting just below the chart's baseline
+const UNIT_ICON_WIDTH = 92;
+const UNIT_ICON_HEIGHT = 76;
+const UNIT_ICON_GAP = 7;
+
 type Box = {
   x: number;
   y: number;
@@ -24,6 +30,11 @@ type Box = {
 
 type Component = Box & {
   count: number;
+};
+
+type UnitCenter = {
+  x: number;
+  combatClass: PvpUnitPosition["combatClass"];
 };
 
 export type PvpUnitCrops = PvpUnitPosition & {
@@ -135,15 +146,15 @@ function components(
   return found;
 }
 
-const isRed = (r: number, g: number, b: number) => {
+function isRed(r: number, g: number, b: number) {
   return r > 180 && g < 130 && b < 120;
-};
+}
 
-const isBlue = (r: number, g: number, b: number) => {
+function isBlue(r: number, g: number, b: number) {
   return b > 150 && r < 100 && g > 55;
-};
+}
 
-const isBadge = (r: number, g: number, b: number) => {
+function isBadge(r: number, g: number, b: number) {
   return (
     r > 30 &&
     r < 105 &&
@@ -153,11 +164,17 @@ const isBadge = (r: number, g: number, b: number) => {
     b < 120 &&
     Math.max(r, g, b) - Math.min(r, g, b) < 28
   );
-};
+}
 
-function segmentTeam(image: PvpPixelImage): PvpUnitCrops[] {
-  // The horizontal chart rule remains fixed while numeric badges move with bars
-  let baseline = Math.round(image.height * 0.73);
+function isPortraitFrame(r: number, g: number, b: number) {
+  const high = Math.max(r, g, b);
+  const low = Math.min(r, g, b);
+
+  return high - low > 35 && low < 210;
+}
+
+// The horizontal chart rule remains fixed while numeric badges move with bars
+function findChartBaseline(image: PvpPixelImage) {
   const bandTop = Math.floor(image.height * 0.6);
 
   const baselineBand = cropPvpImage(image, {
@@ -171,9 +188,11 @@ function segmentTeam(image: PvpPixelImage): PvpUnitCrops[] {
     .filter((line) => line.right - line.left >= image.width * 0.7)
     .sort((a, b) => b.right - b.left - (a.right - a.left))[0];
 
-  if (rule) {
-    baseline = bandTop + rule.y;
-  }
+  return rule ? bandTop + rule.y : Math.round(image.height * 0.73);
+}
+
+function segmentTeam(image: PvpPixelImage): PvpUnitCrops[] {
+  const baseline = findChartBaseline(image);
 
   const chart = cropPvpImage(image, {
     x: 0,
@@ -213,21 +232,16 @@ function segmentTeam(image: PvpPixelImage): PvpUnitCrops[] {
   // unreadable
   const frameBand = cropPvpImage(image, {
     x: 0,
-    y: baseline + 7,
+    y: baseline + UNIT_ICON_GAP,
     width: image.width,
-    height: 76,
+    height: UNIT_ICON_HEIGHT,
   });
 
-  const frames = components(frameBand, (r, g, b) => {
-    const high = Math.max(r, g, b);
-    const low = Math.min(r, g, b);
-    return high - low > 35 && low < 210;
-  }).filter((box) => box.width > 35 && box.height > 30);
+  const frames = components(frameBand, isPortraitFrame).filter(
+    (box) => box.width > 35 && box.height > 30,
+  );
 
-  const centers: {
-    x: number;
-    combatClass: PvpUnitPosition["combatClass"];
-  }[] = bars.map((bar) => ({
+  const centers: UnitCenter[] = bars.map((bar) => ({
     x: bar.x + bar.width / 2,
     combatClass: bar.combatClass,
   }));
@@ -262,10 +276,10 @@ function segmentTeam(image: PvpPixelImage): PvpUnitCrops[] {
       combatClass: center.combatClass,
       icon: maskPvpIconCard(
         cropPvpImage(image, {
-          x: center.x - 46,
-          y: baseline + 7,
-          width: 92,
-          height: 76,
+          x: center.x - UNIT_ICON_WIDTH / 2,
+          y: baseline + UNIT_ICON_GAP,
+          width: UNIT_ICON_WIDTH,
+          height: UNIT_ICON_HEIGHT,
         }),
         "team",
       ),
@@ -285,7 +299,7 @@ export function preparePvpReport(
   rois: PVPScreenshotROIs,
   templates: PvpStatusTemplates,
 ): PvpPreparedReport {
-  const image = (region: keyof typeof rois): PvpPixelImage => {
+  function image(region: keyof typeof rois): PvpPixelImage {
     const [, , width, height] = PVP_SCREENSHOT_ROI_BOUNDS[region];
 
     if (rois[region].length !== width * height * 4) {
@@ -297,7 +311,7 @@ export function preparePvpReport(
       height,
       pixels: rois[region],
     };
-  };
+  }
 
   const status = image("battleTypeAndResult");
   const myUnits = segmentTeam(image("myUnits"));

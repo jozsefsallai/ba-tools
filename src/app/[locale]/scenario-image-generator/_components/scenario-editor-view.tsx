@@ -19,9 +19,12 @@ import { getActiveScenarioRenderer } from "@/app/[locale]/scenario-image-generat
 import { parseScenarioScript } from "@/app/[locale]/scenario-image-generator/_lib/script/parser";
 import { scenarioScriptPlayer } from "@/app/[locale]/scenario-image-generator/_lib/script/player";
 import {
+  type ScenarioState,
   scenarioStore,
+  selectBackground,
   useScenarioStore,
 } from "@/app/[locale]/scenario-image-generator/_lib/store";
+import type { ScenarioCharacterData } from "@/app/[locale]/scenario-image-generator/_lib/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -41,10 +44,157 @@ import { track } from "@/lib/analytics/posthog.client";
 
 const SCRIPTING_ENABLED = process.env.NODE_ENV !== "production";
 
+type BooleanSetting = {
+  [K in keyof ScenarioState]: ScenarioState[K] extends boolean ? K : never;
+}[keyof ScenarioState];
+
+type SettingSwitchProps = {
+  setting: BooleanSetting;
+  label: string;
+  checked: boolean;
+};
+
+type RecordingOverlayProps = {
+  canPlayScript: boolean;
+  onPlayScript: () => void;
+};
+
+function addCharacter(spriteUrl: string, filename: string) {
+  scenarioStore.set((s) => ({
+    characters: [
+      ...s.characters,
+      {
+        spriteUrl,
+        x: 0,
+        y: 0,
+        scale: 1,
+        filename,
+        timestamp: Date.now(),
+      },
+    ],
+  }));
+}
+
+function updateCharacterAt(
+  index: number,
+  patch: Partial<ScenarioCharacterData>,
+) {
+  scenarioStore.set((s) => ({
+    characters: s.characters.map((c, i) =>
+      i === index
+        ? {
+            ...c,
+            ...patch,
+          }
+        : c,
+    ),
+  }));
+}
+
+function removeCharacterAt(index: number) {
+  scenarioStore.set((s) => ({
+    characters: s.characters.filter((_, i) => i !== index),
+  }));
+}
+
+function swapCharacters(index: number, otherIndex: number) {
+  scenarioStore.set((s) => {
+    const characters = [
+      ...s.characters,
+    ];
+
+    if (otherIndex >= 0 && otherIndex < characters.length) {
+      [characters[index], characters[otherIndex]] = [
+        characters[otherIndex],
+        characters[index],
+      ];
+    }
+
+    return {
+      characters,
+    };
+  });
+}
+
+function SettingSwitch({ setting, label, checked }: SettingSwitchProps) {
+  return (
+    <>
+      <Label htmlFor={setting}>{label}</Label>
+
+      <Switch
+        id={setting}
+        checked={checked}
+        onCheckedChange={(value) =>
+          scenarioStore.set({
+            [setting]: value,
+          })
+        }
+        className="md:col-span-2"
+      />
+    </>
+  );
+}
+
+function RecordingOverlay({
+  canPlayScript,
+  onPlayScript,
+}: RecordingOverlayProps) {
+  const t = useTranslations();
+
+  return (
+    <div className="fixed top-0 left-0 right-0 bottom-0 bg-amber-800/60 text-white z-50 flex items-center justify-center">
+      <div className="flex flex-col items-center justify-center text-center gap-4 w-lg max-w-[calc(100%-2rem)]">
+        <h2 className="text-3xl font-semibold">
+          {t("tools.scenarioImageGenerator.recording.title")}
+        </h2>
+
+        <p>{t("tools.scenarioImageGenerator.recording.description")}</p>
+
+        <p>{t("tools.scenarioImageGenerator.recording.escHint")}</p>
+
+        <div className="flex gap-4">
+          <Button
+            onClick={() =>
+              scenarioStore.set({
+                animate: true,
+              })
+            }
+            className="bg-amber-500 hover:bg-amber-600"
+          >
+            {t("tools.scenarioImageGenerator.recording.start")}
+          </Button>
+
+          {canPlayScript && (
+            <Button
+              onClick={onPlayScript}
+              className="bg-amber-500 hover:bg-amber-600"
+            >
+              {t("tools.scenarioImageGenerator.recording.startScript")}
+            </Button>
+          )}
+
+          <Button
+            variant="outline"
+            onClick={() =>
+              scenarioStore.set({
+                recordingMode: false,
+              })
+            }
+            className="text-foreground [@media(hover:hover)]:hidden"
+          >
+            {t("common.cancel")}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function ScenarioEditorView() {
   const t = useTranslations();
 
   const state = useScenarioStore((s) => s);
+
   const {
     backgroundMode,
     name,
@@ -93,24 +243,29 @@ export function ScenarioEditorView() {
       script,
     ],
   );
+
   const scriptPlayable =
     script.trim().length > 0 && scriptParseResult.errors.length === 0;
 
   function handleBackgroundImageChange(e: React.ChangeEvent<HTMLInputElement>) {
     const files = e.target.files;
+
     if (!files || files.length === 0) {
       scenarioStore.set({
         backgroundImage: null,
       });
+
       return;
     }
 
     const file = files[0];
+
     scenarioStore.set({
       backgroundName: file.name,
     });
 
     const reader = new FileReader();
+
     reader.onload = (event) => {
       if (event.target?.result) {
         scenarioStore.set({
@@ -118,13 +273,12 @@ export function ScenarioEditorView() {
         });
       }
     };
+
     reader.readAsDataURL(file);
   }
 
   function handleBackgroundImageClick() {
-    if (backgroundInputRef.current) {
-      backgroundInputRef.current.click();
-    }
+    backgroundInputRef.current?.click();
   }
 
   function handleRemoveBackgroundImage() {
@@ -136,56 +290,34 @@ export function ScenarioEditorView() {
 
   function handleCharacterImageSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const files = e.target.files;
+
     if (!files || files.length === 0) {
       return;
     }
 
     const file = files[0];
     const reader = new FileReader();
+
     reader.onload = (event) => {
       if (event.target?.result) {
-        scenarioStore.set((s) => ({
-          characters: [
-            ...s.characters,
-            {
-              spriteUrl: event.target?.result as string,
-              x: 0,
-              y: 0,
-              scale: 1,
-              filename: file.name,
-              timestamp: Date.now(),
-            },
-          ],
-        }));
+        addCharacter(event.target.result as string, file.name);
       }
     };
+
     reader.readAsDataURL(file);
 
+    // Clear the input so picking the same file again still adds a character.
     if (characterInputRef.current) {
-      characterInputRef.current.value = ""; // Reset the input value
+      characterInputRef.current.value = "";
     }
   }
 
   function handleAddCharacter() {
-    if (characterInputRef.current) {
-      characterInputRef.current.click();
-    }
+    characterInputRef.current?.click();
   }
 
   function handleAddCharacterUrl() {
-    scenarioStore.set((s) => ({
-      characters: [
-        ...s.characters,
-        {
-          spriteUrl: "",
-          x: 0,
-          y: 0,
-          scale: 1,
-          filename: "",
-          timestamp: Date.now(),
-        },
-      ],
-    }));
+    addCharacter("", "");
   }
 
   function renderCanvas() {
@@ -203,6 +335,7 @@ export function ScenarioEditorView() {
       const item = new ClipboardItem({
         "image/png": blob,
       });
+
       navigator.clipboard
         .write([
           item,
@@ -218,8 +351,7 @@ export function ScenarioEditorView() {
     track("scenario_image_exported", {
       method,
       character_count: characters.length,
-      has_background:
-        backgroundMode === "image" ? !!backgroundImage : !!backgroundUrl,
+      has_background: !!selectBackground(state),
       transparent_background: transparentBackground,
       animate,
     });
@@ -234,11 +366,14 @@ export function ScenarioEditorView() {
       }
 
       const link = document.createElement("a");
+
       link.href = URL.createObjectURL(blob);
       link.download = "scenario.png";
+
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+
       trackExport("download");
     });
   }
@@ -246,6 +381,7 @@ export function ScenarioEditorView() {
   function handleToggleAnimation() {
     if (scriptPlaying) {
       scenarioScriptPlayer.stop();
+
       return;
     }
 
@@ -260,6 +396,7 @@ export function ScenarioEditorView() {
     }
 
     scenarioScriptPlayer.play(scriptParseResult.events);
+
     track("scenario_script_played", {
       event_count: scriptParseResult.events.length,
       character_count: characters.length,
@@ -283,6 +420,7 @@ export function ScenarioEditorView() {
       }
 
       scenarioScriptPlayer.stop();
+
       scenarioStore.set({
         animate: false,
       });
@@ -368,18 +506,23 @@ export function ScenarioEditorView() {
                 <TabsTrigger value="content">
                   {t("tools.scenarioImageGenerator.tabs.content")}
                 </TabsTrigger>
+
                 <TabsTrigger value="background">
                   {t("tools.scenarioImageGenerator.tabs.background")}
                 </TabsTrigger>
+
                 <TabsTrigger value="font">
                   {t("tools.scenarioImageGenerator.tabs.font")}
                 </TabsTrigger>
+
                 <TabsTrigger value="elements">
                   {t("tools.scenarioImageGenerator.tabs.elements")}
                 </TabsTrigger>
+
                 <TabsTrigger value="behavior">
                   {t("tools.scenarioImageGenerator.tabs.behavior")}
                 </TabsTrigger>
+
                 {SCRIPTING_ENABLED && (
                   <TabsTrigger value="script">
                     {t("tools.scenarioImageGenerator.tabs.script")}
@@ -392,6 +535,7 @@ export function ScenarioEditorView() {
                   <Label htmlFor="name">
                     {t("tools.scenarioImageGenerator.content.characterName")}
                   </Label>
+
                   <Input
                     id="name"
                     value={name}
@@ -409,6 +553,7 @@ export function ScenarioEditorView() {
                   <Label htmlFor="affiliation">
                     {t("tools.scenarioImageGenerator.content.affiliation")}
                   </Label>
+
                   <Input
                     id="affiliation"
                     value={affiliation}
@@ -426,6 +571,7 @@ export function ScenarioEditorView() {
                   <Label htmlFor="content">
                     {t("tools.scenarioImageGenerator.content.dialogueContent")}
                   </Label>
+
                   <Textarea
                     id="content"
                     value={content}
@@ -455,6 +601,7 @@ export function ScenarioEditorView() {
                       "tools.scenarioImageGenerator.background.backgroundImage",
                     )}
                   </Label>
+
                   <div className="flex gap-2 md:col-span-2">
                     {backgroundMode === "image" && (
                       <Button
@@ -540,6 +687,7 @@ export function ScenarioEditorView() {
                       "tools.scenarioImageGenerator.background.backgroundXOffset",
                     )}
                   </Label>
+
                   <Input
                     id="backgroundXOffset"
                     type="number"
@@ -556,6 +704,7 @@ export function ScenarioEditorView() {
                       "tools.scenarioImageGenerator.background.backgroundYOffset",
                     )}
                   </Label>
+
                   <Input
                     id="backgroundYOffset"
                     type="number"
@@ -574,6 +723,7 @@ export function ScenarioEditorView() {
                   <Label>
                     {t("tools.scenarioImageGenerator.fontSettings.font")}
                   </Label>
+
                   <div className="md:col-span-2">
                     <Select
                       value={font.family}
@@ -604,6 +754,7 @@ export function ScenarioEditorView() {
                       defaultSize: SCENARIO_TEXT_FONT_SIZE,
                     })}
                   </Label>
+
                   <Input
                     id="fontSize"
                     type="number"
@@ -623,76 +774,44 @@ export function ScenarioEditorView() {
 
               <TabsContent value="elements">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <Label htmlFor="displayButtons">
-                    {t("tools.scenarioImageGenerator.elements.displayButtons")}
-                  </Label>
-                  <Switch
-                    id="displayButtons"
+                  <SettingSwitch
+                    setting="displayButtons"
+                    label={t(
+                      "tools.scenarioImageGenerator.elements.displayButtons",
+                    )}
                     checked={displayButtons}
-                    onCheckedChange={(checked) =>
-                      scenarioStore.set({
-                        displayButtons: checked,
-                      })
-                    }
-                    className="md:col-span-2"
                   />
 
-                  <Label htmlFor="autoEnabled">
-                    {t("tools.scenarioImageGenerator.elements.autoEnabled")}
-                  </Label>
-                  <Switch
-                    id="autoEnabled"
+                  <SettingSwitch
+                    setting="autoEnabled"
+                    label={t(
+                      "tools.scenarioImageGenerator.elements.autoEnabled",
+                    )}
                     checked={autoEnabled}
-                    onCheckedChange={(checked) =>
-                      scenarioStore.set({
-                        autoEnabled: checked,
-                      })
-                    }
-                    className="md:col-span-2"
                   />
 
-                  <Label htmlFor="displayLine">
-                    {t(
+                  <SettingSwitch
+                    setting="displayLine"
+                    label={t(
                       "tools.scenarioImageGenerator.elements.displayHorizontalLine",
                     )}
-                  </Label>
-                  <Switch
-                    id="displayLine"
                     checked={displayLine}
-                    onCheckedChange={(checked) =>
-                      scenarioStore.set({
-                        displayLine: checked,
-                      })
-                    }
-                    className="md:col-span-2"
                   />
 
-                  <Label htmlFor="displayGradient">
-                    {t("tools.scenarioImageGenerator.elements.displayGradient")}
-                  </Label>
-                  <Switch
-                    id="displayGradient"
+                  <SettingSwitch
+                    setting="displayGradient"
+                    label={t(
+                      "tools.scenarioImageGenerator.elements.displayGradient",
+                    )}
                     checked={displayGradient}
-                    onCheckedChange={(checked) =>
-                      scenarioStore.set({
-                        displayGradient: checked,
-                      })
-                    }
-                    className="md:col-span-2"
                   />
 
-                  <Label htmlFor="displayTriangle">
-                    {t("tools.scenarioImageGenerator.elements.displayTriangle")}
-                  </Label>
-                  <Switch
-                    id="displayTriangle"
+                  <SettingSwitch
+                    setting="displayTriangle"
+                    label={t(
+                      "tools.scenarioImageGenerator.elements.displayTriangle",
+                    )}
                     checked={displayTriangle}
-                    onCheckedChange={(checked) =>
-                      scenarioStore.set({
-                        displayTriangle: checked,
-                      })
-                    }
-                    className="md:col-span-2"
                   />
                 </div>
               </TabsContent>
@@ -707,6 +826,7 @@ export function ScenarioEditorView() {
                       },
                     )}
                   </Label>
+
                   <Input
                     id="scrollSpeed"
                     type="number"
@@ -725,20 +845,12 @@ export function ScenarioEditorView() {
                     className="md:col-span-2"
                   />
 
-                  <Label htmlFor="transparentBackground">
-                    {t(
+                  <SettingSwitch
+                    setting="transparentBackground"
+                    label={t(
                       "tools.scenarioImageGenerator.behaviorSettings.transparentBackground",
                     )}
-                  </Label>
-                  <Switch
-                    id="transparentBackground"
                     checked={transparentBackground}
-                    onCheckedChange={(checked) =>
-                      scenarioStore.set({
-                        transparentBackground: checked,
-                      })
-                    }
-                    className="md:col-span-2"
                   />
                 </div>
               </TabsContent>
@@ -830,53 +942,12 @@ export function ScenarioEditorView() {
                 hologram={character.hologram}
                 silhouette={character.silhouette}
                 silhouetteColor={character.silhouetteColor}
-                onChange={(updatedCharacter) => {
-                  scenarioStore.set((s) => ({
-                    characters: s.characters.map((c, i) =>
-                      i === idx
-                        ? {
-                            ...c,
-                            ...updatedCharacter,
-                          }
-                        : c,
-                    ),
-                  }));
-                }}
-                onDelete={() => {
-                  scenarioStore.set((s) => ({
-                    characters: s.characters.filter((_, i) => i !== idx),
-                  }));
-                }}
-                onMoveUp={() => {
-                  scenarioStore.set((s) => {
-                    const newCharacters = [
-                      ...s.characters,
-                    ];
-                    if (idx > 0) {
-                      const temp = newCharacters[idx - 1];
-                      newCharacters[idx - 1] = newCharacters[idx];
-                      newCharacters[idx] = temp;
-                    }
-                    return {
-                      characters: newCharacters,
-                    };
-                  });
-                }}
-                onMoveDown={() => {
-                  scenarioStore.set((s) => {
-                    const newCharacters = [
-                      ...s.characters,
-                    ];
-                    if (idx < newCharacters.length - 1) {
-                      const temp = newCharacters[idx + 1];
-                      newCharacters[idx + 1] = newCharacters[idx];
-                      newCharacters[idx] = temp;
-                    }
-                    return {
-                      characters: newCharacters,
-                    };
-                  });
-                }}
+                onChange={(updatedCharacter) =>
+                  updateCharacterAt(idx, updatedCharacter)
+                }
+                onDelete={() => removeCharacterAt(idx)}
+                onMoveUp={() => swapCharacters(idx, idx - 1)}
+                onMoveDown={() => swapCharacters(idx, idx + 1)}
               />
             ))}
 
@@ -909,6 +980,7 @@ export function ScenarioEditorView() {
         <Button onClick={handleCopyToClipboard}>
           {t("common.copyToClipboard")}
         </Button>
+
         <Button onClick={handleDownloadImage}>
           {t("common.downloadImage")}
         </Button>
@@ -919,51 +991,10 @@ export function ScenarioEditorView() {
       )}
 
       {recordingMode && !animate && (
-        <div className="fixed top-0 left-0 right-0 bottom-0 bg-amber-800/60 text-white z-50 flex items-center justify-center">
-          <div className="flex flex-col items-center justify-center text-center gap-4 w-lg max-w-[calc(100%-2rem)]">
-            <h2 className="text-3xl font-semibold">
-              {t("tools.scenarioImageGenerator.recording.title")}
-            </h2>
-
-            <p>{t("tools.scenarioImageGenerator.recording.description")}</p>
-
-            <p>{t("tools.scenarioImageGenerator.recording.escHint")}</p>
-
-            <div className="flex gap-4">
-              <Button
-                onClick={() =>
-                  scenarioStore.set({
-                    animate: true,
-                  })
-                }
-                className="bg-amber-500 hover:bg-amber-600"
-              >
-                {t("tools.scenarioImageGenerator.recording.start")}
-              </Button>
-
-              {SCRIPTING_ENABLED && scriptPlayable && (
-                <Button
-                  onClick={handlePlayScript}
-                  className="bg-amber-500 hover:bg-amber-600"
-                >
-                  {t("tools.scenarioImageGenerator.recording.startScript")}
-                </Button>
-              )}
-
-              <Button
-                variant="outline"
-                onClick={() =>
-                  scenarioStore.set({
-                    recordingMode: false,
-                  })
-                }
-                className="text-foreground [@media(hover:hover)]:hidden"
-              >
-                {t("common.cancel")}
-              </Button>
-            </div>
-          </div>
-        </div>
+        <RecordingOverlay
+          canPlayScript={SCRIPTING_ENABLED && scriptPlayable}
+          onPlayScript={handlePlayScript}
+        />
       )}
     </div>
   );

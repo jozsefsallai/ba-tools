@@ -57,6 +57,7 @@ export function GiftPreferenceFilter({
         {targets.length > 0 && (
           <>
             <DropdownMenuSeparator />
+
             <DropdownMenuLabel>
               {t("tools.bond.filter.preferredByGroup")}
             </DropdownMenuLabel>

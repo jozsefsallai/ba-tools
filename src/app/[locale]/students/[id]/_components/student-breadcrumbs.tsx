@@ -15,6 +15,7 @@ export function StudentBreadcrumbs({
   iconUrl: string;
 }>) {
   const t = useTranslations();
+
   const studentListLink = useStudentListLink();
 
   return (

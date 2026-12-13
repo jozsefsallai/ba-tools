@@ -9,8 +9,16 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { track } from "@/lib/analytics/posthog.client";
 
+const COPIED_RESET_MS = 2500;
+
+type PresetActionsProps = {
+  preset: InventoryManagementPreset;
+  onApply: () => void;
+};
+
 function useSharePreset(presetId: string) {
   const t = useTranslations();
+
   const [copied, setCopied] = useState(false);
 
   async function share() {
@@ -19,6 +27,7 @@ function useSharePreset(presetId: string) {
     }
 
     const url = new URL(window.location.href);
+
     url.searchParams.set("preset", presetId);
     url.searchParams.delete("round");
     url.searchParams.delete("slot");
@@ -27,34 +36,33 @@ function useSharePreset(presetId: string) {
       await navigator.clipboard.writeText(url.toString());
       setCopied(true);
       toast.success(t("tools.inventoryManagement.toasts.presetShareCopied"));
+
       track("inventory_preset_link_copied", {
         preset_id: presetId,
       });
-      setTimeout(() => setCopied(false), 2500);
+
+      setTimeout(() => setCopied(false), COPIED_RESET_MS);
     } catch (error) {
       console.error(error);
       toast.error(t("tools.inventoryManagement.toasts.presetShareFailed"));
     }
   }
 
-  return {
-    copied,
-    share,
-  };
-}
-
-function RecommendedPresetRow({
-  preset,
-  onApply,
-}: {
-  preset: InventoryManagementPreset;
-  onApply: () => void;
-}) {
-  const t = useTranslations();
-  const { copied, share } = useSharePreset(preset.id);
   const shareLabel = copied
     ? t("tools.inventoryManagement.recommendedPreset.copied")
     : t("tools.inventoryManagement.recommendedPreset.share");
+
+  return {
+    copied,
+    share,
+    shareLabel,
+  };
+}
+
+function RecommendedPresetRow({ preset, onApply }: PresetActionsProps) {
+  const t = useTranslations();
+
+  const { copied, share, shareLabel } = useSharePreset(preset.id);
 
   return (
     <li className="flex min-w-0 flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:py-2.5 sm:items-center sm:gap-4">
@@ -86,12 +94,10 @@ function RecommendedPresetRow({
 function SingleRecommendedPresetActions({
   preset,
   onApply,
-}: {
-  preset: InventoryManagementPreset;
-  onApply: () => void;
-}) {
+}: PresetActionsProps) {
   const t = useTranslations();
-  const { copied, share } = useSharePreset(preset.id);
+
+  const { copied, share, shareLabel } = useSharePreset(preset.id);
 
   return (
     <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
@@ -107,9 +113,8 @@ function SingleRecommendedPresetActions({
         disabled={copied}
       >
         {copied ? <CheckIcon /> : <CopyIcon />}
-        {copied
-          ? t("tools.inventoryManagement.recommendedPreset.copied")
-          : t("tools.inventoryManagement.recommendedPreset.share")}
+
+        {shareLabel}
       </Button>
     </div>
   );
@@ -123,6 +128,7 @@ export function RecommendedPresetCard({
   onApply: (preset: InventoryManagementPreset) => void;
 }) {
   const t = useTranslations();
+
   const single = presets.length === 1 ? presets[0] : null;
 
   return (

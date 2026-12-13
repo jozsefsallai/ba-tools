@@ -23,6 +23,12 @@ export type AcceptedNames = {
   lastName: string;
 };
 
+type AcceptNamesOptions = {
+  previous: AcceptedNames | undefined;
+  current: ClerkNameSource;
+  googleFillIn: boolean;
+};
+
 function normalize(value: string | null | undefined) {
   return value?.trim().toLocaleLowerCase() ?? "";
 }
@@ -52,15 +58,15 @@ export function withoutProviderNames(source: ClerkNameSource): AcceptedNames {
 
   const firstName = source.firstName?.trim() ?? "";
   const lastName = source.lastName?.trim() ?? "";
+
   const isDisplayName = displayNames.some(
     (name) => normalize(name) === normalize(firstName),
   );
 
+  const keepsFirstName = isDisplayName || !realNames.has(normalize(firstName));
+
   return {
-    firstName:
-      isDisplayName || !realNames.has(normalize(firstName))
-        ? firstName
-        : (displayNames[0] ?? ""),
+    firstName: keepsFirstName ? firstName : (displayNames[0] ?? ""),
     lastName: realNames.has(normalize(lastName)) ? "" : lastName,
   };
 }
@@ -69,11 +75,7 @@ export function acceptNames({
   previous,
   current,
   googleFillIn,
-}: {
-  previous: AcceptedNames | undefined;
-  current: ClerkNameSource;
-  googleFillIn: boolean;
-}): AcceptedNames {
+}: AcceptNamesOptions): AcceptedNames {
   if (!previous) {
     return withoutProviderNames(current);
   }
@@ -81,7 +83,7 @@ export function acceptNames({
   const realNames = realNamesOf(current);
   const displayNames = displayNamesOf(current).map(normalize);
 
-  const accept = (value: string, before: string, isFirstName: boolean) => {
+  function accept(value: string, before: string, isFirstName: boolean) {
     const filledByGoogle =
       googleFillIn &&
       !before &&
@@ -89,7 +91,7 @@ export function acceptNames({
       !(isFirstName && displayNames.includes(normalize(value)));
 
     return filledByGoogle ? before : value;
-  };
+  }
 
   return {
     firstName: accept(

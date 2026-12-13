@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { PVPBreadcrumbs } from "@/app/[locale]/pvp/_components/pvp-breadcrumbs";
 import { PVPMatch } from "@/app/[locale]/pvp/_components/pvp-match";
 import { usePVPSeasonDefaults } from "@/app/[locale]/pvp/_components/pvp-season-provider";
+import { EmptyNotice } from "@/components/common/empty-state";
 import { MessageBox } from "@/components/common/message-box";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
@@ -20,10 +21,12 @@ export function PVPEnemyPresetHistoryPage({
   presetId?: Id<"pvpEnemyPreset">;
 }) {
   const t = useTranslations();
+
   const history = useQuery(api.pvp.getEnemyPresetHistory, {
     seasonId,
     presetId,
   });
+
   const season = usePVPSeasonDefaults();
 
   if (!history) {
@@ -57,9 +60,7 @@ export function PVPEnemyPresetHistoryPage({
         </div>
 
         {history.matches.length === 0 ? (
-          <div className="rounded-lg border border-dashed p-8 text-center text-muted-foreground">
-            {t("tools.pvp.presets.noHistory")}
-          </div>
+          <EmptyNotice>{t("tools.pvp.presets.noHistory")}</EmptyNotice>
         ) : (
           <div className="flex flex-col gap-3">
             {history.matches.map((match) => (

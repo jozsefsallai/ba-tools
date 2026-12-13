@@ -4,13 +4,15 @@ import { format, isValid, parseISO } from "date-fns";
 import { useEffect, useState } from "react";
 import { Storage } from "@/lib/storage";
 
+type DateMode = "today" | "last";
+
 const lastDateStorage = new Storage<string>("pvp_last_match_date");
-const dateModeStorage = new Storage<"today" | "last">("pvp_date_mode");
+const dateModeStorage = new Storage<DateMode>("pvp_date_mode");
 
 export function usePvpMatchDate(editing = false) {
   const [date, setDate] = useState(() => new Date());
   const [lastDate, setLastDate] = useState<Date>();
-  const [dateMode, setDateMode] = useState<"today" | "last">("today");
+  const [dateMode, setDateMode] = useState<DateMode>("today");
 
   useEffect(() => {
     try {
@@ -20,6 +22,7 @@ export function usePvpMatchDate(editing = false) {
 
       if (parsed && isValid(parsed)) {
         setLastDate(parsed);
+
         if (!editing && mode === "last") {
           setDateMode("last");
           setDate(parsed);
@@ -42,7 +45,7 @@ export function usePvpMatchDate(editing = false) {
     }
   }
 
-  function setDateModeAndDefault(mode: "today" | "last") {
+  function setDateModeAndDefault(mode: DateMode) {
     if (mode === "last" && !lastDate) {
       return;
     }

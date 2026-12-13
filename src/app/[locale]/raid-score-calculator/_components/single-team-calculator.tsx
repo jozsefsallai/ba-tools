@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   clearTimeToRaidScore,
+  parseTimeString,
   type RaidDifficultyData,
   type RaidDuration,
   raidScoreToClearTime,
@@ -17,6 +18,7 @@ export type SingleTeamCalculatorProps = {
   difficulty: RaidDifficultyData;
 };
 
+// Reads "sec", "sec.ms" or "min:sec.ms"; null when it isn't a time
 export function SingleTeamCalculator({
   duration,
   difficulty,
@@ -31,27 +33,14 @@ export function SingleTeamCalculator({
     (newClearTime: string) => {
       setClearTime(newClearTime);
 
-      const normalizedClearTime = newClearTime.trim();
+      const clearTimeSecs = parseTimeString(newClearTime);
 
-      let clearTimeSecs = 0;
-
-      const components = normalizedClearTime.split(":");
-
-      if (components.length === 1) {
-        clearTimeSecs = Number.parseFloat(components[0]);
-      } else if (components.length === 2) {
-        const minutes = Number.parseInt(components[0], 10);
-        const seconds = Number.parseFloat(components[1]);
-        clearTimeSecs = minutes * 60 + seconds;
-      } else {
-        return;
-      }
-
-      if (Number.isNaN(clearTimeSecs)) {
+      if (clearTimeSecs === null) {
         return;
       }
 
       const newRemainingTimeSecs = duration - clearTimeSecs;
+
       if (newRemainingTimeSecs >= 0) {
         setRemainingTime(secsToTimeString(newRemainingTimeSecs));
       }
@@ -78,27 +67,14 @@ export function SingleTeamCalculator({
     (newRemainingTime: string) => {
       setRemainingTime(newRemainingTime);
 
-      const normalizedRemainingTime = newRemainingTime.trim();
+      const remainingTimeSecs = parseTimeString(newRemainingTime);
 
-      let remainingTimeSecs = 0;
-
-      const components = normalizedRemainingTime.split(":");
-
-      if (components.length === 1) {
-        remainingTimeSecs = Number.parseFloat(components[0]);
-      } else if (components.length === 2) {
-        const minutes = Number.parseInt(components[0], 10);
-        const seconds = Number.parseFloat(components[1]);
-        remainingTimeSecs = minutes * 60 + seconds;
-      } else {
-        return;
-      }
-
-      if (Number.isNaN(remainingTimeSecs)) {
+      if (remainingTimeSecs === null) {
         return;
       }
 
       const clearTimeSecs = duration - remainingTimeSecs;
+
       setClearTime(secsToTimeString(clearTimeSecs));
 
       const raidScore = clearTimeToRaidScore(
@@ -141,6 +117,7 @@ export function SingleTeamCalculator({
       setClearTime(secsToTimeString(clearTimeSecs));
 
       const remainingTimeSecs = duration - clearTimeSecs;
+
       if (remainingTimeSecs >= 0) {
         setRemainingTime(secsToTimeString(remainingTimeSecs));
       }
@@ -193,6 +170,7 @@ export function SingleTeamCalculator({
         <Label htmlFor="raidScore">
           {t("tools.raidScore.mode.single.score.label")}
         </Label>
+
         <Input
           id="raidScore"
           placeholder={t("tools.raidScore.mode.single.score.placeholder")}

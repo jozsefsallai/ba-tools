@@ -16,45 +16,53 @@ import RailoadPuzzleSolver from "@/how-to-use/railroad-puzzle-solver.mdx";
 import ScenarioImageGenerator from "@/how-to-use/scenario-image-generator.mdx";
 import TimelineVisualizer from "@/how-to-use/timeline-visualizer.mdx";
 
-export type HelpSheetProps = PropsWithChildren<{
-  document:
-    | "formation-display"
-    | "inventory-management"
-    | "bond"
-    | "scenario-image-generator"
-    | "timeline-visualizer"
-    | "railroad-puzzle-solver";
-}>;
-
-const TITLE_KEYS = {
-  "formation-display": "common.helpSheet.formationDisplay",
-  "inventory-management": "common.helpSheet.inventoryManagement",
-  bond: "common.helpSheet.bond",
-  "scenario-image-generator": "common.helpSheet.scenarioImageGenerator",
-  "timeline-visualizer": "common.helpSheet.timelineVisualizer",
-  "railroad-puzzle-solver": "common.helpSheet.railroadPuzzleSolver",
+const HELP_DOCUMENTS = {
+  "formation-display": {
+    titleKey: "common.helpSheet.formationDisplay",
+    Content: FormationDisplay,
+  },
+  "inventory-management": {
+    titleKey: "common.helpSheet.inventoryManagement",
+    Content: InventoryManagement,
+  },
+  bond: {
+    titleKey: "common.helpSheet.bond",
+    Content: Bond,
+  },
+  "scenario-image-generator": {
+    titleKey: "common.helpSheet.scenarioImageGenerator",
+    Content: ScenarioImageGenerator,
+  },
+  "timeline-visualizer": {
+    titleKey: "common.helpSheet.timelineVisualizer",
+    Content: TimelineVisualizer,
+  },
+  "railroad-puzzle-solver": {
+    titleKey: "common.helpSheet.railroadPuzzleSolver",
+    Content: RailoadPuzzleSolver,
+  },
 } as const;
+
+export type HelpSheetProps = PropsWithChildren<{
+  document: keyof typeof HELP_DOCUMENTS;
+}>;
 
 export function HelpSheet({ document, children }: HelpSheetProps) {
   const t = useTranslations();
+
+  const { titleKey, Content } = HELP_DOCUMENTS[document];
+
   return (
     <Sheet>
       <SheetTrigger asChild>{children}</SheetTrigger>
 
       <SheetContent className="!max-w-full w-[400px] sm:w-[540px]">
         <SheetHeader>
-          <SheetTitle>{t(TITLE_KEYS[document])}</SheetTitle>
+          <SheetTitle>{t(titleKey)}</SheetTitle>
         </SheetHeader>
 
         <article className="prose dark:prose-invert p-4 pt-0 overflow-y-auto">
-          {document === "formation-display" && <FormationDisplay />}
-          {document === "inventory-management" && <InventoryManagement />}
-          {document === "bond" && <Bond />}
-          {document === "scenario-image-generator" && (
-            <ScenarioImageGenerator />
-          )}
-          {document === "timeline-visualizer" && <TimelineVisualizer />}
-          {document === "railroad-puzzle-solver" && <RailoadPuzzleSolver />}
+          <Content />
         </article>
       </SheetContent>
     </Sheet>

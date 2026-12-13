@@ -30,6 +30,21 @@ import type { Doc, Id } from "~convex/dataModel";
 const BATCH_SIZE = 30;
 const PREVIEW_STUDENTS = 6;
 
+export type AddTimelinesDialogProps = {
+  timelines: Doc<"timeline">[];
+  existingIds: Id<"timeline">[];
+  groupRaid: RaidInfo | undefined;
+  onAdd: (timelines: Doc<"timeline">[]) => void;
+  children: ReactNode;
+};
+
+type TimelineRowProps = {
+  timeline: Doc<"timeline">;
+  checked: boolean;
+  disabled: boolean;
+  onToggle: () => void;
+};
+
 function getPreviewStudentIds(timeline: Doc<"timeline">) {
   const ids = new Set<string>();
 
@@ -81,12 +96,7 @@ function TimelineRow({
   checked,
   disabled,
   onToggle,
-}: {
-  timeline: Doc<"timeline">;
-  checked: boolean;
-  disabled: boolean;
-  onToggle: () => void;
-}) {
+}: TimelineRowProps) {
   const t = useTranslations();
 
   const studentIds = useMemo(
@@ -167,14 +177,6 @@ function TimelineRow({
   );
 }
 
-export type AddTimelinesDialogProps = {
-  timelines: Doc<"timeline">[];
-  existingIds: Id<"timeline">[];
-  groupRaid: RaidInfo | undefined;
-  onAdd: (timelines: Doc<"timeline">[]) => void;
-  children: ReactNode;
-};
-
 export function AddTimelinesDialog({
   timelines,
   existingIds,
@@ -199,6 +201,7 @@ export function AddTimelinesDialog({
 
   const { rows, matchCount } = useMemo(() => {
     const term = search.trim().toLowerCase();
+
     const filtered = timelines.filter(
       (timeline) =>
         (timeline.name ?? "").toLowerCase().includes(term) &&
@@ -208,6 +211,7 @@ export function AddTimelinesDialog({
     const matching = groupRaid
       ? filtered.filter((timeline) => matchesGroupRaid(timeline, groupRaid))
       : [];
+
     const matchingIds = new Set(matching.map((timeline) => timeline._id));
 
     return {
@@ -278,6 +282,7 @@ export function AddTimelinesDialog({
       <DialogContent className="flex max-h-[85dvh] flex-col gap-4 sm:max-w-2xl max-sm:h-dvh max-sm:max-h-dvh max-sm:max-w-full max-sm:rounded-none max-sm:border-0">
         <DialogHeader>
           <DialogTitle>{t("tools.myTimelines.addDialog.title")}</DialogTitle>
+
           <DialogDescription>
             {t("tools.myTimelines.addDialog.description")}
           </DialogDescription>
@@ -304,6 +309,7 @@ export function AddTimelinesDialog({
               {t("tools.myTimelines.addDialog.matches")}
             </h3>
           )}
+
           {visibleMatches.map(renderRow)}
 
           {visibleMatches.length > 0 && visibleOthers.length > 0 && (
@@ -311,6 +317,7 @@ export function AddTimelinesDialog({
               {t("tools.myTimelines.addDialog.others")}
             </h3>
           )}
+
           {visibleOthers.map(renderRow)}
 
           {rows.length > visibleCount && (
@@ -328,6 +335,7 @@ export function AddTimelinesDialog({
         <DialogFooter>
           <Button disabled={selected.length === 0} onClick={handleAdd}>
             <PlusIcon />
+
             {selected.length > 0
               ? t("tools.myTimelines.addDialog.addCount", {
                   count: selected.length,

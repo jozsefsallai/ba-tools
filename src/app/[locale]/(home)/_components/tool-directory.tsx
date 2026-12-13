@@ -40,6 +40,11 @@ type ToolGroup = {
   tools: Tool[];
 };
 
+type ToolGroupSectionProps = {
+  group: ToolGroup;
+  badgeText: Record<NonNullable<Tool["badge"]>, string>;
+};
+
 function ToolRow({ tool, badgeText }: { tool: Tool; badgeText?: string }) {
   return (
     <li>
@@ -77,6 +82,32 @@ function ToolRow({ tool, badgeText }: { tool: Tool; badgeText?: string }) {
         </span>
       </Link>
     </li>
+  );
+}
+
+function ToolGroupSection({ group, badgeText }: ToolGroupSectionProps) {
+  return (
+    <section
+      aria-labelledby={`tools-${group.id}`}
+      className="flex flex-col gap-2"
+    >
+      <h2
+        id={`tools-${group.id}`}
+        className="border-b pb-2 text-xl font-semibold"
+      >
+        {group.title}
+      </h2>
+
+      <ul className="flex flex-col gap-1">
+        {group.tools.map((tool) => (
+          <ToolRow
+            key={tool.path}
+            tool={tool}
+            badgeText={tool.badge ? badgeText[tool.badge] : undefined}
+          />
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -257,46 +288,21 @@ export async function ToolDirectory() {
     },
   ];
 
-  const badgeText = {
+  const badgeText: ToolGroupSectionProps["badgeText"] = {
     new: t("common.new"),
     hot: t("common.hot"),
   };
 
   const [gameplay, misc, resources, games] = groups;
 
-  const renderGroup = (group: ToolGroup) => (
-    <section
-      key={group.id}
-      aria-labelledby={`tools-${group.id}`}
-      className="flex flex-col gap-2"
-    >
-      <h2
-        id={`tools-${group.id}`}
-        className="border-b pb-2 text-xl font-semibold"
-      >
-        {group.title}
-      </h2>
-
-      <ul className="flex flex-col gap-1">
-        {group.tools.map((tool) => (
-          <ToolRow
-            key={tool.path}
-            tool={tool}
-            badgeText={tool.badge ? badgeText[tool.badge] : undefined}
-          />
-        ))}
-      </ul>
-    </section>
-  );
-
   return (
     <div className="grid grid-cols-1 gap-x-8 gap-y-8 md:grid-cols-2 lg:grid-cols-3">
-      {renderGroup(gameplay)}
-      {renderGroup(misc)}
+      <ToolGroupSection group={gameplay} badgeText={badgeText} />
+      <ToolGroupSection group={misc} badgeText={badgeText} />
 
       <div className="flex flex-col gap-8 md:col-span-2 md:grid md:grid-cols-2 lg:col-span-1 lg:flex">
-        {renderGroup(resources)}
-        {renderGroup(games)}
+        <ToolGroupSection group={resources} badgeText={badgeText} />
+        <ToolGroupSection group={games} badgeText={badgeText} />
       </div>
     </div>
   );

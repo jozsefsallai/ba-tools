@@ -24,12 +24,15 @@ export function useNavigationGuard({
   enabled: boolean | (() => boolean);
 }) {
   const controller = useNavigationGuardController();
+
   if (!controller) {
     throw new Error("useNavigationGuard requires NavigationGuardProvider");
   }
 
   const id = useId();
+
   const enabledRef = useRef(enabled);
+
   const [active, setActive] = useState(false);
 
   useLayoutEffect(() => {
@@ -59,6 +62,7 @@ export function useNavigationGuard({
       id,
     ],
   );
+
   const reject = useCallback(
     () => controller.reject(id),
     [

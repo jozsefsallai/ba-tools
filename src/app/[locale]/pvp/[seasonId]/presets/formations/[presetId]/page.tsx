@@ -20,7 +20,9 @@ export default async function EditFormationPresetRoute({
   }>;
 }) {
   await auth.protect();
+
   const resolved = await params;
+
   return (
     <PVPFormationPresetEditPage
       seasonId={resolved.seasonId as Id<"pvpSeason">}

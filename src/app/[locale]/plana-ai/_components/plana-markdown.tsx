@@ -4,15 +4,33 @@ import { type ComponentProps, memo, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { CopyButton } from "@/app/[locale]/plana-ai/_components/copy-button";
+import { StudentChip } from "@/components/common/student-chip";
 import { useStudents } from "@/hooks/use-students";
 import { Link } from "@/i18n/navigation";
-import { buildStudentIconUrlFromId } from "@/lib/url";
 
 const STUDENT_LINK_REGEX = /^\/students\/([^/?#]+)$/;
 const IMAGE_CDN_ORIGIN = getOrigin(process.env.NEXT_PUBLIC_IMAGE_CDN_URL);
+
 const REMARK_PLUGINS = [
   remarkGfm,
 ];
+
+const COMPONENTS: Components = {
+  a: MarkdownLink,
+  img: MarkdownImage,
+  em: ({ children }) => <em className="text-muted-foreground">{children}</em>,
+  p: ({ children }) => <p className="whitespace-pre-wrap">{children}</p>,
+  pre: CodeBlock,
+  table: ({ children }) => (
+    <div className="my-3 overflow-x-auto rounded-lg border">
+      <table className="my-0! w-full text-sm">{children}</table>
+    </div>
+  ),
+  th: ({ children }) => (
+    <th className="bg-muted/60 px-3 py-2 text-left font-medium">{children}</th>
+  ),
+  td: ({ children }) => <td className="px-3 py-2">{children}</td>,
+};
 
 function getOrigin(url: string | undefined) {
   if (!url) {
@@ -60,31 +78,6 @@ function getNodeText(node: ReactNode): string {
   return "";
 }
 
-function StudentChip({
-  children,
-  href,
-  studentId,
-}: {
-  children: ReactNode;
-  href: string;
-  studentId: string;
-}) {
-  return (
-    <Link
-      className="not-prose mx-0.5 inline-flex items-center gap-1 rounded-full bg-muted py-0.5 pr-2 pl-0.5 align-bottom font-medium text-foreground no-underline transition-colors hover:bg-accent"
-      href={href}
-    >
-      <img
-        alt=""
-        className="my-0 size-5 rounded-full object-cover"
-        loading="lazy"
-        src={buildStudentIconUrlFromId(studentId)}
-      />
-      {children}
-    </Link>
-  );
-}
-
 function MarkdownLink({ children, href }: ComponentProps<"a">) {
   const { studentMap } = useStudents();
 
@@ -97,7 +90,11 @@ function MarkdownLink({ children, href }: ComponentProps<"a">) {
   if (studentPath) {
     // The model can invent ids, so an unknown one is shown as plain text.
     return studentMap[studentPath[1]] ? (
-      <StudentChip href={href} studentId={studentPath[1]}>
+      <StudentChip
+        className="not-prose mx-0.5 align-bottom"
+        href={href}
+        studentId={studentPath[1]}
+      >
         {children}
       </StudentChip>
     ) : (
@@ -122,29 +119,13 @@ function CodeBlock({ children }: ComponentProps<"pre">) {
       <pre className="overflow-x-auto rounded-lg border bg-muted p-3 text-foreground text-xs">
         {children}
       </pre>
+
       <div className="absolute top-1.5 right-1.5 opacity-0 transition-opacity group-hover/code:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
         <CopyButton text={getNodeText(children)} />
       </div>
     </div>
   );
 }
-
-const COMPONENTS: Components = {
-  a: MarkdownLink,
-  img: MarkdownImage,
-  em: ({ children }) => <em className="text-muted-foreground">{children}</em>,
-  p: ({ children }) => <p className="whitespace-pre-wrap">{children}</p>,
-  pre: CodeBlock,
-  table: ({ children }) => (
-    <div className="my-3 overflow-x-auto rounded-lg border">
-      <table className="my-0! w-full text-sm">{children}</table>
-    </div>
-  ),
-  th: ({ children }) => (
-    <th className="bg-muted/60 px-3 py-2 text-left font-medium">{children}</th>
-  ),
-  td: ({ children }) => <td className="px-3 py-2">{children}</td>,
-};
 
 export const PlanaMarkdown = memo(function PlanaMarkdown({
   text,

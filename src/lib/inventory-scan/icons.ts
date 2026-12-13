@@ -79,18 +79,31 @@ const CLOSE_SCORE = 0.08;
 // How much a difference in average color counts against a match
 const COLOR_PENALTY = 0.8;
 
+// The pixels of each template that are compared, on cards without and with the
+// "6 day(s)" badge
+type IconMasks = Record<"plain" | "badge", Uint16Array[]>;
+
 export type IconTemplates = {
   icons: ItemIcon[];
   fine: Float32Array[];
-  fineMasks: {
-    plain: Uint16Array[];
-    badge: Uint16Array[];
-  };
+  fineMasks: IconMasks;
   coarse: Float32Array[];
-  coarseMasks: {
-    plain: Uint16Array[];
-    badge: Uint16Array[];
-  };
+  coarseMasks: IconMasks;
+};
+
+export type CellMatches = Record<ScanParcelType, IconMatch | null>;
+
+type CoarseQuery = {
+  dx: number;
+  dy: number;
+  query: Float32Array;
+};
+
+type Candidate = {
+  icon: number;
+  score: number;
+  dx: number;
+  dy: number;
 };
 
 /** Parts of a cell that other things are drawn over. */
@@ -153,7 +166,10 @@ export function buildIconTemplates(
 
   for (let icon = 0; icon < icons.length; icon++) {
     const base = icon * ITEM_ICON_BYTES;
-    const alphaAt = (i: number) => pixels[base + i * 4 + 3] / 255;
+
+    function alphaAt(i: number) {
+      return pixels[base + i * 4 + 3] / 255;
+    }
 
     // Thin icons have hardly any fully opaque pixels, so their edges are used
     // too, blended with the card's color
@@ -170,6 +186,7 @@ export function buildIconTemplates(
         const i = y * W + x;
         const c = (y >> 1) * CW + (x >> 1);
         const alpha = alphaAt(i);
+
         coarseAlpha[c] += alpha / 4;
 
         for (let channel = 0; channel < 3; channel++) {
@@ -190,9 +207,11 @@ export function buildIconTemplates(
       true,
     ]) {
       const kind = badge ? "badge" : "plain";
+
       templates.fineMasks[kind].push(
         maskOf(alphaAt, W, H, badge, thin ? THIN : OPAQUE),
       );
+
       templates.coarseMasks[kind].push(
         maskOf((i) => coarseAlpha[i], CW, CH, badge, thin ? THIN : COARSE),
       );
@@ -233,6 +252,7 @@ function shrink(
       }
 
       const area = factor * factor;
+
       output[o] /= area;
       output[o + 1] /= area;
       output[o + 2] /= area;
@@ -264,6 +284,7 @@ function similarity(
       const i = mask[m] * 3 + channel;
       const a = query[i];
       const b = template[i];
+
       q += a;
       t += b;
       qq += a * a;
@@ -272,6 +293,7 @@ function similarity(
     }
 
     const n = mask.length;
+
     correlation += qt - (q * t) / n;
     queryVariance += qq - (q * q) / n;
     templateVariance += tt - (t * t) / n;
@@ -300,6 +322,7 @@ function differenceError(
     for (let channel = 0; channel < 3; channel++) {
       const i = base + channel;
       const w = (template[i] - other[i]) ** 2;
+
       error += w * (query[i] - template[i]) ** 2;
       weight += w;
     }
@@ -331,18 +354,51 @@ function hasBadge(
     }
 
     const i = (y * image.width + x) * 4;
+
     dark += Number(
       image.pixels[i] < 100 &&
         image.pixels[i + 1] < 110 &&
         image.pixels[i + 2] < 140,
     );
+
     total++;
   }
 
   return dark / Math.max(1, total) > 0.5;
 }
 
-export type CellMatches = Record<ScanParcelType, IconMatch | null>;
+/** The coarse offset where an icon matches best, if better than `start`. */
+function bestOffset(
+  templates: IconTemplates,
+  kind: keyof IconMasks,
+  icon: number,
+  queries: CoarseQuery[],
+  start: Candidate | null,
+) {
+  const mask = templates.coarseMasks[kind][icon];
+
+  let best = start ?? {
+    icon,
+    score: Number.NEGATIVE_INFINITY,
+    dx: 0,
+    dy: 0,
+  };
+
+  for (const { dx, dy, query } of queries) {
+    const score = similarity(query, templates.coarse[icon], mask);
+
+    if (score > best.score) {
+      best = {
+        icon,
+        score,
+        dx,
+        dy,
+      };
+    }
+  }
+
+  return best;
+}
 
 export function matchCellIcon(
   image: PixelImage,
@@ -353,6 +409,7 @@ export function matchCellIcon(
 ): CellMatches {
   const kind = hasBadge(image, grid, column, rowY) ? "badge" : "plain";
   const step = (grid.pitchX * ICON_WIDTH) / W / 2;
+
   const patch = resample(
     image,
     column + grid.pitchX * ICON_OFFSET_X - (PATCH_W / 2) * step,
@@ -362,11 +419,7 @@ export function matchCellIcon(
     PATCH_H,
   );
 
-  const coarseQueries: {
-    dx: number;
-    dy: number;
-    query: Float32Array;
-  }[] = [];
+  const coarseQueries: CoarseQuery[] = [];
 
   for (let dy = -SEARCH; dy <= SEARCH; dy += 2) {
     for (let dx = -SEARCH; dx <= SEARCH; dx += 2) {
@@ -381,13 +434,15 @@ export function matchCellIcon(
   const centralQueries = coarseQueries.filter(
     ({ dx, dy }) => Math.abs(dx) <= 1 && Math.abs(dy) <= 1,
   );
+
   const outerQueries = coarseQueries.filter(
     (query) => !centralQueries.includes(query),
   );
 
   // Fine queries are only made around where the coarse search found an icon
   const fineQueries = new Map<number, Float32Array>();
-  const fineQuery = (dx: number, dy: number) => {
+
+  function fineQuery(dx: number, dy: number) {
     const key = (dy + SEARCH) * (SEARCH * 2 + 1) + dx + SEARCH;
     let query = fineQueries.get(key);
 
@@ -397,7 +452,7 @@ export function matchCellIcon(
     }
 
     return query;
-  };
+  }
 
   const result: CellMatches = {
     Item: null,
@@ -408,41 +463,7 @@ export function matchCellIcon(
     "Item",
     "Equipment",
   ] as const) {
-    const candidates: {
-      icon: number;
-      score: number;
-      dx: number;
-      dy: number;
-    }[] = [];
-
-    const bestOffset = (
-      icon: number,
-      queries: typeof coarseQueries,
-      start: (typeof candidates)[number] | null,
-    ) => {
-      const mask = templates.coarseMasks[kind][icon];
-      let best = start ?? {
-        icon,
-        score: Number.NEGATIVE_INFINITY,
-        dx: 0,
-        dy: 0,
-      };
-
-      for (const { dx, dy, query } of queries) {
-        const score = similarity(query, templates.coarse[icon], mask);
-
-        if (score > best.score) {
-          best = {
-            icon,
-            score,
-            dx,
-            dy,
-          };
-        }
-      }
-
-      return best;
-    };
+    const candidates: Candidate[] = [];
 
     // Cells are close to where the grid puts them, so every icon is tried at
     // the middle offsets, and only the likeliest ones at all of them
@@ -451,7 +472,9 @@ export function matchCellIcon(
         type === parcelType &&
         templates.coarseMasks[kind][icon].length >= 6
       ) {
-        candidates.push(bestOffset(icon, centralQueries, null));
+        candidates.push(
+          bestOffset(templates, kind, icon, centralQueries, null),
+        );
       }
     }
 
@@ -459,7 +482,13 @@ export function matchCellIcon(
     candidates.splice(SHORTLIST, candidates.length);
 
     for (const [i, candidate] of candidates.entries()) {
-      candidates[i] = bestOffset(candidate.icon, outerQueries, candidate);
+      candidates[i] = bestOffset(
+        templates,
+        kind,
+        candidate.icon,
+        outerQueries,
+        candidate,
+      );
     }
 
     candidates.sort((a, b) => b.score - a.score);
@@ -481,6 +510,7 @@ export function matchCellIcon(
             dx++
           ) {
             const candidate = fineQuery(dx, dy);
+
             const value = similarity(
               candidate,
               templates.fine[icon],
@@ -509,9 +539,11 @@ export function matchCellIcon(
     // Icons that share most of their picture (the same book in other colors,
     // blueprints) are told apart only where they differ
     let best = fine[0];
+
     const rivals = fine
       .slice(1)
       .filter(({ score }) => fine[0].score - score <= CLOSE_SCORE);
+
     let margin = 1;
 
     for (const rival of rivals) {

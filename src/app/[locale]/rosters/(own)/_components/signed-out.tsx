@@ -64,6 +64,7 @@ function pickExampleStudents(students: Student[]): ExampleStudent[] {
 
 export function RostersSignedOut() {
   const t = useTranslations();
+
   const { students } = useStudents();
 
   // Picked after mount: a random pick during render wouldn't match the

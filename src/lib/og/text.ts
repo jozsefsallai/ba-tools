@@ -1,11 +1,12 @@
 export function boundedText(text: string, length: number) {
   const clean = text.replace(/\s+/g, " ").trim();
+  const characters = Array.from(clean);
 
-  return Array.from(clean).length > length
-    ? `${Array.from(clean)
-        .slice(0, length - 1)
-        .join("")}…`
-    : clean;
+  if (characters.length <= length) {
+    return clean;
+  }
+
+  return `${characters.slice(0, length - 1).join("")}…`;
 }
 
 export function isJapaneseText(text: string) {

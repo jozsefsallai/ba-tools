@@ -1,20 +1,37 @@
 import { HelpCircleIcon } from "lucide-react";
 import { getLocale, getTranslations } from "next-intl/server";
 import { Suspense } from "react";
-import {
-  BondView,
-  type GiftWithStudents,
-  type StudentWithGifts,
-} from "@/app/[locale]/bond/_components/bond-view";
+import { BondView } from "@/app/[locale]/bond/_components/bond-view";
 import { InventoryTip } from "@/app/[locale]/bond/_components/inventory-tip";
+import type {
+  GiftWithStudents,
+  StudentWithGifts,
+} from "@/app/[locale]/bond/_lib/types";
 import { DirtyStateTrackerProvider } from "@/components/providers/dirty-state-tracker-provider";
 import { HelpSheet } from "@/components/sheets/help-sheet";
 import { Button } from "@/components/ui/button";
 import { isGiftChoiceBox } from "@/lib/bond/scanned-gifts";
 import { getScanItems } from "@/lib/data/scan-items.server";
 import { db } from "@/lib/db";
-import type { Gift, Student } from "@/lib/db/client";
 import { getCardMetadata } from "@/lib/og-metadata.server";
+import type { Gift, Student } from "~prisma";
+
+const ID_SELECT = {
+  select: {
+    id: true,
+  },
+} as const;
+
+function resolveByIds<K, V>(
+  refs: {
+    id: K;
+  }[],
+  map: Map<K, V>,
+) {
+  return refs
+    .map((ref) => map.get(ref.id))
+    .filter((value): value is V => !!value);
+}
 
 export async function generateMetadata() {
   return getCardMetadata("bond", await getLocale());
@@ -28,57 +45,36 @@ export default async function BondPage() {
       name: "asc",
     },
     include: {
-      giftsAdored: {
-        select: {
-          id: true,
-        },
-      },
-      giftsLoved: {
-        select: {
-          id: true,
-        },
-      },
-      giftsLiked: {
-        select: {
-          id: true,
-        },
-      },
+      giftsAdored: ID_SELECT,
+      giftsLoved: ID_SELECT,
+      giftsLiked: ID_SELECT,
     },
   });
 
   const gifts = await db.gift.findMany({
     include: {
-      adoredBy: {
-        select: {
-          id: true,
-        },
-      },
-      lovedBy: {
-        select: {
-          id: true,
-        },
-      },
-      likedBy: {
-        select: {
-          id: true,
-        },
-      },
+      adoredBy: ID_SELECT,
+      lovedBy: ID_SELECT,
+      likedBy: ID_SELECT,
     },
     orderBy: {
       id: "asc",
     },
   });
 
-  const studentMap = new Map<string, Student>();
-  const giftMap = new Map<number, Gift>();
+  const studentMap = new Map<string, Student>(
+    students.map((student) => [
+      student.id,
+      student,
+    ]),
+  );
 
-  for (const student of students) {
-    studentMap.set(student.id, student);
-  }
-
-  for (const gift of gifts) {
-    giftMap.set(gift.id, gift);
-  }
+  const giftMap = new Map<number, Gift>(
+    gifts.map((gift) => [
+      gift.id,
+      gift,
+    ]),
+  );
 
   const scanItems = (await getScanItems()).filter(
     (item) =>
@@ -86,52 +82,26 @@ export default async function BondPage() {
       (item.group === "gifts" && giftMap.has(item.itemId)),
   );
 
-  const studentsWithGifts: StudentWithGifts[] = [];
-  const giftsWithStudents: GiftWithStudents[] = [];
+  const studentsWithGifts: StudentWithGifts[] = students.map((student) => ({
+    ...student,
+    giftsAdored: resolveByIds(student.giftsAdored, giftMap),
+    giftsLoved: resolveByIds(student.giftsLoved, giftMap),
+    giftsLiked: resolveByIds(student.giftsLiked, giftMap),
+  }));
 
-  for (const student of students) {
-    const giftsAdored = student.giftsAdored
-      .map((gift) => giftMap.get(gift.id))
-      .filter((gift): gift is Gift => !!gift);
-    const giftsLoved = student.giftsLoved
-      .map((gift) => giftMap.get(gift.id))
-      .filter((gift): gift is Gift => !!gift);
-    const giftsLiked = student.giftsLiked
-      .map((gift) => giftMap.get(gift.id))
-      .filter((gift): gift is Gift => !!gift);
-
-    studentsWithGifts.push({
-      ...student,
-      giftsAdored,
-      giftsLoved,
-      giftsLiked,
-    });
-  }
-
-  for (const gift of gifts) {
-    const adoredBy = gift.adoredBy
-      .map((student) => studentMap.get(student.id))
-      .filter((student): student is Student => !!student);
-    const lovedBy = gift.lovedBy
-      .map((student) => studentMap.get(student.id))
-      .filter((student): student is Student => !!student);
-    const likedBy = gift.likedBy
-      .map((student) => studentMap.get(student.id))
-      .filter((student): student is Student => !!student);
-
-    giftsWithStudents.push({
-      ...gift,
-      adoredBy,
-      lovedBy,
-      likedBy,
-    });
-  }
+  const giftsWithStudents: GiftWithStudents[] = gifts.map((gift) => ({
+    ...gift,
+    adoredBy: resolveByIds(gift.adoredBy, studentMap),
+    lovedBy: resolveByIds(gift.lovedBy, studentMap),
+    likedBy: resolveByIds(gift.likedBy, studentMap),
+  }));
 
   return (
     <div className="flex flex-col gap-10">
       <div className="flex flex-col gap-4">
         <div className="flex gap-2 items-center">
           <h1 className="text-xl font-bold">{t("tools.bond.title")}</h1>
+
           <HelpSheet document="bond">
             <Button variant="ghost">
               <HelpCircleIcon />

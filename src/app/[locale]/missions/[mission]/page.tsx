@@ -21,14 +21,19 @@ import { TERRAIN_ICONS } from "@/lib/terrain";
 import { buildGameItemIconUrl } from "@/lib/url";
 import { cn } from "@/lib/utils";
 
-export const revalidate = 86_400;
-
 type PageParams = {
   mission: string;
 };
 
+type MissionPageProps = {
+  params: Promise<PageParams>;
+};
+
+export const revalidate = 86_400;
+
 export async function generateStaticParams(): Promise<PageParams[]> {
   const missions = await listMissions();
+
   return missions.map((m) => ({
     mission: missionLabel(m),
   }));
@@ -36,15 +41,15 @@ export async function generateStaticParams(): Promise<PageParams[]> {
 
 async function loadMission(param: string) {
   const where = parseMissionLabel(decodeURIComponent(param));
+
   return where ? await getMission(where) : null;
 }
 
 export async function generateMetadata({
   params,
-}: {
-  params: Promise<PageParams>;
-}): Promise<Metadata> {
+}: MissionPageProps): Promise<Metadata> {
   const mission = await loadMission((await params).mission);
+
   if (!mission) {
     return {};
   }
@@ -70,12 +75,9 @@ export async function generateMetadata({
   });
 }
 
-export default async function MissionPage({
-  params,
-}: {
-  params: Promise<PageParams>;
-}) {
+export default async function MissionPage({ params }: MissionPageProps) {
   const mission = await loadMission((await params).mission);
+
   if (!mission) {
     notFound();
   }
@@ -112,6 +114,7 @@ export default async function MissionPage({
                 )}
               >
                 <span className="inline-block skew-x-12">{label}</span>
+
                 <span className="sr-only">
                   {` ${t(`common.difficulties.${mission.difficulty}`)}`}
                 </span>
@@ -134,6 +137,7 @@ export default async function MissionPage({
                   {t("tools.missions.detail.area", {
                     area: mission.chapter,
                   })}
+
                   {locale !== "ja" &&
                     !mission.isReleasedGlobal &&
                     ` ${t("tools.missions.notOnGlobal")}`}
@@ -183,6 +187,7 @@ export default async function MissionPage({
                 alt=""
                 className="size-5"
               />
+
               {t(`common.terrain.${mission.terrain}`)}
             </Fact>
 

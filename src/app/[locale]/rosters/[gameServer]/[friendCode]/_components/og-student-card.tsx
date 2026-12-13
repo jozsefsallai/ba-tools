@@ -2,15 +2,6 @@ import type { OgAssetUrls } from "@/lib/og-assets.server";
 import type { StarLevel, UELevel } from "@/lib/types";
 import type { AttackType, CombatRole } from "~prisma";
 
-export type OgFeaturedStudent = {
-  iconUrl: string;
-  level: number;
-  starLevel: StarLevel;
-  ueLevel?: UELevel;
-  attackType: AttackType;
-  combatRole: CombatRole;
-};
-
 const ATTACK_TYPE_COLORS: Record<AttackType, string> = {
   Explosion: "#930008",
   Pierce: "#bf8901",
@@ -23,9 +14,10 @@ const ATTACK_TYPE_COLORS: Record<AttackType, string> = {
 
 const SCALE = 1.2;
 
-function dim(value: number) {
-  return Math.round(value * SCALE);
-}
+const WHITE_BORDER = 1;
+
+const TEXT_SHADOW =
+  "-1px -1px 0 rgba(0, 0, 0, 0.5), 1px -1px 0 rgba(0, 0, 0, 0.5), -1px 1px 0 rgba(0, 0, 0, 0.5), 1px 1px 0 rgba(0, 0, 0, 0.5)";
 
 // StudentCard at ~82% scale
 const INNER_WIDTH = dim(93);
@@ -34,9 +26,10 @@ const INNER_PADDING = dim(2);
 const INNER_PADDING_BOTTOM = dim(10);
 const CONTENT_WIDTH = INNER_WIDTH - INNER_PADDING * 2;
 const CONTENT_HEIGHT = INNER_HEIGHT - INNER_PADDING - INNER_PADDING_BOTTOM;
-const WHITE_BORDER = 1;
+
 const CARD_WIDTH = INNER_WIDTH + WHITE_BORDER * 2;
 const CARD_HEIGHT = INNER_HEIGHT + WHITE_BORDER * 2;
+
 // Skew adds a little horizontal overflow; keep slot tight so flex gap reads correctly.
 const SLOT_WIDTH = CARD_WIDTH + dim(6);
 const SLOT_HEIGHT = CARD_HEIGHT;
@@ -46,8 +39,23 @@ const STAR_SIZE = dim(24);
 const ROLE_SIZE = dim(24);
 const ROLE_ICON_SIZE = dim(16);
 
-const TEXT_SHADOW =
-  "-1px -1px 0 rgba(0, 0, 0, 0.5), 1px -1px 0 rgba(0, 0, 0, 0.5), -1px 1px 0 rgba(0, 0, 0, 0.5), 1px 1px 0 rgba(0, 0, 0, 0.5)";
+export type OgFeaturedStudent = {
+  iconUrl: string;
+  level: number;
+  starLevel: StarLevel;
+  ueLevel?: UELevel;
+  attackType: AttackType;
+  combatRole: CombatRole;
+};
+
+export type OgStudentCardProps = {
+  student: OgFeaturedStudent;
+  assets: OgAssetUrls;
+};
+
+function dim(value: number) {
+  return Math.round(value * SCALE);
+}
 
 function getRoleIconUrl(combatRole: CombatRole, assets: OgAssetUrls): string {
   switch (combatRole) {
@@ -63,11 +71,6 @@ function getRoleIconUrl(combatRole: CombatRole, assets: OgAssetUrls): string {
       return assets.roleTacticalSupport;
   }
 }
-
-export type OgStudentCardProps = {
-  student: OgFeaturedStudent;
-  assets: OgAssetUrls;
-};
 
 export function OgStudentCard({ student, assets }: OgStudentCardProps) {
   const starImage = student.ueLevel ? assets.blueStar : assets.yellowStar;

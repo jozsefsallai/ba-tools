@@ -29,20 +29,23 @@ export function PvpCropPreview({ image }: { image: PvpPixelImage }) {
 }
 
 export function PvpOcrReadings({ readings }: { readings?: PvpOcrReading[] }) {
-  const t = useTranslations("tools.pvp.reportImport");
+  const t = useTranslations();
+
   if (!readings || readings.length < 2) {
     return null;
   }
 
   return (
     <details className="text-xs">
-      <summary className="cursor-pointer">{t("otherReadings")}</summary>
+      <summary className="cursor-pointer">
+        {t("tools.pvp.reportImport.otherReadings")}
+      </summary>
 
       <ul className="mt-2 flex flex-col gap-2">
         {readings.map((reading, index) => (
           <li key={index}>
             <pre className="whitespace-pre-wrap break-words">
-              {reading.rawText || t("unreadable")}
+              {reading.rawText || t("tools.pvp.reportImport.unreadable")}
             </pre>
 
             <span className="text-muted-foreground">

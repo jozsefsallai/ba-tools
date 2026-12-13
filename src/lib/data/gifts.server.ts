@@ -22,6 +22,13 @@ const giftSelect = {
   likedBy: studentSelect,
 } as const;
 
+const bondGiftSelect = {
+  select: {
+    id: true,
+    rarity: true,
+  },
+} as const;
+
 export async function searchGifts({
   query,
   limit,
@@ -70,13 +77,6 @@ export async function getGift(id: number) {
     },
   });
 }
-
-const bondGiftSelect = {
-  select: {
-    id: true,
-    rarity: true,
-  },
-} as const;
 
 export async function getBondData(studentIds: string[], giftIds: number[]) {
   const [students, gifts] = await Promise.all([

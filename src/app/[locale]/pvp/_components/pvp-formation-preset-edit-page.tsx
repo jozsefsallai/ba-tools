@@ -19,6 +19,7 @@ export function PVPFormationPresetEditPage({
   const presets = useQuery(api.pvp.listFormationPresets, {
     seasonId,
   });
+
   const preset = presets?.find((item) => item._id === presetId);
 
   if (presets === undefined) {

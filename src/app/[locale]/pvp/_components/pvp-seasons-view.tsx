@@ -1,20 +1,10 @@
 "use client";
 
-import {
-  closestCenter,
-  DndContext,
-  type DragEndEvent,
-  KeyboardSensor,
-  MouseSensor,
-  TouchSensor,
-  useSensor,
-  useSensors,
-} from "@dnd-kit/core";
+import { closestCenter, DndContext, type DragEndEvent } from "@dnd-kit/core";
 import {
   arrayMove,
   rectSortingStrategy,
   SortableContext,
-  sortableKeyboardCoordinates,
   useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -38,6 +28,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useSortableSensors } from "@/hooks/use-sortable-sensors";
 import { Link } from "@/i18n/navigation";
 import { track } from "@/lib/analytics/posthog.client";
 import { useQueryWithStatus } from "@/lib/convex";
@@ -47,6 +38,11 @@ import type { Doc, Id } from "~convex/dataModel";
 
 type Season = Doc<"pvpSeason">;
 
+export type PVPSeasonsViewProps = {
+  showArchived: boolean;
+  onShowArchivedChange: (showArchived: boolean) => void;
+};
+
 type SeasonCardProps = {
   season: Season;
   archived: boolean;
@@ -55,10 +51,12 @@ type SeasonCardProps = {
 
 function SeasonCard({ season, archived, onArchiveChange }: SeasonCardProps) {
   const t = useTranslations();
+
   const sortable = useSortable({
     id: season._id,
     disabled: archived,
   });
+
   const style: React.CSSProperties = {
     transform: CSS.Translate.toString(sortable.transform),
     transition: sortable.transition,
@@ -125,11 +123,13 @@ function SeasonCard({ season, archived, onArchiveChange }: SeasonCardProps) {
             <MoreHorizontalIcon />
           </Button>
         </DropdownMenuTrigger>
+
         <DropdownMenuContent align="end">
           <DropdownMenuItem
             onSelect={() => onArchiveChange(season._id, !archived)}
           >
             {archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
+
             {t(
               archived
                 ? "tools.pvp.seasons.unarchive"
@@ -145,16 +145,16 @@ function SeasonCard({ season, archived, onArchiveChange }: SeasonCardProps) {
 export function PVPSeasonsView({
   showArchived,
   onShowArchivedChange,
-}: {
-  showArchived: boolean;
-  onShowArchivedChange: (showArchived: boolean) => void;
-}) {
+}: PVPSeasonsViewProps) {
   const t = useTranslations();
+
   const query = useQueryWithStatus(api.pvp.getOwnSeasons, {});
+
   const reorderSeasons = useMutation(
     api.pvp.reorderSeasons,
   ).withOptimisticUpdate((store, { seasonIds }) => {
     const seasons = store.getQuery(api.pvp.getOwnSeasons, {});
+
     if (!seasons) {
       return;
     }
@@ -165,6 +165,7 @@ export function PVPSeasonsView({
         index,
       ]),
     );
+
     store.setQuery(
       api.pvp.getOwnSeasons,
       {},
@@ -187,6 +188,7 @@ export function PVPSeasonsView({
     api.pvp.setSeasonArchived,
   ).withOptimisticUpdate((store, { seasonId, archived }) => {
     const seasons = store.getQuery(api.pvp.getOwnSeasons, {});
+
     if (!seasons) {
       return;
     }
@@ -205,22 +207,7 @@ export function PVPSeasonsView({
     );
   });
 
-  const sensors = useSensors(
-    useSensor(MouseSensor, {
-      activationConstraint: {
-        distance: 8,
-      },
-    }),
-    useSensor(TouchSensor, {
-      activationConstraint: {
-        delay: 200,
-        tolerance: 5,
-      },
-    }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    }),
-  );
+  const sensors = useSortableSensors();
 
   const activeSeasons = useMemo(
     () => query.data?.filter((season) => !season.archived) ?? [],
@@ -257,9 +244,11 @@ export function PVPSeasonsView({
         seasonId,
         archived,
       });
+
       track("pvp_season_archived", {
         archived,
       });
+
       toast.success(
         t(
           archived
@@ -269,6 +258,7 @@ export function PVPSeasonsView({
       );
     } catch (error) {
       console.error(error);
+
       toast.error(
         t(
           archived
@@ -324,6 +314,7 @@ export function PVPSeasonsView({
               <NewPVPSeasonDialog onCreate={() => onShowArchivedChange(false)}>
                 <div className="flex h-full cursor-pointer flex-col items-center justify-center gap-2 rounded-md border border-dashed p-4 hover:bg-accent max-md:flex-row max-md:py-3">
                   <PlusIcon className="size-8 max-md:size-5" />
+
                   <div className="text-xl font-medium max-md:text-base">
                     {t("tools.pvp.seasons.createNew")}
                   </div>

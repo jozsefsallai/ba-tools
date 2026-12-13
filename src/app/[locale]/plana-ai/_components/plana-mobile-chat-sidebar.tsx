@@ -14,7 +14,9 @@ import {
 
 export function PlanaMobileChatSidebar({ children }: PropsWithChildren) {
   const t = useTranslations();
+
   const { activeChatId } = useActivePlanaChat();
+
   const [open, setOpen] = useState(false);
 
   return (
@@ -28,6 +30,7 @@ export function PlanaMobileChatSidebar({ children }: PropsWithChildren) {
         <SheetHeader className="border-b p-4">
           <SheetTitle>{t("tools.plana.sidebar.title")}</SheetTitle>
         </SheetHeader>
+
         <PlanaChatSidebar
           activeChatId={activeChatId}
           className="min-h-0 flex-1"

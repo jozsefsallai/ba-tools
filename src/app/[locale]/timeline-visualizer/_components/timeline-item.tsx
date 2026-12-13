@@ -40,6 +40,9 @@ import { buildStudentIconUrl } from "@/lib/url";
 
 const MAX_TIMELINE_TARGETS = 10;
 
+const INSERT_BUTTON_CLASS =
+  "skew-x-[-11deg] rounded-[11%] w-[30px] h-[26px] hover:bg-secondary border flex items-center justify-center cursor-pointer";
+
 export type TimelineItemProps = {
   item: TimelineItemType;
   setItems: React.Dispatch<SetStateAction<TimelineItemType[]>>;
@@ -83,6 +86,7 @@ export function TimelineItem({
   const [separatorOverride, setSeparatorOverride] = useState(
     item.type === "separator" && typeof item.size === "number",
   );
+
   const [separatorSizeStr, setSeparatorSizeStr] = useState<string | undefined>(
     item.type === "separator" ? item.size?.toString() : undefined,
   );
@@ -99,15 +103,8 @@ export function TimelineItem({
 
   const handleTriggerUpdate = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
-      if (event.target.value === "") {
-        onWantsToUpdate(item.id, {
-          trigger: undefined,
-        });
-        return;
-      }
-
       onWantsToUpdate(item.id, {
-        trigger: event.target.value,
+        trigger: event.target.value || undefined,
       });
     },
     [
@@ -125,6 +122,7 @@ export function TimelineItem({
         onWantsToUpdate(item.id, {
           target: undefined,
         });
+
         return;
       }
 
@@ -163,6 +161,7 @@ export function TimelineItem({
       }
 
       extraTargets[index] = student ?? undefined;
+
       onWantsToUpdate(item.id, {
         extraTargets,
       });
@@ -206,15 +205,9 @@ export function TimelineItem({
 
   const handleVariantUpdate = useCallback(
     (variantId: string) => {
-      if (variantId === DEFAULT_SKILL_CARD_VARIANT) {
-        onWantsToUpdate(item.id, {
-          variantId: undefined,
-        });
-        return;
-      }
-
       onWantsToUpdate(item.id, {
-        variantId,
+        variantId:
+          variantId === DEFAULT_SKILL_CARD_VARIANT ? undefined : variantId,
       });
     },
     [
@@ -235,15 +228,8 @@ export function TimelineItem({
 
   const handleNotesUpdate = useCallback(
     (event: React.ChangeEvent<HTMLTextAreaElement>) => {
-      if (event.target.value === "") {
-        onWantsToUpdate(item.id, {
-          notes: undefined,
-        });
-        return;
-      }
-
       onWantsToUpdate(item.id, {
-        notes: event.target.value,
+        notes: event.target.value || undefined,
       });
     },
     [
@@ -313,8 +299,10 @@ export function TimelineItem({
     setItems,
   ]);
 
-  const studentId = item.type === "student" ? item.student.id : undefined;
-  const skillVariants = useSkillCardVariants(studentId);
+  const skillVariants = useSkillCardVariants(
+    item.type === "student" ? item.student.id : undefined,
+  );
+
   const selectedVariant =
     item.type === "student"
       ? findSkillCardVariant(skillVariants, item.student.id, item.variantId)
@@ -327,6 +315,7 @@ export function TimelineItem({
       });
     } else if (typeof separatorSizeStr === "string") {
       const value = Number.parseInt(separatorSizeStr, 10);
+
       if (!Number.isNaN(value)) {
         onWantsToUpdate(item.id, {
           size: value,
@@ -343,6 +332,7 @@ export function TimelineItem({
     }
 
     const value = Number.parseInt(separatorSizeStr ?? "", 10);
+
     if (!Number.isNaN(value)) {
       onWantsToUpdate(item.id, {
         size: value,
@@ -406,6 +396,7 @@ export function TimelineItem({
                           <SelectItem value={DEFAULT_SKILL_CARD_VARIANT}>
                             {t("tools.timeline.editor.student.variant.default")}
                           </SelectItem>
+
                           {skillVariants.map((variant) => (
                             <SelectItem key={variant.id} value={variant.id}>
                               {variant.name}
@@ -438,6 +429,7 @@ export function TimelineItem({
 
                   <div className="flex min-w-0 flex-col gap-2">
                     <Separator />
+
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <Label className="shrink-0" htmlFor={`target-${item.id}`}>
                         {t("tools.timeline.editor.student.target.label")}
@@ -452,12 +444,10 @@ export function TimelineItem({
                           className="w-[220px] max-w-full min-w-0 justify-between"
                         >
                           <span className="truncate">
-                            {item.target
-                              ? `${item.target.name}`
-                              : t(
-                                  "tools.timeline.editor.student.target.select",
-                                )}
+                            {item.target?.name ??
+                              t("tools.timeline.editor.student.target.select")}
                           </span>
+
                           <ChevronsUpDownIcon />
                         </Button>
                       </StudentPicker>
@@ -517,6 +507,7 @@ export function TimelineItem({
                                     "tools.timeline.editor.student.target.select",
                                   )}
                               </span>
+
                               <ChevronsUpDownIcon />
                             </Button>
                           </StudentPicker>
@@ -583,8 +574,12 @@ export function TimelineItem({
                       variant="outline"
                       onClick={() => setDisplayNotesField((prev) => !prev)}
                     >
-                      {displayNotesField && <ChevronUpIcon />}
-                      {!displayNotesField && <ChevronDownIcon />}
+                      {displayNotesField ? (
+                        <ChevronUpIcon />
+                      ) : (
+                        <ChevronDownIcon />
+                      )}
+
                       {t("tools.timeline.editor.student.notes.toggle")}
                     </Button>
                   </div>
@@ -684,7 +679,7 @@ export function TimelineItem({
 
         <button
           type="button"
-          className="skew-x-[-11deg] rounded-[11%] w-[30px] h-[26px] hover:bg-secondary border flex items-center justify-center cursor-pointer"
+          className={INSERT_BUTTON_CLASS}
           onClick={() => insertSeparatorBelow("horizontal")}
           title={t("tools.timeline.editor.actions.insertHS")}
         >
@@ -693,7 +688,7 @@ export function TimelineItem({
 
         <button
           type="button"
-          className="skew-x-[-11deg] rounded-[11%] w-[30px] h-[26px] hover:bg-secondary border flex items-center justify-center cursor-pointer"
+          className={INSERT_BUTTON_CLASS}
           onClick={() => insertSeparatorBelow("vertical")}
           title={t("tools.timeline.editor.actions.insertVS")}
         >
@@ -702,7 +697,7 @@ export function TimelineItem({
 
         <button
           type="button"
-          className="skew-x-[-11deg] rounded-[11%] w-[30px] h-[26px] hover:bg-secondary border flex items-center justify-center cursor-pointer"
+          className={INSERT_BUTTON_CLASS}
           onClick={insertTextBelow}
           title={t("tools.timeline.editor.actions.insertText")}
         >

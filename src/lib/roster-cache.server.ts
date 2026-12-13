@@ -6,6 +6,11 @@ import { isValidFriendCode } from "@/lib/friend-code";
 import type { GameServer } from "@/lib/types";
 import { api } from "~convex/api";
 
+export type PublicRosterKey = {
+  gameServer: GameServer;
+  friendCode: string;
+};
+
 export function rosterCacheTag(gameServer: GameServer, friendCode: string) {
   return `roster:${gameServer}:${friendCode.trim()}`;
 }
@@ -44,16 +49,12 @@ export async function getCachedPublicRoster(
   )();
 }
 
-export function invalidatePublicRosters(
-  ...rosters: Array<{
-    gameServer: GameServer;
-    friendCode: string;
-  }>
-) {
+export function invalidatePublicRosters(...rosters: PublicRosterKey[]) {
   for (const { gameServer, friendCode } of rosters) {
     revalidateTag(rosterCacheTag(gameServer, friendCode), {
       expire: 0,
     });
+
     revalidatePath(rosterPublicPath(gameServer, friendCode));
   }
 }

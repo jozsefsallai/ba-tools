@@ -31,15 +31,9 @@ export const PVP_SCREENSHOT_ROI_BOUNDS = {
   ],
 } as const;
 
-export type PvpScreenshotRegion = keyof typeof PVP_SCREENSHOT_ROI_BOUNDS;
-
 export const PVP_SCREENSHOT_REGIONS = Object.keys(
   PVP_SCREENSHOT_ROI_BOUNDS,
 ) as PvpScreenshotRegion[];
-
-export type PvpScreenshotROIMap<T> = { [region in PvpScreenshotRegion]: T };
-export type PVPScreenshotROIs = PvpScreenshotROIMap<Uint8ClampedArray>;
-export type PVPScreenshotROIImages = PvpScreenshotROIMap<Blob>;
 
 export const PVP_SCREENSHOT_INPUT_TYPES = [
   "image/jpeg",
@@ -48,3 +42,9 @@ export const PVP_SCREENSHOT_INPUT_TYPES = [
 ] as const;
 
 export const PVP_SCREENSHOT_MAX_INPUT_SIZE = 10 * 1024 * 1024;
+
+export type PvpScreenshotRegion = keyof typeof PVP_SCREENSHOT_ROI_BOUNDS;
+
+export type PvpScreenshotROIMap<T> = { [region in PvpScreenshotRegion]: T };
+export type PVPScreenshotROIs = PvpScreenshotROIMap<Uint8ClampedArray>;
+export type PVPScreenshotROIImages = PvpScreenshotROIMap<Blob>;

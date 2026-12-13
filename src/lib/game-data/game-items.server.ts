@@ -4,21 +4,27 @@ import type { GameItemData } from "./contract";
 
 const BATCH_SIZE = 500;
 
-const toRow = (item: GameItemData) => ({
-  parcelType: item.parcelType,
-  itemId: item.id,
-  name: item.names.en ?? null,
-  nameJP: item.names.jp ?? null,
-  nameKR: item.names.kr ?? null,
-  nameTW: item.names.tw ?? null,
-  nameTH: item.names.th ?? null,
-  iconName: item.iconName,
-  rarity: item.rarity,
-  itemCategory: item.parcelType === "Item" ? item.itemCategory : null,
-  equipmentCategory:
-    item.parcelType === "Equipment" ? item.equipmentCategory : null,
-  tier: item.parcelType === "Equipment" ? item.tier : null,
-});
+export type SaveGameItemsResult = {
+  items: number;
+};
+
+function toRow(item: GameItemData) {
+  return {
+    parcelType: item.parcelType,
+    itemId: item.id,
+    name: item.names.en ?? null,
+    nameJP: item.names.jp ?? null,
+    nameKR: item.names.kr ?? null,
+    nameTW: item.names.tw ?? null,
+    nameTH: item.names.th ?? null,
+    iconName: item.iconName,
+    rarity: item.rarity,
+    itemCategory: item.parcelType === "Item" ? item.itemCategory : null,
+    equipmentCategory:
+      item.parcelType === "Equipment" ? item.equipmentCategory : null,
+    tier: item.parcelType === "Equipment" ? item.tier : null,
+  };
+}
 
 export async function replaceGameItems(
   tx: Prisma.TransactionClient,
@@ -46,10 +52,6 @@ export async function replaceGameItems(
       data: rows.slice(i, i + BATCH_SIZE),
     });
   }
-}
-
-export interface SaveGameItemsResult {
-  items: number;
 }
 
 export async function saveGameItems(

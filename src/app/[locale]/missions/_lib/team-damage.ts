@@ -42,18 +42,20 @@ const TYPE_STYLES: Record<
   },
 };
 
-/** Board and text colours for a team by its attack type; grey for none. */
-export const attackTypeStyle = (attackType: AttackType | null) =>
-  TYPE_STYLES[attackTypeColor(attackType) ?? "none"];
-
-/** Board and text colours for an enemy by its armor type; grey for none. */
-export const defenseTypeStyle = (defenseType: string | null) =>
-  TYPE_STYLES[defenseTypeColor(defenseType) ?? "none"];
-
-export interface TeamBattle {
+export type TeamBattle = {
   armor: DefenseType | null;
   boss: boolean;
   withdrawn: boolean;
+};
+
+/** Board and text colours for a team by its attack type; grey for none. */
+export function attackTypeStyle(attackType: AttackType | null) {
+  return TYPE_STYLES[attackTypeColor(attackType) ?? "none"];
+}
+
+/** Board and text colours for an enemy by its armor type; grey for none. */
+export function defenseTypeStyle(defenseType: string | null) {
+  return TYPE_STYLES[defenseTypeColor(defenseType) ?? "none"];
 }
 
 export function teamBattles(
@@ -94,6 +96,7 @@ export function teamDamageTypes(
 
     for (const battle of team) {
       const attackType = effectiveAttackType(battle.armor);
+
       if (attackType && !battle.withdrawn) {
         counts.set(attackType, (counts.get(attackType) ?? 0) + 1);
       }

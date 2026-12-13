@@ -34,11 +34,12 @@ export function ImportJustinRosterDialog({
   children,
 }: ImportJustinRosterDialogProps) {
   const t = useTranslations();
+
   const [jsonImport, setJsonImport] = useState("");
 
   const closeRef = useRef<HTMLButtonElement>(null);
 
-  function onWantsToImportRoster() {
+  function handleImport() {
     try {
       const data = JSON.parse(jsonImport) as JustinPlannerExportData;
 
@@ -46,10 +47,12 @@ export function ImportJustinRosterDialog({
         toast.error(
           t("tools.roster.editor.importJustinPlanner.toasts.invalidJustinData"),
         );
+
         return;
       }
 
       const items = justinToRosterItems(students, data);
+
       onImport(items);
       closeRef.current?.click();
 
@@ -63,6 +66,7 @@ export function ImportJustinRosterDialog({
       );
     } catch (err) {
       console.error(err);
+
       toast.error(
         t("tools.roster.editor.importJustinPlanner.toasts.invalidData"),
       );
@@ -78,6 +82,7 @@ export function ImportJustinRosterDialog({
           <DialogTitle>
             {t("tools.roster.editor.importJustinPlanner.title")}
           </DialogTitle>
+
           <DialogDescription>
             {t("tools.roster.editor.importJustinPlanner.description")}
           </DialogDescription>
@@ -91,7 +96,7 @@ export function ImportJustinRosterDialog({
         />
 
         <DialogFooter>
-          <Button type="submit" onClick={onWantsToImportRoster}>
+          <Button type="submit" onClick={handleImport}>
             {t("common.import")}
           </Button>
         </DialogFooter>

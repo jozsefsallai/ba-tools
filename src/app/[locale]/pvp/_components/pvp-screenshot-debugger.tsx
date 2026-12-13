@@ -13,7 +13,10 @@ import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { useStudents } from "@/hooks/use-students";
 import { Link } from "@/i18n/navigation";
+import type { LayoutStudent } from "@/lib/data/layout-students";
 import {
+  type PvpBattleInfo,
+  type PvpExtractedUnit,
   type PvpExtractionResult,
   type PvpOcrField,
   type PvpOcrProgress,
@@ -27,6 +30,7 @@ import {
   type PvpDebugFieldStatus,
   type PvpDebugIssue,
 } from "@/lib/pvp/debug-issues";
+import type { PvpIconMatch } from "@/lib/pvp/icon-match";
 import type { PvpOcrClient } from "@/lib/pvp/ocr";
 import { getScreenshotPreview, getScreenshotROIs } from "@/lib/pvp/screenshot";
 import {
@@ -40,12 +44,6 @@ import {
 } from "@/lib/pvp/screenshot-types";
 import { cn } from "@/lib/utils";
 
-type Preview = {
-  name: PvpScreenshotRegion;
-  url: string;
-  size: number;
-};
-
 const REGION_LABELS: Record<PvpScreenshotRegion, string> = {
   enemyStudentRep: "Opponent representative",
   battleTypeAndResult: "Battle type and result",
@@ -54,7 +52,84 @@ const REGION_LABELS: Record<PvpScreenshotRegion, string> = {
   enemyUnits: "Enemy units",
 };
 
+const UNCERTAIN_BADGE_CLASS =
+  "border-amber-500/70 text-amber-600 dark:text-amber-400";
+
+const STATUS_BORDERS: Record<PvpDebugFieldStatus, string> = {
+  ok: "",
+  uncertain: "border-amber-500/70 bg-amber-500/5",
+  missing: "border-destructive/70 bg-destructive/5",
+};
+
+type Preview = {
+  name: PvpScreenshotRegion;
+  url: string;
+  size: number;
+};
+
+type FieldLineProps = {
+  label: string;
+  field: PvpOcrField<unknown>;
+  detail?: string;
+};
+
+type StudentName = (id: string) => string;
+
+type BattlePanelsProps = {
+  battle: PvpBattleInfo;
+  students: LayoutStudent[];
+  studentName: StudentName;
+};
+
+type UnitsSectionProps = {
+  side: "myUnits" | "enemyUnits";
+  units: PvpExtractedUnit[];
+  students: LayoutStudent[];
+  studentName: StudentName;
+};
+
+type UnitPanelProps = {
+  side: UnitsSectionProps["side"];
+  unit: PvpExtractedUnit;
+  resolved: ReturnType<typeof resolvePvpReportTeam<LayoutStudent>>;
+  students: LayoutStudent[];
+  studentName: StudentName;
+};
+
+type CandidateListProps = {
+  candidates: PvpIconMatch["candidates"];
+  studentName: StudentName;
+};
+
+type IssueSummaryProps = {
+  issues: PvpDebugIssue[];
+  elapsedMs: number;
+};
+
+type FieldPanelProps = {
+  id: string;
+  label: string;
+  field: PvpOcrField<unknown>;
+  status?: PvpDebugFieldStatus;
+  value?: string;
+  children?: ReactNode;
+};
+
+function useRevokeObjectUrl(url: string | undefined) {
+  useEffect(() => {
+    if (!url) {
+      return;
+    }
+
+    return () => URL.revokeObjectURL(url);
+  }, [
+    url,
+  ]);
+}
+
 export function PvpScreenshotDebugger() {
+  const { students } = useStudents();
+
   const [sourceUrl, setSourceUrl] = useState<string>();
   const [modalUrl, setModalUrl] = useState<string>();
   const [overlayUrl, setOverlayUrl] = useState<string>();
@@ -71,10 +146,9 @@ export function PvpScreenshotDebugger() {
   const abortRef = useRef<AbortController | undefined>(undefined);
   const selectionRef = useRef(0);
 
-  const { students } = useStudents();
-
-  const studentName = (id: string) =>
-    students.find((student) => student.id === id)?.name ?? id;
+  function studentName(id: string) {
+    return students.find((student) => student.id === id)?.name ?? id;
+  }
 
   const issues = useMemo(
     () => extraction && collectPvpDebugIssues(extraction, students),
@@ -104,6 +178,7 @@ export function PvpScreenshotDebugger() {
     const selection = selectionRef.current;
 
     setError(undefined);
+
     setOcrProgress({
       stage: "loading",
       progress: 0,
@@ -152,25 +227,8 @@ export function PvpScreenshotDebugger() {
     }
   }
 
-  useEffect(() => {
-    if (!sourceUrl) {
-      return;
-    }
-
-    return () => URL.revokeObjectURL(sourceUrl);
-  }, [
-    sourceUrl,
-  ]);
-
-  useEffect(() => {
-    if (!modalUrl) {
-      return;
-    }
-
-    return () => URL.revokeObjectURL(modalUrl);
-  }, [
-    modalUrl,
-  ]);
+  useRevokeObjectUrl(sourceUrl);
+  useRevokeObjectUrl(modalUrl);
 
   useEffect(() => {
     return () => {
@@ -182,15 +240,7 @@ export function PvpScreenshotDebugger() {
     previews,
   ]);
 
-  useEffect(() => {
-    return () => {
-      if (overlayUrl) {
-        URL.revokeObjectURL(overlayUrl);
-      }
-    };
-  }, [
-    overlayUrl,
-  ]);
+  useRevokeObjectUrl(overlayUrl);
 
   async function handleFile(file: File | undefined) {
     if (!file) {
@@ -231,6 +281,7 @@ export function PvpScreenshotDebugger() {
 
       setModalUrl(URL.createObjectURL(preview.report));
       setOverlayUrl(URL.createObjectURL(preview.overlay));
+
       setDiagnostics({
         ...preview.diagnostics,
         candidates: [
@@ -238,6 +289,7 @@ export function PvpScreenshotDebugger() {
           ...preview.diagnostics.candidates,
         ],
       });
+
       setPreviews(
         PVP_SCREENSHOT_REGIONS.map((name) => ({
           name,
@@ -270,6 +322,7 @@ export function PvpScreenshotDebugger() {
     <main className="mx-auto w-full max-w-7xl flex flex-col gap-8 px-4 py-10 sm:px-6 lg:px-8">
       <div className="flex flex-col gap-2">
         <p className="text-sm font-medium text-muted-foreground">DEBUG PAGE</p>
+
         <h1 className="text-3xl font-semibold tracking-tight">
           PVP screenshot ROIs
         </h1>
@@ -297,7 +350,7 @@ export function PvpScreenshotDebugger() {
           />
 
           {loading && (
-            <p className="text-sm text-muted-foreground">Extracting regions…</p>
+            <p className="text-sm text-muted-foreground">Extracting regions...</p>
           )}
 
           {dimensions && (
@@ -309,7 +362,7 @@ export function PvpScreenshotDebugger() {
           {sourceUrl && (
             <img
               src={sourceUrl}
-              alt="Uploaded PvP combat report"
+              alt="Uploaded PVP combat report"
               className="max-h-[55vh] w-full rounded-md border object-contain"
             />
           )}
@@ -327,18 +380,20 @@ export function PvpScreenshotDebugger() {
           {diagnostics && (
             <details>
               <summary>Alignment diagnostics</summary>
+
               <pre className="overflow-auto text-xs">
                 {JSON.stringify(diagnostics, null, 2)}
               </pre>
             </details>
           )}
+
           {modalUrl && (
             <div className="flex flex-col gap-2">
               <p className="text-sm font-medium">Normalized report</p>
 
               <img
                 src={modalUrl}
-                alt="Normalized PvP combat report"
+                alt="Normalized PVP combat report"
                 className="max-h-[55vh] w-full rounded-md border object-contain"
               />
             </div>
@@ -411,8 +466,8 @@ export function PvpScreenshotDebugger() {
               <div aria-live="polite" className="flex flex-col gap-2">
                 <p>
                   {ocrProgress.stage === "loading"
-                    ? "Loading recognition assets…"
-                    : "Recognizing report…"}
+                    ? "Loading recognition assets..."
+                    : "Recognizing report..."}
                 </p>
 
                 <Progress value={ocrProgress.progress * 100} />
@@ -424,213 +479,11 @@ export function PvpScreenshotDebugger() {
             )}
 
             {extraction?.battle && (
-              <>
-                {(
-                  [
-                    [
-                      "debug-battle-type",
-                      "Battle type",
-                      extraction.battle.battleType,
-                    ],
-                    [
-                      "debug-result",
-                      "Result",
-                      extraction.battle.result,
-                    ],
-                  ] as const
-                ).map(([id, label, field]) => (
-                  <FieldPanel key={id} id={id} label={label} field={field}>
-                    <pre className="whitespace-pre-wrap break-words text-xs">
-                      {field.rawText}
-                    </pre>
-                  </FieldPanel>
-                ))}
-
-                <FieldPanel
-                  id="debug-opponent-name"
-                  label="Opponent name"
-                  field={extraction.battle.enemyName}
-                  status={
-                    extraction.battle.enemyNameStatus === "anonymous"
-                      ? "ok"
-                      : undefined
-                  }
-                  value={
-                    extraction.battle.enemyNameStatus === "anonymous"
-                      ? "anonymous"
-                      : undefined
-                  }
-                >
-                  <pre className="whitespace-pre-wrap break-words text-xs">
-                    {extraction.battle.enemyName.rawText}
-                  </pre>
-
-                  <PvpOcrReadings
-                    readings={extraction.battle.enemyName.alternatives}
-                  />
-
-                  {extraction.battle.enemyNameRecognition && (
-                    <details className="text-xs">
-                      <summary className="cursor-pointer">
-                        Name recognition details
-                      </summary>
-                      <pre className="whitespace-pre-wrap break-all">
-                        {JSON.stringify(
-                          {
-                            ...extraction.battle.enemyNameRecognition,
-                            receipt: undefined,
-                          },
-                          null,
-                          2,
-                        )}
-                      </pre>
-                    </details>
-                  )}
-                </FieldPanel>
-
-                <FieldPanel
-                  id="debug-opponent-representative"
-                  label="Opponent representative"
-                  field={extraction.battle.enemyStudentRep}
-                  status={
-                    extraction.battle.enemyNameStatus === "anonymous"
-                      ? "ok"
-                      : undefined
-                  }
-                  value={
-                    extraction.battle.enemyNameStatus === "anonymous"
-                      ? "anonymous"
-                      : undefined
-                  }
-                >
-                  <CandidateList
-                    candidates={
-                      extraction.battle.enemyStudentRep.iconMatch.candidates
-                    }
-                    studentName={studentName}
-                  />
-                </FieldPanel>
-
-                {(
-                  [
-                    "myUnits",
-                    "enemyUnits",
-                  ] as const
-                ).map((side) => {
-                  const units = extraction.battle?.[side] ?? [];
-                  const resolved = resolvePvpReportTeam(units, students);
-
-                  return (
-                    <section
-                      key={side}
-                      id={`debug-${side}`}
-                      className="flex scroll-mt-4 flex-col gap-3"
-                    >
-                      <h2 className="text-lg font-semibold">
-                        {REGION_LABELS[side]}
-                        <span className="ml-2 text-sm font-normal text-muted-foreground">
-                          {units.length} column(s) detected
-                        </span>
-                      </h2>
-
-                      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                        {units.map((unit) => {
-                          const report = resolved.find(
-                            (item) =>
-                              item.report?.student.crop === unit.student.crop,
-                          )?.report;
-                          const student = report?.student ?? unit.student;
-                          const reasons = getPvpDebugStudentReasons(
-                            unit,
-                            students,
-                          );
-                          const status = worstStatus([
-                            getPvpDebugFieldStatus(student),
-                            getPvpDebugFieldStatus(unit.damage),
-                          ]);
-
-                          return (
-                            <div
-                              key={unit.sourceIndex}
-                              id={getPvpDebugUnitId(side, unit)}
-                              className={cn(
-                                "flex scroll-mt-4 flex-col gap-2 rounded-md border p-3",
-                                STATUS_BORDERS[status],
-                              )}
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <p className="font-medium">
-                                  Column {unit.sourceIndex + 1}
-                                  <span className="ml-2 text-xs font-normal text-muted-foreground">
-                                    {unit.combatClass ?? "unknown class"}
-                                  </span>
-                                </p>
-
-                                <StatusBadge status={status} />
-                              </div>
-
-                              <div className="flex flex-wrap items-start gap-3">
-                                {student.crop && (
-                                  <PvpCropPreview image={student.crop} />
-                                )}
-                                {unit.damage.crop && (
-                                  <PvpCropPreview image={unit.damage.crop} />
-                                )}
-                              </div>
-
-                              <FieldLine
-                                label="Student"
-                                field={student}
-                                detail={`similarity ${unit.student.iconMatch.confidence.toFixed(1)} · separation ${(unit.student.iconMatch.margin * 100).toFixed(1)}%`}
-                              />
-
-                              {reasons.length > 0 && (
-                                <ul className="list-disc pl-5 text-xs text-muted-foreground">
-                                  {reasons.map((reason) => (
-                                    <li key={reason}>{reason}</li>
-                                  ))}
-                                </ul>
-                              )}
-
-                              <FieldLine
-                                label="Damage"
-                                field={unit.damage}
-                                detail={
-                                  unit.damage.crop
-                                    ? `OCR "${unit.damage.rawText}" · ${unit.damage.confidence.toFixed(1)}`
-                                    : "no badge found"
-                                }
-                              />
-
-                              <PvpOcrReadings
-                                readings={unit.damage.alternatives}
-                              />
-
-                              <details className="text-xs">
-                                <summary className="cursor-pointer">
-                                  Icon candidates
-                                </summary>
-
-                                <CandidateList
-                                  candidates={unit.student.iconMatch.candidates}
-                                  studentName={studentName}
-                                />
-
-                                <p className="mt-1 text-muted-foreground">
-                                  Suggested:{" "}
-                                  {report?.candidateIds
-                                    .map(studentName)
-                                    .join(" · ") || "none"}
-                                </p>
-                              </details>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </section>
-                  );
-                })}
-              </>
+              <BattlePanels
+                battle={extraction.battle}
+                students={students}
+                studentName={studentName}
+              />
             )}
           </CardContent>
         </Card>
@@ -639,11 +492,217 @@ export function PvpScreenshotDebugger() {
   );
 }
 
-const STATUS_BORDERS: Record<PvpDebugFieldStatus, string> = {
-  ok: "",
-  uncertain: "border-amber-500/70 bg-amber-500/5",
-  missing: "border-destructive/70 bg-destructive/5",
-};
+function BattlePanels({ battle, students, studentName }: BattlePanelsProps) {
+  const anonymous = battle.enemyNameStatus === "anonymous";
+  const anonymousStatus = anonymous ? "ok" : undefined;
+  const anonymousValue = anonymous ? "anonymous" : undefined;
+
+  return (
+    <>
+      {(
+        [
+          [
+            "debug-battle-type",
+            "Battle type",
+            battle.battleType,
+          ],
+          [
+            "debug-result",
+            "Result",
+            battle.result,
+          ],
+        ] as const
+      ).map(([id, label, field]) => (
+        <FieldPanel key={id} id={id} label={label} field={field}>
+          <pre className="whitespace-pre-wrap break-words text-xs">
+            {field.rawText}
+          </pre>
+        </FieldPanel>
+      ))}
+
+      <FieldPanel
+        id="debug-opponent-name"
+        label="Opponent name"
+        field={battle.enemyName}
+        status={anonymousStatus}
+        value={anonymousValue}
+      >
+        <pre className="whitespace-pre-wrap break-words text-xs">
+          {battle.enemyName.rawText}
+        </pre>
+
+        <PvpOcrReadings readings={battle.enemyName.alternatives} />
+
+        {battle.enemyNameRecognition && (
+          <details className="text-xs">
+            <summary className="cursor-pointer">
+              Name recognition details
+            </summary>
+
+            <pre className="whitespace-pre-wrap break-all">
+              {JSON.stringify(
+                {
+                  ...battle.enemyNameRecognition,
+                  receipt: undefined,
+                },
+                null,
+                2,
+              )}
+            </pre>
+          </details>
+        )}
+      </FieldPanel>
+
+      <FieldPanel
+        id="debug-opponent-representative"
+        label="Opponent representative"
+        field={battle.enemyStudentRep}
+        status={anonymousStatus}
+        value={anonymousValue}
+      >
+        <CandidateList
+          candidates={battle.enemyStudentRep.iconMatch.candidates}
+          studentName={studentName}
+        />
+      </FieldPanel>
+
+      <UnitsSection
+        side="myUnits"
+        units={battle.myUnits}
+        students={students}
+        studentName={studentName}
+      />
+
+      <UnitsSection
+        side="enemyUnits"
+        units={battle.enemyUnits}
+        students={students}
+        studentName={studentName}
+      />
+    </>
+  );
+}
+
+function UnitsSection({
+  side,
+  units,
+  students,
+  studentName,
+}: UnitsSectionProps) {
+  const resolved = resolvePvpReportTeam(units, students);
+
+  return (
+    <section id={`debug-${side}`} className="flex scroll-mt-4 flex-col gap-3">
+      <h2 className="text-lg font-semibold">
+        {REGION_LABELS[side]}
+
+        <span className="ml-2 text-sm font-normal text-muted-foreground">
+          {units.length} column(s) detected
+        </span>
+      </h2>
+
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        {units.map((unit) => (
+          <UnitPanel
+            key={unit.sourceIndex}
+            side={side}
+            unit={unit}
+            resolved={resolved}
+            students={students}
+            studentName={studentName}
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function UnitPanel({
+  side,
+  unit,
+  resolved,
+  students,
+  studentName,
+}: UnitPanelProps) {
+  const report = resolved.find(
+    (item) => item.report?.student.crop === unit.student.crop,
+  )?.report;
+
+  const student = report?.student ?? unit.student;
+  const reasons = getPvpDebugStudentReasons(unit, students);
+
+  const status = worstStatus([
+    getPvpDebugFieldStatus(student),
+    getPvpDebugFieldStatus(unit.damage),
+  ]);
+
+  return (
+    <div
+      id={getPvpDebugUnitId(side, unit)}
+      className={cn(
+        "flex scroll-mt-4 flex-col gap-2 rounded-md border p-3",
+        STATUS_BORDERS[status],
+      )}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <p className="font-medium">
+          Column {unit.sourceIndex + 1}
+          <span className="ml-2 text-xs font-normal text-muted-foreground">
+            {unit.combatClass ?? "unknown class"}
+          </span>
+        </p>
+
+        <StatusBadge status={status} />
+      </div>
+
+      <div className="flex flex-wrap items-start gap-3">
+        {student.crop && <PvpCropPreview image={student.crop} />}
+
+        {unit.damage.crop && <PvpCropPreview image={unit.damage.crop} />}
+      </div>
+
+      <FieldLine
+        label="Student"
+        field={student}
+        detail={`similarity ${unit.student.iconMatch.confidence.toFixed(1)} · separation ${(unit.student.iconMatch.margin * 100).toFixed(1)}%`}
+      />
+
+      {reasons.length > 0 && (
+        <ul className="list-disc pl-5 text-xs text-muted-foreground">
+          {reasons.map((reason) => (
+            <li key={reason}>{reason}</li>
+          ))}
+        </ul>
+      )}
+
+      <FieldLine
+        label="Damage"
+        field={unit.damage}
+        detail={
+          unit.damage.crop
+            ? `OCR "${unit.damage.rawText}" · ${unit.damage.confidence.toFixed(1)}`
+            : "no badge found"
+        }
+      />
+
+      <PvpOcrReadings readings={unit.damage.alternatives} />
+
+      <details className="text-xs">
+        <summary className="cursor-pointer">Icon candidates</summary>
+
+        <CandidateList
+          candidates={unit.student.iconMatch.candidates}
+          studentName={studentName}
+        />
+
+        <p className="mt-1 text-muted-foreground">
+          Suggested:{" "}
+          {report?.candidateIds.map(studentName).join(" · ") || "none"}
+        </p>
+      </details>
+    </div>
+  );
+}
 
 function worstStatus(statuses: PvpDebugFieldStatus[]): PvpDebugFieldStatus {
   if (statuses.includes("missing")) {
@@ -660,10 +719,7 @@ function StatusBadge({ status }: { status: PvpDebugFieldStatus }) {
 
   if (status === "uncertain") {
     return (
-      <Badge
-        variant="outline"
-        className="border-amber-500/70 text-amber-600 dark:text-amber-400"
-      >
+      <Badge variant="outline" className={UNCERTAIN_BADGE_CLASS}>
         Uncertain
       </Badge>
     );
@@ -672,15 +728,7 @@ function StatusBadge({ status }: { status: PvpDebugFieldStatus }) {
   return <Badge variant="secondary">OK</Badge>;
 }
 
-function FieldLine({
-  label,
-  field,
-  detail,
-}: {
-  label: string;
-  field: PvpOcrField<unknown>;
-  detail?: string;
-}) {
+function FieldLine({ label, field, detail }: FieldLineProps) {
   return (
     <p className="text-sm">
       <span className="text-muted-foreground">{label}:</span>{" "}
@@ -701,14 +749,7 @@ function FieldPanel({
   status = getPvpDebugFieldStatus(field),
   value,
   children,
-}: {
-  id: string;
-  label: string;
-  field: PvpOcrField<unknown>;
-  status?: PvpDebugFieldStatus;
-  value?: string;
-  children?: ReactNode;
-}) {
+}: FieldPanelProps) {
   return (
     <div
       id={id}
@@ -739,16 +780,7 @@ function FieldPanel({
   );
 }
 
-function CandidateList({
-  candidates,
-  studentName,
-}: {
-  candidates: {
-    studentId: string;
-    distance: number;
-  }[];
-  studentName: (id: string) => string;
-}) {
+function CandidateList({ candidates, studentName }: CandidateListProps) {
   if (!candidates.length) {
     return <p className="text-xs text-muted-foreground">No candidates</p>;
   }
@@ -758,6 +790,7 @@ function CandidateList({
       {candidates.map((candidate) => (
         <li key={candidate.studentId}>
           {studentName(candidate.studentId)}
+
           <span className="text-muted-foreground">
             {" "}
             · distance {candidate.distance.toFixed(2)}
@@ -768,36 +801,46 @@ function CandidateList({
   );
 }
 
-function IssueSummary({
-  issues,
-  elapsedMs,
-}: {
-  issues: PvpDebugIssue[];
-  elapsedMs: number;
-}) {
+function getVerdict(
+  blocking: boolean,
+  errors: number,
+  warnings: number,
+): [
+  string,
+  PvpDebugFieldStatus,
+] {
+  if (blocking) {
+    return [
+      "Bulk import would reject this screenshot",
+      "missing",
+    ];
+  }
+
+  if (errors) {
+    return [
+      "Imports, but with missing data",
+      "missing",
+    ];
+  }
+
+  if (warnings) {
+    return [
+      "Imports, but review the uncertain fields",
+      "uncertain",
+    ];
+  }
+
+  return [
+    "No issues detected",
+    "ok",
+  ];
+}
+
+function IssueSummary({ issues, elapsedMs }: IssueSummaryProps) {
   const errors = issues.filter((issue) => issue.severity === "error").length;
   const warnings = issues.length - errors;
   const blocking = issues.some((issue) => issue.blocking);
-
-  const [verdict, tone] = blocking
-    ? [
-        "Bulk import would reject this screenshot",
-        "missing" as const,
-      ]
-    : errors
-      ? [
-          "Imports, but with missing data",
-          "missing" as const,
-        ]
-      : warnings
-        ? [
-            "Imports, but review the uncertain fields",
-            "uncertain" as const,
-          ]
-        : [
-            "No issues detected",
-            "ok" as const,
-          ];
+  const [verdict, tone] = getVerdict(blocking, errors, warnings);
 
   return (
     <section
@@ -836,6 +879,7 @@ function IssueSummary({
               <div className="min-w-0">
                 <a href={`#${issue.target}`} className="hover:underline">
                   {issue.title}
+
                   {issue.blocking && (
                     <span className="font-semibold"> (blocks import)</span>
                   )}
@@ -857,10 +901,7 @@ function IssueSummary({
 
 function WarningCountBadge({ count }: { count: number }) {
   return (
-    <Badge
-      variant="outline"
-      className="border-amber-500/70 text-amber-600 dark:text-amber-400"
-    >
+    <Badge variant="outline" className={UNCERTAIN_BADGE_CLASS}>
       {count} warning{count === 1 ? "" : "s"}
     </Badge>
   );
@@ -904,11 +945,13 @@ function getImageDimensions(url: string): Promise<{
 }> {
   return new Promise((resolve, reject) => {
     const image = new Image();
+
     image.onload = () =>
       resolve({
         height: image.naturalHeight,
         width: image.naturalWidth,
       });
+
     image.onerror = () => reject(new Error("Unable to read image dimensions"));
     image.src = url;
   });

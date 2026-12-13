@@ -18,7 +18,10 @@ import {
   toBannerEndFromCalendar,
   toBannerStartFromCalendar,
 } from "@/lib/admin/game-banner-dates";
+import { formatBannerDistance } from "@/lib/game-banners";
 import { cn } from "@/lib/utils";
+
+const MS_PER_DAY = 1000 * 60 * 60 * 24;
 
 export type AdminBannerGroupProps = {
   groupKey: string;
@@ -48,6 +51,7 @@ export function AdminBannerGroup({
   onRemoveEmptyGroup,
 }: AdminBannerGroupProps) {
   const t = useTranslations();
+
   const { setNodeRef, isOver } = useDroppable({
     id: groupKey,
     data: {
@@ -61,35 +65,22 @@ export function AdminBannerGroup({
 
   const startMs = new Date(startDate).getTime();
   const endMs = new Date(endDate).getTime();
-
-  const distanceDaysVal = Math.ceil(
-    (startMs - Date.now()) / (1000 * 60 * 60 * 24),
-  );
-  let distanceDays: string;
-  if (distanceDaysVal > 1) {
-    distanceDays = t("static.banners.group.inDays", {
-      count: distanceDaysVal,
-    });
-  } else if (distanceDaysVal === 1) {
-    distanceDays = t("static.banners.group.tomorrow");
-  } else if (distanceDaysVal === 0) {
-    distanceDays = t("static.banners.group.today");
-  } else if (distanceDaysVal === -1) {
-    distanceDays = t("static.banners.group.yesterday");
-  } else {
-    distanceDays = t("static.banners.group.daysAgo", {
-      count: Math.abs(distanceDaysVal),
-    });
-  }
-
-  const durationDays = Math.ceil((endMs - startMs) / (1000 * 60 * 60 * 24));
   const now = Date.now();
+
   const isCurrent = startMs <= now && now <= endMs;
+  const daysUntilStart = Math.ceil((startMs - now) / MS_PER_DAY);
+  const durationDays = Math.ceil((endMs - startMs) / MS_PER_DAY);
 
   const forDaysRich = t.rich("static.banners.group.forDays", {
     strong: (chunks) => <strong>{chunks}</strong>,
     count: durationDays,
   });
+
+  const sortedBanners = [
+    ...banners,
+  ].sort(
+    (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+  );
 
   async function applyDateChange(nextStart: Date, nextEnd: Date) {
     const newStart = toBannerStartFromCalendar(nextStart);
@@ -113,10 +104,12 @@ export function AdminBannerGroup({
         newStart.toISOString(),
         newEnd.toISOString(),
       );
+
       return;
     }
 
     setSavingDates(true);
+
     try {
       const result = await updateAdminBannerGroup({
         oldStartDate: startDate,
@@ -124,10 +117,12 @@ export function AdminBannerGroup({
         newStartDate: newStart.toISOString(),
         newEndDate: newEnd.toISOString(),
       });
+
       onGroupDatesUpdated(groupKey, result.startDate, result.endDate);
       toast.success(t("tools.admin.banners.toasts.groupSaveSuccess"));
     } catch (err) {
       console.error(err);
+
       toast.error(
         err instanceof Error
           ? err.message
@@ -186,7 +181,7 @@ export function AdminBannerGroup({
                   )}
                 </span>
               ) : (
-                <span>{distanceDays}</span>
+                <span>{formatBannerDistance(t, daysUntilStart)}</span>
               )}
 
               <span>
@@ -202,22 +197,14 @@ export function AdminBannerGroup({
         </CardHeader>
 
         <CardContent className="flex flex-col gap-3 px-4">
-          {[
-            ...banners,
-          ]
-            .sort(
-              (a, b) =>
-                new Date(a.createdAt).getTime() -
-                new Date(b.createdAt).getTime(),
-            )
-            .map((banner) => (
-              <AdminBannerItem
-                key={banner.id}
-                banner={banner}
-                onUpdated={onBannerUpdated}
-                onDeleted={onBannerDeleted}
-              />
-            ))}
+          {sortedBanners.map((banner) => (
+            <AdminBannerItem
+              key={banner.id}
+              banner={banner}
+              onUpdated={onBannerUpdated}
+              onDeleted={onBannerDeleted}
+            />
+          ))}
 
           <BannerDialog
             startDate={startDate}

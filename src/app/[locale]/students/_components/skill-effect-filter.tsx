@@ -54,6 +54,47 @@ const SUMMARY_ICONS = 3;
 
 const NAMED_EFFECTS = 4;
 
+type SkillEffectFilterProps = {
+  options: SkillEffectFilterOption[];
+  conditions: SkillEffectCondition[];
+  onChange: (conditions: SkillEffectCondition[]) => void;
+  studentIds: string[];
+};
+
+type EffectGroup = {
+  category: SkillEffectFilterCategory;
+  options: SkillEffectFilterOption[];
+};
+
+type FilterSummaryProps = {
+  category: FilterableEffectCategory | null;
+  picked: SkillEffectFilterOption[];
+};
+
+type EffectOptionButtonProps = {
+  option: SkillEffectFilterOption;
+  pressed: boolean;
+  count: number;
+  onToggle: () => void;
+};
+
+type AlternativeEffectProps = {
+  option: SkillEffectFilterOption;
+  iconsOnly: boolean;
+  removable: boolean;
+  onRemove: () => void;
+};
+
+type AlternativeRowProps = {
+  alternative: SkillEffectAlternative;
+  category: FilterableEffectCategory | null;
+  optionsById: Map<string, SkillEffectFilterOption>;
+  slotOptions: MultiSelectFilterOption<SkillSlot>[];
+  targetOptions: MultiSelectFilterOption<SkillTarget>[];
+  onChange: (change: Partial<SkillEffectAlternative>) => void;
+  onRemove: () => void;
+};
+
 export function useSkillEffectName() {
   const t = useTranslations();
 
@@ -89,18 +130,155 @@ function EffectIcon({
   );
 }
 
-type SkillEffectFilterProps = {
-  options: SkillEffectFilterOption[];
-  conditions: SkillEffectCondition[];
-  onChange: (conditions: SkillEffectCondition[]) => void;
-  studentIds: string[];
-};
+function anyAlternative(effects: string[]): SkillEffectAlternative {
+  return {
+    effects,
+    slots: [],
+    targets: [],
+  };
+}
 
-const anyAlternative = (effects: string[]): SkillEffectAlternative => ({
-  effects,
-  slots: [],
-  targets: [],
-});
+function replaceAt<T>(items: T[], index: number, update: (item: T) => T) {
+  return items.map((item, i) => (i === index ? update(item) : item));
+}
+
+function groupEffectIdsByCategory(options: SkillEffectFilterOption[]) {
+  const result = new Map<SkillEffectFilterCategory, string[]>();
+
+  for (const option of options) {
+    result.set(option.category, [
+      ...(result.get(option.category) ?? []),
+      option.id,
+    ]);
+  }
+
+  return result;
+}
+
+/** The category whose every effect the alternative names, if any. */
+function findWholeCategory(
+  alternative: SkillEffectAlternative,
+  categoryEffects: Map<SkillEffectFilterCategory, string[]>,
+): FilterableEffectCategory | null {
+  for (const [category, ids] of categoryEffects) {
+    if (
+      category !== "Damage" &&
+      ids.length > 1 &&
+      ids.length === alternative.effects.length &&
+      ids.every((id) => alternative.effects.includes(id))
+    ) {
+      return category;
+    }
+  }
+
+  return null;
+}
+
+function filterEffectGroups(
+  options: SkillEffectFilterOption[],
+  query: string,
+  effectName: (option: SkillEffectFilterOption) => string,
+): EffectGroup[] {
+  const trimmed = query.trim();
+  const normalized = trimmed.toLocaleLowerCase();
+
+  function matches(option: SkillEffectFilterOption) {
+    return (
+      !normalized ||
+      effectName(option).toLocaleLowerCase().includes(normalized) ||
+      option.fallbackName?.includes(trimmed)
+    );
+  }
+
+  return SKILL_EFFECT_FILTER_CATEGORIES.map((category) => ({
+    category,
+    options: options.filter(
+      (option) => option.category === category && matches(option),
+    ),
+  })).filter((group) => group.options.length > 0);
+}
+
+function FilterSummary({ category, picked }: FilterSummaryProps) {
+  const t = useTranslations();
+
+  const effectName = useSkillEffectName();
+
+  if (category) {
+    return (
+      <span className="max-w-36 truncate font-semibold">
+        {t(`tools.students.skillEffects.anyCategory.${category}`)}
+      </span>
+    );
+  }
+
+  if (picked.length === 1) {
+    return (
+      <span className="flex max-w-36 items-center gap-1 font-semibold">
+        <EffectIcon option={picked[0]} className="size-5" />
+        <span className="truncate">{effectName(picked[0])}</span>
+      </span>
+    );
+  }
+
+  if (picked.length === 0) {
+    return null;
+  }
+
+  return (
+    <span className="flex items-center font-semibold">
+      {picked.slice(0, SUMMARY_ICONS).map((option) => (
+        <EffectIcon
+          key={option.id}
+          option={option}
+          className="-mr-1 size-5 last:mr-0"
+        />
+      ))}
+
+      {picked.length > SUMMARY_ICONS && (
+        <span className="ml-1.5 text-xs tabular-nums">
+          +{picked.length - SUMMARY_ICONS}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function EffectOptionButton({
+  option,
+  pressed,
+  count,
+  onToggle,
+}: EffectOptionButtonProps) {
+  const t = useTranslations();
+
+  const effectName = useSkillEffectName();
+
+  const name = effectName(option);
+
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      title={`${name} · ${t("tools.students.filters.results", {
+        count,
+      })}`}
+      onClick={onToggle}
+      className={cn(
+        "hover:bg-accent flex min-w-0 items-center gap-1.5 rounded-md border border-transparent px-1.5 py-1 text-left text-sm outline-none transition-colors focus-visible:ring-ring/50 focus-visible:ring-[3px]",
+        pressed &&
+          "border-primary bg-primary/10 hover:bg-primary/15 dark:bg-primary/20",
+        count === 0 && !pressed && "opacity-45",
+      )}
+    >
+      <EffectIcon option={option} className="size-6" />
+      <span className="min-w-0 flex-1 truncate">{name}</span>
+
+      <span className="text-muted-foreground text-xs tabular-nums">
+        {count}
+      </span>
+    </button>
+  );
+}
 
 export function SkillEffectFilter({
   options,
@@ -112,14 +290,11 @@ export function SkillEffectFilter({
 
   const effectName = useSkillEffectName();
 
+  const isMobile = useIsMobile();
+
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<number | null>(null);
   const [open, setOpen] = useState(false);
-
-  const isMobile = useIsMobile();
-
-  const editingCondition =
-    editing === null ? null : (conditions[editing] ?? null);
 
   const optionsById = useMemo(
     () =>
@@ -134,37 +309,12 @@ export function SkillEffectFilter({
     ],
   );
 
-  const categoryEffects = useMemo(() => {
-    const result = new Map<SkillEffectFilterCategory, string[]>();
-
-    for (const option of options) {
-      result.set(option.category, [
-        ...(result.get(option.category) ?? []),
-        option.id,
-      ]);
-    }
-
-    return result;
-  }, [
-    options,
-  ]);
-
-  function wholeCategory(
-    alternative: SkillEffectAlternative,
-  ): FilterableEffectCategory | null {
-    for (const [category, ids] of categoryEffects) {
-      if (
-        category !== "Damage" &&
-        ids.length > 1 &&
-        ids.length === alternative.effects.length &&
-        ids.every((id) => alternative.effects.includes(id))
-      ) {
-        return category;
-      }
-    }
-
-    return null;
-  }
+  const categoryEffects = useMemo(
+    () => groupEffectIdsByCategory(options),
+    [
+      options,
+    ],
+  );
 
   const counts = useMemo(() => {
     const others = createSkillEffectMatcher(
@@ -202,6 +352,7 @@ export function SkillEffectFilter({
 
   const resultCount = useMemo(() => {
     const matches = createSkillEffectMatcher(conditions, optionsById);
+
     return matches ? studentIds.filter(matches).length : studentIds.length;
   }, [
     conditions,
@@ -209,18 +360,10 @@ export function SkillEffectFilter({
     studentIds,
   ]);
 
-  const normalizedQuery = query.trim().toLocaleLowerCase();
+  const editingCondition =
+    editing === null ? null : (conditions[editing] ?? null);
 
-  const groups = SKILL_EFFECT_FILTER_CATEGORIES.map((category) => ({
-    category,
-    options: options.filter(
-      (option) =>
-        option.category === category &&
-        (!normalizedQuery ||
-          effectName(option).toLocaleLowerCase().includes(normalizedQuery) ||
-          option.fallbackName?.includes(query.trim())),
-    ),
-  })).filter((group) => group.options.length > 0);
+  const groups = filterEffectGroups(options, query, effectName);
 
   const pickedEffects = resolveSkillEffectOptions(
     new Set(conditions.flat().flatMap((a) => a.effects)),
@@ -228,6 +371,18 @@ export function SkillEffectFilter({
   );
 
   const isActive = conditions.length > 0;
+
+  const summaryCategory =
+    conditions.length === 1 && conditions[0].length === 1
+      ? findWholeCategory(conditions[0][0], categoryEffects)
+      : null;
+
+  const slotOptions: MultiSelectFilterOption<SkillSlot>[] = SKILL_SLOTS.map(
+    (slot) => ({
+      value: slot,
+      label: t(`tools.students.skillEffects.slots.${slot}`),
+    }),
+  );
 
   function commit(next: SkillEffectCondition[]) {
     const cleaned = next.map((condition) =>
@@ -251,17 +406,11 @@ export function SkillEffectFilter({
     change: Partial<SkillEffectAlternative>,
   ) {
     commit(
-      conditions.map((condition, i) =>
-        i === conditionIndex
-          ? condition.map((a, j) =>
-              j === alternativeIndex
-                ? {
-                    ...a,
-                    ...change,
-                  }
-                : a,
-            )
-          : condition,
+      replaceAt(conditions, conditionIndex, (condition) =>
+        replaceAt(condition, alternativeIndex, (a) => ({
+          ...a,
+          ...change,
+        })),
       ),
     );
   }
@@ -271,19 +420,16 @@ export function SkillEffectFilter({
     alternative: SkillEffectAlternative,
   ) {
     commit(
-      conditions.map((condition, i) =>
-        i === conditionIndex
-          ? [
-              ...condition,
-              alternative,
-            ]
-          : condition,
-      ),
+      replaceAt(conditions, conditionIndex, (condition) => [
+        ...condition,
+        alternative,
+      ]),
     );
   }
 
   function isPicked(id: string) {
     const scope = editingCondition ?? conditions.flat();
+
     return scope.some((a) => a.effects.includes(id));
   }
 
@@ -295,8 +441,8 @@ export function SkillEffectFilter({
 
       if (own >= 0) {
         commit(
-          conditions.map((condition, i) =>
-            i === editing ? condition.filter((_, j) => j !== own) : condition,
+          replaceAt(conditions, editing, (condition) =>
+            condition.filter((_, j) => j !== own),
           ),
         );
       } else {
@@ -349,13 +495,6 @@ export function SkillEffectFilter({
     }
   }
 
-  const slotOptions: MultiSelectFilterOption<SkillSlot>[] = SKILL_SLOTS.map(
-    (slot) => ({
-      value: slot,
-      label: t(`tools.students.skillEffects.slots.${slot}`),
-    }),
-  );
-
   function targetOptions(
     alternative: SkillEffectAlternative,
   ): MultiSelectFilterOption<SkillTarget>[] {
@@ -366,11 +505,6 @@ export function SkillEffectFilter({
       label: t(`tools.students.skillEffects.targets.${target}`),
     }));
   }
-
-  const summaryCategory =
-    conditions.length === 1 && conditions[0].length === 1
-      ? wholeCategory(conditions[0][0])
-      : null;
 
   function handleOpenChange(next: boolean) {
     setOpen(next);
@@ -393,34 +527,7 @@ export function SkillEffectFilter({
         {t("tools.students.filters.skillEffects")}
       </span>
 
-      {summaryCategory ? (
-        <span className="max-w-36 truncate font-semibold">
-          {t(`tools.students.skillEffects.anyCategory.${summaryCategory}`)}
-        </span>
-      ) : pickedEffects.length === 1 ? (
-        <span className="flex max-w-36 items-center gap-1 font-semibold">
-          <EffectIcon option={pickedEffects[0]} className="size-5" />
-          <span className="truncate">{effectName(pickedEffects[0])}</span>
-        </span>
-      ) : (
-        pickedEffects.length > 1 && (
-          <span className="flex items-center font-semibold">
-            {pickedEffects.slice(0, SUMMARY_ICONS).map((option) => (
-              <EffectIcon
-                key={option.id}
-                option={option}
-                className="-mr-1 size-5 last:mr-0"
-              />
-            ))}
-
-            {pickedEffects.length > SUMMARY_ICONS && (
-              <span className="ml-1.5 text-xs tabular-nums">
-                +{pickedEffects.length - SUMMARY_ICONS}
-              </span>
-            )}
-          </span>
-        )
-      )}
+      <FilterSummary category={summaryCategory} picked={pickedEffects} />
 
       <ChevronDownIcon className="text-muted-foreground" />
     </Button>
@@ -437,6 +544,7 @@ export function SkillEffectFilter({
     <div className="border-b p-2">
       <div className="relative">
         <SearchIcon className="text-muted-foreground absolute top-2 left-2.5 size-4" />
+
         <Input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
@@ -479,7 +587,7 @@ export function SkillEffectFilter({
 
                 <AlternativeRow
                   alternative={alternative}
-                  category={wholeCategory(alternative)}
+                  category={findWholeCategory(alternative, categoryEffects)}
                   optionsById={optionsById}
                   slotOptions={slotOptions}
                   targetOptions={targetOptions(alternative)}
@@ -517,6 +625,7 @@ export function SkillEffectFilter({
   const editingBar = editingCondition && (
     <div className="bg-primary/10 sticky top-0 z-10 flex items-center justify-between gap-2 border-b px-3 py-1.5 text-xs">
       <span>{t("tools.students.skillEffects.editingHint")}</span>
+
       <Button
         variant="ghost"
         size="sm"
@@ -562,6 +671,7 @@ export function SkillEffectFilter({
                   onClick={() => addCategory(group.category)}
                 >
                   <PlusIcon />
+
                   {t(
                     `tools.students.skillEffects.anyCategory.${group.category}`,
                   )}
@@ -571,35 +681,15 @@ export function SkillEffectFilter({
           )}
 
           <div className="grid grid-cols-1 gap-1 min-[420px]:grid-cols-2 sm:grid-cols-3">
-            {group.options.map((option) => {
-              const pressed = isPicked(option.id);
-              const count = counts.get(option.id) ?? 0;
-              const name = effectName(option);
-
-              return (
-                <button
-                  key={option.id}
-                  type="button"
-                  aria-pressed={pressed}
-                  title={`${name} · ${t("tools.students.filters.results", {
-                    count,
-                  })}`}
-                  onClick={() => toggle(option.id)}
-                  className={cn(
-                    "hover:bg-accent flex min-w-0 items-center gap-1.5 rounded-md border border-transparent px-1.5 py-1 text-left text-sm outline-none transition-colors focus-visible:ring-ring/50 focus-visible:ring-[3px]",
-                    pressed &&
-                      "border-primary bg-primary/10 hover:bg-primary/15 dark:bg-primary/20",
-                    count === 0 && !pressed && "opacity-45",
-                  )}
-                >
-                  <EffectIcon option={option} className="size-6" />
-                  <span className="min-w-0 flex-1 truncate">{name}</span>
-                  <span className="text-muted-foreground text-xs tabular-nums">
-                    {count}
-                  </span>
-                </button>
-              );
-            })}
+            {group.options.map((option) => (
+              <EffectOptionButton
+                key={option.id}
+                option={option}
+                pressed={isPicked(option.id)}
+                count={counts.get(option.id) ?? 0}
+                onToggle={() => toggle(option.id)}
+              />
+            ))}
           </div>
         </section>
       ))}
@@ -668,22 +758,13 @@ function AlternativeRow({
   targetOptions,
   onChange,
   onRemove,
-}: {
-  alternative: SkillEffectAlternative;
-  category: FilterableEffectCategory | null;
-  optionsById: Map<string, SkillEffectFilterOption>;
-  slotOptions: MultiSelectFilterOption<SkillSlot>[];
-  targetOptions: MultiSelectFilterOption<SkillTarget>[];
-  onChange: (change: Partial<SkillEffectAlternative>) => void;
-  onRemove: () => void;
-}) {
+}: AlternativeRowProps) {
   const t = useTranslations();
-
-  const effectName = useSkillEffectName();
 
   const effects = resolveSkillEffectOptions(alternative.effects, optionsById);
 
   const iconsOnly = effects.length > NAMED_EFFECTS;
+  const removeLabel = t("tools.students.skillEffects.removeAlternative");
 
   function removeEffect(id: string) {
     onChange({
@@ -711,47 +792,15 @@ function AlternativeRow({
               </span>
             )}
 
-            {effects.map((option) => {
-              const name = effectName(option);
-
-              const remove = t("tools.students.skillEffects.remove", {
-                name,
-              });
-
-              return iconsOnly ? (
-                <button
-                  key={option.id}
-                  type="button"
-                  onClick={() => removeEffect(option.id)}
-                  title={remove}
-                  aria-label={remove}
-                  className="hover:bg-accent rounded-sm p-0.5"
-                >
-                  <EffectIcon option={option} className="size-5" />
-                </button>
-              ) : (
-                <span
-                  key={option.id}
-                  className="flex min-w-0 items-center gap-1 text-sm font-medium"
-                >
-                  <EffectIcon option={option} className="size-5" />
-
-                  <span className="truncate">{name}</span>
-
-                  {effects.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => removeEffect(option.id)}
-                      title={remove}
-                      aria-label={remove}
-                      className="text-muted-foreground hover:text-foreground rounded-sm"
-                    >
-                      <XIcon className="size-3.5" />
-                    </button>
-                  )}
-                </span>
-              );
-            })}
+            {effects.map((option) => (
+              <AlternativeEffect
+                key={option.id}
+                option={option}
+                iconsOnly={iconsOnly}
+                removable={effects.length > 1}
+                onRemove={() => removeEffect(option.id)}
+              />
+            ))}
           </>
         )}
       </div>
@@ -784,12 +833,63 @@ function AlternativeRow({
           size="icon"
           className="size-8"
           onClick={onRemove}
-          aria-label={t("tools.students.skillEffects.removeAlternative")}
-          title={t("tools.students.skillEffects.removeAlternative")}
+          aria-label={removeLabel}
+          title={removeLabel}
         >
           <XIcon />
         </Button>
       </div>
     </div>
+  );
+}
+
+function AlternativeEffect({
+  option,
+  iconsOnly,
+  removable,
+  onRemove,
+}: AlternativeEffectProps) {
+  const t = useTranslations();
+
+  const effectName = useSkillEffectName();
+
+  const name = effectName(option);
+
+  const removeLabel = t("tools.students.skillEffects.remove", {
+    name,
+  });
+
+  if (iconsOnly) {
+    return (
+      <button
+        type="button"
+        onClick={onRemove}
+        title={removeLabel}
+        aria-label={removeLabel}
+        className="hover:bg-accent rounded-sm p-0.5"
+      >
+        <EffectIcon option={option} className="size-5" />
+      </button>
+    );
+  }
+
+  return (
+    <span className="flex min-w-0 items-center gap-1 text-sm font-medium">
+      <EffectIcon option={option} className="size-5" />
+
+      <span className="truncate">{name}</span>
+
+      {removable && (
+        <button
+          type="button"
+          onClick={onRemove}
+          title={removeLabel}
+          aria-label={removeLabel}
+          className="text-muted-foreground hover:text-foreground rounded-sm"
+        >
+          <XIcon className="size-3.5" />
+        </button>
+      )}
+    </span>
   );
 }

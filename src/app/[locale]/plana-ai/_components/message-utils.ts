@@ -52,10 +52,13 @@ const EXPRESSION_ALIASES: Record<string, PlanaExpression> = {
 
 const EXPRESSION_MARKER_REGEX = /\s*\[expression:\s*([a-z_ -]+)\]\s*/gi;
 const PARTIAL_EXPRESSION_MARKER_REGEX = /\s*\[expression:\s*[a-z_ -]*$/i;
+
 const LOOSE_EXPRESSION_LINE_REGEX =
   /^\s*(?:plana\s+)?expression\s*:\s*([a-z_ -]+)\s*$/gim;
+
 const LEGACY_TOOL_OUTPUT_REGEX =
   /\s*Function<\|\s*tool_sep\s*\|>setExpression\s*(?:```json)?\s*(\{[\s\S]*?\})\s*(?:```)?\s*/gi;
+
 const PARTIAL_LEGACY_TOOL_OUTPUT_REGEX =
   /\s*Function<\|\s*tool_sep\s*\|>setExpression[\s\S]*$/i;
 
@@ -78,20 +81,20 @@ function toPlanaExpression(expression: string | undefined) {
 }
 
 export function getExpressionFromText(text: string): PlanaExpression | null {
-  for (const expressionMatch of [
+  const markers = [
     ...text.matchAll(EXPRESSION_MARKER_REGEX),
-  ].reverse()) {
-    const expression = toPlanaExpression(expressionMatch[1]);
+  ].reverse();
+
+  for (const marker of markers) {
+    const expression = toPlanaExpression(marker[1]);
 
     if (expression) {
       return expression;
     }
   }
 
-  for (const looseExpressionMatch of text.matchAll(
-    LOOSE_EXPRESSION_LINE_REGEX,
-  )) {
-    const expression = toPlanaExpression(looseExpressionMatch[1]);
+  for (const looseLine of text.matchAll(LOOSE_EXPRESSION_LINE_REGEX)) {
+    const expression = toPlanaExpression(looseLine[1]);
 
     if (expression) {
       return expression;
@@ -107,6 +110,7 @@ export function getExpressionFromText(text: string): PlanaExpression | null {
       const output = JSON.parse(toolOutputMatch[1]) as {
         expression?: string;
       };
+
       const expression = toPlanaExpression(output.expression);
 
       if (expression) {

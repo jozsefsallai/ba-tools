@@ -10,15 +10,110 @@ import type {
   MemorialLobbyMesh,
   MemorialLobbyParticleSystem,
 } from "@/lib/game-data/contract";
+import { fetchOk, loadImage } from "@/lib/memorial-lobby/load";
 import FRAGMENT from "./shaders/effect.frag.glsl";
 import VERTEX from "./shaders/effect.vert.glsl";
 
+// Curve slopes at or beyond this are steps.
+const STEP = 1e8;
+
+// Unity's default gravity, in world units per second squared.
+const GRAVITY = -9.81;
+
+// How many random numbers each particle keeps for its curves.
+const RANDOMS = 12;
+
+enum R {
+  Lifetime = 0,
+  Speed = 1,
+  Size = 2,
+  Rotation = 3,
+  Color = 4,
+  RotationSpeed = 5,
+  Velocity = 6,
+  Force = 7,
+  Frame = 8,
+  Row = 9,
+  Custom = 10,
+  SizeOverLife = 11,
+}
+
 /**
- * The effects of a memorial lobby: Unity particle systems simulated here and
- * textured meshes, drawn with one shader that approximates the game's effect
- * shaders (`DSFX/FX_SHADER_*`): a main texture, optionally masked and
- * distorted by scrolling textures, tinted by an HDR color.
+ * How a shader blends: `additive` adds light; `alpha` covers what's behind;
+ * `mixed` (the `AlphaBlend_Add` family) adds its color and covers by its
+ * alpha as much as the material's `_Blend` says (lobbies almost always leave
+ * it at 0, adding).
  */
+enum ShaderFamily {
+  Additive = 0,
+  Mixed = 1,
+  Alpha = 2,
+}
+
+/**
+ * Where the dissolve threshold comes from. What's thinner than the threshold
+ * is cut away.
+ */
+enum Dissolve {
+  None = 0,
+  /** Step shaders: the custom data's 4th value. */
+  CustomData = 1,
+  /**
+   * Step materials with `_Step_Custom_DataVertex_color_Use`: the particle's
+   * alpha (1 − alpha), so it burns away as it fades.
+   */
+  VertexAlpha = 2,
+  /**
+   * Smoke shaders keep a dissolve map in the texture's blue channel and burn
+   * it away as the custom data's 4th value rises over the particle's life.
+   */
+  BlueChannel = 3,
+}
+
+/**
+ * What a particle's custom data does: offset the main texture by `xy`, or
+ * the main texture by `x` and the mask by `y` (shooting star trails).
+ */
+enum CustomDataUse {
+  None = 0,
+  MainOffset = 1,
+  MainMaskOffset = 2,
+}
+
+const MAIN_TEXTURES = [
+  "_Tex_Main",
+  "_Texture",
+  "_Main_Tex",
+  "_MainTex",
+  "_TextureSample0",
+  "_MainTexRGBA",
+  "_FX_TEX_FocusLine",
+];
+
+const MASK_TEXTURES = [
+  "_Tex_Mask",
+  "_B",
+];
+
+const DISTORT_TEXTURES = [
+  "_Tex_Distort",
+  "_Tex_DistortRG",
+  "_D",
+  "_FlowTex",
+  "_FlowTexRGB",
+];
+
+type Vec2 = [
+  number,
+  number,
+];
+
+type Vec4 = [
+  number,
+  number,
+  number,
+  number,
+];
 
 type Color = [
   number,
@@ -27,8 +122,86 @@ type Color = [
   number,
 ];
 
-// Curve slopes at or beyond this are steps.
-const STEP = 1e8;
+type Vec3 = [
+  number,
+  number,
+  number,
+];
+
+type Particle = {
+  position: Vec3;
+  velocity: Vec3;
+  age: number;
+  lifetime: number;
+  size: Vec2;
+  rotation: number;
+  /** Rotations around x and y, for 3D particles (radians). */
+  tilt: Vec2 | null;
+  /** -1 for particles that turn the other way. */
+  spin: number;
+  color: Color;
+  random: Float32Array;
+  /** For world-space systems: where the effect was when the particle was emitted. */
+  frozen: number[] | null;
+  /** The velocity it last moved at, velocity modules included (for stretched particles). */
+  lastVelocity?: Vec3;
+};
+
+/** Shader inputs from a material, after picking the properties the shader family uses. */
+type MaterialSetup = {
+  main: TextureSlot | null;
+  mask: TextureSlot | null;
+  distort: TextureSlot | null;
+  tint: Color;
+  family: ShaderFamily;
+  /** For the mixed family: how much it covers instead of adding (`_Blend`). */
+  cover: number;
+  /** Burns the texture away over the particle's life; see `Dissolve`. */
+  dissolve: Dissolve;
+  /** How soft the dissolve's edge is (`_Step_Power` when it's a fraction). */
+  dissolveSoftness: number;
+  /** Smoke shaders pack shading into the red channel; the others are masks. */
+  redShading: boolean;
+  /** The particles' alpha counts (`_Vertex_Alpha_Use`, on unless a material says). */
+  vertexAlpha: boolean;
+  distortPower: Vec2;
+  distortMain: boolean;
+  distortMask: boolean;
+  customData: CustomDataUse;
+};
+
+type TextureSlot = {
+  texture: PIXI.Texture;
+  st: Vec4;
+  speed: Vec2;
+  /** Data (noise, masks) rather than sRGB color. */
+  linear: boolean;
+  /** No alpha channel: brightness is opacity (most effect textures). */
+  opaque: boolean;
+};
+
+type MaterialFloats = MemorialLobbyMaterial["floats"];
+
+type TextureSheet = NonNullable<MemorialLobbyParticleSystem["textureSheet"]>;
+
+/** A 2x4 transform: effect space (3D) -> scene, dropping depth. */
+type Projection = number[];
+
+export type EffectAnchor = {
+  spine: Spine;
+  display: PIXI.Container;
+};
+
+type LiveEffect = {
+  effect: MemorialLobbyEffect;
+  /** The skeleton the effect is drawn inside of, between its layers; null for the scene. */
+  parent: PIXI.Container | null;
+  display: EffectDisplay;
+  system: ParticleSystem | null;
+  mesh: MemorialLobbyMesh | null;
+  meshes: MemorialLobbyMesh[];
+  active: boolean;
+};
 
 /** Evaluates a Hermite curve given as `[time, value, inSlope, outSlope, ...]`. */
 function curveAt(keys: number[], t: number): number {
@@ -47,6 +220,7 @@ function curveAt(keys: number[], t: number): number {
   }
 
   let i = 0;
+
   while (i < n - 2 && t > keys[(i + 1) * 4]) {
     i++;
   }
@@ -95,7 +269,7 @@ function valueAt(curve: MemorialLobbyCurve, t: number, r: number): number {
 }
 
 function gradientAt(g: MemorialLobbyGradient, t: number): Color {
-  const channel = (keys: number[], stride: number, offset: number) => {
+  function channel(keys: number[], stride: number, offset: number) {
     const n = keys.length / stride;
 
     if (n === 0) {
@@ -125,7 +299,7 @@ function gradientAt(g: MemorialLobbyGradient, t: number): Color {
     }
 
     return keys[(n - 1) * stride + offset];
-  };
+  }
 
   return [
     channel(g.colors, 4, 1),
@@ -135,12 +309,14 @@ function gradientAt(g: MemorialLobbyGradient, t: number): Color {
   ];
 }
 
-const lerpColor = (a: Color, b: Color, s: number): Color => [
-  a[0] + (b[0] - a[0]) * s,
-  a[1] + (b[1] - a[1]) * s,
-  a[2] + (b[2] - a[2]) * s,
-  a[3] + (b[3] - a[3]) * s,
-];
+function lerpColor(a: Color, b: Color, s: number): Color {
+  return [
+    a[0] + (b[0] - a[0]) * s,
+    a[1] + (b[1] - a[1]) * s,
+    a[2] + (b[2] - a[2]) * s,
+    a[3] + (b[3] - a[3]) * s,
+  ];
+}
 
 function colorAt(value: MemorialLobbyColorValue, t: number, r: number): Color {
   if ("color" in value) {
@@ -166,12 +342,6 @@ function colorAt(value: MemorialLobbyColorValue, t: number, r: number): Color {
   return gradientAt(value.randomGradient, r);
 }
 
-type Vec3 = [
-  number,
-  number,
-  number,
-];
-
 /** Rotation by Euler angles in degrees, in Unity's order (z, then x, then y). */
 function eulerMatrix([x, y, z]: Vec3): number[] {
   const rad = Math.PI / 180;
@@ -180,10 +350,12 @@ function eulerMatrix([x, y, z]: Vec3): number[] {
     Math.cos(x * rad),
     Math.sin(x * rad),
   ];
+
   const [cy, sy] = [
     Math.cos(y * rad),
     Math.sin(y * rad),
   ];
+
   const [cz, sz] = [
     Math.cos(z * rad),
     Math.sin(z * rad),
@@ -202,22 +374,27 @@ function eulerMatrix([x, y, z]: Vec3): number[] {
   ];
 }
 
-const transform3 = (m: number[], v: Vec3): Vec3 => [
-  m[0] * v[0] + m[1] * v[1] + m[2] * v[2],
-  m[3] * v[0] + m[4] * v[1] + m[5] * v[2],
-  m[6] * v[0] + m[7] * v[1] + m[8] * v[2],
-];
+function transform3(m: number[], v: Vec3): Vec3 {
+  return [
+    m[0] * v[0] + m[1] * v[1] + m[2] * v[2],
+    m[3] * v[0] + m[4] * v[1] + m[5] * v[2],
+    m[6] * v[0] + m[7] * v[1] + m[8] * v[2],
+  ];
+}
 
-const length3 = (v: Vec3) => Math.hypot(v[0], v[1], v[2]);
+function length3(v: Vec3) {
+  return Math.hypot(v[0], v[1], v[2]);
+}
 
-const normalize3 = (v: Vec3): Vec3 => {
+function normalize3(v: Vec3): Vec3 {
   const l = length3(v) || 1;
+
   return [
     v[0] / l,
     v[1] / l,
     v[2] / l,
   ];
-};
+}
 
 function randomUnit(): Vec3 {
   const z = Math.random() * 2 - 1;
@@ -230,52 +407,6 @@ function randomUnit(): Vec3 {
     z,
   ];
 }
-
-// Unity's default gravity, in world units per second squared.
-const GRAVITY = -9.81;
-
-// How many random numbers each particle keeps for its curves.
-const RANDOMS = 12;
-
-enum R {
-  Lifetime = 0,
-  Speed = 1,
-  Size = 2,
-  Rotation = 3,
-  Color = 4,
-  RotationSpeed = 5,
-  Velocity = 6,
-  Force = 7,
-  Frame = 8,
-  Row = 9,
-  Custom = 10,
-  SizeOverLife = 11,
-}
-
-type Particle = {
-  position: Vec3;
-  velocity: Vec3;
-  age: number;
-  lifetime: number;
-  size: [
-    number,
-    number,
-  ];
-  rotation: number;
-  /** Rotations around x and y, for 3D particles (radians). */
-  tilt:
-    | [
-        number,
-        number,
-      ]
-    | null;
-  /** -1 for particles that turn the other way. */
-  spin: number;
-  color: Color;
-  random: Float32Array;
-  /** For world-space systems: where the effect was when the particle was emitted. */
-  frozen: number[] | null;
-};
 
 /** One Unity particle system, simulated in its own space. */
 class ParticleSystem {
@@ -508,6 +639,7 @@ class ParticleSystem {
     direction: Vec3;
   } {
     const shape = this.ps.shape;
+
     if (!shape) {
       return {
         position: [
@@ -548,10 +680,12 @@ class ParticleSystem {
           dir[1] * r,
           dir[2] * r,
         ];
+
         direction = dir;
 
         break;
       }
+
       case 4:
       case 7:
       case 8:
@@ -591,6 +725,7 @@ class ParticleSystem {
 
         break;
       }
+
       case 10:
       case 11:
       case 17: {
@@ -605,6 +740,7 @@ class ParticleSystem {
           Math.sin(arc),
           0,
         ];
+
         position = [
           direction[0] * r,
           direction[1] * r,
@@ -613,30 +749,37 @@ class ParticleSystem {
 
         break;
       }
+
       case 12:
         position = [
           (Math.random() * 2 - 1) * radius,
           0,
           0,
         ];
+
         direction = [
           0,
           1,
           0,
         ];
+
         break;
+
       case 18:
         position = [
           Math.random() - 0.5,
           Math.random() - 0.5,
           0,
         ];
+
         direction = [
           0,
           0,
           1,
         ];
+
         break;
+
       default:
         // Boxes (5, 15, 16) and anything else: inside the unit box.
         position = [
@@ -644,6 +787,7 @@ class ParticleSystem {
           Math.random() - 0.5,
           Math.random() - 0.5,
         ];
+
         direction = [
           0,
           0,
@@ -690,6 +834,7 @@ class ParticleSystem {
 
     if (shape.randomPosition > 0) {
       const random = randomUnit();
+
       position = position.map(
         (v, i) => v + random[i] * shape.randomPosition,
       ) as Vec3;
@@ -717,6 +862,7 @@ class ParticleSystem {
     const r = p.random;
 
     const gravity = valueAt(ps.start.gravity, t, r[R.Force]);
+
     if (gravity) {
       const g = this.toLocal(
         [
@@ -754,6 +900,7 @@ class ParticleSystem {
     let velocity: Vec3 = [
       ...p.velocity,
     ];
+
     let speedModifier = 1;
 
     const v = ps.velocity;
@@ -858,128 +1005,15 @@ class ParticleSystem {
       p.rotation += valueAt(ps.rotation, t, r[R.RotationSpeed]) * p.spin * dt;
     }
 
-    (
-      p as Particle & {
-        lastVelocity?: Vec3;
-      }
-    ).lastVelocity = velocity;
+    p.lastVelocity = velocity;
   }
 }
-
-/** Shader inputs from a material, after picking the properties the shader family uses. */
-type MaterialSetup = {
-  main: TextureSlot | null;
-  mask: TextureSlot | null;
-  distort: TextureSlot | null;
-  tint: Color;
-  family: ShaderFamily;
-  /** For the mixed family: how much it covers instead of adding (`_Blend`). */
-  cover: number;
-  /** Burns the texture away over the particle's life; see `Dissolve`. */
-  dissolve: Dissolve;
-  /** How soft the dissolve's edge is (`_Step_Power` when it's a fraction). */
-  dissolveSoftness: number;
-  /** Smoke shaders pack shading into the red channel; the others are masks. */
-  redShading: boolean;
-  /** The particles' alpha counts (`_Vertex_Alpha_Use`, on unless a material says). */
-  vertexAlpha: boolean;
-  distortPower: [
-    number,
-    number,
-  ];
-  distortMain: boolean;
-  distortMask: boolean;
-  customData: CustomDataUse;
-};
-
-/**
- * How a shader blends: `additive` adds light; `alpha` covers what's behind;
- * `mixed` (the `AlphaBlend_Add` family) adds its color and covers by its
- * alpha as much as the material's `_Blend` says (lobbies almost always leave
- * it at 0, adding).
- */
-enum ShaderFamily {
-  Additive = 0,
-  Mixed = 1,
-  Alpha = 2,
-}
-
-/**
- * Where the dissolve threshold comes from. What's thinner than the threshold
- * is cut away.
- */
-enum Dissolve {
-  None = 0,
-  /** Step shaders: the custom data's 4th value. */
-  CustomData = 1,
-  /**
-   * Step materials with `_Step_Custom_DataVertex_color_Use`: the particle's
-   * alpha (1 − alpha), so it burns away as it fades.
-   */
-  VertexAlpha = 2,
-  /**
-   * Smoke shaders keep a dissolve map in the texture's blue channel and burn
-   * it away as the custom data's 4th value rises over the particle's life.
-   */
-  BlueChannel = 3,
-}
-
-/**
- * What a particle's custom data does: offset the main texture by `xy`, or
- * the main texture by `x` and the mask by `y` (shooting star trails).
- */
-enum CustomDataUse {
-  None = 0,
-  MainOffset = 1,
-  MainMaskOffset = 2,
-}
-
-type TextureSlot = {
-  texture: PIXI.Texture;
-  st: [
-    number,
-    number,
-    number,
-    number,
-  ];
-  speed: [
-    number,
-    number,
-  ];
-  /** Data (noise, masks) rather than sRGB color. */
-  linear: boolean;
-  /** No alpha channel: brightness is opacity (most effect textures). */
-  opaque: boolean;
-};
-
-const MAIN_TEXTURES = [
-  "_Tex_Main",
-  "_Texture",
-  "_Main_Tex",
-  "_MainTex",
-  "_TextureSample0",
-  "_MainTexRGBA",
-  "_FX_TEX_FocusLine",
-];
-
-const MASK_TEXTURES = [
-  "_Tex_Mask",
-  "_B",
-];
-
-const DISTORT_TEXTURES = [
-  "_Tex_Distort",
-  "_Tex_DistortRG",
-  "_D",
-  "_FlowTex",
-  "_FlowTexRGB",
-];
 
 function materialSetup(
   material: MemorialLobbyMaterial | null,
   textures: Map<string, PIXI.Texture>,
 ): MaterialSetup {
-  const slot = (names: string[], speed: string): TextureSlot | null => {
+  function slot(names: string[], speed: string): TextureSlot | null {
     const name = names.find(
       (n) =>
         material?.textures[n] && textures.has(material.textures[n].texture),
@@ -1015,7 +1049,7 @@ function materialSetup(
         material.floats[`_${speed}_Speed_Y`] ?? 0,
       ],
     };
-  };
+  }
 
   const shader = material?.shader.toLowerCase() ?? "";
   const floats = material?.floats ?? {};
@@ -1054,31 +1088,14 @@ function materialSetup(
     distort: slot(DISTORT_TEXTURES, "Dis"),
     tint,
     cover: floats._Blend === 1 ? 1 : 0,
-    dissolve: floats._BCustom_Data_Use
-      ? Dissolve.BlueChannel
-      : floats._Step_Custom_DataVertex_color_Use
-        ? Dissolve.VertexAlpha
-        : shader.includes("step")
-          ? Dissolve.CustomData
-          : Dissolve.None,
+    dissolve: dissolveOf(floats, shader),
     redShading: shader.includes("explosion_smoke"),
     dissolveSoftness:
       floats._Step_Power > 0 && floats._Step_Power < 1
         ? floats._Step_Power
         : 0.1,
     vertexAlpha: floats._Vertex_Alpha_Use !== 0,
-    // Step shaders (fire, splashes) glow like additive ones in the game.
-    // Materials mostly leave Unity's blend factors at defaults that don't
-    // say anything; an explicit SrcAlpha / OneMinusSrcAlpha blends normally
-    // whatever the shader is.
-    family:
-      floats._SrcBlend === 5 && floats._DstBlend === 10
-        ? ShaderFamily.Alpha
-        : shader.includes("additive") || shader.includes("step")
-          ? ShaderFamily.Additive
-          : shader.includes("alphablend_add")
-            ? ShaderFamily.Mixed
-            : ShaderFamily.Alpha,
+    family: shaderFamilyOf(floats, shader),
     distortPower: [
       floats._Distortion_Power_X ?? 0,
       floats._Distortion_Power_Y ?? 0,
@@ -1086,19 +1103,70 @@ function materialSetup(
     // Shaders spell these flags both ways.
     distortMain: !!(floats._Main_Distortion_Use || floats._Main_Distort_Use),
     distortMask: !!(floats._Mask_Distortion_Use || floats._Mask_Distort_Use),
-    customData: floats._Custom_Data_MainMask_Offset_Use
-      ? CustomDataUse.MainMaskOffset
-      : floats._Custom_Data_Offset_Use || floats._Custom_Data_Main_Offset_Use
-        ? CustomDataUse.MainOffset
-        : CustomDataUse.None,
+    customData: customDataUseOf(floats),
   };
+}
+
+function dissolveOf(floats: MaterialFloats, shader: string) {
+  if (floats._BCustom_Data_Use) {
+    return Dissolve.BlueChannel;
+  }
+
+  if (floats._Step_Custom_DataVertex_color_Use) {
+    return Dissolve.VertexAlpha;
+  }
+
+  if (shader.includes("step")) {
+    return Dissolve.CustomData;
+  }
+
+  return Dissolve.None;
+}
+
+/**
+ * Step shaders (fire, splashes) glow like additive ones in the game.
+ * Materials mostly leave Unity's blend factors at defaults that don't say
+ * anything; an explicit SrcAlpha / OneMinusSrcAlpha blends normally whatever
+ * the shader is.
+ */
+function shaderFamilyOf(floats: MaterialFloats, shader: string) {
+  if (floats._SrcBlend === 5 && floats._DstBlend === 10) {
+    return ShaderFamily.Alpha;
+  }
+
+  if (shader.includes("additive") || shader.includes("step")) {
+    return ShaderFamily.Additive;
+  }
+
+  if (shader.includes("alphablend_add")) {
+    return ShaderFamily.Mixed;
+  }
+
+  return ShaderFamily.Alpha;
+}
+
+function customDataUseOf(floats: MaterialFloats) {
+  if (floats._Custom_Data_MainMask_Offset_Use) {
+    return CustomDataUse.MainMaskOffset;
+  }
+
+  if (floats._Custom_Data_Offset_Use || floats._Custom_Data_Main_Offset_Use) {
+    return CustomDataUse.MainOffset;
+  }
+
+  return CustomDataUse.None;
 }
 
 let emptyTexture: PIXI.Texture | null = null;
 
+function textureOf(slot: TextureSlot | null) {
+  return slot?.texture ?? emptyTexture;
+}
+
 // Pixi v7's buffer types predate TypeScript's generic typed arrays.
-const gpu = (data: Float32Array | Uint32Array) =>
-  data as unknown as PIXI.IArrayBuffer;
+function gpu(data: Float32Array | Uint32Array) {
+  return data as unknown as PIXI.IArrayBuffer;
+}
 
 /** Draws one effect: a particle system's particles or a mesh. */
 class EffectDisplay {
@@ -1140,12 +1208,10 @@ class EffectDisplay {
       )
       .addIndex(new PIXI.Buffer(gpu(new Uint32Array()), true, true));
 
-    const tex = (slot: TextureSlot | null) => slot?.texture ?? emptyTexture;
-
     this.shader = PIXI.Shader.from(VERTEX, FRAGMENT, {
-      uMain: tex(material.main),
-      uMask: tex(material.mask),
-      uDistort: tex(material.distort),
+      uMain: textureOf(material.main),
+      uMask: textureOf(material.mask),
+      uDistort: textureOf(material.distort),
       uMainST: material.main?.st ?? [
         1,
         1,
@@ -1212,6 +1278,7 @@ class EffectDisplay {
       this.uvs = new Float32Array(this.capacity * 2);
       this.colors = new Float32Array(this.capacity * 4);
       this.custom = new Float32Array(this.capacity * 4);
+
       this.indices = new Uint32Array(
         Math.max(indexCount, this.indices.length * 2, 24),
       );
@@ -1261,57 +1328,36 @@ class EffectDisplay {
   }
 }
 
-/** A 2x4 transform: effect space (3D) -> scene, dropping depth. */
-type Projection = number[];
+/** The texture sheet row a particle uses, or `null` for the whole sheet. */
+function sheetRow(sheet: TextureSheet, random: number) {
+  if (sheet.row === "random") {
+    return Math.floor(random * sheet.tilesY);
+  }
+
+  return sheet.row;
+}
 
 /** Maps a direction from effect space to the scene (no translation). */
-function linear(
-  m: Projection,
-  x: number,
-  y: number,
-  z: number,
-): [
-  number,
-  number,
-] {
+function linear(m: Projection, x: number, y: number, z: number): Vec2 {
   return [
     m[0] * x + m[1] * y + m[2] * z,
     m[4] * x + m[5] * y + m[6] * z,
   ];
 }
 
-function project(
-  m: Projection,
-  x: number,
-  y: number,
-  z: number,
-): [
-  number,
-  number,
-] {
+function project(m: Projection, x: number, y: number, z: number): Vec2 {
   return [
     m[0] * x + m[1] * y + m[2] * z + m[3],
     m[4] * x + m[5] * y + m[6] * z + m[7],
   ];
 }
 
-export type EffectAnchor = {
-  spine: Spine;
-  display: PIXI.Container;
-};
-
-type LiveEffect = {
-  effect: MemorialLobbyEffect;
-  /** The skeleton the effect is drawn inside of, between its layers; null for the scene. */
-  parent: PIXI.Container | null;
-  display: EffectDisplay;
-  system: ParticleSystem | null;
-  mesh: MemorialLobbyMesh | null;
-  meshes: MemorialLobbyMesh[];
-  active: boolean;
-};
-
-/** Plays a lobby's effects. */
+/**
+ * Plays a lobby's effects: Unity particle systems simulated here and textured
+ * meshes, drawn with one shader that approximates the game's effect shaders
+ * (`DSFX/FX_SHADER_*`): a main texture, optionally masked and distorted by
+ * scrolling textures, tinted by an HDR color.
+ */
 export class MemorialLobbyEffectPlayer {
   private readonly live: LiveEffect[] = [];
 
@@ -1357,15 +1403,12 @@ export class MemorialLobbyEffectPlayer {
    * units, which particle size limits are relative to.
    */
   static async load(url: string, baseUrl: string, screenHeight: number) {
-    const res = await fetch(url);
-    if (!res.ok) {
-      throw new Error(`Failed to fetch ${url}: ${res.status}`);
-    }
-
+    const res = await fetchOk(url);
     const data = (await res.json()) as MemorialLobbyEffects;
 
-    const urlOf = (file: string) =>
-      baseUrl + file.split("/").map(encodeURIComponent).join("/");
+    function urlOf(file: string) {
+      return baseUrl + file.split("/").map(encodeURIComponent).join("/");
+    }
 
     const files = new Map<string, boolean>();
 
@@ -1382,15 +1425,7 @@ export class MemorialLobbyEffectPlayer {
         ...files,
       ].map(async ([file, clamp]) => {
         try {
-          const image = await new Promise<HTMLImageElement>(
-            (resolve, reject) => {
-              const img = new Image();
-              img.crossOrigin = "anonymous";
-              img.onload = () => resolve(img);
-              img.onerror = () => reject(new Error(`Failed to load ${file}`));
-              img.src = urlOf(file);
-            },
-          );
+          const image = await loadImage(urlOf(file));
 
           const base = PIXI.BaseTexture.from(image, {
             alphaMode: PIXI.ALPHA_MODES.NO_PREMULTIPLIED_ALPHA,
@@ -1431,6 +1466,7 @@ export class MemorialLobbyEffectPlayer {
   /** Draws an effect inside a skeleton's container instead of the scene. */
   setParent(index: number, parent: PIXI.Container | null) {
     const live = this.live[index];
+
     if (live) {
       live.parent = parent;
     }
@@ -1468,6 +1504,7 @@ export class MemorialLobbyEffectPlayer {
   /** Switches an effect on (restarting its particles) or off. */
   setActive(index: number, active: boolean) {
     const live = this.live[index];
+
     if (!live) {
       return;
     }
@@ -1666,6 +1703,7 @@ export class MemorialLobbyEffectPlayer {
       let sy = ry * scale;
 
       const maxSize = renderer.maxSize * screenHeight;
+
       if (sx > maxSize) {
         sy *= maxSize / sx;
         sx = maxSize;
@@ -1712,12 +1750,7 @@ export class MemorialLobbyEffectPlayer {
       let dv = 1;
 
       if (sheet) {
-        const row =
-          sheet.row === null
-            ? null
-            : sheet.row === "random"
-              ? Math.floor(p.random[R.Row] * sheet.tilesY)
-              : sheet.row;
+        const row = sheetRow(sheet, p.random[R.Row]);
 
         const frames =
           row === null ? sheet.tilesX * sheet.tilesY : sheet.tilesX;
@@ -1815,12 +1848,7 @@ export class MemorialLobbyEffectPlayer {
       let by: number;
 
       if (renderer.mode === "stretched") {
-        const velocity =
-          (
-            p as Particle & {
-              lastVelocity?: Vec3;
-            }
-          ).lastVelocity ?? p.velocity;
+        const velocity = p.lastVelocity ?? p.velocity;
 
         const [ex, ey] = project(
           m,
@@ -1862,6 +1890,7 @@ export class MemorialLobbyEffectPlayer {
 
       const px =
         cx - (ax + bx) / 2 + renderer.pivot[0] * ax - renderer.pivot[1] * bx;
+
       const py =
         cy - (ay + by) / 2 + renderer.pivot[0] * ay - renderer.pivot[1] * by;
 

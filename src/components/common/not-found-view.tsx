@@ -32,6 +32,7 @@ export function NotFoundView({
             <p className="font-nexon-football-gothic text-7xl font-bold italic leading-none tracking-tight text-muted-foreground sm:text-8xl">
               {code}
             </p>
+
             <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
             <p className="text-muted-foreground">{description}</p>
           </div>
@@ -41,6 +42,7 @@ export function NotFoundView({
               aria-hidden
               className="absolute -bottom-2 left-8 size-4 rotate-45 border-b border-r bg-background/80 md:left-auto md:-right-2 md:bottom-8 md:border-b-0 md:border-t md:border-r"
             />
+
             <p className="relative text-card-foreground leading-relaxed">
               {quote}
             </p>

@@ -37,6 +37,7 @@ if (values.out) {
   await mkdir(dirname(values.out), {
     recursive: true,
   });
+
   await writeFile(values.out, json);
   logger.info(`Wrote ${result.students.length} students to ${values.out}`);
 } else {

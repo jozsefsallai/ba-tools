@@ -16,6 +16,7 @@ export function usePVPEnemyPresetSearch(
   search: string,
 ) {
   const { students } = useStudents();
+
   const debouncedSearch = useDebounce(search, 250);
 
   const nameResults = usePaginatedQuery(

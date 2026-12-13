@@ -8,6 +8,7 @@ import { RaidChips } from "@/components/roadmap/roadmap-item-details";
 import { BarArtImage, getBarArt } from "@/components/roadmap/roadmap-timeline";
 import { useRoadmapLabels } from "@/components/roadmap/use-roadmap-labels";
 import { Label } from "@/components/ui/label";
+import type { StudentsContext } from "@/hooks/use-students";
 import { useStudents } from "@/hooks/use-students";
 import { getItemSwatch } from "@/lib/roadmap/constants";
 import type { RoadmapInput } from "@/lib/roadmap/schemas";
@@ -26,14 +27,16 @@ const SUGGESTED_KINDS: EditableRoadmapKind[] = [
   "story",
 ];
 
-export function hasSuggestions(kind: EditableRoadmapKind) {
-  return SUGGESTED_KINDS.includes(kind);
-}
-
 export type ItemSuggestionsProps = {
   kind: EditableRoadmapKind;
   date: string;
   selectedId: string | null;
+  onSelect: (suggestion: RoadmapSuggestion) => void;
+};
+
+type SuggestionOptionProps = {
+  suggestion: RoadmapSuggestion;
+  selected: boolean;
   onSelect: (suggestion: RoadmapSuggestion) => void;
 };
 
@@ -50,6 +53,139 @@ type LoadState =
       result: RoadmapSuggestions;
     };
 
+export function hasSuggestions(kind: EditableRoadmapKind) {
+  return SUGGESTED_KINDS.includes(kind);
+}
+
+function suggestionAsItem(
+  suggestion: RoadmapSuggestion,
+  studentMap: StudentsContext["studentMap"],
+) {
+  const studentId =
+    suggestion.kind === "event"
+      ? (suggestion.input as RoadmapInput<"event">).eventStudentId
+      : null;
+
+  return {
+    ...suggestion.input,
+    id: suggestion.id,
+    kind: suggestion.kind,
+    eventStudent: studentId
+      ? {
+          id: studentId,
+          name: studentMap[studentId]?.name ?? "",
+        }
+      : null,
+  } as unknown as EditableRoadmapItem;
+}
+
+// Drawn like the bar it becomes on the timeline.
+function SuggestionOption({
+  suggestion,
+  selected,
+  onSelect,
+}: SuggestionOptionProps) {
+  const t = useTranslations();
+
+  const labels = useRoadmapLabels();
+
+  const { studentMap } = useStudents();
+
+  const item = suggestionAsItem(suggestion, studentMap);
+  const subtitle = labels.subtitle(item);
+  const caption = labels.caption(item);
+  const art = getBarArt(item);
+
+  function dateNote() {
+    if (suggestion.dateSource === "global") {
+      return t("tools.admin.roadmap.suggestions.dates.global");
+    }
+
+    if (suggestion.dateSource === "projected" && suggestion.jpStartDate) {
+      return t("tools.admin.roadmap.suggestions.dates.projected", {
+        date: labels.formatDate(suggestion.jpStartDate),
+      });
+    }
+
+    return t("tools.admin.roadmap.suggestions.dates.none");
+  }
+
+  function warnings() {
+    const list: string[] = [];
+
+    if (suggestion.tentative) {
+      list.push(t("tools.admin.roadmap.suggestions.tentative"));
+    }
+
+    if (suggestion.unknownBoss) {
+      list.push(
+        t("tools.admin.roadmap.suggestions.unknownBoss", {
+          boss: suggestion.unknownBoss,
+        }),
+      );
+    }
+
+    if (suggestion.untranslated) {
+      list.push(t("tools.admin.roadmap.suggestions.untranslated"));
+    }
+
+    return list;
+  }
+
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={() => onSelect(suggestion)}
+      className={cn(
+        "relative flex w-full flex-col gap-px overflow-hidden rounded-md border px-2.5 py-1.5 text-left outline-none hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring dark:hover:brightness-125",
+        getItemSwatch(item).bar,
+        selected && "ring-2 ring-primary",
+      )}
+    >
+      {art && <BarArtImage art={art} />}
+
+      <span className="relative flex items-baseline justify-between gap-3">
+        <span className="truncate text-[9px] leading-3 font-bold uppercase opacity-70">
+          {subtitle}
+        </span>
+
+        <span className="flex shrink-0 flex-col items-end">
+          {warnings().map((warning) => (
+            <span
+              key={warning}
+              className="flex items-center gap-1 text-[10px] leading-3 font-bold"
+            >
+              <TriangleAlertIcon className="size-3 shrink-0" />
+              {warning}
+            </span>
+          ))}
+        </span>
+      </span>
+
+      <span className="relative truncate text-sm font-bold">
+        {labels.title(item)}
+      </span>
+
+      {caption && (
+        <span className="relative truncate text-xs opacity-80">{caption}</span>
+      )}
+
+      {(item.kind === "raid" || item.kind === "frr") && (
+        <RaidChips item={item} labels={labels} className="relative" />
+      )}
+
+      <span className="relative flex flex-wrap items-baseline gap-x-2 text-[11px] tabular-nums">
+        {suggestion.dateSource !== "none" && (
+          <span className="font-semibold">{labels.dateRange(item)}</span>
+        )}
+
+        <span className="opacity-75">{dateNote()}</span>
+      </span>
+    </button>
+  );
+}
+
 export function ItemSuggestions({
   kind,
   date,
@@ -57,8 +193,8 @@ export function ItemSuggestions({
   onSelect,
 }: ItemSuggestionsProps) {
   const t = useTranslations();
+
   const labels = useRoadmapLabels();
-  const { studentMap } = useStudents();
 
   const [state, setState] = useState<LoadState>({
     status: "loading",
@@ -96,61 +232,6 @@ export function ItemSuggestions({
     kind,
     date,
   ]);
-
-  const asItem = (suggestion: RoadmapSuggestion) => {
-    const studentId =
-      suggestion.kind === "event"
-        ? (suggestion.input as RoadmapInput<"event">).eventStudentId
-        : null;
-
-    return {
-      ...suggestion.input,
-      id: suggestion.id,
-      kind: suggestion.kind,
-      eventStudent: studentId
-        ? {
-            id: studentId,
-            name: studentMap[studentId]?.name ?? "",
-          }
-        : null,
-    } as unknown as EditableRoadmapItem;
-  };
-
-  const dateNote = (suggestion: RoadmapSuggestion) => {
-    if (suggestion.dateSource === "global") {
-      return t("tools.admin.roadmap.suggestions.dates.global");
-    }
-
-    if (suggestion.dateSource === "projected" && suggestion.jpStartDate) {
-      return t("tools.admin.roadmap.suggestions.dates.projected", {
-        date: labels.formatDate(suggestion.jpStartDate),
-      });
-    }
-
-    return t("tools.admin.roadmap.suggestions.dates.none");
-  };
-
-  const warnings = (suggestion: RoadmapSuggestion) => {
-    const list: string[] = [];
-
-    if (suggestion.tentative) {
-      list.push(t("tools.admin.roadmap.suggestions.tentative"));
-    }
-
-    if (suggestion.unknownBoss) {
-      list.push(
-        t("tools.admin.roadmap.suggestions.unknownBoss", {
-          boss: suggestion.unknownBoss,
-        }),
-      );
-    }
-
-    if (suggestion.untranslated) {
-      list.push(t("tools.admin.roadmap.suggestions.untranslated"));
-    }
-
-    return list;
-  };
 
   const result = state.status === "loaded" ? state.result : null;
 
@@ -192,77 +273,15 @@ export function ItemSuggestions({
 
       {result && result.suggestions.length > 0 && (
         <ul className="flex flex-col gap-1 max-h-60 overflow-y-auto p-0.5">
-          {result.suggestions.map((suggestion) => {
-            const item = asItem(suggestion);
-            const subtitle = labels.subtitle(item);
-            const caption = labels.caption(item);
-            const art = getBarArt(item);
-            const selected = suggestion.id === selectedId;
-
-            return (
-              <li key={suggestion.id}>
-                {/* drawn like the bar it becomes on the timeline */}
-                <button
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => onSelect(suggestion)}
-                  className={cn(
-                    "relative flex w-full flex-col gap-px overflow-hidden rounded-md border px-2.5 py-1.5 text-left outline-none hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring dark:hover:brightness-125",
-                    getItemSwatch(item).bar,
-                    selected && "ring-2 ring-primary",
-                  )}
-                >
-                  {art && <BarArtImage art={art} />}
-
-                  <span className="relative flex items-baseline justify-between gap-3">
-                    <span className="truncate text-[9px] leading-3 font-bold uppercase opacity-70">
-                      {subtitle}
-                    </span>
-
-                    <span className="flex shrink-0 flex-col items-end">
-                      {warnings(suggestion).map((warning) => (
-                        <span
-                          key={warning}
-                          className="flex items-center gap-1 text-[10px] leading-3 font-bold"
-                        >
-                          <TriangleAlertIcon className="size-3 shrink-0" />
-                          {warning}
-                        </span>
-                      ))}
-                    </span>
-                  </span>
-
-                  <span className="relative truncate text-sm font-bold">
-                    {labels.title(item)}
-                  </span>
-
-                  {caption && (
-                    <span className="relative truncate text-xs opacity-80">
-                      {caption}
-                    </span>
-                  )}
-
-                  {(item.kind === "raid" || item.kind === "frr") && (
-                    <RaidChips
-                      item={item}
-                      labels={labels}
-                      className="relative"
-                    />
-                  )}
-
-                  <span className="relative flex flex-wrap items-baseline gap-x-2 text-[11px] tabular-nums">
-                    {suggestion.dateSource !== "none" && (
-                      <span className="font-semibold">
-                        {labels.dateRange(item)}
-                      </span>
-                    )}
-
-                    <span className="opacity-75">{dateNote(suggestion)}</span>
-                  </span>
-                </button>
-              </li>
-            );
-          })}
+          {result.suggestions.map((suggestion) => (
+            <li key={suggestion.id}>
+              <SuggestionOption
+                suggestion={suggestion}
+                selected={suggestion.id === selectedId}
+                onSelect={onSelect}
+              />
+            </li>
+          ))}
         </ul>
       )}
     </div>

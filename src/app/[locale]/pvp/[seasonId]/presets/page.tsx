@@ -16,6 +16,8 @@ export default async function PVPPresetsPage({
   }>;
 }) {
   await auth.protect();
+
   const { seasonId } = await params;
+
   return <PVPPresetsView seasonId={seasonId as Id<"pvpSeason">} />;
 }

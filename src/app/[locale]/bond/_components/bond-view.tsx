@@ -5,22 +5,22 @@ import { Authenticated, Unauthenticated, useMutation } from "convex/react";
 import {
   AlertCircleIcon,
   ChevronsUpDownIcon,
-  EditIcon,
-  PlusIcon,
-  SaveIcon,
   ScanLineIcon,
-  XIcon,
 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { AddBondExpDialog } from "@/app/[locale]/bond/_components/add-bond-exp-dialog";
+import { BondInputs } from "@/app/[locale]/bond/_components/bond-inputs";
 import { BondProgress } from "@/app/[locale]/bond/_components/bond-progress";
 import { GiftAllocationCard } from "@/app/[locale]/bond/_components/gift-allocation-card";
 import { GiftBreakdown } from "@/app/[locale]/bond/_components/gift-breakdown";
 import { GiftChoiceBoxCard } from "@/app/[locale]/bond/_components/gift-choice-box-card";
 import { GiftPreferenceFilter } from "@/app/[locale]/bond/_components/gift-preference-filter";
+import {
+  InventoryRow,
+  TargetRow,
+} from "@/app/[locale]/bond/_components/inventory-controls";
 import { RemainingExpBreakdownCard } from "@/app/[locale]/bond/_components/remaining-exp-breakdown-card";
 import { ScanGiftsDialog } from "@/app/[locale]/bond/_components/scan-gifts-dialog";
 import type {
@@ -29,13 +29,9 @@ import type {
 } from "@/app/[locale]/bond/_lib/types";
 import { SaveStatus } from "@/components/common/save-status";
 import { StudentPicker } from "@/components/common/student-picker";
-import { ConfirmDialog } from "@/components/dialogs/confirm-dialog";
-import { CreateGiftInventoryDialog } from "@/components/dialogs/create-gift-inventory-dialog";
-import { RenameGiftInventoryDialog } from "@/components/dialogs/rename-gift-inventory-dialog";
 import { SaveDialog } from "@/components/dialogs/save-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -45,12 +41,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { useDirtyStateTracker } from "@/hooks/use-dirty-state-tracker";
 import { useNavigationGuard } from "@/hooks/use-navigation-guard";
 import { useUserPreferences } from "@/hooks/use-preferences";
@@ -60,16 +51,22 @@ import {
   boxAllocationsEqual,
   buildTargetAllocationsFromDoc,
   computeTargetProjectedExp,
+  type GiftCounts,
   getGiftBoxExpPerUnit,
   getGiftExpValue,
   isGiftPreferredByStudent,
   normalizeTargetGiftBoxCount,
   serializeTargetAllocations,
   sortGiftsByStudentPreference,
+  type TargetAllocations,
+  type TargetBoxAllocations,
   targetAllocationsEqual,
 } from "@/lib/bond/gift-utils";
 import {
+  clampBondExp,
   getRemainingExpBreakdown,
+  getTargetBondRank,
+  MAX_BOND_RANK,
   type RemainingExpBreakdown,
 } from "@/lib/bond/progress";
 import type { ScannedGifts } from "@/lib/bond/scanned-gifts";
@@ -92,13 +89,58 @@ export type {
   StudentWithGifts,
 } from "@/app/[locale]/bond/_lib/types";
 
-type TargetAllocations = Record<Id<"giftTarget">, Record<number, number>>;
-type TargetBoxAllocations = Record<Id<"giftTarget">, number>;
+import { clamp } from "@/lib/math";
+
+function zeroGiftCounts(giftIds: number[]): GiftCounts {
+  return Object.fromEntries(
+    giftIds.map((giftId) => [
+      giftId,
+      0,
+    ]),
+  );
+}
+
+function unionKeys<K extends string>(
+  a: Record<K, unknown>,
+  b: Record<K, unknown>,
+) {
+  return [
+    ...new Set([
+      ...Object.keys(a),
+      ...Object.keys(b),
+    ]),
+  ] as K[];
+}
+
+function withoutKey<K extends string, V>(record: Record<K, V>, key: K) {
+  const next = {
+    ...record,
+  };
+
+  delete next[key];
+
+  return next;
+}
+
+function rankEntryAtExp(exp: number) {
+  const nextEntry =
+    favorTable.find((entry) => entry.totalExp > exp) ??
+    favorTableMap[MAX_BOND_RANK];
+
+  return favorTableMap[nextEntry.level - 1];
+}
+
+function bondRankAtExp(exp: number) {
+  return favorTable.findLast((entry) => entry.totalExp <= exp)?.level ?? 1;
+}
 
 export function BondView({ students, gifts, scanItems }: BondViewProps) {
   const t = useTranslations();
+
   const { isSignedIn } = useUser();
+
   const { studentMap } = useStudents();
+
   const { preferences } = useUserPreferences();
 
   const giftIds = useMemo(
@@ -122,21 +164,25 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
   );
 
   const [showAllGifts, setShowAllGifts] = useState(true);
+
   const [filterStudentIds, setFilterStudentIds] = useState<Set<string>>(
     new Set(),
   );
+
   const [onlyDisplayRelevantGifts, setOnlyDisplayRelevantGifts] =
     useState(false);
+
   const [sortMethod, setSortMethod] = useState<string>("default");
 
-  const [selectedInvenetoryId, setSelectedInventoryId] =
+  const [selectedInventoryId, setSelectedInventoryId] =
     useState<Id<"giftInventory"> | null>(null);
+
   const [selectedTargetId, setSelectedTargetId] =
     useState<Id<"giftTarget"> | null>(null);
 
   const { hasUnsavedChanges, useSaveableState, markAsSaved } =
     useDirtyStateTracker({
-      enabled: !!selectedInvenetoryId,
+      enabled: !!selectedInventoryId,
     });
 
   const navigationGuard = useNavigationGuard({
@@ -146,49 +192,35 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
   const [selectedStudent, setSelectedStudent] =
     useState<StudentWithGifts | null>(null);
 
-  const [giftCounts, setGiftCounts, setGiftCountsUnchecked] = useSaveableState<
-    Record<number, number>
-  >(
-    Object.fromEntries(
-      gifts.map((gift) => [
-        gift.id,
-        0,
-      ]),
-    ),
-    useCallback(
-      (a: Record<number, number>, b: Record<number, number>) => {
-        for (const gift of gifts) {
-          if ((a[gift.id] || 0) !== (b[gift.id] || 0)) {
-            return false;
+  const [giftCounts, setGiftCounts, setGiftCountsUnchecked] =
+    useSaveableState<GiftCounts>(
+      zeroGiftCounts(giftIds),
+      useCallback(
+        (a: GiftCounts, b: GiftCounts) => {
+          for (const gift of gifts) {
+            if ((a[gift.id] || 0) !== (b[gift.id] || 0)) {
+              return false;
+            }
           }
-        }
-        return true;
-      },
-      [
-        gifts,
-      ],
-    ),
-    "giftCounts",
-  );
 
-  const emptyTargetAllocations = useCallback((): TargetAllocations => ({}), []);
+          return true;
+        },
+        [
+          gifts,
+        ],
+      ),
+      "giftCounts",
+    );
 
   const [
     targetAllocations,
     setTargetAllocations,
     setTargetAllocationsUnchecked,
   ] = useSaveableState<TargetAllocations>(
-    emptyTargetAllocations(),
+    {},
     useCallback(
-      (a: TargetAllocations, b: TargetAllocations) => {
-        const targetIds = [
-          ...new Set([
-            ...Object.keys(a),
-            ...Object.keys(b),
-          ]),
-        ] as Id<"giftTarget">[];
-        return targetAllocationsEqual(a, b, targetIds, giftIds);
-      },
+      (a: TargetAllocations, b: TargetAllocations) =>
+        targetAllocationsEqual(a, b, unionKeys(a, b), giftIds),
       [
         giftIds,
       ],
@@ -202,20 +234,17 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
     setTargetBoxAllocationsUnchecked,
   ] = useSaveableState<TargetBoxAllocations>(
     {},
-    useCallback((a: TargetBoxAllocations, b: TargetBoxAllocations) => {
-      const targetIds = [
-        ...new Set([
-          ...Object.keys(a),
-          ...Object.keys(b),
-        ]),
-      ] as Id<"giftTarget">[];
-      return boxAllocationsEqual(a, b, targetIds);
-    }, []),
+    useCallback(
+      (a: TargetBoxAllocations, b: TargetBoxAllocations) =>
+        boxAllocationsEqual(a, b, unionKeys(a, b)),
+      [],
+    ),
     "targetBoxAllocations",
   );
 
   const [currentBondExp, setCurrentBondExp, setCurrentBondExpUnchecked] =
     useSaveableState<number>(0, undefined, "currentBondExp");
+
   const [targetBondExp, setTargetBondExp, setTargetBondExpUnchecked] =
     useSaveableState<number | null>(null, undefined, "targetBondExp");
 
@@ -229,6 +258,13 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
 
   const [busy, setBusy] = useState(false);
 
+  const createInventoryMutation = useMutation(api.gifts.createInventory);
+  const createTargetMutation = useMutation(api.gifts.createTarget);
+  const updateInventoryMutation = useMutation(api.gifts.updateInventory);
+  const updateTargetMutation = useMutation(api.gifts.updateTarget);
+  const destroyInventoryMutation = useMutation(api.gifts.destroyInventory);
+  const destroyTargetMutation = useMutation(api.gifts.destroyTarget);
+
   const inventoriesQuery = useQueryWithStatus(
     api.gifts.getOwn,
     isSignedIn ? {} : "skip",
@@ -236,6 +272,7 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
 
   const searchParams = useSearchParams();
   const linkedInventoryId = searchParams.get("inventory");
+
   const linkedInventoryHandled = useRef(false);
 
   useEffect(() => {
@@ -267,9 +304,9 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
 
   const inventoryQuery = useQueryWithStatus(
     api.gifts.getOwnById,
-    selectedInvenetoryId
+    selectedInventoryId
       ? {
-          id: selectedInvenetoryId,
+          id: selectedInventoryId,
         }
       : "skip",
   );
@@ -284,6 +321,7 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
   const filterTargetOptions = useMemo(
     () =>
       inventoryTargets.map((target) => ({
+        targetId: target._id,
         studentId: target.studentId,
         studentName:
           studentWithGiftsMap.get(target.studentId)?.name ??
@@ -320,15 +358,17 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
     selectedStudent,
   ]);
 
-  const showTargetRows = isSignedIn && !!selectedInvenetoryId;
+  const showTargetRows = isSignedIn && !!selectedInventoryId;
 
   const activeTargetId = useMemo(() => {
     if (selectedTargetId) {
       return selectedTargetId;
     }
+
     if (!selectedStudent) {
       return null;
     }
+
     return (
       inventoryTargets.find((target) => target.studentId === selectedStudent.id)
         ?._id ?? null
@@ -343,30 +383,29 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
     if (!showTargetRows) {
       return giftCounts;
     }
+
     if (!activeTargetId) {
-      return Object.fromEntries(
-        gifts.map((gift) => [
-          gift.id,
-          0,
-        ]),
-      );
+      return zeroGiftCounts(giftIds);
     }
+
     return targetAllocations[activeTargetId] ?? {};
   }, [
     showTargetRows,
     giftCounts,
     activeTargetId,
     targetAllocations,
-    gifts,
+    giftIds,
   ]);
 
   const allocatedBoxCount = useMemo(() => {
     if (!showTargetRows) {
       return giftBoxesUsed;
     }
+
     if (!activeTargetId) {
       return 0;
     }
+
     return targetBoxAllocations[activeTargetId] ?? 0;
   }, [
     showTargetRows,
@@ -419,6 +458,7 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
     }
 
     const student = studentWithGiftsMap.get(sortMethod);
+
     if (!student) {
       return displayedGifts;
     }
@@ -439,6 +479,7 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
 
     for (const gift of gifts) {
       const count = allocatedGiftCounts[gift.id] ?? 0;
+
       if (count === 0) {
         continue;
       }
@@ -446,9 +487,8 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
       total += count * getGiftExpValue(gift, selectedStudent);
     }
 
-    const boxCount = allocatedBoxCount;
-    if (boxCount > 0) {
-      total += boxCount * getGiftBoxExpPerUnit(selectedStudent);
+    if (allocatedBoxCount > 0) {
+      total += allocatedBoxCount * getGiftBoxExpPerUnit(selectedStudent);
     }
 
     return total;
@@ -469,12 +509,14 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
 
     for (const target of inventoryTargets) {
       const student = studentWithGiftsMap.get(target.studentId);
+
       if (!student) {
         continue;
       }
 
       const currentExp =
         target._id === selectedTargetId ? currentBondExp : target.currentExp;
+
       const projectedExp = computeTargetProjectedExp(
         target._id,
         student,
@@ -483,6 +525,7 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
         targetBoxAllocations,
         currentExp,
       );
+
       ranks[target._id] = getBondLevelFromTotalExp(projectedExp);
     }
 
@@ -522,12 +565,14 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
     }
 
     const allocations = targetAllocations[activeTargetId] ?? {};
+
     const displayedIds = new Set(displayedGifts.map((gift) => gift.id));
 
     return gifts.some((gift) => {
       if ((allocations[gift.id] ?? 0) === 0) {
         return false;
       }
+
       return !displayedIds.has(gift.id);
     });
   }, [
@@ -548,6 +593,7 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
     }
 
     const difference = targetBondExp - totalExp;
+
     if (difference <= 0) {
       return null;
     }
@@ -563,6 +609,7 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
     if (!selectedStudent || !inventoryQuery.data) {
       return false;
     }
+
     return inventoryQuery.data.targets.some(
       (target) => target.studentId === selectedStudent.id,
     );
@@ -582,6 +629,7 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
       inventoryTargets.length === 1
     ) {
       const soleTarget = inventoryTargets[0];
+
       setTargetAllocations((prev) => ({
         ...prev,
         [soleTarget._id]: {
@@ -595,7 +643,7 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
   const currentGiftCounts = {
     gifts: giftCounts,
     giftBoxes: giftBoxesUsed,
-    inInventory: selectedInvenetoryId !== null,
+    inInventory: selectedInventoryId !== null,
   };
 
   function applyScannedGifts(scanned: ScannedGifts) {
@@ -609,7 +657,7 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
 
     toast.success(
       t(
-        selectedInvenetoryId
+        selectedInventoryId
           ? "tools.bond.scan.appliedToInventory"
           : "tools.bond.scan.applied",
       ),
@@ -618,7 +666,7 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
     track("gift_inventory_scan_applied", {
       gift_type_count: scanned.gifts.size,
       gift_boxes_found: scanned.giftBoxes !== null,
-      into_inventory: selectedInvenetoryId !== null,
+      into_inventory: selectedInventoryId !== null,
     });
   }
 
@@ -651,6 +699,7 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
       inventoryTargets.length === 1
     ) {
       const soleTarget = inventoryTargets[0];
+
       setTargetBoxAllocations((prev) => ({
         ...prev,
         [soleTarget._id]: count,
@@ -660,6 +709,7 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
 
   function handleShowAllGiftsChange(checked: boolean) {
     setShowAllGifts(checked);
+
     if (checked) {
       setFilterStudentIds(
         new Set(inventoryTargets.map((target) => target.studentId)),
@@ -670,11 +720,13 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
   function handleFilterStudentToggle(studentId: string, checked: boolean) {
     setFilterStudentIds((prev) => {
       const next = new Set(prev);
+
       if (checked) {
         next.add(studentId);
       } else {
         next.delete(studentId);
       }
+
       return next;
     });
   }
@@ -688,12 +740,14 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
       }
 
       const value = Number.parseInt(raw, 10);
+
       if (Number.isNaN(value)) {
         return;
       }
 
-      const clampedValue = Math.max(1, Math.min(value, 100));
+      const clampedValue = clamp(value, 1, MAX_BOND_RANK);
       const entry = favorTableMap[clampedValue];
+
       if (!entry) {
         return;
       }
@@ -728,22 +782,14 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
       setCurrentBondExpStr(raw);
 
       const value = Number.parseInt(raw, 10);
+
       if (Number.isNaN(value)) {
         return;
       }
 
-      let clampedValue = Math.max(
-        0,
-        Math.min(value, favorTable[favorTable.length - 2].totalExp),
-      );
-      if (clampedValue > favorTable[favorTable.length - 2].totalExp) {
-        clampedValue = favorTable[favorTable.length - 2].totalExp;
-      }
+      const clampedValue = clampBondExp(value);
+      const entry = rankEntryAtExp(clampedValue);
 
-      const nextEntry =
-        favorTable.find((entry) => entry.totalExp > clampedValue) ??
-        favorTable[favorTable.length - 2];
-      const entry = favorTableMap[nextEntry.level - 1];
       if (!entry) {
         return;
       }
@@ -782,14 +828,16 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
 
       if (Number.isNaN(value)) {
         setter(null);
+
         return;
       }
 
-      const clampedValue = Math.max(1, Math.min(value, 100));
+      const clampedValue = clamp(value, 1, MAX_BOND_RANK);
       const entry = favorTableMap[clampedValue];
 
       if (!entry) {
         setter(null);
+
         return;
       }
 
@@ -812,23 +860,14 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
 
       if (Number.isNaN(value)) {
         setter(null);
+
         return;
       }
 
-      let clampedValue = Math.max(
-        0,
-        Math.min(value, favorTable[favorTable.length - 2].totalExp),
-      );
-      if (clampedValue > favorTable[favorTable.length - 2].totalExp) {
-        clampedValue = favorTable[favorTable.length - 2].totalExp;
-      }
+      const clampedValue = clampBondExp(value);
 
       setter(clampedValue);
-      setTargetBondStr(
-        (
-          favorTable.find((entry) => entry.totalExp >= clampedValue)?.level ?? 1
-        ).toString(),
-      );
+      setTargetBondStr(getTargetBondRank(clampedValue).toString());
       setTargetBondExpStr(clampedValue.toString());
     },
     [
@@ -839,6 +878,7 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
 
   function updateStudent(baseStudent: LayoutStudent) {
     const student = students.find((s) => s.id === baseStudent.id);
+
     if (!student) {
       return;
     }
@@ -846,14 +886,12 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
     setSelectedStudent(student);
 
     const storedStudent = studentStorage.getStudent(student.id);
+
     let bondUpdated = false;
 
     if (typeof storedStudent?.bondExp !== "undefined") {
       const bondExp = storedStudent.bondExp;
-      const nextEntry =
-        favorTable.find((entry) => entry.totalExp > bondExp) ??
-        favorTable[favorTable.length - 2];
-      const entry = favorTableMap[nextEntry.level - 1];
+      const entry = rankEntryAtExp(bondExp);
 
       if (entry) {
         setCurrentBondExp(bondExp);
@@ -863,6 +901,7 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
       }
     } else if (storedStudent?.bond) {
       const entry = favorTableMap[storedStudent.bond];
+
       if (entry) {
         setCurrentBondExp(entry.totalExp);
         setCurrentBondStr(entry.level.toString());
@@ -890,6 +929,7 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
       if (entry.totalExp > currentBondExp) {
         break;
       }
+
       result = entry;
     }
 
@@ -907,6 +947,7 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
 
     for (const entry of favorTable) {
       result = entry;
+
       if (entry.totalExp > totalExp) {
         break;
       }
@@ -917,14 +958,22 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
     totalExp,
   ]);
 
-  const currentLevel = useMemo(() => {
-    return (
+  const currentLevel = useMemo(
+    () =>
       favorTable.find((entry) => entry.level === nextLevel.level - 1) ??
-      favorTable[0]
-    );
-  }, [
-    nextLevel,
-  ]);
+      favorTable[0],
+    [
+      nextLevel,
+    ],
+  );
+
+  function finishSave() {
+    markAsSaved();
+
+    if (navigationGuard.active) {
+      navigationGuard.accept();
+    }
+  }
 
   async function handleCreateInventory(name?: string) {
     if (busy) {
@@ -936,20 +985,11 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
     try {
       const id = await createInventoryMutation({
         name,
-        gifts: Array.from(Object.entries(giftCounts)).map(
-          ([giftId, count]) => ({
-            id: Number(giftId),
-            count,
-          }),
-        ),
+        gifts: serializeTargetAllocations(giftCounts),
         giftBoxes: giftBoxesUsed,
       });
 
-      markAsSaved();
-
-      if (navigationGuard.active) {
-        navigationGuard.accept();
-      }
+      finishSave();
 
       setSelectedInventoryId(id);
 
@@ -967,23 +1007,20 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
   }
 
   async function handleUpdateInventory(name?: string) {
-    if (busy || !selectedInvenetoryId) {
+    if (busy || !selectedInventoryId) {
       return;
     }
 
     await updateInventoryMutation({
-      id: selectedInvenetoryId,
+      id: selectedInventoryId,
       name,
-      gifts: Array.from(Object.entries(giftCounts)).map(([giftId, count]) => ({
-        id: Number(giftId),
-        count,
-      })),
+      gifts: serializeTargetAllocations(giftCounts),
       giftBoxes: giftBoxesUsed,
     });
   }
 
   async function handleCreateTarget() {
-    if (busy || !selectedInvenetoryId || !selectedStudent) {
+    if (busy || !selectedInventoryId || !selectedStudent) {
       return;
     }
 
@@ -993,7 +1030,7 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
 
     try {
       const id = await createTargetMutation({
-        giftInventoryId: selectedInvenetoryId,
+        giftInventoryId: selectedInventoryId,
         studentId: selectedStudent.id,
         currentExp: currentBondExp,
         targetExp: targetBondExp ?? undefined,
@@ -1005,19 +1042,17 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
       });
 
       setSelectedTargetId(id);
+
       setTargetAllocations((prev) => ({
         ...prev,
-        [id]: Object.fromEntries(
-          gifts.map((gift) => [
-            gift.id,
-            0,
-          ]),
-        ),
+        [id]: zeroGiftCounts(giftIds),
       }));
+
       setTargetBoxAllocations((prev) => ({
         ...prev,
         [id]: 0,
       }));
+
       setFilterStudentIds(
         (prev) =>
           new Set([
@@ -1026,11 +1061,7 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
           ]),
       );
 
-      markAsSaved();
-
-      if (navigationGuard.active) {
-        navigationGuard.accept();
-      }
+      finishSave();
 
       track("gift_target_created", {
         student_id: targetStudentId,
@@ -1038,7 +1069,7 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
         target_rank:
           targetBondExp === null
             ? bondRankAtExp(currentBondExp)
-            : bondRankForTargetExp(targetBondExp),
+            : getTargetBondRank(targetBondExp),
       });
     } catch (err) {
       console.error(err);
@@ -1058,7 +1089,7 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
     const saveSource = navigationGuard.active ? "leave_prompt" : "button";
 
     try {
-      if (selectedInvenetoryId) {
+      if (selectedInventoryId) {
         await handleUpdateInventory();
       }
 
@@ -1079,11 +1110,7 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
         }
       }
 
-      markAsSaved();
-
-      if (navigationGuard.active) {
-        navigationGuard.accept();
-      }
+      finishSave();
 
       track("gift_inventory_saved", {
         target_count: inventoryQuery.data?.targets.length ?? 0,
@@ -1098,7 +1125,7 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
   }
 
   async function handleDeleteInventory() {
-    if (busy || !selectedInvenetoryId) {
+    if (busy || !selectedInventoryId) {
       return;
     }
 
@@ -1106,7 +1133,7 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
 
     try {
       await destroyInventoryMutation({
-        id: selectedInvenetoryId,
+        id: selectedInventoryId,
       });
 
       toast.success(t("tools.bond.toasts.inventoryDeleteSuccess"));
@@ -1115,29 +1142,8 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
         target_count: inventoryTargets.length,
       });
 
-      setSelectedInventoryId(null);
-      setSelectedTargetId(null);
-      updateCurrentBondExp("0", true);
-      updateTargetBondExp("", true);
-      setSelectedStudent(null);
-      setGiftCounts(
-        Object.fromEntries(
-          gifts.map((gift) => [
-            gift.id,
-            0,
-          ]),
-        ),
-      );
-      setTargetAllocations({});
-      setTargetBoxAllocations({});
-      setFilterStudentIds(new Set());
-      setShowAllGifts(true);
-
-      markAsSaved();
-
-      if (navigationGuard.active) {
-        navigationGuard.accept();
-      }
+      resetInventory(false);
+      finishSave();
     } catch (err) {
       console.error(err);
       toast.error(t("tools.bond.toasts.inventoryDeleteFail"));
@@ -1164,31 +1170,13 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
         student_id: selectedStudent?.id ?? null,
       });
 
-      setTargetAllocations((prev) => {
-        const next = {
-          ...prev,
-        };
-        delete next[selectedTargetId];
-        return next;
-      });
-      setTargetBoxAllocations((prev) => {
-        const next = {
-          ...prev,
-        };
-        delete next[selectedTargetId];
-        return next;
-      });
+      setTargetAllocations((prev) => withoutKey(prev, selectedTargetId));
+      setTargetBoxAllocations((prev) => withoutKey(prev, selectedTargetId));
 
       setSelectedTargetId(null);
-      updateCurrentBondExp("0", true);
-      updateTargetBondExp("", true);
-      setSelectedStudent(null);
+      clearStudent();
 
-      markAsSaved();
-
-      if (navigationGuard.active) {
-        navigationGuard.accept();
-      }
+      finishSave();
     } catch (err) {
       console.error(err);
       toast.error(t("tools.bond.toasts.targetDeleteFail"));
@@ -1197,65 +1185,69 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
     }
   }
 
-  function handleInventorySelectValueChange(value: string) {
-    if (value === "_") {
-      setSelectedInventoryId(null);
-      setSelectedTargetId(null);
-      updateCurrentBondExp("0", true);
-      updateTargetBondExp("", true);
-      setSelectedStudent(null);
-      setGiftCountsUnchecked(
-        Object.fromEntries(
-          gifts.map((gift) => [
-            gift.id,
-            0,
-          ]),
-        ),
-      );
+  function clearStudent() {
+    updateCurrentBondExp("0", true);
+    updateTargetBondExp("", true);
+    setSelectedStudent(null);
+  }
+
+  // Unchecked setters also take the new value as the saved one
+  function resetInventory(unchecked: boolean) {
+    setSelectedInventoryId(null);
+    setSelectedTargetId(null);
+    clearStudent();
+
+    if (unchecked) {
+      setGiftCountsUnchecked(zeroGiftCounts(giftIds));
       setTargetAllocationsUnchecked({});
       setTargetBoxAllocationsUnchecked({});
-      setFilterStudentIds(new Set());
-      setShowAllGifts(true);
+    } else {
+      setGiftCounts(zeroGiftCounts(giftIds));
+      setTargetAllocations({});
+      setTargetBoxAllocations({});
+    }
+
+    setFilterStudentIds(new Set());
+    setShowAllGifts(true);
+  }
+
+  function handleInventoryChange(id: Id<"giftInventory"> | null) {
+    if (id === null) {
+      resetInventory(true);
+
       return;
     }
 
-    if (value === selectedInvenetoryId) {
+    if (id === selectedInventoryId) {
       return;
     }
 
-    setSelectedInventoryId(value as Id<"giftInventory">);
+    setSelectedInventoryId(id);
     setSelectedTargetId(null);
   }
 
-  function handleTargetValueChange(value: string) {
-    if (value === "_") {
+  function handleTargetChange(id: Id<"giftTarget"> | null) {
+    if (id === null) {
       setSelectedTargetId(null);
-      updateCurrentBondExp("0", true);
-      updateTargetBondExp("", true);
-      setSelectedStudent(null);
+      clearStudent();
+
       return;
     }
 
-    if (value === selectedTargetId) {
+    if (id === selectedTargetId) {
       return;
     }
 
-    setSelectedTargetId(value as Id<"giftTarget">);
+    setSelectedTargetId(id);
   }
-
-  const createInventoryMutation = useMutation(api.gifts.createInventory);
-  const createTargetMutation = useMutation(api.gifts.createTarget);
-  const updateInventoryMutation = useMutation(api.gifts.updateInventory);
-  const updateTargetMutation = useMutation(api.gifts.updateTarget);
-  const destroyInventoryMutation = useMutation(api.gifts.destroyInventory);
-  const destroyTargetMutation = useMutation(api.gifts.destroyTarget);
 
   useEffect(() => {
     if (inventoryQuery.status !== "success" || !inventoryQuery.data) {
       return;
     }
 
-    const inventoryCounts: Record<number, number> = {};
+    const inventoryCounts: GiftCounts = {};
+
     for (const gift of inventoryQuery.data.inventory.gifts) {
       inventoryCounts[gift.id] = gift.count;
     }
@@ -1278,6 +1270,7 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
         giftIds,
         inventoryCounts,
       );
+
       newBoxAllocations[target._id] = normalizeTargetGiftBoxCount(
         target,
         inventoryQuery.data.inventory.giftBoxes ?? 0,
@@ -1286,6 +1279,7 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
 
     setTargetAllocationsUnchecked(newTargetAllocations);
     setTargetBoxAllocationsUnchecked(newBoxAllocations);
+
     setFilterStudentIds(
       new Set(inventoryQuery.data.targets.map((target) => target.studentId)),
     );
@@ -1303,6 +1297,7 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
     const target = inventoryQuery.data.targets.find(
       (entry) => entry._id === selectedTargetId,
     );
+
     if (!target) {
       return;
     }
@@ -1310,6 +1305,7 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
     setSelectedStudent(
       students.find((student) => student.id === target.studentId) || null,
     );
+
     updateCurrentBondExp(target.currentExp.toString(), true);
     updateTargetBondExp(target.targetExp?.toString() ?? "", true);
   }, [
@@ -1324,213 +1320,36 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
         <Authenticated>
           <TooltipProvider>
             <div className="flex flex-col gap-4 mb-6">
-              <div className="flex flex-col gap-2">
-                <Label className="text-xs" htmlFor="gift-inventory">
-                  {t("tools.bond.inventory.select.label")}
-                </Label>
+              <InventoryRow
+                inventories={inventoriesQuery.data}
+                selectedInventoryId={selectedInventoryId}
+                inventoryName={inventoryQuery.data?.inventory.name ?? ""}
+                busy={busy}
+                scanItems={scanItems}
+                currentGiftCounts={currentGiftCounts}
+                onSelect={handleInventoryChange}
+                onCreate={handleCreateInventory}
+                onRename={handleUpdateInventory}
+                onScanApply={applyScannedGifts}
+                onSave={handleSave}
+                onDelete={handleDeleteInventory}
+              />
 
-                <div className="flex flex-col md:flex-row gap-2 items-center">
-                  <Select
-                    value={selectedInvenetoryId ?? "_"}
-                    onValueChange={handleInventorySelectValueChange}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-
-                    <SelectContent>
-                      <SelectItem value="_">
-                        {t("tools.bond.inventory.select.none")}
-                      </SelectItem>
-
-                      {inventoriesQuery.data?.map((inventory) => (
-                        <SelectItem key={inventory._id} value={inventory._id}>
-                          {inventory.name ??
-                            t("tools.bond.inventory.select.unnamed")}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-
-                  <div className="flex gap-2 items-center justify-between w-full md:w-auto">
-                    <Tooltip>
-                      <CreateGiftInventoryDialog
-                        onCreate={handleCreateInventory}
-                      >
-                        <TooltipTrigger asChild>
-                          <Button variant="outline" disabled={busy}>
-                            <PlusIcon />
-                          </Button>
-                        </TooltipTrigger>
-                      </CreateGiftInventoryDialog>
-
-                      <TooltipContent className="text-center">
-                        {t("tools.bond.inventory.select.new")}
-                      </TooltipContent>
-                    </Tooltip>
-
-                    <Tooltip>
-                      <RenameGiftInventoryDialog
-                        current={inventoryQuery.data?.inventory.name ?? ""}
-                        onRename={handleUpdateInventory}
-                      >
-                        <TooltipTrigger asChild>
-                          <Button
-                            variant="outline"
-                            disabled={busy || !selectedInvenetoryId}
-                          >
-                            <EditIcon />
-                          </Button>
-                        </TooltipTrigger>
-                      </RenameGiftInventoryDialog>
-
-                      <TooltipContent className="text-center">
-                        {t("tools.bond.inventory.select.rename")}
-                      </TooltipContent>
-                    </Tooltip>
-
-                    <Tooltip>
-                      <ScanGiftsDialog
-                        items={scanItems}
-                        current={currentGiftCounts}
-                        onApply={applyScannedGifts}
-                      >
-                        <TooltipTrigger asChild>
-                          <Button variant="outline" disabled={busy}>
-                            <ScanLineIcon />
-                          </Button>
-                        </TooltipTrigger>
-                      </ScanGiftsDialog>
-
-                      <TooltipContent className="text-center">
-                        {t("tools.bond.scan.button")}
-                      </TooltipContent>
-                    </Tooltip>
-
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          disabled={busy || !selectedInvenetoryId}
-                          onClick={() => handleSave()}
-                        >
-                          <SaveIcon />
-                        </Button>
-                      </TooltipTrigger>
-
-                      <TooltipContent className="text-center">
-                        {t("tools.bond.inventory.select.save")}
-                      </TooltipContent>
-                    </Tooltip>
-
-                    <Tooltip>
-                      <ConfirmDialog
-                        title={t("tools.bond.dialogs.deleteInventory.title")}
-                        description={t(
-                          "tools.bond.dialogs.deleteInventory.description",
-                        )}
-                        confirmVariant="destructive"
-                        onConfirm={handleDeleteInventory}
-                      >
-                        <TooltipTrigger asChild>
-                          <Button
-                            variant="destructive"
-                            disabled={busy || !selectedInvenetoryId}
-                          >
-                            <XIcon />
-                          </Button>
-                        </TooltipTrigger>
-                      </ConfirmDialog>
-
-                      <TooltipContent className="text-center">
-                        {t("tools.bond.inventory.select.delete")}
-                      </TooltipContent>
-                    </Tooltip>
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-2">
-                <Label className="text-xs" htmlFor="gift-target">
-                  {t("tools.bond.inventory.target.label")}
-                </Label>
-
-                <div className="flex gap-2 items-center">
-                  <Select
-                    value={selectedTargetId ?? "_"}
-                    onValueChange={handleTargetValueChange}
-                    disabled={!selectedInvenetoryId}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-
-                    <SelectContent>
-                      <SelectItem value="_">
-                        {t("tools.bond.inventory.target.none")}
-                      </SelectItem>
-
-                      {inventoryTargets.map((target) => (
-                        <SelectItem key={target._id} value={target._id}>
-                          {studentWithGiftsMap.get(target.studentId)?.name ??
-                            studentMap[target.studentId]?.name ??
-                            t("tools.bond.inventory.target.unknown", {
-                              studentId: target.studentId,
-                            })}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant="outline"
-                        disabled={
-                          busy ||
-                          !selectedInvenetoryId ||
-                          !selectedStudent ||
-                          targetAlreadyExists
-                        }
-                        onClick={handleCreateTarget}
-                      >
-                        <PlusIcon />
-                      </Button>
-                    </TooltipTrigger>
-
-                    <TooltipContent className="text-center">
-                      {t("tools.bond.inventory.target.new", {
-                        studentName: selectedStudent?.name ?? "N/A",
-                      })}
-                    </TooltipContent>
-                  </Tooltip>
-
-                  <Tooltip>
-                    <ConfirmDialog
-                      title={t("tools.bond.dialogs.deleteTarget.title")}
-                      description={t(
-                        "tools.bond.dialogs.deleteTarget.description",
-                      )}
-                      confirmVariant="destructive"
-                      onConfirm={handleDeleteTarget}
-                    >
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant="destructive"
-                          disabled={busy || !selectedTargetId}
-                        >
-                          <XIcon />
-                        </Button>
-                      </TooltipTrigger>
-                    </ConfirmDialog>
-
-                    <TooltipContent className="text-center">
-                      {t("tools.bond.inventory.target.delete", {
-                        studentName: selectedStudent?.name ?? "N/A",
-                      })}
-                    </TooltipContent>
-                  </Tooltip>
-                </div>
-              </div>
+              <TargetRow
+                targets={filterTargetOptions}
+                selectedTargetId={selectedTargetId}
+                selectedStudentName={selectedStudent?.name}
+                disabled={!selectedInventoryId}
+                canCreate={
+                  !!selectedInventoryId &&
+                  !!selectedStudent &&
+                  !targetAlreadyExists
+                }
+                busy={busy}
+                onSelect={handleTargetChange}
+                onCreate={handleCreateTarget}
+                onDelete={handleDeleteTarget}
+              />
             </div>
           </TooltipProvider>
         </Authenticated>
@@ -1561,6 +1380,7 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
           {showTargetRows && filterTargetOptions.length > 0 && (
             <>
               <Label className="shrink-0">{t("tools.bond.filter.label")}</Label>
+
               <GiftPreferenceFilter
                 showAllGifts={showAllGifts}
                 filterStudentIds={filterStudentIds}
@@ -1632,6 +1452,7 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
             {selectedStudent
               ? selectedStudent.name
               : t("tools.bond.student.select")}
+
             <ChevronsUpDownIcon />
           </Button>
         </StudentPicker>
@@ -1659,98 +1480,37 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
                       checked={onlyDisplayRelevantGifts}
                       onCheckedChange={setOnlyDisplayRelevantGifts}
                     />
+
                     <Label htmlFor="only-relevant-gifts">
                       {t("tools.bond.student.onlyFavorite")}
                     </Label>
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="flex flex-col gap-1">
-                    <Label className="text-xs">
-                      {t("tools.bond.student.currentRank")}
-                    </Label>
-
-                    <Input
-                      type="number"
-                      min={1}
-                      max={100}
-                      value={currentBondStr}
-                      onChange={(e) => updateCurrentBond(e.target.value)}
-                    />
-                  </div>
-
-                  <div className="flex flex-col gap-1">
-                    <Label className="text-xs">
-                      {t("tools.bond.student.targetRank")}
-                    </Label>
-
-                    <Input
-                      type="number"
-                      min={1}
-                      max={100}
-                      value={targetBondStr}
-                      placeholder="Any"
-                      onChange={(e) => updateTargetBond(e.target.value)}
-                    />
-                  </div>
-
-                  <div className="flex flex-col gap-1">
-                    <div className="flex items-center justify-between gap-1">
-                      <Label className="text-xs">
-                        {t("tools.bond.student.currentExp")}
-                      </Label>
-
-                      <AddBondExpDialog
-                        onAdd={(exp) =>
-                          updateCurrentBondExp(
-                            (currentBondExp + exp).toString(),
-                          )
-                        }
-                      >
-                        <Button
-                          variant="outline"
-                          size="icon-xs"
-                          className="-my-1.5 size-5"
-                          title={t("tools.bond.student.addExp.button")}
-                          aria-label={t("tools.bond.student.addExp.button")}
-                        >
-                          <PlusIcon />
-                        </Button>
-                      </AddBondExpDialog>
-                    </div>
-
-                    <Input
-                      type="number"
-                      min={0}
-                      value={currentBondExpStr}
-                      onChange={(e) => updateCurrentBondExp(e.target.value)}
-                    />
-                  </div>
-
-                  <div className="flex flex-col gap-1">
-                    <Label className="text-xs">
-                      {t("tools.bond.student.targetExp")}
-                    </Label>
-
-                    <Input
-                      type="number"
-                      min={0}
-                      value={targetBondExpStr}
-                      placeholder="Any"
-                      onChange={(e) => updateTargetBondExp(e.target.value)}
-                    />
-                  </div>
-                </div>
+                <BondInputs
+                  currentRank={currentBondStr}
+                  targetRank={targetBondStr}
+                  currentExp={currentBondExpStr}
+                  targetExp={targetBondExpStr}
+                  onCurrentRankChange={(raw) => updateCurrentBond(raw)}
+                  onTargetRankChange={(raw) => updateTargetBond(raw)}
+                  onCurrentExpChange={(raw) => updateCurrentBondExp(raw)}
+                  onTargetExpChange={(raw) => updateTargetBondExp(raw)}
+                  onAddExp={(exp) =>
+                    updateCurrentBondExp((currentBondExp + exp).toString())
+                  }
+                />
               </div>
             </div>
 
             {hasIrrelevantGifts && (
               <Alert>
                 <AlertCircleIcon />
+
                 <AlertTitle>
                   {t("tools.bond.student.irrelevantGifts.title")}
                 </AlertTitle>
+
                 <AlertDescription>
                   {t(
                     showTargetRows
@@ -1807,12 +1567,4 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
       </Authenticated>
     </div>
   );
-}
-
-function bondRankAtExp(exp: number) {
-  return favorTable.findLast((entry) => entry.totalExp <= exp)?.level ?? 1;
-}
-
-function bondRankForTargetExp(exp: number) {
-  return favorTable.find((entry) => entry.totalExp >= exp)?.level ?? 1;
 }

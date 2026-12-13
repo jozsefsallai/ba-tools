@@ -4,9 +4,10 @@ import { fetchRoadmapItems } from "@/lib/roadmap/roadmap.server";
 
 export const runtime = "nodejs";
 
-// The roadmap from a past date on, for the editor to look back
+// The roadmap from a past date on, for the editor to look back.
 export async function GET(req: Request) {
   const { error } = await requireContentManager();
+
   if (error) {
     return error;
   }

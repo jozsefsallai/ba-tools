@@ -1,5 +1,22 @@
+import { clamp } from "@/lib/math";
 import { planaMark } from "@/lib/og/assets.server";
 import { isJapaneseText } from "@/lib/og/text";
+
+const HEADER_HEIGHT = 84;
+const PORTRAIT_WIDTH = 352;
+const PORTRAIT_HEIGHT = 397;
+const FIELD_WIDTH = 330;
+const FIELD_GAP = 36;
+const MARKER_WIDTH = 32;
+
+const CARD_COLORS = {
+  background: "#F6F8FB",
+  foreground: "#14233A",
+  muted: "#6B7A90",
+  border: "#DCE3EC",
+  accent: "#1C9BF0",
+  accentLight: "#5CC4FF",
+};
 
 export type StudentOgField = {
   label: string;
@@ -20,22 +37,6 @@ export type StudentOgImageProps = {
   fields: StudentOgField[];
 };
 
-const card = {
-  background: "#F6F8FB",
-  foreground: "#14233A",
-  muted: "#6B7A90",
-  border: "#DCE3EC",
-  accent: "#1C9BF0",
-  accentLight: "#5CC4FF",
-};
-
-const HEADER_HEIGHT = 84;
-const PORTRAIT_WIDTH = 352;
-const PORTRAIT_HEIGHT = 397;
-const FIELD_WIDTH = 330;
-const FIELD_GAP = 36;
-const MARKER_WIDTH = 32;
-
 function displayFont(text: string) {
   return isJapaneseText(text)
     ? "Japanese, Noto Sans"
@@ -51,11 +52,11 @@ function nameFontSize(name: string, maxWidth = 690) {
     0,
   );
 
-  return Math.max(40, Math.min(66, Math.floor(maxWidth / ems)));
+  return clamp(Math.floor(maxWidth / ems), 40, 66);
 }
 
-// FNV-1a + MurmurHash3, this is not a real barcode so don't expect to be able
-// to decode it
+// Decorative only: bar widths come from an FNV-1a hash of the seed, stirred
+// with MurmurHash3's mixing step. It doesn't decode to anything.
 function barcodeBars(seed: string, count = 54) {
   let hash = 2166136261;
 
@@ -69,11 +70,101 @@ function barcodeBars(seed: string, count = 54) {
     },
     () => {
       hash = Math.imul(hash ^ (hash >>> 15), 2246822507) >>> 0;
+
       return {
         width: 2 + (hash % 3),
         gap: 2 + ((hash >>> 4) % 3),
       };
     },
+  );
+}
+
+// Logos and dots share a slot so the values line up.
+function FieldMarker({ field }: { field: StudentOgField }) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        justifyContent: "center",
+        width: MARKER_WIDTH,
+        height: 31,
+        alignItems: "center",
+      }}
+    >
+      {field.icon ? (
+        <img
+          src={field.icon}
+          alt=""
+          width={MARKER_WIDTH}
+          height={29}
+          style={{
+            objectFit: "contain",
+          }}
+        />
+      ) : (
+        <div
+          style={{
+            display: "flex",
+            width: 16,
+            height: 16,
+            borderRadius: 8,
+            background: field.dot,
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function OgField({ field }: { field: StudentOgField }) {
+  const hasMarker = !!(field.icon || field.dot);
+
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        width: FIELD_WIDTH,
+        gap: 4,
+      }}
+    >
+      <div
+        style={{
+          display: "flex",
+          fontSize: 19,
+          fontWeight: 600,
+          color: CARD_COLORS.muted,
+          letterSpacing: 0.5,
+        }}
+      >
+        {field.label}
+      </div>
+
+      <div
+        style={{
+          display: "flex",
+          alignItems: "flex-start",
+          gap: 10,
+          fontSize: 26,
+          fontWeight: 600,
+          lineHeight: 1.2,
+        }}
+      >
+        {hasMarker ? <FieldMarker field={field} /> : null}
+
+        <div
+          style={{
+            display: "flex",
+            overflow: "hidden",
+            lineClamp: 2,
+            textOverflow: "ellipsis",
+            maxWidth: FIELD_WIDTH - (hasMarker ? MARKER_WIDTH + 10 : 0),
+          }}
+        >
+          {field.value}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -99,8 +190,8 @@ export function StudentOgImage({
         width: 1200,
         height: 630,
         overflow: "hidden",
-        background: card.background,
-        color: card.foreground,
+        background: CARD_COLORS.background,
+        color: CARD_COLORS.foreground,
         fontFamily: "Noto Sans, Japanese",
       }}
     >
@@ -126,7 +217,7 @@ export function StudentOgImage({
           paddingLeft: 48,
           paddingRight: 48,
           gap: 16,
-          background: `linear-gradient(90deg, ${card.accent}, ${card.accentLight})`,
+          background: `linear-gradient(90deg, ${CARD_COLORS.accent}, ${CARD_COLORS.accentLight})`,
           color: "#FFFFFF",
         }}
       >
@@ -194,7 +285,7 @@ export function StudentOgImage({
               borderRadius: 20,
               overflow: "hidden",
               border: "5px solid #FFFFFF",
-              background: card.border,
+              background: CARD_COLORS.border,
               boxShadow: "0 8px 22px rgba(20, 35, 58, 0.25)",
             }}
           >
@@ -254,7 +345,7 @@ export function StudentOgImage({
                 display: "flex",
                 fontFamily: displayFont(subtitle),
                 fontSize: 28,
-                color: card.muted,
+                color: CARD_COLORS.muted,
                 marginTop: 4,
               }}
             >
@@ -267,7 +358,7 @@ export function StudentOgImage({
               display: "flex",
               height: 4,
               width: 88,
-              background: card.accent,
+              background: CARD_COLORS.accent,
               marginTop: 18,
               marginBottom: 22,
             }}
@@ -282,87 +373,7 @@ export function StudentOgImage({
             }}
           >
             {fields.map((field) => (
-              <div
-                key={field.label}
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  width: FIELD_WIDTH,
-                  gap: 4,
-                }}
-              >
-                <div
-                  style={{
-                    display: "flex",
-                    fontSize: 19,
-                    fontWeight: 600,
-                    color: card.muted,
-                    letterSpacing: 0.5,
-                  }}
-                >
-                  {field.label}
-                </div>
-
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "flex-start",
-                    gap: 10,
-                    fontSize: 26,
-                    fontWeight: 600,
-                    lineHeight: 1.2,
-                  }}
-                >
-                  {field.icon || field.dot ? (
-                    // Logos and dots share a slot so the values line up.
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "center",
-                        width: MARKER_WIDTH,
-                        height: 31,
-                        alignItems: "center",
-                      }}
-                    >
-                      {field.icon ? (
-                        <img
-                          src={field.icon}
-                          alt=""
-                          width={MARKER_WIDTH}
-                          height={29}
-                          style={{
-                            objectFit: "contain",
-                          }}
-                        />
-                      ) : (
-                        <div
-                          style={{
-                            display: "flex",
-                            width: 16,
-                            height: 16,
-                            borderRadius: 8,
-                            background: field.dot,
-                          }}
-                        />
-                      )}
-                    </div>
-                  ) : null}
-
-                  <div
-                    style={{
-                      display: "flex",
-                      overflow: "hidden",
-                      lineClamp: 2,
-                      textOverflow: "ellipsis",
-                      maxWidth:
-                        FIELD_WIDTH -
-                        (field.icon || field.dot ? MARKER_WIDTH + 10 : 0),
-                    }}
-                  >
-                    {field.value}
-                  </div>
-                </div>
-              </div>
+              <OgField key={field.label} field={field} />
             ))}
           </div>
 
@@ -382,7 +393,7 @@ export function StudentOgImage({
                   width: bar.width,
                   height: 40,
                   marginRight: bar.gap,
-                  background: card.foreground,
+                  background: CARD_COLORS.foreground,
                 }}
               />
             ))}
@@ -392,7 +403,7 @@ export function StudentOgImage({
                 display: "flex",
                 marginLeft: 18,
                 fontSize: 17,
-                color: card.muted,
+                color: CARD_COLORS.muted,
                 letterSpacing: 2,
               }}
             >

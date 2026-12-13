@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { type ObjectType, v } from "convex/values";
 import {
   customCtx,
   customMutation,
@@ -9,10 +9,12 @@ import { mutation, query } from "../_generated/server";
 import { forbidden, notFound, unauthorized } from "./errors";
 
 // Optional credentials used by the public HTTP API (`/api/v1`).
-const apiCredentialArgs = {
+const API_CREDENTIAL_ARGS = {
   apiSecret: v.optional(v.string()),
   apiUserExternalId: v.optional(v.string()),
 };
+
+type ApiCredentials = ObjectType<typeof API_CREDENTIAL_ARGS>;
 
 function timingSafeEqual(a: string, b: string) {
   if (a.length !== b.length) {
@@ -28,15 +30,10 @@ function timingSafeEqual(a: string, b: string) {
   return diff === 0;
 }
 
-async function resolveExternalId(
-  ctx: QueryCtx,
-  credentials: {
-    apiSecret?: string;
-    apiUserExternalId?: string;
-  },
-) {
+async function resolveExternalId(ctx: QueryCtx, credentials: ApiCredentials) {
   if (credentials.apiSecret === undefined) {
     const identity = await ctx.auth.getUserIdentity();
+
     if (!identity) {
       throw unauthorized("This operation requires authentication.");
     }
@@ -59,10 +56,7 @@ async function resolveExternalId(
 
 async function getAuthenticatedUser(
   ctx: QueryCtx,
-  credentials: {
-    apiSecret?: string;
-    apiUserExternalId?: string;
-  },
+  credentials: ApiCredentials,
 ) {
   const externalId = await resolveExternalId(ctx, credentials);
 
@@ -78,32 +72,29 @@ async function getAuthenticatedUser(
   return user;
 }
 
+async function withAuthenticatedUser<Ctx extends QueryCtx>(
+  ctx: Ctx,
+  credentials: ApiCredentials,
+) {
+  const user = await getAuthenticatedUser(ctx, credentials);
+
+  return {
+    ctx: {
+      ...ctx,
+      user,
+    },
+    args: {},
+  };
+}
+
 export const authenticatedQuery = customQuery(query, {
-  args: apiCredentialArgs,
-  input: async (ctx, credentials) => {
-    const user = await getAuthenticatedUser(ctx, credentials);
-    return {
-      ctx: {
-        ...ctx,
-        user,
-      },
-      args: {},
-    };
-  },
+  args: API_CREDENTIAL_ARGS,
+  input: withAuthenticatedUser,
 });
 
 export const authenticatedMutation = customMutation(mutation, {
-  args: apiCredentialArgs,
-  input: async (ctx, credentials) => {
-    const user = await getAuthenticatedUser(ctx, credentials);
-    return {
-      ctx: {
-        ...ctx,
-        user,
-      },
-      args: {},
-    };
-  },
+  args: API_CREDENTIAL_ARGS,
+  input: withAuthenticatedUser,
 });
 
 export const staffMutation = customMutation(

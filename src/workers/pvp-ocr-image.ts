@@ -1,5 +1,4 @@
-import type { PvpPreparedReport } from "@/lib/pvp/ocr-image";
-import { preparePvpReport } from "@/lib/pvp/ocr-image";
+import { type PvpPreparedReport, preparePvpReport } from "@/lib/pvp/ocr-image";
 import type {
   PvpPrepareRequest,
   PvpWorkerResponse,

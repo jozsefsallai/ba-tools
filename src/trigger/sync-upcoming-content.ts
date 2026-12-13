@@ -2,7 +2,10 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { logger, runs, schedules, type Task, task } from "@trigger.dev/sdk";
-import type { JpMaintenance } from "../lib/game-data/contract";
+import type {
+  ExtractUpcomingContentResult,
+  JpMaintenance,
+} from "../lib/game-data/contract";
 import {
   type SaveUpcomingContentResult,
   saveUpcomingContent,
@@ -28,10 +31,7 @@ const MAX_RETRIES = 48;
 export type SyncUpcomingContentResult =
   | {
       status: "synced";
-      gameVersion: {
-        jp: string;
-        global: string | null;
-      };
+      gameVersion: ExtractUpcomingContentResult["gameVersion"];
       extracted: {
         raids: number;
         events: number;

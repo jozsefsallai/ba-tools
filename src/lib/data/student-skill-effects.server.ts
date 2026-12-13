@@ -7,7 +7,6 @@ import {
 } from "@/lib/data/layout-cache";
 import { TEXT_LOCALES } from "@/lib/data/student-skills.server";
 import { db } from "@/lib/db";
-import type { Prisma, SkillLocale } from "@/lib/db/client";
 import {
   DAMAGE_EFFECT_ID,
   FILTERABLE_EFFECT_CATEGORIES,
@@ -25,6 +24,7 @@ import {
   type SkillTextEffect,
 } from "@/lib/skills/skill-targets";
 import { buildEffectIconUrl } from "@/lib/url";
+import type { Prisma, SkillEffectText, SkillLocale } from "~prisma";
 
 const EXTRA_FILTER_EFFECTS = [
   "Buff_Dispel_Debuff",
@@ -47,6 +47,24 @@ const FILTER_EFFECTS: Prisma.SkillEffectWhereInput = {
     },
   ],
 };
+
+type SlotTargetsByStudent = Record<string, Partial<Record<SkillSlot, number>>>;
+
+function nameIn(
+  texts: Pick<SkillEffectText, "locale" | "name">[],
+  locale: SkillLocale,
+) {
+  return texts.find((text) => text.locale === locale)?.name || null;
+}
+
+function packStudents(students: SlotTargetsByStudent = {}) {
+  return Object.fromEntries(
+    Object.entries(students).map(([id, slots]) => [
+      id,
+      packSlotTargets(slots),
+    ]),
+  );
+}
 
 export const getSkillEffectFilterOptions = unstable_cache(
   async (locale: string): Promise<SkillEffectFilterOption[]> => {
@@ -101,9 +119,6 @@ export const getSkillEffectFilterOptions = unstable_cache(
       }),
     ]);
 
-    const nameIn = (effect: (typeof effects)[number], locale: SkillLocale) =>
-      effect.texts.find((t) => t.locale === locale)?.name || null;
-
     const textEffects = new Map<string, SkillTextEffect>(
       effects.map((effect) => [
         effect.id,
@@ -114,23 +129,20 @@ export const getSkillEffectFilterOptions = unstable_cache(
           )
             ? "ally"
             : "enemy",
-          jpName: nameIn(effect, "jp"),
+          jpName: nameIn(effect.texts, "jp"),
         },
       ]),
     );
 
     // Effect id → student id → slot → target bits
-    const uses = new Map<
-      string,
-      Record<string, Partial<Record<SkillSlot, number>>>
-    >();
+    const uses = new Map<string, SlotTargetsByStudent>();
 
-    const addUse = (
+    function addUse(
       effectId: string,
       studentId: string,
       slot: SkillSlot,
       targets: Set<SkillTarget> | null | undefined,
-    ) => {
+    ) {
       const bits = targets
         ? [
             ...targets,
@@ -145,7 +157,7 @@ export const getSkillEffectFilterOptions = unstable_cache(
       students[studentId] = slots;
 
       uses.set(effectId, students);
-    };
+    }
 
     for (const skill of skills) {
       const slot = getSkillSlot(skill);
@@ -169,16 +181,6 @@ export const getSkillEffectFilterOptions = unstable_cache(
       }
     }
 
-    const packStudents = (
-      students: Record<string, Partial<Record<SkillSlot, number>>> = {},
-    ) =>
-      Object.fromEntries(
-        Object.entries(students).map(([id, slots]) => [
-          id,
-          packSlotTargets(slots),
-        ]),
-      );
-
     const options: SkillEffectFilterOption[] = effects
       .filter((effect) => uses.has(effect.id))
       .map((effect) => ({
@@ -186,8 +188,8 @@ export const getSkillEffectFilterOptions = unstable_cache(
         category: effect.category as FilterableEffectCategory,
         iconName: effect.iconName,
         iconUrl: effect.iconName ? buildEffectIconUrl(effect.iconName) : null,
-        name: nameIn(effect, textLocale),
-        fallbackName: nameIn(effect, "jp"),
+        name: nameIn(effect.texts, textLocale),
+        fallbackName: nameIn(effect.texts, "jp"),
         students: packStudents(uses.get(effect.id)),
       }));
 

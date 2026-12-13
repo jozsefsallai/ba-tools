@@ -6,7 +6,12 @@ import { useTranslations } from "next-intl";
 import { type CSSProperties, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useInterval } from "usehooks-ts";
+import { Hexagon } from "@/app/[locale]/railroad-puzzle-solver/_components/hexagon";
 import { ResultTileArrow } from "@/app/[locale]/railroad-puzzle-solver/_components/result-tile-arrow";
+import {
+  puzzles,
+  type RailroadPuzzlePreset,
+} from "@/app/[locale]/railroad-puzzle-solver/_lib/presets";
 import {
   findShortestRailPaths,
   solveRailroadPuzzle,
@@ -36,18 +41,39 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { track } from "@/lib/analytics/posthog.client";
+import { clamp } from "@/lib/math";
 import { cn } from "@/lib/utils";
 import aobahuh from "../_assets/aobahuh.png";
 import minigameCurrencyIcon from "../_assets/minigame-currency-icon.png";
-import { puzzles, type RailroadPuzzlePreset } from "../_lib/presets";
-import { Hexagon } from "./hexagon";
 import styles from "./hexagon.module.css";
+
+const NO_RAILS: RailPieceCountMap = {
+  STRAIGHT: 0,
+  SLIGHTLY_CURVED: 0,
+  VERY_CURVED: 0,
+};
+
+const STICKERS_PER_RAIL = 150;
+const AOBA_STEP_MS = 500;
+
+const TRAIN_START_SOUNDS = [
+  "/assets/audio/Aoba_Minigame_Train_Start.ogg",
+  "/assets/audio/Hikari_Minigame_Train_Start.ogg",
+  "/assets/audio/Nozomi_Minigame_Train_Start.ogg",
+];
 
 type HexagonMapStyles = CSSProperties & {
   "--railroad-cell-height": string;
 };
 
-function railCountProperties(rails: Record<RailType, number>) {
+type RailCountFieldProps = {
+  label: string;
+  value: number;
+  max: number;
+  onValueChange: (value: number) => void;
+};
+
+function railCountProperties(rails: RailPieceCountMap) {
   return {
     straight_rails: rails.STRAIGHT,
     slightly_curved_rails: rails.SLIGHTLY_CURVED,
@@ -55,8 +81,109 @@ function railCountProperties(rails: Record<RailType, number>) {
   };
 }
 
+function tileKey(x: number, y: number) {
+  return `${y},${x}`;
+}
+
+function countRails(tiles: Tile[]): RailPieceCountMap {
+  const counts = {
+    ...NO_RAILS,
+  };
+
+  for (const tile of tiles) {
+    if (tile.state.type === "RAIL_PIECE") {
+      counts[tile.state.railType]++;
+    }
+  }
+
+  return counts;
+}
+
+function isSameRailCount(a: RailPieceCountMap, b: RailPieceCountMap) {
+  return (
+    a.STRAIGHT === b.STRAIGHT &&
+    a.SLIGHTLY_CURVED === b.SLIGHTLY_CURVED &&
+    a.VERY_CURVED === b.VERY_CURVED
+  );
+}
+
+function distinctRailCounts(solutions: Tile[][]) {
+  const counts: RailPieceCountMap[] = [];
+
+  for (const solution of solutions) {
+    const count = countRails(solution);
+
+    if (!counts.some((other) => isSameRailCount(other, count))) {
+      counts.push(count);
+    }
+  }
+
+  return counts;
+}
+
+function nextAobaCoords(aobaRail: Tile, resultMap: Map<string, Tile>) {
+  if (aobaRail.state.type === "START") {
+    return getNeighbor(aobaRail.x, aobaRail.y, aobaRail.state.exit);
+  }
+
+  const placedRail = resultMap.get(tileKey(aobaRail.x, aobaRail.y));
+
+  if (!placedRail) {
+    return null;
+  }
+
+  const { state } = placedRail;
+
+  if (state.type === "RAIL_PIECE" || state.type === "STATION_RAIL_PIECE") {
+    return getNeighbor(aobaRail.x, aobaRail.y, state.exit);
+  }
+
+  return null;
+}
+
+function RailCountField({
+  label,
+  value,
+  max,
+  onValueChange,
+}: RailCountFieldProps) {
+  return (
+    <div className="flex gap-2 items-center">
+      <Label>{label}</Label>
+
+      <div className="flex gap-1 items-center">
+        <Input
+          type="number"
+          min={0}
+          max={max}
+          step={1}
+          value={value.toString()}
+          onChange={(e) => onValueChange(Number.parseInt(e.target.value, 10))}
+          className="w-16"
+        />
+
+        <div className="text-sm text-muted-foreground shrink-0">/ {max}</div>
+      </div>
+    </div>
+  );
+}
+
 export function RailroadPuzzleView() {
   const t = useTranslations();
+
+  const [selectedPreset, setSelectedPreset] = useState<RailroadPuzzlePreset>(
+    puzzles[0],
+  );
+
+  const [railInventory, setRailInventory] =
+    useState<RailPieceCountMap>(NO_RAILS);
+
+  const [solveInstantly, setSolveInstantly] = useState(true);
+  const [resultMap, setResultMap] = useState<Map<string, Tile>>(new Map());
+  const [minRailConfigs, setMinRailConfigs] = useState<RailPieceCountMap[]>([]);
+  const [aobaRail, setAobaRail] = useState<Tile | null>(null);
+  const [railingAoba, setRailingAoba] = useState(false);
+  const [howls, setHowls] = useState<Howl[]>([]);
 
   const railTypeLabels: Record<RailType, string> = useMemo(
     () => ({
@@ -69,25 +196,26 @@ export function RailroadPuzzleView() {
     ],
   );
 
-  const [selectedPreset, setSelectedPreset] = useState<RailroadPuzzlePreset>(
-    puzzles[0],
+  const railsUsed = useMemo(() => {
+    if (resultMap.size === 0) {
+      return null;
+    }
+
+    return Array.from(resultMap.values()).filter(
+      (tile) => tile.state.type === "RAIL_PIECE",
+    ).length;
+  }, [
+    resultMap,
+  ]);
+
+  const flatTiles = useMemo(
+    () => selectedPreset.grid.tiles.flat(),
+    [
+      selectedPreset,
+    ],
   );
 
-  const [railInventory, setRailInventory] = useState<Record<RailType, number>>({
-    STRAIGHT: 0,
-    SLIGHTLY_CURVED: 0,
-    VERY_CURVED: 0,
-  });
-
-  const [solveInstantly, setSolveInstantly] = useState(true);
-
-  const [resultMap, setResultMap] = useState<Map<string, Tile>>(new Map());
-
-  const [minRailConfigs, setMinRailConfigs] = useState<RailPieceCountMap[]>([]);
-
-  const [aobaRail, setAobaRail] = useState<Tile | null>(null);
-  const [railingAoba, setRailingAoba] = useState(false);
-  const [howls, setHowls] = useState<Howl[]>([]);
+  const railTypes = Object.keys(railInventory) as RailType[];
 
   useEffect(() => {
     setRailInventory(selectedPreset.defaultAvailableRails);
@@ -97,19 +225,74 @@ export function RailroadPuzzleView() {
     selectedPreset,
   ]);
 
-  const railsUsed = useMemo(() => {
-    if (resultMap.size === 0) {
-      return null;
+  useEffect(() => {
+    if (!solveInstantly) {
+      return;
     }
 
-    const count = Array.from(resultMap.values()).reduce((acc, tile) => {
-      return tile.state.type === "RAIL_PIECE" ? acc + 1 : acc;
-    }, 0);
-
-    return count;
+    solve("auto");
   }, [
-    resultMap,
+    railInventory,
+    solveInstantly,
   ]);
+
+  useInterval(
+    () => {
+      if (aobaRail === null) {
+        setRailingAoba(false);
+        return;
+      }
+
+      if (aobaRail.state.type === "GOAL") {
+        setAobaRail(null);
+        setRailingAoba(false);
+        return;
+      }
+
+      const nextCoords = nextAobaCoords(aobaRail, resultMap);
+
+      const nextTile =
+        nextCoords &&
+        flatTiles.find(
+          (tile) => tile.x === nextCoords[0] && tile.y === nextCoords[1],
+        );
+
+      if (!nextTile) {
+        setAobaRail(null);
+        setRailingAoba(false);
+        toast.error(t("tools.railroad.toasts.aobaDerailed"));
+        return;
+      }
+
+      setAobaRail(nextTile);
+    },
+    railingAoba ? AOBA_STEP_MS : null,
+  );
+
+  useEffect(() => {
+    if (howls.length > 0) {
+      return;
+    }
+
+    const loaded = TRAIN_START_SOUNDS.map(
+      (src) =>
+        new Howl({
+          src: [
+            src,
+          ],
+        }),
+    );
+
+    setHowls(loaded);
+
+    return () => {
+      for (const howl of loaded) {
+        howl.unload();
+      }
+
+      setHowls([]);
+    };
+  }, []);
 
   function handleRailCountChange(railType: RailType, count: number): void {
     setRailInventory((prev) => ({
@@ -124,6 +307,7 @@ export function RailroadPuzzleView() {
     setResultMap(new Map());
 
     const startedAt = performance.now();
+
     const result = solveRailroadPuzzle({
       grid: selectedPreset.grid,
       availableRails: railInventory,
@@ -143,72 +327,38 @@ export function RailroadPuzzleView() {
       return false;
     }
 
-    const newResultMap = new Map<string, Tile>();
+    setResultMap(
+      new Map(
+        result.map(
+          (tile) =>
+            [
+              tileKey(tile.x, tile.y),
+              tile,
+            ] as const,
+        ),
+      ),
+    );
 
-    for (const tile of result) {
-      const key = `${tile.y},${tile.x}`;
-      newResultMap.set(key, tile);
-    }
-
-    setResultMap(newResultMap);
     return true;
   }
 
   function handleSolveClick() {
-    const solved = solve("button");
-
-    if (!solved) {
+    if (!solve("button")) {
       toast.error(t("tools.railroad.toasts.noSolution"));
-      return;
     }
   }
-
-  useEffect(() => {
-    if (!solveInstantly) {
-      return;
-    }
-
-    solve("auto");
-  }, [
-    railInventory,
-    solveInstantly,
-  ]);
 
   function handleGetMinimalConfigsClick() {
     setMinRailConfigs([]);
 
     const startedAt = performance.now();
+
     const solutions = findShortestRailPaths({
       grid: selectedPreset.grid,
       availableRails: selectedPreset.defaultAvailableRails,
     });
 
-    const minResults: RailPieceCountMap[] = [];
-
-    for (const solution of solutions) {
-      const railCount: RailPieceCountMap = {
-        STRAIGHT: 0,
-        SLIGHTLY_CURVED: 0,
-        VERY_CURVED: 0,
-      };
-
-      for (const tile of solution) {
-        if (tile.state.type === "RAIL_PIECE") {
-          railCount[tile.state.railType]++;
-        }
-      }
-
-      if (
-        !minResults.find(
-          (r) =>
-            r.STRAIGHT === railCount.STRAIGHT &&
-            r.SLIGHTLY_CURVED === railCount.SLIGHTLY_CURVED &&
-            r.VERY_CURVED === railCount.VERY_CURVED,
-        )
-      ) {
-        minResults.push(railCount);
-      }
-    }
+    const minResults = distinctRailCounts(solutions);
 
     setMinRailConfigs(minResults);
 
@@ -223,91 +373,29 @@ export function RailroadPuzzleView() {
     });
   }
 
-  const flatTiles = useMemo(
-    () => selectedPreset.grid.tiles.flat(),
-    [
-      selectedPreset,
-    ],
-  );
-
-  useInterval(
-    () => {
-      if (aobaRail === null) {
-        setRailingAoba(false);
-        return;
-      }
-
-      let nextCoords:
-        | [
-            number,
-            number,
-          ]
-        | null = null;
-
-      switch (aobaRail.state.type) {
-        case "START":
-          nextCoords = getNeighbor(aobaRail.x, aobaRail.y, aobaRail.state.exit);
-          break;
-        case "GOAL":
-          setAobaRail(null);
-          setRailingAoba(false);
-          return;
-        default: {
-          const placedRail = resultMap.get(`${aobaRail.y},${aobaRail.x}`);
-          if (
-            placedRail &&
-            (placedRail.state.type === "RAIL_PIECE" ||
-              placedRail.state.type === "STATION_RAIL_PIECE")
-          ) {
-            nextCoords = getNeighbor(
-              aobaRail.x,
-              aobaRail.y,
-              placedRail.state.exit,
-            );
-          } else {
-            nextCoords = null;
-          }
-        }
-      }
-
-      const nextTile =
-        nextCoords &&
-        flatTiles.find((t) => t.x === nextCoords[0] && t.y === nextCoords[1]);
-
-      if (!nextTile) {
-        setAobaRail(null);
-        setRailingAoba(false);
-        toast.error(t("tools.railroad.toasts.aobaDerailed"));
-        return;
-      }
-
-      setAobaRail(nextTile);
-    },
-    railingAoba ? 500 : null,
-  );
-
   function startAoba() {
     if (resultMap.size === 0) {
       toast.error(t("tools.railroad.toasts.noSolutionForAoba"));
       return;
     }
 
-    const startTile = flatTiles.find((t) => t.state.type === "START");
+    const startTile = flatTiles.find((tile) => tile.state.type === "START");
 
-    if (startTile) {
-      setAobaRail(startTile);
-    } else {
+    if (!startTile) {
       setRailingAoba(false);
       toast.error(t("tools.railroad.toasts.startTileNotFound"));
       return;
     }
 
+    setAobaRail(startTile);
     setRailingAoba(true);
+
     track("railroad_aoba_started", {
       puzzle: selectedPreset.name,
     });
 
     const randomHowl = howls[Math.floor(Math.random() * howls.length)];
+
     randomHowl.play();
   }
 
@@ -322,43 +410,6 @@ export function RailroadPuzzleView() {
     }
   }
 
-  useEffect(() => {
-    if (howls.length > 0) {
-      return;
-    }
-
-    const aobaHowl = new Howl({
-      src: [
-        "/assets/audio/Aoba_Minigame_Train_Start.ogg",
-      ],
-    });
-
-    const hikariHowl = new Howl({
-      src: [
-        "/assets/audio/Hikari_Minigame_Train_Start.ogg",
-      ],
-    });
-
-    const nozomiHowl = new Howl({
-      src: [
-        "/assets/audio/Nozomi_Minigame_Train_Start.ogg",
-      ],
-    });
-
-    setHowls([
-      aobaHowl,
-      hikariHowl,
-      nozomiHowl,
-    ]);
-
-    return () => {
-      aobaHowl.unload();
-      hikariHowl.unload();
-      nozomiHowl.unload();
-      setHowls([]);
-    };
-  }, []);
-
   return (
     <div className="flex flex-col gap-8 items-center justify-center">
       <div
@@ -371,9 +422,9 @@ export function RailroadPuzzleView() {
       >
         <TooltipProvider>
           {selectedPreset.grid.tiles.map((row, rowIndex) => (
-            <div className={cn(styles.mapRow)} key={rowIndex}>
+            <div className={styles.mapRow} key={rowIndex}>
               {row.map((tile, colIndex) => {
-                const key = `${rowIndex},${colIndex}`;
+                const key = tileKey(colIndex, rowIndex);
                 const finalTile = resultMap.get(key) ?? tile;
 
                 return (
@@ -384,13 +435,8 @@ export function RailroadPuzzleView() {
                       {finalTile.state.type === "START" && <div>START</div>}
                       {finalTile.state.type === "GOAL" && <div>GOAL</div>}
                       {finalTile.state.type === "STATION" && <div>STATION</div>}
-                      {finalTile.state.type === "STATION_RAIL_PIECE" && (
-                        <ResultTileArrow tile={finalTile} />
-                      )}
 
-                      {finalTile.state.type === "RAIL_PIECE" && (
-                        <ResultTileArrow tile={finalTile} />
-                      )}
+                      <ResultTileArrow tile={finalTile} />
                     </div>
 
                     {aobaRail &&
@@ -417,8 +463,9 @@ export function RailroadPuzzleView() {
       <div className="flex gap-4 items-center justify-between text-sm text-muted-foreground w-full">
         <div>
           <strong>{t("tools.railroad.railPiecesUsed")}</strong>{" "}
-          {railsUsed !== null ? railsUsed : "..."}
+          {railsUsed ?? "..."}
         </div>
+
         <div>
           {railsUsed !== null && (
             <TooltipProvider>
@@ -431,7 +478,9 @@ export function RailroadPuzzleView() {
                       className="w-12"
                     />
 
-                    <span className="-ml-1">{150 * railsUsed}x</span>
+                    <span className="-ml-1">
+                      {STICKERS_PER_RAIL * railsUsed}x
+                    </span>
                   </div>
                 </TooltipTrigger>
 
@@ -449,10 +498,12 @@ export function RailroadPuzzleView() {
           <div className="flex flex-col gap-8 md:gap-4">
             <div className="flex gap-2 items-center">
               <Label className="shrink-0">{t("tools.railroad.map")}</Label>
+
               <Select
                 value={selectedPreset.name}
                 onValueChange={(value) => {
                   const preset = puzzles.find((p) => p.name === value);
+
                   if (preset) {
                     setSelectedPreset(preset);
                   }
@@ -461,6 +512,7 @@ export function RailroadPuzzleView() {
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
+
                 <SelectContent>
                   {puzzles.map((puzzle) => (
                     <SelectItem key={puzzle.name} value={puzzle.name}>
@@ -476,37 +528,19 @@ export function RailroadPuzzleView() {
                 {t("tools.railroad.usedRailPieces")}
               </strong>
 
-              {Object.keys(railInventory).map((key) => {
-                const railType = key as RailType;
+              {railTypes.map((railType) => {
                 const maxRails = selectedPreset.defaultAvailableRails[railType];
 
                 return (
-                  <div className="flex gap-2 items-center" key={railType}>
-                    <Label>{railTypeLabels[railType]}</Label>
-                    <div className="flex gap-1 items-center">
-                      <Input
-                        type="number"
-                        min={0}
-                        max={maxRails}
-                        step={1}
-                        value={railInventory[railType]?.toString()}
-                        onChange={(e) =>
-                          handleRailCountChange(
-                            railType,
-                            Math.min(
-                              Math.max(0, Number.parseInt(e.target.value, 10)),
-                              maxRails,
-                            ),
-                          )
-                        }
-                        className="w-16"
-                      />
-
-                      <div className="text-sm text-muted-foreground shrink-0">
-                        / {maxRails}
-                      </div>
-                    </div>
-                  </div>
+                  <RailCountField
+                    key={railType}
+                    label={railTypeLabels[railType]}
+                    value={railInventory[railType]}
+                    max={maxRails}
+                    onValueChange={(count) =>
+                      handleRailCountChange(railType, clamp(count, 0, maxRails))
+                    }
+                  />
                 );
               })}
             </div>
@@ -516,40 +550,22 @@ export function RailroadPuzzleView() {
                 {t("tools.railroad.remainingRailPieces")}
               </strong>
 
-              {Object.keys(railInventory).map((key) => {
-                const railType = key as RailType;
+              {railTypes.map((railType) => {
                 const maxRails = selectedPreset.defaultAvailableRails[railType];
 
                 return (
-                  <div className="flex gap-2 items-center" key={railType}>
-                    <Label>{railTypeLabels[railType]}</Label>
-                    <div className="flex gap-1 items-center">
-                      <Input
-                        type="number"
-                        min={0}
-                        max={maxRails}
-                        step={1}
-                        value={(maxRails - railInventory[railType]).toString()}
-                        onChange={(e) =>
-                          handleRailCountChange(
-                            railType,
-                            Math.min(
-                              Math.max(
-                                0,
-                                maxRails - Number.parseInt(e.target.value, 10),
-                              ),
-                              maxRails,
-                            ),
-                          )
-                        }
-                        className="w-16"
-                      />
-
-                      <div className="text-sm text-muted-foreground shrink-0">
-                        / {maxRails}
-                      </div>
-                    </div>
-                  </div>
+                  <RailCountField
+                    key={railType}
+                    label={railTypeLabels[railType]}
+                    value={maxRails - railInventory[railType]}
+                    max={maxRails}
+                    onValueChange={(count) =>
+                      handleRailCountChange(
+                        railType,
+                        clamp(maxRails - count, 0, maxRails),
+                      )
+                    }
+                  />
                 );
               })}
             </div>
@@ -622,22 +638,15 @@ export function RailroadPuzzleView() {
                     className="h-auto p-6 font-normal"
                   >
                     <div className="flex-1 flex flex-col gap-2">
-                      {Object.keys(config).map((key) => {
-                        const railType = key as RailType;
+                      {(Object.keys(config) as RailType[]).map((railType) => (
+                        <div className="flex gap-2 items-center" key={railType}>
+                          <span className="font-medium">
+                            {railTypeLabels[railType]}:
+                          </span>
 
-                        return (
-                          <div
-                            className="flex gap-2 items-center"
-                            key={railType}
-                          >
-                            <span className="font-medium">
-                              {railTypeLabels[railType]}:
-                            </span>
-
-                            <span>{config[railType]}</span>
-                          </div>
-                        );
-                      })}
+                          <span>{config[railType]}</span>
+                        </div>
+                      ))}
                     </div>
                   </Button>
                 ))}

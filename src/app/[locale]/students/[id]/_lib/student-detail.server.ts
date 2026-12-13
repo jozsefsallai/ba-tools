@@ -26,6 +26,16 @@ const VARIANT_SELECT = {
   school: true,
 } as const;
 
+export type StudentDetail = NonNullable<
+  Awaited<ReturnType<typeof getStudentDetail>>
+>;
+
+export type StudentDetailGift = StudentDetail["giftsAdored"][number];
+
+export type StudentDetailVariant = StudentDetail["variants"][number];
+
+export type StudentDetailBondStory = StudentDetail["bondStories"][number];
+
 export const resolveStudent = cache(resolveStudentIdentifier);
 
 export const getStudentDetail = cache(async (id: string) => {
@@ -58,13 +68,3 @@ export const getStudentDetail = cache(async (id: string) => {
     },
   });
 });
-
-export type StudentDetail = NonNullable<
-  Awaited<ReturnType<typeof getStudentDetail>>
->;
-
-export type StudentDetailGift = StudentDetail["giftsAdored"][number];
-
-export type StudentDetailVariant = StudentDetail["variants"][number];
-
-export type StudentDetailBondStory = StudentDetail["bondStories"][number];

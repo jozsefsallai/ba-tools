@@ -15,5 +15,6 @@ export default async function ScreenshotImportPage({
   }>;
 }) {
   const { seasonId } = await params;
+
   return <PvpScreenshotImport seasonId={seasonId} />;
 }

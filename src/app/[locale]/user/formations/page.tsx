@@ -12,6 +12,7 @@ export async function generateMetadata() {
 
 export default async function MyFormationsPage() {
   await auth.protect();
+
   const t = await getTranslations();
 
   return (
@@ -21,12 +22,14 @@ export default async function MyFormationsPage() {
           <h1 className="text-xl font-bold">
             {t("tools.formationDisplay.myFormations.title")}
           </h1>
+
           <Button asChild>
             <Link href="/formation-display">
               {t("tools.formationDisplay.myFormations.createNew")}
             </Link>
           </Button>
         </div>
+
         <p>{t("tools.formationDisplay.myFormations.description")}</p>
       </div>
 

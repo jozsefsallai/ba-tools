@@ -74,6 +74,21 @@ export type RaidArt = {
   shape: "wide" | "square";
 };
 
+function artFrom<K extends string>(
+  images: Record<K, StaticImageData>,
+  boss: string,
+  shape: RaidArt["shape"],
+): RaidArt | null {
+  const image = images[boss as K];
+
+  return image
+    ? {
+        image,
+        shape,
+      }
+    : null;
+}
+
 export function getRaidArt(
   type: RaidType,
   boss?: string | null,
@@ -84,33 +99,12 @@ export function getRaidArt(
 
   switch (type) {
     case "Raid":
-    case "EliminateRaid": {
-      const image = RAID_BOSS_IMAGES[boss as RaidBoss];
-      return image
-        ? {
-            image,
-            shape: "wide",
-          }
-        : null;
-    }
-    case "MultiFloorRaid": {
-      const image = MULTI_FLOOR_RAID_BOSS_IMAGES[boss as MultiFloorRaidBoss];
-      return image
-        ? {
-            image,
-            shape: "wide",
-          }
-        : null;
-    }
-    case "TimeAttackDungeon": {
-      const image = TIME_ATTACK_DUNGEON_IMAGES[boss as TimeAttackDungeonType];
-      return image
-        ? {
-            image,
-            shape: "square",
-          }
-        : null;
-    }
+    case "EliminateRaid":
+      return artFrom(RAID_BOSS_IMAGES, boss, "wide");
+    case "MultiFloorRaid":
+      return artFrom(MULTI_FLOOR_RAID_BOSS_IMAGES, boss, "wide");
+    case "TimeAttackDungeon":
+      return artFrom(TIME_ATTACK_DUNGEON_IMAGES, boss, "square");
     case "WorldRaid":
       return null;
   }

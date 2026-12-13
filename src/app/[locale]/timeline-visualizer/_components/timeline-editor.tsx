@@ -20,6 +20,7 @@ import { FormationRowsReadonly } from "@/app/[locale]/formation-display/_compone
 import { TimelineDownloadButton } from "@/app/[locale]/timeline-visualizer/_components/timeline-download-button";
 import { TimelineFormationSection } from "@/app/[locale]/timeline-visualizer/_components/timeline-formation-section";
 import {
+  type StudentItem,
   type TimelineInsertKind,
   type TimelineItem,
   TimelinePreview,
@@ -88,13 +89,154 @@ import {
   deserializeTimelineItems,
   serializeTimelineItems,
 } from "@/lib/timeline-items";
+import type { UserPreferences } from "@/lib/user-preferences";
 import { cn } from "@/lib/utils";
 import { api } from "~convex/api";
-import type { Id } from "~convex/dataModel";
+import type { Doc, Id } from "~convex/dataModel";
+
+const DEFAULT_SCALE = 1;
+const DEFAULT_ITEM_SPACING = 10;
+const DEFAULT_VERTICAL_SEPARATOR_SIZE = 70;
+const DEFAULT_HORIZONTAL_SEPARATOR_SIZE = 50;
+const NEW_TEXT_ITEM_TEXT = "Enter text";
+
+const EXPORT_SCALES = [
+  1,
+  2,
+  3,
+  4,
+  5,
+];
+
+type TimelineVisibility = Doc<"timeline">["visibility"];
+
+type TimelineLayout = Required<
+  Pick<
+    TimelineStorageData,
+    | "itemSpacing"
+    | "verticalSeparatorSize"
+    | "horizontalSeparatorSize"
+    | "exportWithTransparentBackground"
+    | "exportBackgroundColor"
+    | "exportBackgroundOpacity"
+  >
+>;
+
+type LoadedTimeline = Partial<TimelineLayout> &
+  Pick<TimelineStorageData, "items"> &
+  Partial<
+    Pick<
+      TimelineStorageData,
+      "name" | "description" | "exportIncludeFormation" | "raid" | "autoName"
+    >
+  > & {
+    formation?: Parameters<typeof formationSourceToState>[0];
+  };
 
 export type TimelineEditorProps = {
   roadmapRaids: RoadmapRaidItem[];
 };
+
+function studentItemsEqual(a: StudentItem, b: StudentItem) {
+  const extraA = (a.extraTargets ?? []).map((target) => target?.id);
+  const extraB = (b.extraTargets ?? []).map((target) => target?.id);
+
+  return (
+    a.student.id === b.student.id &&
+    a.trigger === b.trigger &&
+    a.copy === b.copy &&
+    a.variantId === b.variantId &&
+    a.target?.id === b.target?.id &&
+    extraA.length === extraB.length &&
+    extraA.every((id, index) => id === extraB[index]) &&
+    a.notes === b.notes &&
+    a.highlightColor === b.highlightColor
+  );
+}
+
+function timelineItemsEqual(a: TimelineItem, b: TimelineItem) {
+  if (a.id !== b.id || a.type !== b.type) {
+    return false;
+  }
+
+  if (a.type === "student" && b.type === "student") {
+    return studentItemsEqual(a, b);
+  }
+
+  if (a.type === "separator" && b.type === "separator") {
+    return a.orientation === b.orientation && a.size === b.size;
+  }
+
+  if (a.type === "text" && b.type === "text") {
+    return a.text === b.text;
+  }
+
+  return true;
+}
+
+function timelineItemListsEqual(a: TimelineItem[], b: TimelineItem[]) {
+  return (
+    a.length === b.length &&
+    a.every((item, index) => timelineItemsEqual(item, b[index]))
+  );
+}
+
+function createInsertedItem(
+  id: string,
+  kind: TimelineInsertKind,
+): TimelineItem {
+  if (kind === "text") {
+    return {
+      type: "text",
+      id,
+      text: NEW_TEXT_ITEM_TEXT,
+    };
+  }
+
+  return {
+    type: "separator",
+    id,
+    orientation: kind,
+  };
+}
+
+function getStoredLayout(data: Partial<TimelineLayout>): TimelineLayout {
+  return {
+    itemSpacing: data.itemSpacing || DEFAULT_ITEM_SPACING,
+    verticalSeparatorSize:
+      data.verticalSeparatorSize || DEFAULT_VERTICAL_SEPARATOR_SIZE,
+    horizontalSeparatorSize:
+      data.horizontalSeparatorSize || DEFAULT_HORIZONTAL_SEPARATOR_SIZE,
+    exportWithTransparentBackground:
+      data.exportWithTransparentBackground ??
+      DEFAULT_EXPORT_WITH_TRANSPARENT_BACKGROUND,
+    exportBackgroundColor:
+      data.exportBackgroundColor ?? DEFAULT_EXPORT_BACKGROUND_COLOR,
+    exportBackgroundOpacity:
+      data.exportBackgroundOpacity ?? DEFAULT_EXPORT_BACKGROUND_OPACITY,
+  };
+}
+
+function getPreferredLayout(
+  preferences: UserPreferences["timelineVisualizer"],
+): TimelineLayout {
+  return {
+    itemSpacing: preferences.defaultItemSpacing,
+    verticalSeparatorSize: preferences.defaultVerticalSeparatorSize,
+    horizontalSeparatorSize: preferences.defaultHorizontalSeparatorSize,
+    exportWithTransparentBackground:
+      preferences.defaultExportWithTransparentBackground,
+    exportBackgroundColor: preferences.defaultExportBackgroundColor,
+    exportBackgroundOpacity: preferences.defaultExportBackgroundOpacity,
+  };
+}
+
+function scrollToTop() {
+  window.scrollTo({
+    top: 0,
+    behavior: "smooth",
+  });
+}
 
 export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
   const t = useTranslations();
@@ -103,10 +245,51 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
 
   const { isSignedIn } = useUser();
 
+  const { preferences } = useUserPreferences();
+
   const { hasUnsavedChanges, useSaveableState, markAsSaved } =
     useDirtyStateTracker();
 
+  const router = useRouter();
+
+  const searchParams = useSearchParams();
+  const timelineId = searchParams.get("id");
+
+  const query = useQueryWithStatus(
+    api.timeline.getOwnById,
+    timelineId && timelineId.length > 0
+      ? {
+          id: timelineId as Id<"timeline">,
+        }
+      : "skip",
+  );
+
+  const createMutation = useMutation(api.timeline.create);
+  const updateMutation = useMutation(api.timeline.update);
+
   const [requestInProgress, setRequestInProgress] = useState(false);
+  const [generationInProgress, setGenerationInProgress] = useState(false);
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+
+  const [focusTriggerFieldItemId, setFocusTriggerFieldItemId] = useState<
+    string | null
+  >(null);
+
+  const [focusTextFieldItemId, setFocusTextFieldItemId] = useState<
+    string | null
+  >(null);
+
+  const [itemSpacingStr, setItemSpacingStr] = useState(
+    preferences.timelineVisualizer.defaultItemSpacing.toString(),
+  );
+
+  const [verticalSeparatorSizeStr, setVerticalSeparatorSizeStr] = useState(
+    preferences.timelineVisualizer.defaultVerticalSeparatorSize.toString(),
+  );
+
+  const [horizontalSeparatorSizeStr, setHorizontalSeparatorSizeStr] = useState(
+    preferences.timelineVisualizer.defaultHorizontalSeparatorSize.toString(),
+  );
 
   const navigationGuard = useNavigationGuard({
     enabled: hasUnsavedChanges && !requestInProgress,
@@ -116,10 +299,9 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
   const studentPickerRef = useRef<StudentPickerHandle>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
 
-  const { preferences } = useUserPreferences();
-
   const [name, setName, setNameUnchecked] = useSaveableState("");
   const [autoName, setAutoName, setAutoNameUnchecked] = useSaveableState(true);
+
   const [raid, setRaid, setRaidUnchecked] = useSaveableState<
     RaidInfo | undefined
   >(undefined, compareRaids);
@@ -131,88 +313,20 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
     setAutoName,
   });
 
-  const [visibility, setVisibility, setVisibilityUnchecked] = useSaveableState<
-    "public" | "private"
-  >(preferences.timelineVisualizer.defaultVisibility);
+  const [visibility, setVisibility, setVisibilityUnchecked] =
+    useSaveableState<TimelineVisibility>(
+      preferences.timelineVisualizer.defaultVisibility,
+    );
+
   const [showCreator, setShowCreator, setShowCreatorUnchecked] =
     useSaveableState(preferences.timelineVisualizer.defaultShowCreator);
+
   const [description, setDescription, setDescriptionUnchecked] =
     useSaveableState("");
 
   const [items, setItems, setItemsUnchecked] = useSaveableState<TimelineItem[]>(
     [],
-    useCallback((a: TimelineItem[], b: TimelineItem[]) => {
-      if (a.length !== b.length) {
-        return false;
-      }
-
-      for (let i = 0; i < a.length; ++i) {
-        const itemA = a[i];
-        const itemB = b[i];
-
-        if (itemA.id !== itemB.id || itemA.type !== itemB.type) {
-          return false;
-        }
-
-        if (itemA.type === "student" && itemB.type === "student") {
-          if (itemA.student.id !== itemB.student.id) {
-            return false;
-          }
-
-          if (itemA.trigger !== itemB.trigger) {
-            return false;
-          }
-
-          if (itemA.copy !== itemB.copy) {
-            return false;
-          }
-
-          if (itemA.variantId !== itemB.variantId) {
-            return false;
-          }
-
-          if (itemA.target?.id !== itemB.target?.id) {
-            return false;
-          }
-
-          const extraA = (itemA.extraTargets ?? []).map((target) => target?.id);
-          const extraB = (itemB.extraTargets ?? []).map((target) => target?.id);
-
-          if (
-            extraA.length !== extraB.length ||
-            extraA.some((id, index) => id !== extraB[index])
-          ) {
-            return false;
-          }
-
-          if (itemA.notes !== itemB.notes) {
-            return false;
-          }
-
-          if (itemA.highlightColor !== itemB.highlightColor) {
-            return false;
-          }
-        }
-
-        if (itemA.type === "separator" && itemB.type === "separator") {
-          if (itemA.orientation !== itemB.orientation) {
-            return false;
-          }
-
-          if (itemA.size !== itemB.size) {
-            return false;
-          }
-        }
-
-        if (itemA.type === "text" && itemB.type === "text") {
-          if (itemA.text !== itemB.text) {
-            return false;
-          }
-        }
-      }
-
-      return true;
-    }, []),
+    timelineItemListsEqual,
   );
 
   const { undo, redo, resetHistory } = useTimelineHistory(items, setItems);
@@ -220,8 +334,10 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
   const [scale, setScale, setScaleUnchecked] = useSaveableState(
     preferences.timelineVisualizer.defaultScale,
   );
+
   const [itemSpacing, setItemSpacing, setItemSpacingUnchecked] =
     useSaveableState(preferences.timelineVisualizer.defaultItemSpacing);
+
   const [
     verticalSeparatorSize,
     setVerticalSeparatorSize,
@@ -229,22 +345,13 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
   ] = useSaveableState(
     preferences.timelineVisualizer.defaultVerticalSeparatorSize,
   );
+
   const [
     horizontalSeparatorSize,
     setHorizontalSeparatorSize,
     setHorizontalSeparatorSizeUnchecked,
   ] = useSaveableState(
     preferences.timelineVisualizer.defaultHorizontalSeparatorSize,
-  );
-
-  const [itemSpacingStr, setItemSpacingStr] = useState(
-    preferences.timelineVisualizer.defaultItemSpacing.toString(),
-  );
-  const [verticalSeparatorSizeStr, setVerticalSeparatorSizeStr] = useState(
-    preferences.timelineVisualizer.defaultVerticalSeparatorSize.toString(),
-  );
-  const [horizontalSeparatorSizeStr, setHorizontalSeparatorSizeStr] = useState(
-    preferences.timelineVisualizer.defaultHorizontalSeparatorSize.toString(),
   );
 
   const [
@@ -254,6 +361,7 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
   ] = useSaveableState(
     preferences.timelineVisualizer.defaultExportWithTransparentBackground,
   );
+
   const [
     exportBackgroundColor,
     setExportBackgroundColor,
@@ -261,6 +369,7 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
   ] = useSaveableState(
     preferences.timelineVisualizer.defaultExportBackgroundColor,
   );
+
   const [
     exportBackgroundOpacity,
     setExportBackgroundOpacity,
@@ -280,33 +389,6 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
     setExportIncludeFormation,
     setExportIncludeFormationUnchecked,
   ] = useSaveableState(true);
-
-  const [generationInProgress, setGenerationInProgress] = useState(false);
-
-  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
-  const [focusTriggerFieldItemId, setFocusTriggerFieldItemId] = useState<
-    string | null
-  >(null);
-  const [focusTextFieldItemId, setFocusTextFieldItemId] = useState<
-    string | null
-  >(null);
-
-  const router = useRouter();
-  const searchParams = useSearchParams();
-
-  const timelineId = searchParams.get("id");
-
-  const query = useQueryWithStatus(
-    api.timeline.getOwnById,
-    timelineId && timelineId.length > 0
-      ? {
-          id: timelineId as Id<"timeline">,
-        }
-      : "skip",
-  );
-
-  const createMutation = useMutation(api.timeline.create);
-  const updateMutation = useMutation(api.timeline.update);
 
   // The formation comes first, then anyone else used on the timeline.
   const uniqueStudents = useMemo(() => {
@@ -339,6 +421,7 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
   const addStudent = useCallback(
     (student: LayoutStudent) => {
       const id = uuid();
+
       setItems((prev) => [
         ...prev,
         {
@@ -347,6 +430,7 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
           student,
         },
       ]);
+
       if (preferences.timelineVisualizer.triggerAutoFocus) {
         setSelectedItemId(id);
         setFocusTriggerFieldItemId(id);
@@ -361,24 +445,18 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
   const addSeparator = useCallback((orientation: "horizontal" | "vertical") => {
     setItems((prev) => [
       ...prev,
-      {
-        type: "separator",
-        id: uuid(),
-        orientation,
-      },
+      createInsertedItem(uuid(), orientation),
     ]);
   }, []);
 
   const addText = useCallback(() => {
     const id = uuid();
+
     setItems((prev) => [
       ...prev,
-      {
-        type: "text",
-        id,
-        text: "Enter text",
-      },
+      createInsertedItem(id, "text"),
     ]);
+
     setSelectedItemId(id);
     setFocusTextFieldItemId(id);
   }, []);
@@ -386,18 +464,7 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
   const insertItemAfter = useCallback(
     (itemId: string, kind: TimelineInsertKind) => {
       const id = uuid();
-      const newItem: TimelineItem =
-        kind === "text"
-          ? {
-              type: "text",
-              id,
-              text: "Enter text",
-            }
-          : {
-              type: "separator",
-              id,
-              orientation: kind,
-            };
+      const newItem = createInsertedItem(id, kind);
 
       setItems((prev) => {
         const index = prev.findIndex((item) => item.id === itemId);
@@ -450,9 +517,11 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
       if (e.key !== "Enter") {
         return;
       }
+
       if (!preferences.timelineVisualizer.triggerAutoFocus) {
         return;
       }
+
       e.preventDefault();
       setSelectedItemId(null);
       setFocusTriggerFieldItemId(null);
@@ -468,6 +537,7 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
   const selectItem = useCallback(
     (itemId: string | null) => {
       setSelectedItemId(itemId);
+
       setFocusTriggerFieldItemId(
         itemId && preferences.timelineVisualizer.triggerAutoFocus
           ? itemId
@@ -514,10 +584,9 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
     ],
   );
 
-  function buildTimelineData() {
+  function buildSharedTimelineData() {
     return {
       items: serializeTimelineItems(items),
-      scale,
       itemSpacing,
       verticalSeparatorSize,
       horizontalSeparatorSize,
@@ -530,6 +599,14 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
       exportIncludeFormation,
       raid,
       autoName: autoName && name.length > 0 ? true : undefined,
+    };
+  }
+
+  // Saved locally and in exported images; cloud timelines don't keep a scale.
+  function buildTimelineData() {
+    return {
+      ...buildSharedTimelineData(),
+      scale,
     };
   }
 
@@ -563,6 +640,7 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
       }
 
       const trimmedName = name.trim();
+
       const filename =
         trimmedName.length > 0
           ? slugify(trimmedName, {
@@ -593,9 +671,11 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
       });
     } catch (err) {
       console.error(err);
+
       track("timeline_image_export_failed", {
         source: "editor",
       });
+
       toast.error(t("tools.timeline.exportFailed"));
     } finally {
       setGenerationInProgress(false);
@@ -615,25 +695,13 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
     setRequestInProgress(true);
 
     const data = {
-      items: serializeTimelineItems(items),
-      itemSpacing,
-      verticalSeparatorSize,
-      horizontalSeparatorSize,
-      exportWithTransparentBackground,
-      exportBackgroundColor,
-      exportBackgroundOpacity,
-      name: name.length > 0 ? name : undefined,
-      description: description.length > 0 ? description : undefined,
+      ...buildSharedTimelineData(),
       visibility,
       showCreator: visibility === "public" ? showCreator : false,
-      formation: formationStateToStoredData(formation),
       formationId:
         hasFormationSlots(formation) && formation?.id
           ? (formation.id as Id<"formation">)
           : undefined,
-      exportIncludeFormation,
-      raid,
-      autoName: autoName && name.length > 0 ? true : undefined,
     };
 
     const savedEventProperties = {
@@ -697,55 +765,52 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
     setRequestInProgress(false);
   }
 
+  function applyLayout(layout: TimelineLayout) {
+    setItemSpacingUnchecked(layout.itemSpacing);
+    setVerticalSeparatorSizeUnchecked(layout.verticalSeparatorSize);
+    setHorizontalSeparatorSizeUnchecked(layout.horizontalSeparatorSize);
+
+    setExportWithTransparentBackgroundUnchecked(
+      layout.exportWithTransparentBackground,
+    );
+
+    setExportBackgroundColorUnchecked(layout.exportBackgroundColor);
+    setExportBackgroundOpacityUnchecked(layout.exportBackgroundOpacity);
+
+    setItemSpacingStr(layout.itemSpacing.toString());
+    setVerticalSeparatorSizeStr(layout.verticalSeparatorSize.toString());
+    setHorizontalSeparatorSizeStr(layout.horizontalSeparatorSize.toString());
+  }
+
+  function loadTimeline(data: LoadedTimeline, formationId?: string) {
+    resetHistory();
+    seedAutoName(data.raid);
+    setRaidUnchecked(data.raid);
+    setNameUnchecked(data.name ?? "");
+    setAutoNameUnchecked(getInitialAutoName(data.name, data.autoName));
+    setDescriptionUnchecked(data.description ?? "");
+    setItemsUnchecked(deserializeTimelineItems(data.items, allStudents));
+
+    setFormationUnchecked(
+      data.formation
+        ? formationSourceToState(data.formation, allStudents, formationId)
+        : null,
+    );
+
+    setExportIncludeFormationUnchecked(data.exportIncludeFormation ?? true);
+    applyLayout(getStoredLayout(data));
+  }
+
   function loadTimelineFromStorage() {
     const storedData = timelineStorage.get();
+
     if (!storedData) {
       toast.warning("Nothing to load.");
       return;
     }
 
-    const newItems = deserializeTimelineItems(storedData.items, allStudents);
-
-    resetHistory();
-    seedAutoName(storedData.raid);
-    setRaidUnchecked(storedData.raid);
-    setNameUnchecked(storedData.name ?? "");
-    setAutoNameUnchecked(
-      getInitialAutoName(storedData.name, storedData.autoName),
-    );
-    setDescriptionUnchecked(storedData.description ?? "");
-    setItemsUnchecked(newItems);
-    setFormationUnchecked(
-      storedData.formation
-        ? formationSourceToState(storedData.formation, allStudents)
-        : null,
-    );
-    setExportIncludeFormationUnchecked(
-      storedData.exportIncludeFormation ?? true,
-    );
-    setScaleUnchecked(storedData.scale || 1);
-    setItemSpacingUnchecked(storedData.itemSpacing || 10);
-    setVerticalSeparatorSizeUnchecked(storedData.verticalSeparatorSize || 70);
-    setHorizontalSeparatorSizeUnchecked(
-      storedData.horizontalSeparatorSize || 50,
-    );
-    setExportWithTransparentBackgroundUnchecked(
-      storedData.exportWithTransparentBackground ??
-        DEFAULT_EXPORT_WITH_TRANSPARENT_BACKGROUND,
-    );
-    setExportBackgroundColorUnchecked(
-      storedData.exportBackgroundColor ?? DEFAULT_EXPORT_BACKGROUND_COLOR,
-    );
-    setExportBackgroundOpacityUnchecked(
-      storedData.exportBackgroundOpacity ?? DEFAULT_EXPORT_BACKGROUND_OPACITY,
-    );
-    setItemSpacingStr((storedData.itemSpacing || 10).toString());
-    setVerticalSeparatorSizeStr(
-      (storedData.verticalSeparatorSize || 70).toString(),
-    );
-    setHorizontalSeparatorSizeStr(
-      (storedData.horizontalSeparatorSize || 50).toString(),
-    );
+    loadTimeline(storedData);
+    setScaleUnchecked(storedData.scale || DEFAULT_SCALE);
   }
 
   async function importFromImage(file: File) {
@@ -758,26 +823,32 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
           source: "image",
           reason: "no_data",
         });
+
         toast.error(
           t("common.dialogs.importTimelineData.toasts.noDataInImage"),
         );
+
         return;
       }
 
       const data = JSON.parse(text) as TimelineStorageData;
       timelineStorage.set(data);
       loadTimelineFromStorage();
+
       track("timeline_imported", {
         source: "image",
         item_count: data.items?.length ?? 0,
       });
+
       toast.success(t("common.dialogs.importTimelineData.toasts.success"));
     } catch (err) {
       console.error(err);
+
       track("timeline_import_failed", {
         source: "image",
         reason: "invalid",
       });
+
       toast.error(t("common.dialogs.importTimelineData.toasts.invalidData"));
     }
   }
@@ -795,6 +866,7 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
       track("timeline_saved_locally", {
         item_count: items.length,
       });
+
       toast.success("Timeline saved successfully.");
     }
 
@@ -805,13 +877,6 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
     }
 
     setRequestInProgress(false);
-  }
-
-  function goToTop() {
-    window.scrollTo({
-      top: 0,
-      behavior: "smooth",
-    });
   }
 
   async function copyLink() {
@@ -829,6 +894,7 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
 
   useEffect(() => {
     const value = Number.parseInt(itemSpacingStr, 10);
+
     if (!Number.isNaN(value)) {
       setItemSpacing(value);
     }
@@ -838,6 +904,7 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
 
   useEffect(() => {
     const value = Number.parseInt(verticalSeparatorSizeStr, 10);
+
     if (!Number.isNaN(value)) {
       setVerticalSeparatorSize(value);
     }
@@ -847,6 +914,7 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
 
   useEffect(() => {
     const value = Number.parseInt(horizontalSeparatorSizeStr, 10);
+
     if (!Number.isNaN(value)) {
       setHorizontalSeparatorSize(value);
     }
@@ -862,80 +930,31 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
       setAutoNameUnchecked(true);
       setDescriptionUnchecked("");
       setVisibilityUnchecked(preferences.timelineVisualizer.defaultVisibility);
+
       setShowCreatorUnchecked(
         preferences.timelineVisualizer.defaultShowCreator,
       );
+
       resetHistory();
       setItemsUnchecked([]);
       setFormationUnchecked(null);
       setExportIncludeFormationUnchecked(true);
-      setScaleUnchecked(1);
-      setItemSpacingUnchecked(10);
-      setVerticalSeparatorSizeUnchecked(70);
-      setHorizontalSeparatorSizeUnchecked(50);
-      setExportWithTransparentBackgroundUnchecked(
-        preferences.timelineVisualizer.defaultExportWithTransparentBackground,
-      );
-      setExportBackgroundColorUnchecked(
-        preferences.timelineVisualizer.defaultExportBackgroundColor,
-      );
-      setExportBackgroundOpacityUnchecked(
-        preferences.timelineVisualizer.defaultExportBackgroundOpacity,
-      );
-      setItemSpacingStr("10");
-      setVerticalSeparatorSizeStr("70");
-      setHorizontalSeparatorSizeStr("50");
+      setScaleUnchecked(DEFAULT_SCALE);
+
+      applyLayout({
+        ...getPreferredLayout(preferences.timelineVisualizer),
+        itemSpacing: DEFAULT_ITEM_SPACING,
+        verticalSeparatorSize: DEFAULT_VERTICAL_SEPARATOR_SIZE,
+        horizontalSeparatorSize: DEFAULT_HORIZONTAL_SEPARATOR_SIZE,
+      });
+
       return;
     }
 
     if (query.status === "success") {
-      const newItems = deserializeTimelineItems(query.data.items, allStudents);
-
-      resetHistory();
-      seedAutoName(query.data.raid);
-      setRaidUnchecked(query.data.raid);
-      setNameUnchecked(query.data.name ?? "");
-      setAutoNameUnchecked(
-        getInitialAutoName(query.data.name, query.data.autoName),
-      );
-      setDescriptionUnchecked(query.data.description ?? "");
+      loadTimeline(query.data, query.data.formationId);
       setVisibilityUnchecked(query.data.visibility || "private");
       setShowCreatorUnchecked(query.data.showCreator || false);
-      setItemsUnchecked(newItems);
-      setFormationUnchecked(
-        query.data.formation
-          ? formationSourceToState(
-              query.data.formation,
-              allStudents,
-              query.data.formationId,
-            )
-          : null,
-      );
-      setExportIncludeFormationUnchecked(
-        query.data.exportIncludeFormation ?? true,
-      );
-      setItemSpacingUnchecked(query.data.itemSpacing || 10);
-      setVerticalSeparatorSizeUnchecked(query.data.verticalSeparatorSize || 70);
-      setHorizontalSeparatorSizeUnchecked(
-        query.data.horizontalSeparatorSize || 50,
-      );
-      setExportWithTransparentBackgroundUnchecked(
-        query.data.exportWithTransparentBackground ??
-          DEFAULT_EXPORT_WITH_TRANSPARENT_BACKGROUND,
-      );
-      setExportBackgroundColorUnchecked(
-        query.data.exportBackgroundColor ?? DEFAULT_EXPORT_BACKGROUND_COLOR,
-      );
-      setExportBackgroundOpacityUnchecked(
-        query.data.exportBackgroundOpacity ?? DEFAULT_EXPORT_BACKGROUND_OPACITY,
-      );
-      setItemSpacingStr((query.data.itemSpacing || 10).toString());
-      setVerticalSeparatorSizeStr(
-        (query.data.verticalSeparatorSize || 70).toString(),
-      );
-      setHorizontalSeparatorSizeStr(
-        (query.data.horizontalSeparatorSize || 50).toString(),
-      );
     }
 
     if (query.status === "error") {
@@ -955,32 +974,7 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
     setScaleUnchecked(preferences.timelineVisualizer.defaultScale);
     setVisibilityUnchecked(preferences.timelineVisualizer.defaultVisibility);
     setShowCreatorUnchecked(preferences.timelineVisualizer.defaultShowCreator);
-    setItemSpacingUnchecked(preferences.timelineVisualizer.defaultItemSpacing);
-    setVerticalSeparatorSizeUnchecked(
-      preferences.timelineVisualizer.defaultVerticalSeparatorSize,
-    );
-    setHorizontalSeparatorSizeUnchecked(
-      preferences.timelineVisualizer.defaultHorizontalSeparatorSize,
-    );
-    setExportWithTransparentBackgroundUnchecked(
-      preferences.timelineVisualizer.defaultExportWithTransparentBackground,
-    );
-    setExportBackgroundColorUnchecked(
-      preferences.timelineVisualizer.defaultExportBackgroundColor,
-    );
-    setExportBackgroundOpacityUnchecked(
-      preferences.timelineVisualizer.defaultExportBackgroundOpacity,
-    );
-
-    setItemSpacingStr(
-      preferences.timelineVisualizer.defaultItemSpacing.toString(),
-    );
-    setVerticalSeparatorSizeStr(
-      preferences.timelineVisualizer.defaultVerticalSeparatorSize.toString(),
-    );
-    setHorizontalSeparatorSizeStr(
-      preferences.timelineVisualizer.defaultHorizontalSeparatorSize.toString(),
-    );
+    applyLayout(getPreferredLayout(preferences.timelineVisualizer));
   }, [
     preferences,
     items,
@@ -1000,11 +994,13 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
         })}
       >
         <p>{t("tools.timeline.description")}</p>
+
         <p className="md:hidden text-muted-foreground">
           {t.rich("tools.timeline.mobileNotice", {
             strong: (children) => <strong>{children}</strong>,
           })}
         </p>
+
         <p className="text-muted-foreground">
           {t.rich("tools.timeline.notice", {
             strong: (children) => <strong>{children}</strong>,
@@ -1074,14 +1070,17 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
               <TabsTrigger value="items">
                 {t("tools.timeline.tabs.items.title")}
               </TabsTrigger>
+
               <Authenticated>
                 <TabsTrigger value="settings">
                   {t("tools.timeline.tabs.settings.title")}
                 </TabsTrigger>
               </Authenticated>
+
               <TabsTrigger value="appearance">
                 {t("tools.timeline.tabs.appearance.title")}
               </TabsTrigger>
+
               <TabsTrigger value="save">
                 {t("tools.timeline.tabs.save.title")}
               </TabsTrigger>
@@ -1146,16 +1145,18 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
                     <Select
                       value={visibility}
                       onValueChange={(val) =>
-                        setVisibility(val as "public" | "private")
+                        setVisibility(val as TimelineVisibility)
                       }
                     >
                       <SelectTrigger>
                         <SelectValue />
                       </SelectTrigger>
+
                       <SelectContent>
                         <SelectItem value="private">
                           {t("tools.timeline.tabs.settings.private")}
                         </SelectItem>
+
                         <SelectItem value="public">
                           {t("tools.timeline.tabs.settings.public")}
                         </SelectItem>
@@ -1176,6 +1177,7 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
                         <SelectTrigger>
                           <SelectValue />
                         </SelectTrigger>
+
                         <SelectContent>
                           <SelectItem value="no">{t("common.no")}</SelectItem>
                           <SelectItem value="yes">{t("common.yes")}</SelectItem>
@@ -1230,11 +1232,11 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
                       </SelectTrigger>
 
                       <SelectContent>
-                        <SelectItem value="1">1x</SelectItem>
-                        <SelectItem value="2">2x</SelectItem>
-                        <SelectItem value="3">3x</SelectItem>
-                        <SelectItem value="4">4x</SelectItem>
-                        <SelectItem value="5">5x</SelectItem>
+                        {EXPORT_SCALES.map((value) => (
+                          <SelectItem key={value} value={value.toString()}>
+                            {value}x
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </div>
@@ -1342,9 +1344,11 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
                   className="hidden"
                   onChange={(e) => {
                     const file = e.target.files?.[0];
+
                     if (file) {
                       importFromImage(file);
                     }
+
                     e.target.value = "";
                   }}
                 />
@@ -1412,7 +1416,7 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
       <Button
         size="sm"
         className="rounded-full fixed bottom-4 right-4 z-50 w-12 h-12 cursor-pointer"
-        onClick={goToTop}
+        onClick={scrollToTop}
       >
         <ChevronUpIcon className="size-6" />
       </Button>

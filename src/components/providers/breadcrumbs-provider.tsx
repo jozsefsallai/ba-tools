@@ -19,6 +19,7 @@ import {
 
 const BreadcrumbsContext = createContext<PageBreadcrumb[]>([]);
 const BreadcrumbDepthContext = createContext(0);
+
 const RegistrationContext = createContext<
   ((id: string, registration?: BreadcrumbRegistration) => void) | null
 >(null);
@@ -99,6 +100,7 @@ export function BreadcrumbScope({
       depth,
       items: stableItems,
     });
+
     return () => register(id);
   }, [
     register,

@@ -1,20 +1,10 @@
 "use client";
 
-import {
-  closestCenter,
-  DndContext,
-  type DragEndEvent,
-  KeyboardSensor,
-  MouseSensor,
-  TouchSensor,
-  useSensor,
-  useSensors,
-} from "@dnd-kit/core";
+import { closestCenter, DndContext, type DragEndEvent } from "@dnd-kit/core";
 import {
   arrayMove,
   rectSortingStrategy,
   SortableContext,
-  sortableKeyboardCoordinates,
   useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -30,11 +20,9 @@ import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { AccountDialog } from "@/app/[locale]/recruitment-tracker/_components/account-dialog";
-import {
-  ChargeGauge,
-  EmptyState,
-} from "@/app/[locale]/recruitment-tracker/_components/shared";
+import { ChargeGauge } from "@/app/[locale]/recruitment-tracker/_components/shared";
 import type { Account } from "@/app/[locale]/recruitment-tracker/_components/types";
+import { EmptyState } from "@/components/common/empty-state";
 import { MessageBox } from "@/components/common/message-box";
 import { Button } from "@/components/ui/button";
 import {
@@ -44,6 +32,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Toggle } from "@/components/ui/toggle";
+import { useSortableSensors } from "@/hooks/use-sortable-sensors";
 import { Link } from "@/i18n/navigation";
 import { track } from "@/lib/analytics/posthog.client";
 import { GAME_SERVER_NAMES } from "@/lib/types";
@@ -51,12 +40,53 @@ import { cn } from "@/lib/utils";
 import { api } from "~convex/api";
 import type { Id } from "~convex/dataModel";
 
+type AccountGridProps = {
+  accounts: Account[];
+  archived: boolean;
+  onDragEnd: (event: DragEndEvent) => void;
+  onArchiveChange: AccountCardProps["onArchiveChange"];
+};
+
+type AccountCardProps = {
+  account: Account;
+  archived: boolean;
+  onArchiveChange: (
+    accountId: Id<"recruitmentAccount">,
+    archived: boolean,
+  ) => void;
+};
+
+function sortByIds<T extends Pick<Account, "_id">>(
+  accounts: T[],
+  accountIds: Id<"recruitmentAccount">[],
+) {
+  const order = new Map(
+    accountIds.map((id, index) => [
+      id,
+      index,
+    ]),
+  );
+
+  return [
+    ...accounts,
+  ].sort((a, b) => {
+    const aOrder = order.get(a._id);
+    const bOrder = order.get(b._id);
+
+    if (aOrder === undefined || bOrder === undefined) {
+      return 0;
+    }
+
+    return aOrder - bOrder;
+  });
+}
+
 export function RecruitmentAccounts() {
-  const locale = useLocale();
   const t = useTranslations();
+
+  const locale = useLocale();
+
   const accounts = useQuery(api.recruitment.getOwnAccounts, {});
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [showArchived, setShowArchived] = useState(false);
 
   const reorderAccounts = useMutation(
     api.recruitment.reorderAccounts,
@@ -67,28 +97,10 @@ export function RecruitmentAccounts() {
       return;
     }
 
-    const order = new Map(
-      accountIds.map((id, index) => [
-        id,
-        index,
-      ]),
-    );
-
     store.setQuery(
       api.recruitment.getOwnAccounts,
       {},
-      [
-        ...current,
-      ].sort((a, b) => {
-        const aOrder = order.get(a._id);
-        const bOrder = order.get(b._id);
-
-        if (aOrder === undefined || bOrder === undefined) {
-          return 0;
-        }
-
-        return aOrder - bOrder;
-      }),
+      sortByIds(current, accountIds),
     );
   });
 
@@ -115,22 +127,8 @@ export function RecruitmentAccounts() {
     );
   });
 
-  const sensors = useSensors(
-    useSensor(MouseSensor, {
-      activationConstraint: {
-        distance: 8,
-      },
-    }),
-    useSensor(TouchSensor, {
-      activationConstraint: {
-        delay: 200,
-        tolerance: 5,
-      },
-    }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    }),
-  );
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
 
   const activeAccounts = useMemo(
     () => accounts?.filter((account) => !account.archived) ?? [],
@@ -235,6 +233,7 @@ export function RecruitmentAccounts() {
               variant="outline"
             >
               <ArchiveIcon />
+
               {t("tools.recruitment.accounts.archived", {
                 count: archivedAccounts.length,
               })}
@@ -253,46 +252,23 @@ export function RecruitmentAccounts() {
         </div>
       )}
 
-      {accounts === undefined ? (
-        <MessageBox>{t("common.loading")}</MessageBox>
-      ) : accounts.length === 0 ? (
+      {accounts === undefined && <MessageBox>{t("common.loading")}</MessageBox>}
+
+      {accounts?.length === 0 && (
         <EmptyState
           title={t("tools.recruitment.noAccounts")}
           description={t("tools.recruitment.noAccountsHint")}
           action={newAccountButton}
         />
-      ) : visibleAccounts.length === 0 ? (
-        <MessageBox>
-          {t(
-            showArchived
-              ? "tools.recruitment.accounts.archivedEmpty"
-              : "tools.recruitment.accounts.activeEmpty",
-          )}
-        </MessageBox>
-      ) : (
-        <DndContext
-          collisionDetection={closestCenter}
+      )}
+
+      {accounts && accounts.length > 0 && (
+        <AccountGrid
+          accounts={visibleAccounts}
+          archived={showArchived}
           onDragEnd={handleDragEnd}
-          sensors={sensors}
-        >
-          <SortableContext
-            items={
-              showArchived ? [] : activeAccounts.map((account) => account._id)
-            }
-            strategy={rectSortingStrategy}
-          >
-            <div className="grid gap-4 md:grid-cols-2">
-              {visibleAccounts.map((account) => (
-                <AccountCard
-                  key={account._id}
-                  account={account}
-                  archived={showArchived}
-                  onArchiveChange={handleArchiveChange}
-                />
-              ))}
-            </div>
-          </SortableContext>
-        </DndContext>
+          onArchiveChange={handleArchiveChange}
+        />
       )}
 
       <AccountDialog open={dialogOpen} onOpenChange={setDialogOpen} />
@@ -300,14 +276,52 @@ export function RecruitmentAccounts() {
   );
 }
 
-type AccountCardProps = {
-  account: Account;
-  archived: boolean;
-  onArchiveChange: (
-    accountId: Id<"recruitmentAccount">,
-    archived: boolean,
-  ) => void;
-};
+function AccountGrid({
+  accounts,
+  archived,
+  onDragEnd,
+  onArchiveChange,
+}: AccountGridProps) {
+  const t = useTranslations();
+
+  const sensors = useSortableSensors();
+
+  if (accounts.length === 0) {
+    return (
+      <MessageBox>
+        {t(
+          archived
+            ? "tools.recruitment.accounts.archivedEmpty"
+            : "tools.recruitment.accounts.activeEmpty",
+        )}
+      </MessageBox>
+    );
+  }
+
+  return (
+    <DndContext
+      collisionDetection={closestCenter}
+      onDragEnd={onDragEnd}
+      sensors={sensors}
+    >
+      <SortableContext
+        items={archived ? [] : accounts.map((account) => account._id)}
+        strategy={rectSortingStrategy}
+      >
+        <div className="grid gap-4 md:grid-cols-2">
+          {accounts.map((account) => (
+            <AccountCard
+              key={account._id}
+              account={account}
+              archived={archived}
+              onArchiveChange={onArchiveChange}
+            />
+          ))}
+        </div>
+      </SortableContext>
+    </DndContext>
+  );
+}
 
 function AccountCard({ account, archived, onArchiveChange }: AccountCardProps) {
   const t = useTranslations();
@@ -360,6 +374,7 @@ function AccountCard({ account, archived, onArchiveChange }: AccountCardProps) {
             kind="permanent"
             value={account.permanentCharge}
           />
+
           <ChargeGauge compact kind="limited" value={account.limitedCharge} />
         </div>
 
@@ -408,6 +423,7 @@ function AccountCard({ account, archived, onArchiveChange }: AccountCardProps) {
             onSelect={() => onArchiveChange(account._id, !archived)}
           >
             {archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
+
             {t(
               archived
                 ? "tools.recruitment.accounts.unarchive"

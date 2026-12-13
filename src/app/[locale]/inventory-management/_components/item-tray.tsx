@@ -11,11 +11,49 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { clamp } from "@/lib/math";
 import { cn } from "@/lib/utils";
 import type { InventoryManagementItem } from "@/workers/types";
 
 const MAX_SIZE = 4;
 const MAX_COUNT = 7;
+
+type NumberFieldProps = {
+  id: string;
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  onChange: (value: number) => void;
+};
+
+type ItemShapeProps = {
+  index: ItemIndex;
+  width: number;
+  height: number;
+};
+
+type ItemCardProps = {
+  index: ItemIndex;
+  name: string;
+  item: InventoryManagementItem;
+  held: HeldItem | null;
+  onChange: (changes: Partial<InventoryManagementItem>) => void;
+  onHold: (held: HeldItem | null) => void;
+  onRotate: () => void;
+};
+
+type ItemTrayProps = {
+  board: BoardState;
+  itemNames: string[];
+  held: HeldItem | null;
+  onChange: (
+    index: ItemIndex,
+    changes: Partial<InventoryManagementItem>,
+  ) => void;
+  onHold: (held: HeldItem | null) => void;
+  onRotate: () => void;
+};
 
 function NumberField({
   id,
@@ -24,14 +62,7 @@ function NumberField({
   min,
   max,
   onChange,
-}: {
-  id: string;
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  onChange: (value: number) => void;
-}) {
+}: NumberFieldProps) {
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <Label htmlFor={id}>{label}</Label>
@@ -44,8 +75,9 @@ function NumberField({
         value={value}
         onChange={(event) => {
           const next = Number(event.target.value);
+
           if (event.target.value !== "" && !Number.isNaN(next)) {
-            onChange(Math.min(Math.max(Math.round(next), min), max));
+            onChange(clamp(Math.round(next), min, max));
           }
         }}
       />
@@ -53,15 +85,7 @@ function NumberField({
   );
 }
 
-function ItemShape({
-  index,
-  width,
-  height,
-}: {
-  index: ItemIndex;
-  width: number;
-  height: number;
-}) {
+function ItemShape({ index, width, height }: ItemShapeProps) {
   return (
     <div
       className="grid gap-[2px]"
@@ -96,15 +120,7 @@ function ItemCard({
   onChange,
   onHold,
   onRotate,
-}: {
-  index: ItemIndex;
-  name: string;
-  item: InventoryManagementItem;
-  held: HeldItem | null;
-  onChange: (changes: Partial<InventoryManagementItem>) => void;
-  onHold: (held: HeldItem | null) => void;
-  onRotate: () => void;
-}) {
+}: ItemCardProps) {
   const t = useTranslations();
 
   const isHeld = held?.item === index;
@@ -264,17 +280,7 @@ export function ItemTray({
   onChange,
   onHold,
   onRotate,
-}: {
-  board: BoardState;
-  itemNames: string[];
-  held: HeldItem | null;
-  onChange: (
-    index: ItemIndex,
-    changes: Partial<InventoryManagementItem>,
-  ) => void;
-  onHold: (held: HeldItem | null) => void;
-  onRotate: () => void;
-}) {
+}: ItemTrayProps) {
   return (
     <div className="flex w-full flex-col items-stretch justify-center gap-4 md:w-auto md:flex-row">
       {ITEM_INDEXES.map((index) => (

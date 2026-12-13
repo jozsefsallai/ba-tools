@@ -1,21 +1,30 @@
 import type { ScopedItem } from "@/lib/inventory-scan/scope";
+import type { Doc } from "~convex/dataModel";
 
 export type ScannedGifts = {
   gifts: Map<number, number>;
   giftBoxes: number | null;
 };
 
-export const isGiftChoiceBox = (item: ScopedItem) =>
-  item.group === "gifts" && item.series === "Selection";
+type ScannedCount = {
+  item: ScopedItem;
+  count: number | null;
+};
+
+export function isGiftChoiceBox(item: ScopedItem) {
+  return item.group === "gifts" && item.series === "Selection";
+}
+
+function isKnownGift(item: ScopedItem, giftIds: ReadonlySet<number>) {
+  return item.parcelType === "Item" && giftIds.has(item.itemId);
+}
 
 export function scannedGifts(
-  entries: {
-    item: ScopedItem;
-    count: number | null;
-  }[],
+  entries: ScannedCount[],
   giftIds: ReadonlySet<number>,
 ): ScannedGifts {
   const gifts = new Map<number, number>();
+
   let giftBoxes: number | null = null;
 
   for (const { item, count } of entries) {
@@ -25,7 +34,7 @@ export function scannedGifts(
 
     if (isGiftChoiceBox(item)) {
       giftBoxes = count;
-    } else if (item.parcelType === "Item" && giftIds.has(item.itemId)) {
+    } else if (isKnownGift(item, giftIds)) {
       gifts.set(item.itemId, count);
     }
   }
@@ -37,10 +46,7 @@ export function scannedGifts(
 }
 
 export function mergeScannedGifts(
-  current: {
-    id: number;
-    count: number;
-  }[],
+  current: Doc<"giftInventory">["gifts"],
   scanned: ScannedGifts,
 ) {
   const counts = new Map(
@@ -63,25 +69,25 @@ export function mergeScannedGifts(
 }
 
 export function scannedGiftRows(
-  entries: {
-    item: ScopedItem;
-    count: number | null;
-  }[],
+  entries: ScannedCount[],
   giftIds: ReadonlySet<number>,
   previous: (item: ScopedItem) => number | null,
 ) {
-  return entries.flatMap(({ item, count }) =>
-    count !== null &&
-    item.group === "gifts" &&
-    (isGiftChoiceBox(item) ||
-      (item.parcelType === "Item" && giftIds.has(item.itemId)))
-      ? [
-          {
-            item,
-            count,
-            previous: previous(item),
-          },
-        ]
-      : [],
-  );
+  return entries.flatMap(({ item, count }) => {
+    const isGift =
+      item.group === "gifts" &&
+      (isGiftChoiceBox(item) || isKnownGift(item, giftIds));
+
+    if (count === null || !isGift) {
+      return [];
+    }
+
+    return [
+      {
+        item,
+        count,
+        previous: previous(item),
+      },
+    ];
+  });
 }

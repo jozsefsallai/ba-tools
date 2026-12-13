@@ -12,23 +12,35 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-type Shot = {
-  label: string;
-  image: StaticImageData;
+const ARROW_KEY_STEPS: Record<string, number> = {
+  ArrowLeft: -1,
+  ArrowRight: 1,
 };
 
 const LIGHTBOX_BUTTON_CLASS =
   "flex size-10 items-center justify-center rounded-full bg-black/50 text-white/80 transition-colors hover:bg-black/70 hover:text-white focus-visible:outline-2 focus-visible:outline-white";
 
-export function BeforeAfter({
-  before,
-  after,
-  alt,
-}: {
+type Shot = {
+  label: string;
+  image: StaticImageData;
+};
+
+type BeforeAfterProps = {
   before: StaticImageData;
   after: StaticImageData;
   alt: string;
-}) {
+};
+
+function wrapIndex(index: number, by: number, count: number) {
+  return (index + by + count) % count;
+}
+
+export function BeforeAfter({ before, after, alt }: BeforeAfterProps) {
+  const [isOpen, setIsOpen] = useState(false);
+
+  // Kept while closing, so the image stays up as the lightbox fades out.
+  const [index, setIndex] = useState(0);
+
   const shots: Shot[] = [
     {
       label: "Before",
@@ -41,44 +53,43 @@ export function BeforeAfter({
   ];
 
   const count = shots.length;
-  const [isOpen, setIsOpen] = useState(false);
+  const current = shots[index];
 
-  // Kept while closing, so the image stays up as the lightbox fades out.
-  const [index, setIndex] = useState(0);
+  function altOf(shot: Shot) {
+    return `${alt} (${shot.label.toLowerCase()})`;
+  }
 
-  const altOf = (shot: Shot) => `${alt} (${shot.label.toLowerCase()})`;
+  function step(by: number) {
+    setIndex((i) => wrapIndex(i, by, count));
+  }
 
-  const step = (by: number) => setIndex((i) => (i + by + count) % count);
+  function closeOnBackdrop(event: MouseEvent) {
+    if (event.target === event.currentTarget) {
+      setIsOpen(false);
+    }
+  }
 
   useEffect(() => {
     if (!isOpen) {
       return;
     }
 
-    const handleKeyDown = (event: KeyboardEvent) => {
-      const by =
-        event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
+    function handleKeyDown(event: KeyboardEvent) {
+      const by = ARROW_KEY_STEPS[event.key];
 
-      if (by !== 0) {
+      if (by) {
         event.preventDefault();
-        setIndex((i) => (i + by + count) % count);
+        setIndex((i) => wrapIndex(i, by, count));
       }
-    };
+    }
 
     window.addEventListener("keydown", handleKeyDown);
+
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [
     isOpen,
     count,
   ]);
-
-  const current = shots[index];
-
-  const closeOnBackdrop = (event: MouseEvent) => {
-    if (event.target === event.currentTarget) {
-      setIsOpen(false);
-    }
-  };
 
   return (
     <>
@@ -133,6 +144,7 @@ export function BeforeAfter({
 
             <p className="text-sm text-white/80">
               {current.label}
+
               <span className="text-white/50">
                 {" "}
                 · {index + 1} / {count}

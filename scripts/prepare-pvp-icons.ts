@@ -13,6 +13,13 @@ import {
 } from "@/lib/pvp/server/icon-reference";
 import { buildStudentIconUrlFromId } from "@/lib/url";
 
+const CONCURRENCY = 6;
+
+type CachedDescriptor = {
+  etag?: string | null;
+  descriptor: number[];
+};
+
 const root = fileURLToPath(new URL("../", import.meta.url));
 
 const target = `${root}.cache/pvp-ocr/v2/ocr/pvp-icons`;
@@ -25,6 +32,55 @@ const base = process.env.NEXT_PUBLIC_IMAGE_CDN_URL;
 
 if (!base) {
   throw new Error("NEXT_PUBLIC_IMAGE_CDN_URL is required for icon assets");
+}
+
+async function readCachedDescriptor(path: string) {
+  const cached: CachedDescriptor | null = await readFile(path, "utf8")
+    .then(JSON.parse)
+    .catch(() => null);
+
+  return cached?.descriptor?.length === PVP_ICON_TEMPLATE_BYTES ? cached : null;
+}
+
+async function loadDescriptor(studentId: string) {
+  const url = buildStudentIconUrlFromId(encodeURIComponent(studentId));
+  const path = `${cache}/${pvpIconDescriptorCacheKey(url, background)}.json`;
+  const cached = await readCachedDescriptor(path);
+
+  const freshUrl = new URL(url);
+  freshUrl.searchParams.set("pvp-icon-refresh", refresh);
+
+  const response = await fetch(freshUrl, {
+    headers: cached?.etag
+      ? {
+          "If-None-Match": cached.etag,
+        }
+      : {},
+    signal: AbortSignal.timeout(60_000),
+  });
+
+  if (response.status === 304 && cached) {
+    return Uint8Array.from(cached.descriptor);
+  }
+
+  if (!response.ok) {
+    throw new Error(`Student icon ${studentId}: HTTP ${response.status}`);
+  }
+
+  const descriptor = describePvpIconReference(
+    Buffer.from(await response.arrayBuffer()),
+    background,
+  );
+
+  await writeFile(
+    path,
+    JSON.stringify({
+      etag: response.headers.get("etag"),
+      descriptor: Array.from(descriptor),
+    }),
+  );
+
+  return descriptor;
 }
 
 await Promise.all([
@@ -59,7 +115,7 @@ try {
   await Promise.all(
     Array.from(
       {
-        length: 6,
+        length: CONCURRENCY,
       },
       async () => {
         for (;;) {
@@ -70,64 +126,10 @@ try {
             return;
           }
 
-          const url = buildStudentIconUrlFromId(encodeURIComponent(student.id));
-          const key = pvpIconDescriptorCacheKey(url, background);
-          const path = `${cache}/${key}.json`;
-
-          const cachedValue: {
-            etag?: string;
-            descriptor: number[];
-          } | null = await readFile(path, "utf8")
-            .then(JSON.parse)
-            .catch(() => null);
-
-          const cached =
-            cachedValue?.descriptor?.length === PVP_ICON_TEMPLATE_BYTES
-              ? cachedValue
-              : null;
-
-          const freshUrl = new URL(url);
-          freshUrl.searchParams.set("pvp-icon-refresh", refresh);
-
-          const response = await fetch(freshUrl, {
-            headers: cached?.etag
-              ? {
-                  "If-None-Match": cached.etag,
-                }
-              : {},
-            signal: AbortSignal.timeout(60_000),
-          });
-
-          let descriptor: Uint8Array;
-
-          if (
-            response.status === 304 &&
-            cached &&
-            cached.descriptor.length === PVP_ICON_TEMPLATE_BYTES
-          ) {
-            descriptor = Uint8Array.from(cached.descriptor);
-          } else {
-            if (!response.ok) {
-              throw new Error(
-                `Student icon ${student.id}: HTTP ${response.status}`,
-              );
-            }
-
-            descriptor = describePvpIconReference(
-              Buffer.from(await response.arrayBuffer()),
-              background,
-            );
-
-            await writeFile(
-              path,
-              JSON.stringify({
-                etag: response.headers.get("etag"),
-                descriptor: Array.from(descriptor),
-              }),
-            );
-          }
-
-          descriptors.set(descriptor, index * PVP_ICON_TEMPLATE_BYTES);
+          descriptors.set(
+            await loadDescriptor(student.id),
+            index * PVP_ICON_TEMPLATE_BYTES,
+          );
         }
       },
     ),
@@ -151,6 +153,7 @@ try {
     asset,
     students,
   };
+
   await writeFile(temporaryManifest, `${JSON.stringify(manifest)}\n`);
   await rename(temporaryManifest, `${target}/manifest.json`);
 

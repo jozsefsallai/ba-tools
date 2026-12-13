@@ -7,6 +7,13 @@ import {
   type WindowVirtualizerHandle,
 } from "virtua";
 
+const LATEST_ENTRY = "latest";
+
+const NO_RESTORE: RestoreRequest = {
+  snapshot: null,
+  requested: false,
+};
+
 type VirtualGridProps<T> = {
   items: T[];
   getKey: (item: T) => string;
@@ -30,11 +37,17 @@ type ScrollSnapshot = {
   cache: CacheSnapshot;
 };
 
+type RestoreRequest = {
+  snapshot: ScrollSnapshot | null;
+  requested: boolean;
+};
+
+// The Navigation API isn't in TypeScript's DOM types yet.
 type NavigationLike = {
   currentEntry: {
     key: string;
   } | null;
-}; // welp
+};
 
 function historyEntryKey() {
   const navigation = (
@@ -42,10 +55,9 @@ function historyEntryKey() {
       navigation?: NavigationLike;
     }
   ).navigation;
+
   return navigation?.currentEntry?.key ?? null;
 }
-
-const LATEST_ENTRY = "latest";
 
 function snapshotStorageKey(restoreKey: string, entryKey: string) {
   return `virtual-grid:${restoreKey}:${entryKey}`;
@@ -59,29 +71,29 @@ export function requestVirtualGridRestore(restoreKey: string) {
   try {
     sessionStorage.setItem(restoreRequestStorageKey(restoreKey), "1");
   } catch {
-    // ¯\_(ツ)_/¯
+    // Storage can be blocked or full; restoring the scroll is best-effort.
   }
 }
 
 function readStoredSnapshot(restoreKey: string, entryKey: string) {
   const raw = sessionStorage.getItem(snapshotStorageKey(restoreKey, entryKey));
+
   return raw ? (JSON.parse(raw) as ScrollSnapshot) : null;
 }
 
-function readSnapshot(restoreKey: string | undefined) {
-  if (!restoreKey) {
-    return {
-      snapshot: null,
-      requested: false,
-    };
+function readSnapshot(restoreKey: string | undefined): RestoreRequest {
+  if (typeof window === "undefined" || !restoreKey) {
+    return NO_RESTORE;
   }
 
   try {
     const requestKey = restoreRequestStorageKey(restoreKey);
     const requested = sessionStorage.getItem(requestKey) !== null;
+
     sessionStorage.removeItem(requestKey);
 
     const entryKey = historyEntryKey();
+
     const snapshot =
       (entryKey && readStoredSnapshot(restoreKey, entryKey)) ||
       (requested ? readStoredSnapshot(restoreKey, LATEST_ENTRY) : null);
@@ -91,10 +103,7 @@ function readSnapshot(restoreKey: string | undefined) {
       requested,
     };
   } catch {
-    return {
-      snapshot: null,
-      requested: false,
-    };
+    return NO_RESTORE;
   }
 }
 
@@ -112,7 +121,7 @@ function writeSnapshot(
 
     sessionStorage.setItem(snapshotStorageKey(restoreKey, LATEST_ENTRY), json);
   } catch {
-    // ¯\_(ツ)_/¯
+    // Storage can be blocked or full; restoring the scroll is best-effort.
   }
 }
 
@@ -133,22 +142,17 @@ export function VirtualGrid<T>({
 
   const [width, setWidth] = useState(0);
 
-  const [{ snapshot, requested }] = useState(() =>
-    typeof window === "undefined"
-      ? {
-          snapshot: null,
-          requested: false,
-        }
-      : readSnapshot(restoreKey),
-  );
+  const [{ snapshot, requested }] = useState(() => readSnapshot(restoreKey));
 
   useLayoutEffect(() => {
     const container = containerRef.current;
+
     if (!container) {
       return;
     }
 
     const observer = new ResizeObserver(() => setWidth(container.clientWidth));
+
     observer.observe(container);
     setWidth(container.clientWidth);
 
@@ -158,6 +162,7 @@ export function VirtualGrid<T>({
   const columns = Math.max(1, Math.floor((width + gap) / (minItemWidth + gap)));
 
   const rows: T[][] = [];
+
   for (let index = 0; index < items.length; index += columns) {
     rows.push(items.slice(index, index + columns));
   }
@@ -173,6 +178,7 @@ export function VirtualGrid<T>({
     columns,
     rowCount: rows.length,
   });
+
   latest.current = {
     columns,
     rowCount: rows.length,
@@ -202,10 +208,10 @@ export function VirtualGrid<T>({
 
     let entryKey = historyEntryKey();
 
-    const handleScroll = () => {
+    function handleScroll() {
       scrollY = window.scrollY;
       entryKey = historyEntryKey();
-    };
+    }
 
     window.addEventListener("scroll", handleScroll, {
       passive: true,

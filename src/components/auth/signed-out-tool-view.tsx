@@ -11,6 +11,14 @@ type SignedInOnlyProps = PropsWithChildren<{
   signedOut: ReactNode;
 }>;
 
+type SignedOutToolViewProps = {
+  title: ReactNode;
+  description: ReactNode;
+  features: ReactNode[];
+  /** A sample of what the tool looks like with data in it. */
+  example: ReactNode;
+};
+
 export function SignedInOnly({ children, signedOut }: SignedInOnlyProps) {
   return (
     <>
@@ -19,14 +27,6 @@ export function SignedInOnly({ children, signedOut }: SignedInOnlyProps) {
     </>
   );
 }
-
-type SignedOutToolViewProps = {
-  title: ReactNode;
-  description: ReactNode;
-  features: ReactNode[];
-  /** A sample of what the tool looks like with data in it. */
-  example: ReactNode;
-};
 
 export function SignedOutToolView({
   title,

@@ -9,11 +9,12 @@ import {
   Acquisitions,
   PullComposition,
 } from "@/app/[locale]/recruitment-tracker/_components/session-analytics";
+import { ChargeGauge } from "@/app/[locale]/recruitment-tracker/_components/shared";
 import {
-  ChargeGauge,
-  Readout,
-} from "@/app/[locale]/recruitment-tracker/_components/shared";
-import { SparkComparison } from "@/app/[locale]/recruitment-tracker/_components/spark-comparison";
+  SparkComparison,
+  type SparkWithTickets,
+} from "@/app/[locale]/recruitment-tracker/_components/spark-comparison";
+import { Readout } from "@/components/common/readout";
 import { Button } from "@/components/ui/button";
 import {
   Tooltip,
@@ -28,14 +29,7 @@ import type {
 } from "@/lib/recruitment";
 import { prepareCdnImagesForScreenshot } from "@/lib/screenshot";
 
-type SparkWithTickets = {
-  /** Rebate tickets the session could have used but didn't. */
-  unusedTickets: number;
-  /** The session's paid pulls with those tickets used. */
-  paidPulls: number;
-  /** The comparison with those tickets used. */
-  comparison: SparkSystemComparison;
-};
+const SCREENSHOT_MARKER = "data-summary-screenshot";
 
 type SessionSummaryProps = {
   stats: RecruitmentStats | null;
@@ -50,6 +44,16 @@ type SessionSummaryProps = {
   name?: string;
 };
 
+type CopyStateIconProps = {
+  copying: boolean;
+  copied: boolean;
+};
+
+type CopySummaryButtonProps = {
+  cardRef: RefObject<HTMLElement | null>;
+  pickupCount: number;
+};
+
 /** The live results of the session being edited. */
 export function SessionSummary({
   stats,
@@ -60,6 +64,7 @@ export function SessionSummary({
   name,
 }: SessionSummaryProps) {
   const t = useTranslations();
+
   const cardRef = useRef<HTMLElement>(null);
   const trimmedName = name?.trim();
 
@@ -178,21 +183,26 @@ export function SessionSummary({
             <Acquisitions stats={stats} />
           </div>
         </>
-      ) : error ? (
-        <p className="text-sm text-destructive">{error}</p>
       ) : (
-        <p className="text-sm text-muted-foreground">
-          {t("tools.recruitment.summaryPending")}
-        </p>
+        <SummaryPending error={error} />
       )}
     </aside>
   );
 }
 
-type CopySummaryButtonProps = {
-  cardRef: RefObject<HTMLElement | null>;
-  pickupCount: number;
-};
+function SummaryPending({ error }: Pick<SessionSummaryProps, "error">) {
+  const t = useTranslations();
+
+  if (error) {
+    return <p className="text-sm text-destructive">{error}</p>;
+  }
+
+  return (
+    <p className="text-sm text-muted-foreground">
+      {t("tools.recruitment.summaryPending")}
+    </p>
+  );
+}
 
 function CopySummaryButton({ cardRef, pickupCount }: CopySummaryButtonProps) {
   const t = useTranslations();
@@ -206,12 +216,13 @@ function CopySummaryButton({ cardRef, pickupCount }: CopySummaryButtonProps) {
     }
 
     const timer = setTimeout(() => setCopied(false), 2000);
+
     return () => clearTimeout(timer);
   }, [
     copied,
   ]);
 
-  const copy = async () => {
+  async function copy() {
     const card = cardRef.current;
 
     if (!card || copying) {
@@ -235,11 +246,13 @@ function CopySummaryButton({ cardRef, pickupCount }: CopySummaryButtonProps) {
     }
 
     toast.success(t("tools.recruitment.summaryCopied"));
+
     track("recruitment_summary_copied", {
       pickups_obtained: pickupCount,
     });
+
     setCopied(true);
-  };
+  }
 
   return (
     <TooltipProvider>
@@ -253,13 +266,7 @@ function CopySummaryButton({ cardRef, pickupCount }: CopySummaryButtonProps) {
             disabled={copying}
             aria-label={t("tools.recruitment.copySummary")}
           >
-            {copying ? (
-              <LoaderCircleIcon className="animate-spin" />
-            ) : copied ? (
-              <CheckIcon />
-            ) : (
-              <ImageIcon />
-            )}
+            <CopyStateIcon copying={copying} copied={copied} />
           </Button>
         </TooltipTrigger>
 
@@ -269,7 +276,17 @@ function CopySummaryButton({ cardRef, pickupCount }: CopySummaryButtonProps) {
   );
 }
 
-const SCREENSHOT_MARKER = "data-summary-screenshot";
+function CopyStateIcon({ copying, copied }: CopyStateIconProps) {
+  if (copying) {
+    return <LoaderCircleIcon className="animate-spin" />;
+  }
+
+  if (copied) {
+    return <CheckIcon />;
+  }
+
+  return <ImageIcon />;
+}
 
 async function renderCard(card: HTMLElement) {
   card.setAttribute(SCREENSHOT_MARKER, "");

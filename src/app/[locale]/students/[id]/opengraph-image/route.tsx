@@ -15,9 +15,6 @@ import { ogLocale } from "@/lib/og-metadata.server";
 import { buildStudentPortraitUrl } from "@/lib/url";
 import type { AttackType, DefenseType } from "~prisma";
 
-export const runtime = "nodejs";
-export const revalidate = 86_400;
-
 const TYPE_COLORS = {
   red: "#930008",
   yellow: "#bf8901",
@@ -42,16 +39,19 @@ const DEFENSE_TYPE_COLORS: Partial<Record<DefenseType, string>> = {
   CompositeArmor: TYPE_COLORS.green,
 };
 
+type StudentOgRouteContext = {
+  params: Promise<{
+    locale: string;
+    id: string;
+  }>;
+};
+
+export const runtime = "nodejs";
+export const revalidate = 86_400;
+
 export async function GET(
   _request: Request,
-  {
-    params,
-  }: {
-    params: Promise<{
-      locale: string;
-      id: string;
-    }>;
-  },
+  { params }: StudentOgRouteContext,
 ) {
   const { locale: rawLocale, id } = await params;
   const locale = ogLocale(rawLocale);
@@ -59,6 +59,7 @@ export async function GET(
   const resolved = await resolveStudent(id);
 
   const student = resolved ? await getStudentDetail(resolved.id) : null;
+
   if (!student) {
     notFound();
   }

@@ -7,21 +7,22 @@ import {
   buildGiftTargetGridItems,
   GiftTargetAllocationGrid,
 } from "@/app/[locale]/bond/_components/gift-target-allocation-grid";
+import { GiftTotalInput } from "@/app/[locale]/bond/_components/gift-total-input";
 import type { StudentWithGifts } from "@/app/[locale]/bond/_lib/types";
 import giftLovedImage from "@/assets/images/gift_loved.png";
 import { ItemCard } from "@/components/common/item-card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import type { GiftTargetDoc } from "@/lib/bond/gift-utils";
-import { getRemainingBoxAllocatable } from "@/lib/bond/gift-utils";
-import { cn } from "@/lib/utils";
+import {
+  type GiftTargetDoc,
+  getRemainingBoxAllocatable,
+  type TargetBoxAllocations,
+} from "@/lib/bond/gift-utils";
 import type { Id } from "~convex/dataModel";
 
 export type GiftChoiceBoxCardProps = {
   inventoryTotal: number;
   targets: GiftTargetDoc[];
   studentMap: Map<string, StudentWithGifts>;
-  boxAllocations: Record<Id<"giftTarget">, number>;
+  boxAllocations: TargetBoxAllocations;
   onInventoryTotalChange: (value: number) => void;
   onAllocationChange: (targetId: Id<"giftTarget">, value: number) => void;
   onTargetSelect?: (targetId: Id<"giftTarget">) => void;
@@ -46,6 +47,7 @@ export function GiftChoiceBoxCard({
     ].sort((a, b) => {
       const nameA = studentMap.get(a.studentId)?.name ?? a.studentId;
       const nameB = studentMap.get(b.studentId)?.name ?? b.studentId;
+
       return nameA.localeCompare(nameB);
     });
   }, [
@@ -98,27 +100,10 @@ export function GiftChoiceBoxCard({
           {t("tools.bond.choiceBox.name")}
         </div>
 
-        <div className="flex flex-col gap-1 items-end shrink-0">
-          <Label className="text-xs">{t("tools.bond.giftCard.total")}</Label>
-          <Input
-            type="number"
-            value={inventoryTotal}
-            min={0}
-            onClick={(e) => {
-              e.currentTarget.select();
-            }}
-            onChange={(e) => {
-              const value = Number(e.target.value);
-              onInventoryTotalChange(
-                Number.isNaN(value) ? 0 : Math.max(0, value),
-              );
-            }}
-            className={cn("w-16 no-arrows", {
-              "border-green-200 shadow-green-200 focus-visible:ring-green-200/50 bg-green-200/10":
-                inventoryTotal > 0,
-            })}
-          />
-        </div>
+        <GiftTotalInput
+          value={inventoryTotal}
+          onChange={onInventoryTotalChange}
+        />
       </div>
 
       <GiftTargetAllocationGrid

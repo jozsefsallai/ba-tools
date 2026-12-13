@@ -1,14 +1,71 @@
 import type { PvpPixelImage, PvpStudentIdentity } from "@/lib/pvp";
-import { PVP_ICON_CARD_BOUNDS } from "@/lib/pvp/icon-card";
+import {
+  PVP_ICON_CARD_BOUNDS,
+  type PvpIconCardKind,
+} from "@/lib/pvp/icon-card";
 import { PVP_ICON_CATALOG_FORMAT } from "@/lib/pvp/icon-catalog-format";
-
-export { PVP_ICON_CATALOG_FORMAT };
 
 export const PVP_ICON_TEMPLATE_WIDTH = 48;
 export const PVP_ICON_TEMPLATE_HEIGHT = 40;
 export const PVP_ICON_SAMPLE_GRID_SIZE = 12;
 export const PVP_ICON_SAMPLE_COUNT = PVP_ICON_SAMPLE_GRID_SIZE ** 2;
 export const PVP_ICON_TEMPLATE_BYTES = PVP_ICON_SAMPLE_COUNT * 4;
+
+// Pixels below this alpha are treated as transparent, in templates and crops
+const OPAQUE_ALPHA = 200;
+
+// Best distance (RGB root mean square) that still names a student, and the
+// stricter one, with the separation from the runner-up, for a certain match
+const MATCH_MAX_DISTANCE = 55;
+const CERTAIN_MAX_DISTANCE = 40;
+const CERTAIN_MIN_MARGIN = 0.1;
+
+// The screenshot crop is sampled at every combination of these scales, shears
+// and shifts, and each student keeps its best distance. Masked card crops are
+// already aligned to the artwork, so they only need small corrections.
+const CARD_QUERY_GRID = {
+  scalesX: [
+    0.97,
+    1,
+    1.03,
+  ],
+  scalesY: [
+    0.97,
+    1,
+    1.03,
+  ],
+  shears: [
+    0,
+  ],
+  shifts: [
+    -0.02,
+    -0.01,
+    0,
+    0.01,
+    0.02,
+  ],
+};
+
+const LOOSE_QUERY_GRID = {
+  scalesX: [
+    0.75,
+    0.85,
+    0.95,
+  ],
+  scalesY: [
+    0.85,
+    0.95,
+  ],
+  shears: [
+    -0.18,
+    0,
+  ],
+  shifts: [
+    -0.04,
+    0,
+    0.04,
+  ],
+};
 
 export type PvpIconCatalog = {
   format: typeof PVP_ICON_CATALOG_FORMAT;
@@ -26,6 +83,19 @@ export type PvpIconMatch = {
   confidence: number;
   uncertain: boolean;
 };
+
+type IconSamplePoint = ReturnType<typeof pvpIconSamplePoints>[number];
+type IconCardBounds = (typeof PVP_ICON_CARD_BOUNDS)[PvpIconCardKind];
+
+type IconQueryTransform = {
+  sx: number;
+  sy: number;
+  shear: number;
+  dx: number;
+  dy: number;
+};
+
+export { PVP_ICON_CATALOG_FORMAT };
 
 export function pvpIconSamplePoints() {
   return Array.from(
@@ -61,6 +131,7 @@ export function describePvpIcon(pixels: Uint8Array | Uint8ClampedArray) {
         PVP_ICON_TEMPLATE_WIDTH +
         Math.round(u * (PVP_ICON_TEMPLATE_WIDTH - 1))) *
       4;
+
     descriptor.set(pixels.subarray(offset, offset + 4), index * 4);
   }
 
@@ -77,7 +148,7 @@ function smoothPvpIcon(image: PvpPixelImage) {
       const target = (y * image.width + x) * 4;
       pixels[target + 3] = image.pixels[target + 3];
 
-      if (pixels[target + 3] < 200) {
+      if (pixels[target + 3] < OPAQUE_ALPHA) {
         continue;
       }
 
@@ -92,7 +163,7 @@ function smoothPvpIcon(image: PvpPixelImage) {
 
             const source = (sy * image.width + sx) * 4;
 
-            if (image.pixels[source + 3] < 200) {
+            if (image.pixels[source + 3] < OPAQUE_ALPHA) {
               continue;
             }
 
@@ -155,6 +226,7 @@ function samplePvpIcon(
   ];
 
   let weight = 0;
+
   const rgb = [
     0,
     0,
@@ -164,7 +236,7 @@ function samplePvpIcon(
   for (const [px, py, contribution] of neighbors) {
     const source = (py * width + px) * 4;
 
-    if (pixels[source + 3] < 200) {
+    if (pixels[source + 3] < OPAQUE_ALPHA) {
       continue;
     }
 
@@ -186,6 +258,131 @@ function samplePvpIcon(
   output[offset + 3] = 255;
 }
 
+// Snaps a sample point to the template pixel the catalog sampled: its center
+// for card crops, or a 0-1 position spanning the first to last pixel otherwise
+function templatePixelCoordinate(value: number, size: number, card: boolean) {
+  const pixel = Math.round(value * (size - 1));
+
+  return card ? (pixel + 0.5) / size : pixel / (size - 1);
+}
+
+function buildIconQuery(
+  image: PvpPixelImage,
+  pixels: Uint8ClampedArray,
+  points: IconSamplePoint[],
+  card: IconCardBounds | undefined,
+  transform: IconQueryTransform,
+) {
+  const { sx, sy, shear, dx, dy } = transform;
+  const query = new Uint8Array(points.length * 4);
+
+  for (const [index, { u, v }] of points.entries()) {
+    if (card) {
+      const x =
+        image.width * (card.x + card.width * (0.5 + (u - 0.5) * sx) + dx) - 0.5;
+
+      const y =
+        image.height * (card.y + card.height * (0.5 + (v - 0.5) * sy) + dy) -
+        0.5;
+
+      samplePvpIcon(pixels, image.width, image.height, x, y, query, index * 4);
+
+      continue;
+    }
+
+    const x = Math.max(
+      0,
+      Math.min(
+        image.width - 1,
+        Math.round(
+          image.width * (0.5 + (u - 0.5) * sx + shear * (v - 0.5) + dx),
+        ),
+      ),
+    );
+
+    const y = Math.max(
+      0,
+      Math.min(
+        image.height - 1,
+        Math.round(image.height * (0.5 + (v - 0.5) * sy + dy)),
+      ),
+    );
+
+    const offset = (y * image.width + x) * 4;
+
+    query.set(pixels.subarray(offset, offset + 4), index * 4);
+  }
+
+  return query;
+}
+
+function buildIconQueries(
+  image: PvpPixelImage,
+  points: IconSamplePoint[],
+  card: IconCardBounds | undefined,
+) {
+  const pixels = smoothPvpIcon(image);
+  const grid = card ? CARD_QUERY_GRID : LOOSE_QUERY_GRID;
+  const queries: Uint8Array[] = [];
+
+  for (const sx of grid.scalesX) {
+    for (const sy of grid.scalesY) {
+      for (const shear of grid.shears) {
+        for (const dx of grid.shifts) {
+          for (const dy of grid.shifts) {
+            queries.push(
+              buildIconQuery(image, pixels, points, card, {
+                sx,
+                sy,
+                shear,
+                dx,
+                dy,
+              }),
+            );
+          }
+        }
+      }
+    }
+  }
+
+  return queries;
+}
+
+// RGB root mean square distance over the samples opaque in both, or Infinity
+// when fewer than half of them are
+function templateDistance(
+  templates: Uint8Array,
+  offset: number,
+  query: Uint8Array,
+  pointCount: number,
+) {
+  let distance = 0;
+  let count = 0;
+
+  for (let pixel = 0; pixel < pointCount; pixel++) {
+    const ti = offset + pixel * 4;
+
+    if (
+      templates[ti + 3] < OPAQUE_ALPHA ||
+      query[pixel * 4 + 3] < OPAQUE_ALPHA
+    ) {
+      continue;
+    }
+
+    for (let channel = 0; channel < 3; channel++) {
+      const delta = templates[ti + channel] - query[pixel * 4 + channel];
+      distance += delta * delta;
+      count++;
+    }
+  }
+
+  if (count / 3 < Math.ceil(pointCount / 2)) {
+    return Number.POSITIVE_INFINITY;
+  }
+
+  return Math.sqrt(distance / count);
+}
+
 export function matchPvpIcon(
   image: PvpPixelImage,
   catalog: PvpIconCatalog,
@@ -200,131 +397,16 @@ export function matchPvpIcon(
     throw new Error("Invalid screenshot icon dimensions");
   }
 
-  const sampledPixels = smoothPvpIcon(image);
-
   const card = image.iconCard
     ? PVP_ICON_CARD_BOUNDS[image.iconCard]
     : undefined;
 
   const points = pvpIconSamplePoints().map(({ u, v }) => ({
-    u: card
-      ? (Math.round(u * (PVP_ICON_TEMPLATE_WIDTH - 1)) + 0.5) /
-        PVP_ICON_TEMPLATE_WIDTH
-      : Math.round(u * (PVP_ICON_TEMPLATE_WIDTH - 1)) /
-        (PVP_ICON_TEMPLATE_WIDTH - 1),
-    v: card
-      ? (Math.round(v * (PVP_ICON_TEMPLATE_HEIGHT - 1)) + 0.5) /
-        PVP_ICON_TEMPLATE_HEIGHT
-      : Math.round(v * (PVP_ICON_TEMPLATE_HEIGHT - 1)) /
-        (PVP_ICON_TEMPLATE_HEIGHT - 1),
+    u: templatePixelCoordinate(u, PVP_ICON_TEMPLATE_WIDTH, card != null),
+    v: templatePixelCoordinate(v, PVP_ICON_TEMPLATE_HEIGHT, card != null),
   }));
 
-  const queries: Uint8Array[] = [];
-
-  const scalesX = card
-    ? [
-        0.97,
-        1,
-        1.03,
-      ]
-    : [
-        0.75,
-        0.85,
-        0.95,
-      ];
-  const scalesY = card
-    ? [
-        0.97,
-        1,
-        1.03,
-      ]
-    : [
-        0.85,
-        0.95,
-      ];
-  const shears = card
-    ? [
-        0,
-      ]
-    : [
-        -0.18,
-        0,
-      ];
-  const shifts = card
-    ? [
-        -0.02,
-        -0.01,
-        0,
-        0.01,
-        0.02,
-      ]
-    : [
-        -0.04,
-        0,
-        0.04,
-      ];
-
-  for (const sx of scalesX) {
-    for (const sy of scalesY) {
-      for (const shear of shears) {
-        for (const dx of shifts) {
-          for (const dy of shifts) {
-            const query = new Uint8Array(points.length * 4);
-
-            for (const [index, { u, v }] of points.entries()) {
-              if (card) {
-                const x =
-                  image.width *
-                    (card.x + card.width * (0.5 + (u - 0.5) * sx) + dx) -
-                  0.5;
-
-                const y =
-                  image.height *
-                    (card.y + card.height * (0.5 + (v - 0.5) * sy) + dy) -
-                  0.5;
-
-                samplePvpIcon(
-                  sampledPixels,
-                  image.width,
-                  image.height,
-                  x,
-                  y,
-                  query,
-                  index * 4,
-                );
-              } else {
-                const x = Math.max(
-                  0,
-                  Math.min(
-                    image.width - 1,
-                    Math.round(
-                      image.width *
-                        (0.5 + (u - 0.5) * sx + shear * (v - 0.5) + dx),
-                    ),
-                  ),
-                );
-                const y = Math.max(
-                  0,
-                  Math.min(
-                    image.height - 1,
-                    Math.round(image.height * (0.5 + (v - 0.5) * sy + dy)),
-                  ),
-                );
-                const offset = (y * image.width + x) * 4;
-                query.set(
-                  sampledPixels.subarray(offset, offset + 4),
-                  index * 4,
-                );
-              }
-            }
-
-            queries.push(query);
-          }
-        }
-      }
-    }
-  }
-
+  const queries = buildIconQueries(image, points, card);
   const candidates: PvpIconMatch["candidates"] = [];
 
   for (const [index, student] of catalog.students.entries()) {
@@ -333,30 +415,12 @@ export function matchPvpIcon(
     }
 
     const offset = index * PVP_ICON_TEMPLATE_BYTES;
-    let best = Number.POSITIVE_INFINITY;
 
-    for (const query of queries) {
-      let distance = 0;
-      let count = 0;
-
-      for (let pixel = 0; pixel < points.length; pixel++) {
-        const ti = offset + pixel * 4;
-
-        if (templates[ti + 3] < 200 || query[pixel * 4 + 3] < 200) {
-          continue;
-        }
-
-        for (let channel = 0; channel < 3; channel++) {
-          const delta = templates[ti + channel] - query[pixel * 4 + channel];
-          distance += delta * delta;
-          count++;
-        }
-      }
-
-      if (count / 3 >= Math.ceil(points.length / 2)) {
-        best = Math.min(best, Math.sqrt(distance / count));
-      }
-    }
+    const best = Math.min(
+      ...queries.map((query) =>
+        templateDistance(templates, offset, query, points.length),
+      ),
+    );
 
     if (Number.isFinite(best)) {
       candidates.push({
@@ -376,13 +440,18 @@ export function matchPvpIcon(
       ? (second.distance - best.distance) / Math.max(1, second.distance)
       : 0;
 
-  const studentId = best && best.distance <= 55 ? best.studentId : null;
+  const studentId =
+    best && best.distance <= MATCH_MAX_DISTANCE ? best.studentId : null;
 
   return {
     studentId,
     candidates: candidates.slice(0, 4),
     margin,
     confidence: best ? Math.max(0, 100 * (1 - best.distance / 255)) : 0,
-    uncertain: !studentId || !best || best.distance > 40 || margin < 0.1,
+    uncertain:
+      !studentId ||
+      !best ||
+      best.distance > CERTAIN_MAX_DISTANCE ||
+      margin < CERTAIN_MIN_MARGIN,
   };
 }

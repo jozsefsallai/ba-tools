@@ -9,8 +9,6 @@ import shoes from "@/assets/images/equipment/Shoes.png";
 import watch from "@/assets/images/equipment/Watch.png";
 import type { Student } from "@/lib/types";
 
-export type EquipmentKind = Student["equipment"][number];
-
 const EQUIPMENT_ICONS = {
   Badge: badge,
   Bag: bag,
@@ -27,6 +25,8 @@ const EQUIPMENT_ICONS = {
     src: string;
   }
 >;
+
+export type EquipmentKind = Student["equipment"][number];
 
 export type EquipmentIconProps = {
   equipment: EquipmentKind;

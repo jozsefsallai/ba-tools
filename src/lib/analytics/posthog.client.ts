@@ -12,6 +12,7 @@ import type {
 // - visitors who need to consent are asked first, everyone can opt out.
 
 const POSTHOG_KEY = process.env.NEXT_PUBLIC_POSTHOG_KEY;
+
 const POSTHOG_HOST =
   process.env.NEXT_PUBLIC_POSTHOG_HOST ?? "https://us.i.posthog.com";
 
@@ -20,7 +21,23 @@ const POSTHOG_HOST =
 const SIMULATED = !POSTHOG_KEY && process.env.NODE_ENV === "development";
 const SIMULATED_CONSENT_KEY = "ba-analytics-simulated-consent";
 
+const SENSITIVE_PARAMS = /^__clerk|^code$|^state$|token|ticket/i;
+
+// Exceptions nothing can be done about:
+// - the browser's harmless ResizeObserver warning (triggered by virtua and Radix)
+// - "Script error." from cross-origin scripts that hide everything else
+// - crypto wallets' injected scripts
+const IGNORED_EXCEPTIONS = [
+  /^ResizeObserver loop/,
+  /^Script error\.?$/,
+  /window\.ethereum/,
+];
+
 export type AnalyticsConsent = "granted" | "denied" | "pending";
+
+type CapturedException = {
+  value?: unknown;
+};
 
 const listeners = new Set<() => void>();
 let started = false;
@@ -29,8 +46,6 @@ let simulatedConsent: AnalyticsConsent = "pending";
 export function analyticsAvailable() {
   return Boolean(POSTHOG_KEY) || SIMULATED;
 }
-
-const SENSITIVE_PARAMS = /^__clerk|^code$|^state$|token|ticket/i;
 
 function stripSensitiveParams(value: unknown) {
   if (typeof value !== "string" || !value.includes("?")) {
@@ -54,16 +69,6 @@ function stripSensitiveParams(value: unknown) {
   }
 }
 
-// Exceptions nothing can be done about:
-// - the browser's harmless ResizeObserver warning (triggered by virtua and Radix)
-// - "Script error." from cross-origin scripts that hide everything else
-// - crypto wallets' injected scripts
-const IGNORED_EXCEPTIONS = [
-  /^ResizeObserver loop/,
-  /^Script error\.?$/,
-  /window\.ethereum/,
-];
-
 function isIgnoredException(properties: CaptureResult["properties"]) {
   const list: unknown = properties.$exception_list;
 
@@ -71,12 +76,9 @@ function isIgnoredException(properties: CaptureResult["properties"]) {
     return false;
   }
 
-  return list.every((exception) => {
-    const value = (
-      exception as {
-        value?: unknown;
-      }
-    )?.value;
+  return list.every((exception: CapturedException | undefined) => {
+    const value = exception?.value;
+
     return (
       typeof value === "string" &&
       IGNORED_EXCEPTIONS.some((pattern) => pattern.test(value))
@@ -225,6 +227,7 @@ export function setAnalyticsConsent(granted: boolean) {
 
 export function subscribeAnalyticsConsent(listener: () => void) {
   listeners.add(listener);
+
   return () => {
     listeners.delete(listener);
   };

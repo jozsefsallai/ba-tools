@@ -27,7 +27,7 @@ export function registerAccountTools(server: McpServer) {
     {
       title: "Get my preferences",
       description:
-        "The signed-in user's default settings for the timeline visualizer, formation display, bond calculator, and PvP tracker.",
+        "The signed-in user's default settings for the timeline visualizer, formation display, bond calculator, and PVP tracker.",
       kind: "read",
     },
     (_input, userId) => getPreferences(userId),

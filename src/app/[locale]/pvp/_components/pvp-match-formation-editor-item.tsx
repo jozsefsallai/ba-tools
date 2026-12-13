@@ -22,6 +22,16 @@ import type { LayoutStudent } from "@/lib/data/layout-students";
 import { preventTouchContextMenu, TOUCH_DRAG_CLASS } from "@/lib/dnd-mobile";
 import { cn } from "@/lib/utils";
 
+export const CLEARED_FORMATION_SLOT: Partial<PVPFormationStudentItem> = {
+  student: undefined,
+  level: undefined,
+  starLevel: undefined,
+  ueLevel: undefined,
+  damage: undefined,
+  report: undefined,
+  counter: undefined,
+};
+
 export type PVPMatchFormationEditorItemProps = {
   id: string;
   triggerId: string;
@@ -65,8 +75,11 @@ export function PVPMatchFormationEditorItem({
     animateLayoutChanges: () => false,
   });
 
-  const slot =
-    index < 4 ? `${strikerPrefix ?? "F"}${index + 1}` : `S${index + 1}`;
+  const isStriker = index < 4;
+
+  const slot = isStriker
+    ? `${strikerPrefix ?? "F"}${index + 1}`
+    : `S${index + 1}`;
 
   useEffect(
     () => setLevelStr(item.level?.toString() ?? ""),
@@ -74,6 +87,7 @@ export function PVPMatchFormationEditorItem({
       item.level,
     ],
   );
+
   useEffect(
     () => setDamageStr(item.damage?.toString() ?? ""),
     [
@@ -83,6 +97,24 @@ export function PVPMatchFormationEditorItem({
 
   function focusIcon() {
     requestAnimationFrame(() => document.getElementById(triggerId)?.focus());
+  }
+
+  function updateNumber(field: "level" | "damage", value: string) {
+    if (value === "") {
+      onUpdate(index, {
+        [field]: undefined,
+      });
+
+      return;
+    }
+
+    const number = Number.parseInt(value, 10);
+
+    if (!Number.isNaN(number)) {
+      onUpdate(index, {
+        [field]: number,
+      });
+    }
   }
 
   const icon = (
@@ -141,6 +173,7 @@ export function PVPMatchFormationEditorItem({
           {item.student ? (
             <Popover open={open} onOpenChange={setOpen}>
               <PopoverTrigger asChild>{icon}</PopoverTrigger>
+
               <PopoverContent
                 className="flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 overflow-y-auto"
                 style={{
@@ -160,6 +193,7 @@ export function PVPMatchFormationEditorItem({
                   <Label htmlFor={`${triggerId}-level`}>
                     {t("tools.pvp.formationEditorItem.level")}
                   </Label>
+
                   <Input
                     ref={levelInput}
                     id={`${triggerId}-level`}
@@ -168,21 +202,12 @@ export function PVPMatchFormationEditorItem({
                     max={90}
                     value={levelStr}
                     onChange={(event) => {
-                      const value = event.currentTarget.value;
-                      setLevelStr(value);
-
-                      if (value === "") {
-                        onUpdate(index, {
-                          level: undefined,
-                        });
-                      } else if (!Number.isNaN(Number.parseInt(value, 10))) {
-                        onUpdate(index, {
-                          level: Number.parseInt(value, 10),
-                        });
-                      }
+                      setLevelStr(event.currentTarget.value);
+                      updateNumber("level", event.currentTarget.value);
                     }}
                   />
                 </div>
+
                 <fieldset className="flex min-w-0 flex-col gap-1">
                   <legend className="mb-1 text-sm font-medium">
                     {t("tools.pvp.formationEditorItem.starLevel")}
@@ -206,9 +231,11 @@ export function PVPMatchFormationEditorItem({
                   students={students}
                   onStudentSelected={(student) => {
                     replacingStudent.current = true;
+
                     onUpdate(index, {
                       student,
                     });
+
                     setOpen(false);
                   }}
                   onCloseAutoFocus={(event) => {
@@ -242,6 +269,7 @@ export function PVPMatchFormationEditorItem({
             </StudentPicker>
           )}
         </div>
+
         {item.student && (
           <Button
             type="button"
@@ -252,15 +280,7 @@ export function PVPMatchFormationEditorItem({
               name: item.student.name,
             })}
             onClick={() => {
-              onUpdate(index, {
-                student: undefined,
-                level: undefined,
-                starLevel: undefined,
-                ueLevel: undefined,
-                damage: undefined,
-                report: undefined,
-                counter: undefined,
-              });
+              onUpdate(index, CLEARED_FORMATION_SLOT);
               focusIcon();
             }}
           >
@@ -272,7 +292,7 @@ export function PVPMatchFormationEditorItem({
       <div
         className={cn(
           "flex items-center rounded-md px-2 py-1 text-xs font-bold leading-none text-white",
-          index < 4 ? "bg-type-red" : "bg-type-blue",
+          isStriker ? "bg-type-red" : "bg-type-blue",
         )}
       >
         {slot}
@@ -311,23 +331,13 @@ export function PVPMatchFormationEditorItem({
             aria-invalid={item.report?.damage.uncertain || undefined}
             className={cn(
               "h-8 bg-background! bg-linear-to-b px-1 text-xs disabled:opacity-60 md:text-xs",
-              index < 4
+              isStriker
                 ? "border-type-red/40 from-type-red/10 to-type-red/10"
                 : "border-type-blue/40 from-type-blue/10 to-type-blue/10",
             )}
             onChange={(event) => {
-              const value = event.currentTarget.value;
-              setDamageStr(value);
-
-              if (value === "") {
-                onUpdate(index, {
-                  damage: undefined,
-                });
-              } else if (!Number.isNaN(Number.parseInt(value, 10))) {
-                onUpdate(index, {
-                  damage: Number.parseInt(value, 10),
-                });
-              }
+              setDamageStr(event.currentTarget.value);
+              updateNumber("damage", event.currentTarget.value);
             }}
           />
         </div>

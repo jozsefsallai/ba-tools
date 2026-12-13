@@ -8,9 +8,13 @@ import {
 
 // 12x12 RGBA samples from the question-mark representative in the supplied
 // anonymous report. This is a UI template, independent of student artwork.
-const templates = Uint8Array.from(descriptor);
+const ANONYMOUS_TEMPLATES = Uint8Array.from(descriptor);
 
-const catalog: PvpIconCatalog = {
+// Require a close UI-template match, rather than the more permissive student
+// threshold. Pale student portraits and blank blue/white crops must not pass.
+const ANONYMOUS_MAX_DISTANCE = 18;
+
+const ANONYMOUS_CATALOG: PvpIconCatalog = {
   format: PVP_ICON_CATALOG_FORMAT,
   asset: "anonymous",
   students: [
@@ -29,14 +33,13 @@ export function recognizePvpAnonymousOpponent(
       ...image,
       iconCard: undefined,
     },
-    catalog,
-    templates,
+    ANONYMOUS_CATALOG,
+    ANONYMOUS_TEMPLATES,
   );
+
   const distance = match.candidates[0]?.distance;
 
-  // Require a close UI-template match, rather than the more permissive student
-  // threshold. Pale student portraits and blank blue/white crops must not pass.
-  if (distance == null || distance > 18) {
+  if (distance == null || distance > ANONYMOUS_MAX_DISTANCE) {
     return null;
   }
 

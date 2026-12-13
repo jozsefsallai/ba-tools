@@ -13,6 +13,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Progress } from "@/components/ui/progress";
+import { MAX_BOND_RANK } from "@/lib/bond/progress";
 import type { FavorTableEntry } from "@/lib/favor-table";
 import { cn } from "@/lib/utils";
 
@@ -34,23 +35,32 @@ export function BondProgress({
   onCurrentExpChange,
 }: BondProgressProps) {
   const t = useTranslations();
+
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
 
   const canEdit =
     !!onCurrentExpChange &&
     typeof currentExp === "number" &&
-    startingLevel.level < 100;
+    startingLevel.level < MAX_BOND_RANK;
+
+  const isMaxRank = currentLevel.level === MAX_BOND_RANK;
+
+  const rankPercent = isMaxRank
+    ? 100
+    : ((exp - currentLevel.totalExp) / currentLevel.expToNextLevel) * 100;
 
   function handleOpenChange(next: boolean) {
     if (next && typeof currentExp === "number") {
       setDraft((currentExp - startingLevel.totalExp).toString());
     }
+
     setOpen(next);
   }
 
   function handleDraftChange(raw: string) {
     const value = Number.parseInt(raw, 10);
+
     if (Number.isNaN(value)) {
       setDraft(raw);
       return;
@@ -60,6 +70,7 @@ export function BondProgress({
       0,
       Math.min(value, startingLevel.expToNextLevel - 1),
     );
+
     setDraft(clamped === value ? raw : clamped.toString());
     onCurrentExpChange?.(startingLevel.totalExp + clamped);
   }
@@ -87,23 +98,18 @@ export function BondProgress({
 
       <Progress
         indicatorClassName={cn({
-          "bg-green-500": currentLevel.level === 100,
+          "bg-green-500": isMaxRank,
         })}
-        value={
-          currentLevel.level === 100
-            ? 100
-            : ((exp - currentLevel.totalExp) / currentLevel.expToNextLevel) *
-              100
-        }
+        value={rankPercent}
       />
 
       <div className="flex items-center gap-1 text-lg text-center">
-        {currentLevel.level !== 100 ? (
+        {isMaxRank ? (
+          <span className="text-green-500 font-bold">MAX</span>
+        ) : (
           <span>
             {exp - currentLevel.totalExp} / {currentLevel.expToNextLevel}
           </span>
-        ) : (
-          <span className="text-green-500 font-bold">MAX</span>
         )}
 
         {canEdit && (
@@ -140,6 +146,7 @@ export function BondProgress({
                     }
                   }}
                 />
+
                 <span>/ {startingLevel.expToNextLevel}</span>
               </div>
             </PopoverContent>

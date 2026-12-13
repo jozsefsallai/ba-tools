@@ -28,21 +28,6 @@ import type {
 
 export const ROADMAP_CACHE_TAG = "roadmap";
 
-export function invalidateRoadmapCache() {
-  revalidateTag(ROADMAP_CACHE_TAG, {
-    expire: 0,
-  });
-}
-
-export class RoadmapError extends Error {
-  constructor(
-    message: string,
-    public status = 400,
-  ) {
-    super(message);
-  }
-}
-
 const RAID_INCLUDE = {
   eliminateRaidRooms: {
     orderBy: {
@@ -60,12 +45,113 @@ const EVENT_INCLUDE = {
   },
 } as const;
 
-function serializeDates(row: {
+const HISTORY_LIMIT = 200;
+
+const RAID_MODEL: RoadmapModel = {
+  delegate: () => delegate(db.raid),
+  include: RAID_INCLUDE,
+  serialize: serializeRaid,
+};
+
+const MODELS: Record<EditableRoadmapKind, RoadmapModel> = {
+  raid: RAID_MODEL,
+  frr: RAID_MODEL,
+  event: {
+    delegate: () => delegate(db.event),
+    include: EVENT_INCLUDE,
+    serialize: serializeEvent,
+  },
+  story: {
+    delegate: () => delegate(db.scenario),
+    serialize: serializeStory,
+  },
+  bonus: {
+    delegate: () => delegate(db.bonusCampaign),
+    serialize: serializeBonus,
+  },
+  workLog: {
+    delegate: () => delegate(db.workLogCampaign),
+    serialize: serializeWorkLog,
+  },
+  battlePass: {
+    delegate: () => delegate(db.battlePassCampaign),
+    serialize: serializeBattlePass,
+  },
+  etc: {
+    delegate: () => delegate(db.roadmapETC),
+    serialize: serializeEtc,
+  },
+};
+
+type DatedRow = {
   id: string;
   startDate: Date;
   endDate: Date;
+};
+
+type CreatedRow = DatedRow & {
   createdAt: Date;
-}) {
+};
+
+type RoadmapDelegate = {
+  create(args: {
+    data: object;
+    include?: object;
+  }): Prisma.PrismaPromise<unknown>;
+  update(args: {
+    where: {
+      id: string;
+    };
+    data: object;
+    include?: object;
+  }): Prisma.PrismaPromise<unknown>;
+  delete(args: {
+    where: {
+      id: string;
+    };
+  }): Prisma.PrismaPromise<unknown>;
+  findUnique(args: {
+    where: {
+      id: string;
+    };
+  }): Prisma.PrismaPromise<
+    | (DatedRow & {
+        type?: string;
+      })
+    | null
+  >;
+  findMany(args: {
+    where: {
+      id: {
+        in: string[];
+      };
+    };
+    include?: object;
+  }): Prisma.PrismaPromise<DatedRow[]>;
+};
+
+type RoadmapModel = {
+  delegate: () => RoadmapDelegate;
+  include?: object;
+  serialize: (row: never) => EditableRoadmapItem;
+};
+
+export function invalidateRoadmapCache() {
+  revalidateTag(ROADMAP_CACHE_TAG, {
+    expire: 0,
+  });
+}
+
+export class RoadmapError extends Error {
+  constructor(
+    message: string,
+    public status = 400,
+  ) {
+    super(message);
+  }
+}
+
+function serializeDates(row: CreatedRow) {
   return {
     id: row.id,
     startDate: row.startDate.toISOString(),
@@ -163,18 +249,24 @@ function serializeEtc(etc: RoadmapETC): EditableRoadmapItem {
   };
 }
 
-const FOUR_YEARS_FROM = (date: Date) => {
+function fourYearsFrom(date: Date) {
   const d = new Date(date);
+
   d.setUTCFullYear(d.getUTCFullYear() + 4);
-  return d;
-};
 
-const GA_TICKET_LOOKBACK = (from: Date) => {
+  return d;
+}
+
+function gaTicketLookback(from: Date) {
   const d = new Date(from);
-  d.setUTCMonth(d.getUTCMonth() - 2, 1);
-  return d;
-};
 
+  d.setUTCMonth(d.getUTCMonth() - 2, 1);
+
+  return d;
+}
+
+// Items that haven't ended, leaving out permanent ones that started before
+// today.
 function upcomingWhere(from: Date) {
   const day = startOfUTCDay(from);
 
@@ -190,7 +282,7 @@ function upcomingWhere(from: Date) {
       },
       {
         endDate: {
-          lt: FOUR_YEARS_FROM(from),
+          lt: fourYearsFrom(from),
         },
       },
     ],
@@ -241,6 +333,7 @@ export async function fetchRoadmapItems(
   from: Date = new Date(),
 ): Promise<RoadmapItem[]> {
   const where = upcomingWhere(from);
+
   const orderBy = {
     startDate: "asc",
   } as const;
@@ -249,14 +342,14 @@ export async function fetchRoadmapItems(
     await Promise.all([
       fetchBanners(from),
       db.raid.findMany({
-        // recently ended Grand Assaults are kept for their GA tickets
+        // Recently ended Grand Assaults are kept for their GA tickets.
         where: {
           OR: [
             where,
             {
               type: "EliminateRaid",
               endDate: {
-                gt: GA_TICKET_LOOKBACK(from),
+                gt: gaTicketLookback(from),
               },
             },
           ],
@@ -303,8 +396,6 @@ export async function fetchRoadmapItems(
   ];
 }
 
-const HISTORY_LIMIT = 200;
-
 export async function fetchRoadmapHistory(
   kind: "raid" | "frr" | "event" | "story",
 ): Promise<EditableRoadmapItem[]> {
@@ -333,6 +424,7 @@ export async function fetchRoadmapHistory(
 
       return raids.map(serializeRaid);
     }
+
     case "event": {
       const events = await db.event.findMany({
         ...options,
@@ -341,6 +433,7 @@ export async function fetchRoadmapHistory(
 
       return events.map(serializeEvent);
     }
+
     case "story": {
       const scenarios = await db.scenario.findMany(options);
 
@@ -363,94 +456,9 @@ export const getCachedRoadmapItems = unstable_cache(
   },
 );
 
-type DatedRow = {
-  id: string;
-  startDate: Date;
-  endDate: Date;
-};
-
-type RoadmapDelegate = {
-  create(args: {
-    data: object;
-    include?: object;
-  }): Prisma.PrismaPromise<unknown>;
-  update(args: {
-    where: {
-      id: string;
-    };
-    data: object;
-    include?: object;
-  }): Prisma.PrismaPromise<unknown>;
-  delete(args: {
-    where: {
-      id: string;
-    };
-  }): Prisma.PrismaPromise<unknown>;
-  findUnique(args: {
-    where: {
-      id: string;
-    };
-  }): Prisma.PrismaPromise<
-    | (DatedRow & {
-        type?: string;
-      })
-    | null
-  >;
-  findMany(args: {
-    where: {
-      id: {
-        in: string[];
-      };
-    };
-    include?: object;
-  }): Prisma.PrismaPromise<DatedRow[]>;
-};
-
-type RoadmapModel = {
-  delegate: () => RoadmapDelegate;
-  include?: object;
-  serialize: (row: never) => EditableRoadmapItem;
-};
-
 function delegate(model: unknown) {
   return model as RoadmapDelegate;
 }
-
-const raidModel: RoadmapModel = {
-  delegate: () => delegate(db.raid),
-  include: RAID_INCLUDE,
-  serialize: serializeRaid,
-};
-
-const MODELS: Record<EditableRoadmapKind, RoadmapModel> = {
-  raid: raidModel,
-  frr: raidModel,
-  event: {
-    delegate: () => delegate(db.event),
-    include: EVENT_INCLUDE,
-    serialize: serializeEvent,
-  },
-  story: {
-    delegate: () => delegate(db.scenario),
-    serialize: serializeStory,
-  },
-  bonus: {
-    delegate: () => delegate(db.bonusCampaign),
-    serialize: serializeBonus,
-  },
-  workLog: {
-    delegate: () => delegate(db.workLogCampaign),
-    serialize: serializeWorkLog,
-  },
-  battlePass: {
-    delegate: () => delegate(db.battlePassCampaign),
-    serialize: serializeBattlePass,
-  },
-  etc: {
-    delegate: () => delegate(db.roadmapETC),
-    serialize: serializeEtc,
-  },
-};
 
 function serialize(kind: EditableRoadmapKind, row: unknown) {
   return MODELS[kind].serialize(row as never);
@@ -485,15 +493,18 @@ function toData(
   if (type) {
     assertRaidKind(kind, type);
 
-    // only keep the boss field that matches the raid type
+    // Only the boss field that matches the raid type is kept.
     rest.raidBoss =
       type === "Raid" || type === "EliminateRaid"
         ? (rest.raidBoss ?? null)
         : null;
+
     rest.multiFloorRaidBoss =
       type === "MultiFloorRaid" ? (rest.multiFloorRaidBoss ?? null) : null;
+
     rest.worldRaidBoss =
       type === "WorldRaid" ? (rest.worldRaidBoss ?? null) : null;
+
     rest.timeAttackDungeonType =
       type === "TimeAttackDungeon"
         ? (rest.timeAttackDungeonType ?? null)
@@ -504,7 +515,7 @@ function toData(
     return rest;
   }
 
-  // rooms only exist on Grand Assault
+  // Rooms only exist on Grand Assault.
   const nextRooms = type && type !== "EliminateRaid" ? [] : rooms;
 
   return {
@@ -534,6 +545,7 @@ export async function createRoadmapItem(
   assertDates(input.startDate, input.endDate);
 
   const model = MODELS[kind];
+
   const row = await model.delegate().create({
     data: toData(kind, input, "create"),
     include: model.include,
@@ -573,6 +585,7 @@ export async function updateRoadmapItem(
   );
 
   const model = MODELS[kind];
+
   const row = await model.delegate().update({
     where: {
       id,
@@ -603,6 +616,7 @@ export async function deleteRoadmapItem(
         },
       }),
     ]);
+
     return;
   }
 
@@ -623,11 +637,13 @@ export async function offsetRoadmapItems(
   }
 
   const model = MODELS[kind];
+
   const where = {
     id: {
       in: ids,
     },
   };
+
   const rows = await model.delegate().findMany({
     where,
   });
@@ -640,7 +656,7 @@ export async function offsetRoadmapItems(
         },
         data: {
           startDate: new Date(row.startDate.getTime() + offsetMs),
-          // permanent items keep their 2099 end date
+          // Permanent items keep their 2099 end date.
           endDate: isPermanent(row.startDate, row.endDate)
             ? PERMANENT_END_DATE
             : new Date(row.endDate.getTime() + offsetMs),
@@ -667,6 +683,7 @@ export async function getRoadmapRaids(): Promise<RoadmapRaidItem[]> {
     );
   } catch (err) {
     console.error("Failed to load roadmap raids", err);
+
     return [];
   }
 }

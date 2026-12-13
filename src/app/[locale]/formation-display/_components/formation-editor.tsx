@@ -44,26 +44,416 @@ import { track } from "@/lib/analytics/posthog.client";
 import { revalidateFormation } from "@/lib/cache";
 import { useQueryWithStatus } from "@/lib/convex";
 import { DndZoomContext } from "@/lib/dnd-mobile";
-import type { EchelonData } from "@/lib/echelon-parser";
+import type { EchelonData, EchelonItem } from "@/lib/echelon-parser";
 import {
   compareFormationRows,
   createDefaultFormationRowLabel,
+  createEmptyFormationRow,
   DEFAULT_FORMATIONATION_ROW_LABEL,
   type FormationEditorRow,
   type FormationRowLabel,
+  type FormationRowLabelDefaults,
   type FormationRowLabelSide,
   formationDocToRows,
   formationRowsToPayload,
 } from "@/lib/formation-display-utils";
 import { type FormationType, inferFormationType } from "@/lib/formation-type";
+import { clamp } from "@/lib/math";
 import { prepareCdnImagesForScreenshot } from "@/lib/screenshot";
 import { sleep } from "@/lib/sleep";
 import { cn } from "@/lib/utils";
 import { api } from "~convex/api";
 import type { Id } from "~convex/dataModel";
 
+const DEFAULT_ROW_GAP = 8;
+
+type RowLabelPatch = Partial<FormationRowLabel> | null;
+
+type ClampedNumberFieldProps = {
+  id: string;
+  label: string;
+  min: number;
+  max: number;
+  value: number;
+  disabled?: boolean;
+  onValueChange: (value: number) => void;
+};
+
+type ColorFieldProps = {
+  id: string;
+  label: string;
+  value: string;
+  disabled: boolean;
+  onValueChange: (value: string) => void;
+};
+
+type RowLabelSettingsProps = {
+  label: FormationRowLabel | undefined;
+  onChange: (patch: RowLabelPatch) => void;
+};
+
+// Echelon imports drop repeated students; empty slots are kept.
+function echelonItemsToStudentItems(
+  items: EchelonItem[],
+  seenStudentIds: Set<string>,
+): StudentItem[] {
+  const output: StudentItem[] = [];
+
+  for (const item of items) {
+    if (!item) {
+      output.push({
+        id: uuid(),
+      });
+
+      continue;
+    }
+
+    if (seenStudentIds.has(item.student.id)) {
+      continue;
+    }
+
+    seenStudentIds.add(item.student.id);
+
+    output.push({
+      id: uuid(),
+      student: item.student,
+      level: item.level,
+      starLevel: item.starLevel,
+      ueLevel: item.ueLevel,
+      starter: item.starter,
+      starterOrder: item.starterOrder,
+      borrowed: item.borrowed,
+    });
+  }
+
+  return output;
+}
+
+function withLabelDefaults(
+  label: FormationRowLabel | undefined,
+): FormationRowLabelDefaults {
+  if (!label) {
+    return DEFAULT_FORMATIONATION_ROW_LABEL;
+  }
+
+  const defined = Object.fromEntries(
+    Object.entries(label).filter(([, value]) => value !== undefined),
+  ) as Partial<FormationRowLabel>;
+
+  return {
+    ...DEFAULT_FORMATIONATION_ROW_LABEL,
+    ...defined,
+  };
+}
+
+function ClampedNumberField({
+  id,
+  label,
+  min,
+  max,
+  value,
+  disabled,
+  onValueChange,
+}: ClampedNumberFieldProps) {
+  return (
+    <div className="flex gap-2 items-center">
+      <Label className="shrink-0" htmlFor={id}>
+        {label}
+      </Label>
+
+      <Input
+        id={id}
+        type="number"
+        className="w-20"
+        min={min}
+        max={max}
+        disabled={disabled}
+        value={value.toString()}
+        onChange={(e) => {
+          const n = Number.parseInt(e.target.value, 10);
+
+          if (!Number.isNaN(n)) {
+            onValueChange(clamp(n, min, max));
+          }
+        }}
+      />
+    </div>
+  );
+}
+
+function ColorField({
+  id,
+  label,
+  value,
+  disabled,
+  onValueChange,
+}: ColorFieldProps) {
+  return (
+    <div className="flex gap-2 items-center">
+      <Label className="shrink-0" htmlFor={id}>
+        {label}
+      </Label>
+
+      <Input
+        id={id}
+        type="color"
+        disabled={disabled}
+        value={value}
+        onChange={(e) => onValueChange(e.target.value)}
+        className="w-12 h-9 p-1 cursor-pointer"
+      />
+    </div>
+  );
+}
+
+function RowLabelSettings({ label, onChange }: RowLabelSettingsProps) {
+  const t = useTranslations();
+
+  const enabled = label !== undefined;
+  const controls = withLabelDefaults(label);
+  const shadowDisabled = !enabled || !controls.shadowEnabled;
+
+  return (
+    <div className="flex flex-col gap-4 items-center border-t pt-4">
+      <div className="flex gap-2 items-center">
+        <Switch
+          id="row-label-enabled"
+          checked={enabled}
+          onCheckedChange={(checked) => onChange(checked ? {} : null)}
+        />
+
+        <Label htmlFor="row-label-enabled">
+          {t("tools.formationDisplay.rowLabel.enabled")}
+        </Label>
+      </div>
+
+      <div
+        className={cn("flex flex-col gap-4 w-full max-w-xl items-center", {
+          "opacity-50 pointer-events-none": !enabled,
+        })}
+      >
+        <div className="flex flex-col gap-2 w-full">
+          <Label htmlFor="row-label-text">
+            {t("tools.formationDisplay.rowLabel.text")}
+          </Label>
+
+          <Textarea
+            id="row-label-text"
+            value={controls.text}
+            disabled={!enabled}
+            onChange={(e) =>
+              onChange({
+                text: e.target.value,
+              })
+            }
+            placeholder={t("tools.formationDisplay.rowLabel.textPlaceholder")}
+            rows={2}
+          />
+        </div>
+
+        <div className="flex flex-wrap gap-4 items-center justify-center">
+          <div className="flex gap-2 items-center">
+            <Label className="shrink-0">
+              {t("tools.formationDisplay.rowLabel.side")}
+            </Label>
+
+            <Select
+              value={controls.side}
+              disabled={!enabled}
+              onValueChange={(val) =>
+                onChange({
+                  side: val as FormationRowLabelSide,
+                })
+              }
+            >
+              <SelectTrigger className="w-[120px]">
+                <SelectValue />
+              </SelectTrigger>
+
+              <SelectContent>
+                <SelectItem value="left">
+                  {t("tools.formationDisplay.rowLabel.sideLeft")}
+                </SelectItem>
+
+                <SelectItem value="right">
+                  {t("tools.formationDisplay.rowLabel.sideRight")}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <ClampedNumberField
+            id="row-label-font-size"
+            label={t("tools.formationDisplay.rowLabel.fontSize")}
+            min={8}
+            max={128}
+            disabled={!enabled}
+            value={controls.fontSize}
+            onValueChange={(fontSize) =>
+              onChange({
+                fontSize,
+              })
+            }
+          />
+
+          <ColorField
+            id="row-label-color"
+            label={t("tools.formationDisplay.rowLabel.color")}
+            disabled={!enabled}
+            value={controls.color}
+            onValueChange={(color) =>
+              onChange({
+                color,
+              })
+            }
+          />
+
+          <ClampedNumberField
+            id="row-label-distance"
+            label={t("tools.formationDisplay.rowLabel.distance")}
+            min={0}
+            max={200}
+            disabled={!enabled}
+            value={controls.distance}
+            onValueChange={(distance) =>
+              onChange({
+                distance,
+              })
+            }
+          />
+        </div>
+
+        <div className="flex flex-col gap-4 w-full items-center">
+          <div className="flex gap-2 items-center">
+            <Switch
+              id="row-label-shadow"
+              checked={controls.shadowEnabled}
+              disabled={!enabled}
+              onCheckedChange={(checked) =>
+                onChange({
+                  shadowEnabled: checked,
+                })
+              }
+            />
+
+            <Label htmlFor="row-label-shadow">
+              {t("tools.formationDisplay.rowLabel.shadow")}
+            </Label>
+          </div>
+
+          <div
+            className={cn(
+              "flex flex-wrap gap-4 items-center justify-center w-full",
+              {
+                "opacity-50 pointer-events-none": !controls.shadowEnabled,
+              },
+            )}
+          >
+            <ColorField
+              id="row-label-shadow-color"
+              label={t("tools.formationDisplay.rowLabel.shadowColor")}
+              disabled={shadowDisabled}
+              value={controls.shadowColor}
+              onValueChange={(shadowColor) =>
+                onChange({
+                  shadowColor,
+                })
+              }
+            />
+
+            <div className="flex gap-2 items-center min-w-48">
+              <Label className="shrink-0" htmlFor="row-label-shadow-opacity">
+                {t("tools.formationDisplay.rowLabel.shadowOpacity")}
+              </Label>
+
+              <Slider
+                id="row-label-shadow-opacity"
+                min={0}
+                max={100}
+                step={1}
+                disabled={shadowDisabled}
+                value={[
+                  controls.shadowOpacity,
+                ]}
+                onValueChange={([value]) =>
+                  onChange({
+                    shadowOpacity: value,
+                  })
+                }
+              />
+
+              <span className="text-sm text-muted-foreground w-10 tabular-nums">
+                {controls.shadowOpacity}%
+              </span>
+            </div>
+
+            <div className="flex gap-4 items-center shrink-0 max-md:flex-wrap max-md:justify-center max-md:shrink">
+              <ClampedNumberField
+                id="row-label-shadow-offset-x"
+                label={t("tools.formationDisplay.rowLabel.shadowOffsetX")}
+                min={-50}
+                max={50}
+                disabled={shadowDisabled}
+                value={controls.shadowOffsetX}
+                onValueChange={(shadowOffsetX) =>
+                  onChange({
+                    shadowOffsetX,
+                  })
+                }
+              />
+
+              <ClampedNumberField
+                id="row-label-shadow-offset-y"
+                label={t("tools.formationDisplay.rowLabel.shadowOffsetY")}
+                min={-50}
+                max={50}
+                disabled={shadowDisabled}
+                value={controls.shadowOffsetY}
+                onValueChange={(shadowOffsetY) =>
+                  onChange({
+                    shadowOffsetY,
+                  })
+                }
+              />
+            </div>
+
+            <ClampedNumberField
+              id="row-label-shadow-blur"
+              label={t("tools.formationDisplay.rowLabel.shadowBlur")}
+              min={0}
+              max={50}
+              disabled={shadowDisabled}
+              value={controls.shadowBlur}
+              onValueChange={(shadowBlur) =>
+                onChange({
+                  shadowBlur,
+                })
+              }
+            />
+
+            <ClampedNumberField
+              id="row-label-shadow-spread"
+              label={t("tools.formationDisplay.rowLabel.shadowSpread")}
+              min={0}
+              max={20}
+              disabled={shadowDisabled}
+              value={controls.shadowSpread}
+              onValueChange={(shadowSpread) =>
+                onChange({
+                  shadowSpread,
+                })
+              }
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function FormationEditor() {
   const t = useTranslations();
+
   const { students: allStudents } = useStudents();
 
   const { hasUnsavedChanges, useSaveableState, markAsSaved } =
@@ -86,34 +476,35 @@ export function FormationEditor() {
     FormationEditorRow[]
   >(
     () => [
-      {
-        id: uuid(),
-        strikers: [],
-        specials: [],
-        tcs: [],
-      },
+      createEmptyFormationRow(),
     ],
     compareFormationRows,
   );
 
   const [rowGap, setRowGap, setRowGapUnchecked] = useSaveableState(
-    preferences.formationDisplay.defaultRowGap ?? 8,
+    preferences.formationDisplay.defaultRowGap ?? DEFAULT_ROW_GAP,
   );
+
   const [formationType, setFormationType, setFormationTypeUnchecked] =
     useSaveableState<FormationType | undefined>(undefined);
 
   const [scale, setScale] = useState(preferences.formationDisplay.defaultScale);
+
   const scaleTouchedRef = useRef(false);
+
   const [displayOverline, setDisplayOverline, setDisplayOverlineUnchecked] =
     useSaveableState(preferences.formationDisplay.defaultDisplayOverline);
+
   const [displayRoleIcon, setDisplayRoleIcon, setDisplayRoleIconUnchecked] =
     useSaveableState(!preferences.formationDisplay.defaultNoDisplayRole);
+
   const [groupsVertical, setGroupsVertical, setGroupsVerticalUnchecked] =
     useSaveableState(preferences.formationDisplay.defaultGroupsVertical);
 
   const [generationInProgress, setGenerationInProgress] = useState(false);
 
   const router = useRouter();
+
   const searchParams = useSearchParams();
 
   const formationId = searchParams.get("id");
@@ -146,7 +537,7 @@ export function FormationEditor() {
     formationId,
   });
 
-  function updateActiveRowLabel(patch: Partial<FormationRowLabel> | null) {
+  function updateActiveRowLabel(patch: RowLabelPatch) {
     setRows((prev) =>
       prev.map((row, i) => {
         if (i !== activeRowIndex) {
@@ -155,6 +546,7 @@ export function FormationEditor() {
 
         if (patch === null) {
           const { label: _label, ...rest } = row;
+
           return rest;
         }
 
@@ -169,10 +561,6 @@ export function FormationEditor() {
     );
   }
 
-  const activeRowLabel = rows[activeRowIndex]?.label;
-  const labelEnabled = activeRowLabel !== undefined;
-  const labelControls = activeRowLabel ?? DEFAULT_FORMATIONATION_ROW_LABEL;
-
   async function getFormationImage() {
     if (!containerRef.current || generationInProgress) {
       return;
@@ -180,7 +568,9 @@ export function FormationEditor() {
 
     setGenerationInProgress(true);
 
-    await sleep(50); // HACK! Wait for the state to update before taking the screenshot.
+    // Let React apply generationInProgress (which drops the mobile zoom) before
+    // taking the screenshot.
+    await sleep(50);
 
     const canvas = await html2canvas(containerRef.current, {
       backgroundColor: null,
@@ -189,9 +579,9 @@ export function FormationEditor() {
       onclone: prepareCdnImagesForScreenshot,
     });
 
-    const src = canvas.toDataURL("image/png");
     const a = document.createElement("a");
-    a.href = src;
+
+    a.href = canvas.toDataURL("image/png");
     a.download = "formation.png";
     a.click();
 
@@ -294,10 +684,10 @@ export function FormationEditor() {
 
         toast.success(t("tools.formationDisplay.toasts.createSuccess"));
 
-        if (!navigationGuard.active) {
-          router.push(`/formation-display?id=${newFormation._id}`);
-        } else {
+        if (navigationGuard.active) {
           navigationGuard.accept();
+        } else {
+          router.push(`/formation-display?id=${newFormation._id}`);
         }
       } else {
         toast.error(t("tools.formationDisplay.toasts.createFail"));
@@ -308,56 +698,9 @@ export function FormationEditor() {
   }
 
   function handleEchelonDataParsed(data: EchelonData) {
-    const newStrikers: StudentItem[] = [];
-    const newSpecials: StudentItem[] = [];
-
     const studentIds = new Set<string>();
-
-    for (const item of data.strikers) {
-      if (!item) {
-        newStrikers.push({
-          id: uuid(),
-        });
-      } else {
-        if (!studentIds.has(item.student.id)) {
-          studentIds.add(item.student.id);
-
-          newStrikers.push({
-            id: uuid(),
-            student: item.student,
-            level: item.level,
-            starLevel: item.starLevel,
-            ueLevel: item.ueLevel,
-            starter: item.starter,
-            starterOrder: item.starterOrder,
-            borrowed: item.borrowed,
-          });
-        }
-      }
-    }
-
-    for (const item of data.specials) {
-      if (!item) {
-        newSpecials.push({
-          id: uuid(),
-        });
-      } else {
-        if (!studentIds.has(item.student.id)) {
-          studentIds.add(item.student.id);
-
-          newSpecials.push({
-            id: uuid(),
-            student: item.student,
-            level: item.level,
-            starLevel: item.starLevel,
-            ueLevel: item.ueLevel,
-            starter: item.starter,
-            starterOrder: item.starterOrder,
-            borrowed: item.borrowed,
-          });
-        }
-      }
-    }
+    const newStrikers = echelonItemsToStudentItems(data.strikers, studentIds);
+    const newSpecials = echelonItemsToStudentItems(data.specials, studentIds);
 
     setRows((prev) =>
       prev.map((row, i) =>
@@ -379,22 +722,22 @@ export function FormationEditor() {
 
   useEffect(() => {
     if (!formationId) {
-      // reset
       setNameUnchecked("");
+
       setRowsUnchecked([
-        {
-          id: uuid(),
-          strikers: [],
-          specials: [],
-          tcs: [],
-        },
+        createEmptyFormationRow(),
       ]);
-      setRowGapUnchecked(preferences.formationDisplay.defaultRowGap ?? 8);
+
+      setRowGapUnchecked(
+        preferences.formationDisplay.defaultRowGap ?? DEFAULT_ROW_GAP,
+      );
+
       setFormationTypeUnchecked(undefined);
       setActiveRowIndex(0);
       setDisplayOverlineUnchecked(false);
       setDisplayRoleIconUnchecked(true);
       setGroupsVerticalUnchecked(false);
+
       return;
     }
 
@@ -403,7 +746,7 @@ export function FormationEditor() {
 
       setNameUnchecked(query.data.name || "");
       setRowsUnchecked(loadedRows);
-      setRowGapUnchecked(query.data.rowGap ?? 8);
+      setRowGapUnchecked(query.data.rowGap ?? DEFAULT_ROW_GAP);
       setFormationTypeUnchecked(query.data.type);
       setActiveRowIndex(0);
       setDisplayOverlineUnchecked(query.data.displayOverline || false);
@@ -442,13 +785,18 @@ export function FormationEditor() {
     setDisplayOverlineUnchecked(
       preferences.formationDisplay.defaultDisplayOverline,
     );
+
     setDisplayRoleIconUnchecked(
       !preferences.formationDisplay.defaultNoDisplayRole,
     );
+
     setGroupsVerticalUnchecked(
       preferences.formationDisplay.defaultGroupsVertical,
     );
-    setRowGapUnchecked(preferences.formationDisplay.defaultRowGap ?? 8);
+
+    setRowGapUnchecked(
+      preferences.formationDisplay.defaultRowGap ?? DEFAULT_ROW_GAP,
+    );
   }, [
     preferences,
     rows,
@@ -471,6 +819,7 @@ export function FormationEditor() {
   );
 
   const hasAnyCard = totalSlotCount > 0;
+
   const effectiveType = useMemo(
     () => formationType ?? inferFormationType(rows),
     [
@@ -488,16 +837,18 @@ export function FormationEditor() {
   return (
     <div className="flex flex-col gap-10">
       <div
-        className={cn(" -mt-6 flex flex-col gap-4", {
+        className={cn("-mt-6 flex flex-col gap-4", {
           hidden: hasAnyCard,
         })}
       >
         <p>{t("tools.formationDisplay.descriptionLong")}</p>
+
         <p className="md:hidden text-muted-foreground">
           {t.rich("tools.formationDisplay.mobileNotice", {
             strong: (children) => <strong>{children}</strong>,
           })}
         </p>
+
         <p className="text-muted-foreground">
           {t.rich("tools.formationDisplay.renderNotice", {
             strong: (children) => <strong>{children}</strong>,
@@ -513,6 +864,7 @@ export function FormationEditor() {
 
       <div className="flex items-center justify-center gap-2 max-md:flex-col max-md:items-stretch">
         <Label>{t("tools.formationDisplay.formationType")}</Label>
+
         <Select
           value={formationType ?? "auto"}
           onValueChange={(val) =>
@@ -524,6 +876,7 @@ export function FormationEditor() {
           <SelectTrigger className="w-[280px] max-md:w-full">
             <SelectValue />
           </SelectTrigger>
+
           <SelectContent>
             <SelectItem value="auto">
               {t("tools.formationDisplay.formationTypeAuto", {
@@ -532,14 +885,17 @@ export function FormationEditor() {
                 ),
               })}
             </SelectItem>
+
             <SelectItem value="normal">
               {t("tools.formationDisplay.formationType_normal")}
             </SelectItem>
+
             <SelectItem value="finalRestrictionRelease">
               {t(
                 "tools.formationDisplay.formationType_finalRestrictionRelease",
               )}
             </SelectItem>
+
             <SelectItem value="tacticalRelay">
               {t("tools.formationDisplay.formationType_tacticalRelay")}
             </SelectItem>
@@ -547,11 +903,7 @@ export function FormationEditor() {
         </Select>
       </div>
 
-      {!hasAnyCard ? (
-        <div className="border rounded-md px-4 py-10 text-center text-xl text-muted-foreground">
-          {t("tools.formationDisplay.noStudentsInFormation")}
-        </div>
-      ) : (
+      {hasAnyCard ? (
         <div className="flex w-full justify-center max-md:justify-center-safe max-md:overflow-x-auto">
           <div
             ref={previewZoomRef}
@@ -564,7 +916,7 @@ export function FormationEditor() {
               <FormationRowsStack
                 ref={containerRef}
                 className="max-md:w-max max-md:max-w-none max-md:shrink-0"
-                rowGap={rowGap ?? 8}
+                rowGap={rowGap ?? DEFAULT_ROW_GAP}
                 items={rows.map((row, rowIndex) => ({
                   key: row.id,
                   label: row.label,
@@ -585,6 +937,10 @@ export function FormationEditor() {
             </DndZoomContext>
           </div>
         </div>
+      ) : (
+        <div className="border rounded-md px-4 py-10 text-center text-xl text-muted-foreground">
+          {t("tools.formationDisplay.noStudentsInFormation")}
+        </div>
       )}
 
       <Card>
@@ -594,9 +950,11 @@ export function FormationEditor() {
               <TabsTrigger value="items">
                 {t("tools.formationDisplay.tabs.items")}
               </TabsTrigger>
+
               <TabsTrigger value="appearance">
                 {t("tools.formationDisplay.tabs.appearance")}
               </TabsTrigger>
+
               <Authenticated>
                 <TabsTrigger value="cloud">
                   {t("tools.formationDisplay.tabs.cloud")}
@@ -611,6 +969,7 @@ export function FormationEditor() {
                     <Label className="shrink-0">
                       {t("tools.formationDisplay.activeRow")}
                     </Label>
+
                     <Select
                       value={activeRowIndex.toString()}
                       onValueChange={(val) =>
@@ -620,6 +979,7 @@ export function FormationEditor() {
                       <SelectTrigger className="w-[140px]">
                         <SelectValue />
                       </SelectTrigger>
+
                       <SelectContent>
                         {rows.map((row, i) => (
                           <SelectItem key={row.id} value={i.toString()}>
@@ -630,6 +990,7 @@ export function FormationEditor() {
                         ))}
                       </SelectContent>
                     </Select>
+
                     <Button
                       type="button"
                       variant="outline"
@@ -639,6 +1000,7 @@ export function FormationEditor() {
                       <PlusIcon className="size-4" />
                       {t("tools.formationDisplay.addRow")}
                     </Button>
+
                     <Button
                       type="button"
                       variant="outline"
@@ -695,436 +1057,23 @@ export function FormationEditor() {
                   onUpdateItem={updateItem}
                 />
 
-                <div className="flex flex-col gap-4 items-center border-t pt-4">
-                  <div className="flex gap-2 items-center">
-                    <Switch
-                      id="row-label-enabled"
-                      checked={labelEnabled}
-                      onCheckedChange={(checked) => {
-                        if (checked) {
-                          updateActiveRowLabel({});
-                        } else {
-                          updateActiveRowLabel(null);
-                        }
-                      }}
-                    />
-                    <Label htmlFor="row-label-enabled">
-                      {t("tools.formationDisplay.rowLabel.enabled")}
-                    </Label>
-                  </div>
-
-                  <div
-                    className={cn(
-                      "flex flex-col gap-4 w-full max-w-xl items-center",
-                      {
-                        "opacity-50 pointer-events-none": !labelEnabled,
-                      },
-                    )}
-                  >
-                    <div className="flex flex-col gap-2 w-full">
-                      <Label htmlFor="row-label-text">
-                        {t("tools.formationDisplay.rowLabel.text")}
-                      </Label>
-                      <Textarea
-                        id="row-label-text"
-                        value={labelControls.text}
-                        disabled={!labelEnabled}
-                        onChange={(e) =>
-                          updateActiveRowLabel({
-                            text: e.target.value,
-                          })
-                        }
-                        placeholder={t(
-                          "tools.formationDisplay.rowLabel.textPlaceholder",
-                        )}
-                        rows={2}
-                      />
-                    </div>
-
-                    <div className="flex flex-wrap gap-4 items-center justify-center">
-                      <div className="flex gap-2 items-center">
-                        <Label className="shrink-0">
-                          {t("tools.formationDisplay.rowLabel.side")}
-                        </Label>
-                        <Select
-                          value={labelControls.side}
-                          disabled={!labelEnabled}
-                          onValueChange={(val) =>
-                            updateActiveRowLabel({
-                              side: val as FormationRowLabelSide,
-                            })
-                          }
-                        >
-                          <SelectTrigger className="w-[120px]">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="left">
-                              {t("tools.formationDisplay.rowLabel.sideLeft")}
-                            </SelectItem>
-                            <SelectItem value="right">
-                              {t("tools.formationDisplay.rowLabel.sideRight")}
-                            </SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-
-                      <div className="flex gap-2 items-center">
-                        <Label
-                          className="shrink-0"
-                          htmlFor="row-label-font-size"
-                        >
-                          {t("tools.formationDisplay.rowLabel.fontSize")}
-                        </Label>
-                        <Input
-                          id="row-label-font-size"
-                          type="number"
-                          className="w-20"
-                          min={8}
-                          max={128}
-                          disabled={!labelEnabled}
-                          value={(
-                            labelControls.fontSize ??
-                            DEFAULT_FORMATIONATION_ROW_LABEL.fontSize
-                          ).toString()}
-                          onChange={(e) => {
-                            const n = Number.parseInt(e.target.value, 10);
-                            if (!Number.isNaN(n)) {
-                              updateActiveRowLabel({
-                                fontSize: Math.min(128, Math.max(8, n)),
-                              });
-                            }
-                          }}
-                        />
-                      </div>
-
-                      <div className="flex gap-2 items-center">
-                        <Label className="shrink-0" htmlFor="row-label-color">
-                          {t("tools.formationDisplay.rowLabel.color")}
-                        </Label>
-                        <Input
-                          id="row-label-color"
-                          type="color"
-                          disabled={!labelEnabled}
-                          value={
-                            labelControls.color ??
-                            DEFAULT_FORMATIONATION_ROW_LABEL.color
-                          }
-                          onChange={(e) =>
-                            updateActiveRowLabel({
-                              color: e.target.value,
-                            })
-                          }
-                          className="w-12 h-9 p-1 cursor-pointer"
-                        />
-                      </div>
-
-                      <div className="flex gap-2 items-center">
-                        <Label
-                          className="shrink-0"
-                          htmlFor="row-label-distance"
-                        >
-                          {t("tools.formationDisplay.rowLabel.distance")}
-                        </Label>
-                        <Input
-                          id="row-label-distance"
-                          type="number"
-                          className="w-20"
-                          min={0}
-                          max={200}
-                          disabled={!labelEnabled}
-                          value={(
-                            labelControls.distance ??
-                            DEFAULT_FORMATIONATION_ROW_LABEL.distance
-                          ).toString()}
-                          onChange={(e) => {
-                            const n = Number.parseInt(e.target.value, 10);
-                            if (!Number.isNaN(n)) {
-                              updateActiveRowLabel({
-                                distance: Math.min(200, Math.max(0, n)),
-                              });
-                            }
-                          }}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col gap-4 w-full items-center">
-                      <div className="flex gap-2 items-center">
-                        <Switch
-                          id="row-label-shadow"
-                          checked={
-                            labelControls.shadowEnabled ??
-                            DEFAULT_FORMATIONATION_ROW_LABEL.shadowEnabled
-                          }
-                          disabled={!labelEnabled}
-                          onCheckedChange={(checked) =>
-                            updateActiveRowLabel({
-                              shadowEnabled: checked,
-                            })
-                          }
-                        />
-                        <Label htmlFor="row-label-shadow">
-                          {t("tools.formationDisplay.rowLabel.shadow")}
-                        </Label>
-                      </div>
-
-                      <div
-                        className={cn(
-                          "flex flex-wrap gap-4 items-center justify-center w-full",
-                          {
-                            "opacity-50 pointer-events-none": !(
-                              labelControls.shadowEnabled ??
-                              DEFAULT_FORMATIONATION_ROW_LABEL.shadowEnabled
-                            ),
-                          },
-                        )}
-                      >
-                        <div className="flex gap-2 items-center">
-                          <Label
-                            className="shrink-0"
-                            htmlFor="row-label-shadow-color"
-                          >
-                            {t("tools.formationDisplay.rowLabel.shadowColor")}
-                          </Label>
-                          <Input
-                            id="row-label-shadow-color"
-                            type="color"
-                            disabled={
-                              !labelEnabled ||
-                              !(
-                                labelControls.shadowEnabled ??
-                                DEFAULT_FORMATIONATION_ROW_LABEL.shadowEnabled
-                              )
-                            }
-                            value={
-                              labelControls.shadowColor ??
-                              DEFAULT_FORMATIONATION_ROW_LABEL.shadowColor
-                            }
-                            onChange={(e) =>
-                              updateActiveRowLabel({
-                                shadowColor: e.target.value,
-                              })
-                            }
-                            className="w-12 h-9 p-1 cursor-pointer"
-                          />
-                        </div>
-
-                        <div className="flex gap-2 items-center min-w-48">
-                          <Label
-                            className="shrink-0"
-                            htmlFor="row-label-shadow-opacity"
-                          >
-                            {t("tools.formationDisplay.rowLabel.shadowOpacity")}
-                          </Label>
-                          <Slider
-                            id="row-label-shadow-opacity"
-                            min={0}
-                            max={100}
-                            step={1}
-                            disabled={
-                              !labelEnabled ||
-                              !(
-                                labelControls.shadowEnabled ??
-                                DEFAULT_FORMATIONATION_ROW_LABEL.shadowEnabled
-                              )
-                            }
-                            value={[
-                              labelControls.shadowOpacity ??
-                                DEFAULT_FORMATIONATION_ROW_LABEL.shadowOpacity,
-                            ]}
-                            onValueChange={([value]) =>
-                              updateActiveRowLabel({
-                                shadowOpacity: value,
-                              })
-                            }
-                          />
-                          <span className="text-sm text-muted-foreground w-10 tabular-nums">
-                            {labelControls.shadowOpacity ??
-                              DEFAULT_FORMATIONATION_ROW_LABEL.shadowOpacity}
-                            %
-                          </span>
-                        </div>
-
-                        <div className="flex gap-4 items-center shrink-0 max-md:flex-wrap max-md:justify-center max-md:shrink">
-                          <div className="flex gap-2 items-center">
-                            <Label
-                              className="shrink-0"
-                              htmlFor="row-label-shadow-offset-x"
-                            >
-                              {t(
-                                "tools.formationDisplay.rowLabel.shadowOffsetX",
-                              )}
-                            </Label>
-                            <Input
-                              id="row-label-shadow-offset-x"
-                              type="number"
-                              className="w-20"
-                              min={-50}
-                              max={50}
-                              disabled={
-                                !labelEnabled ||
-                                !(
-                                  labelControls.shadowEnabled ??
-                                  DEFAULT_FORMATIONATION_ROW_LABEL.shadowEnabled
-                                )
-                              }
-                              value={(
-                                labelControls.shadowOffsetX ??
-                                DEFAULT_FORMATIONATION_ROW_LABEL.shadowOffsetX
-                              ).toString()}
-                              onChange={(e) => {
-                                const n = Number.parseInt(e.target.value, 10);
-                                if (!Number.isNaN(n)) {
-                                  updateActiveRowLabel({
-                                    shadowOffsetX: Math.min(
-                                      50,
-                                      Math.max(-50, n),
-                                    ),
-                                  });
-                                }
-                              }}
-                            />
-                          </div>
-
-                          <div className="flex gap-2 items-center">
-                            <Label
-                              className="shrink-0"
-                              htmlFor="row-label-shadow-offset-y"
-                            >
-                              {t(
-                                "tools.formationDisplay.rowLabel.shadowOffsetY",
-                              )}
-                            </Label>
-                            <Input
-                              id="row-label-shadow-offset-y"
-                              type="number"
-                              className="w-20"
-                              min={-50}
-                              max={50}
-                              disabled={
-                                !labelEnabled ||
-                                !(
-                                  labelControls.shadowEnabled ??
-                                  DEFAULT_FORMATIONATION_ROW_LABEL.shadowEnabled
-                                )
-                              }
-                              value={(
-                                labelControls.shadowOffsetY ??
-                                DEFAULT_FORMATIONATION_ROW_LABEL.shadowOffsetY
-                              ).toString()}
-                              onChange={(e) => {
-                                const n = Number.parseInt(e.target.value, 10);
-                                if (!Number.isNaN(n)) {
-                                  updateActiveRowLabel({
-                                    shadowOffsetY: Math.min(
-                                      50,
-                                      Math.max(-50, n),
-                                    ),
-                                  });
-                                }
-                              }}
-                            />
-                          </div>
-                        </div>
-
-                        <div className="flex gap-2 items-center">
-                          <Label
-                            className="shrink-0"
-                            htmlFor="row-label-shadow-blur"
-                          >
-                            {t("tools.formationDisplay.rowLabel.shadowBlur")}
-                          </Label>
-                          <Input
-                            id="row-label-shadow-blur"
-                            type="number"
-                            className="w-20"
-                            min={0}
-                            max={50}
-                            disabled={
-                              !labelEnabled ||
-                              !(
-                                labelControls.shadowEnabled ??
-                                DEFAULT_FORMATIONATION_ROW_LABEL.shadowEnabled
-                              )
-                            }
-                            value={(
-                              labelControls.shadowBlur ??
-                              DEFAULT_FORMATIONATION_ROW_LABEL.shadowBlur
-                            ).toString()}
-                            onChange={(e) => {
-                              const n = Number.parseInt(e.target.value, 10);
-                              if (!Number.isNaN(n)) {
-                                updateActiveRowLabel({
-                                  shadowBlur: Math.min(50, Math.max(0, n)),
-                                });
-                              }
-                            }}
-                          />
-                        </div>
-
-                        <div className="flex gap-2 items-center">
-                          <Label
-                            className="shrink-0"
-                            htmlFor="row-label-shadow-spread"
-                          >
-                            {t("tools.formationDisplay.rowLabel.shadowSpread")}
-                          </Label>
-                          <Input
-                            id="row-label-shadow-spread"
-                            type="number"
-                            className="w-20"
-                            min={0}
-                            max={20}
-                            disabled={
-                              !labelEnabled ||
-                              !(
-                                labelControls.shadowEnabled ??
-                                DEFAULT_FORMATIONATION_ROW_LABEL.shadowEnabled
-                              )
-                            }
-                            value={(
-                              labelControls.shadowSpread ??
-                              DEFAULT_FORMATIONATION_ROW_LABEL.shadowSpread
-                            ).toString()}
-                            onChange={(e) => {
-                              const n = Number.parseInt(e.target.value, 10);
-                              if (!Number.isNaN(n)) {
-                                updateActiveRowLabel({
-                                  shadowSpread: Math.min(20, Math.max(0, n)),
-                                });
-                              }
-                            }}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                <RowLabelSettings
+                  label={rows[activeRowIndex]?.label}
+                  onChange={updateActiveRowLabel}
+                />
               </div>
             </TabsContent>
 
             <TabsContent value="appearance">
               <div className="flex flex-col md:flex-row gap-6 md:gap-12 items-center justify-center flex-wrap">
-                <div className="flex gap-2 items-center">
-                  <Label className="shrink-0" htmlFor="formation-row-gap">
-                    {t("tools.formationDisplay.rowSpacing")}
-                  </Label>
-                  <Input
-                    id="formation-row-gap"
-                    type="number"
-                    className="w-20"
-                    min={0}
-                    max={200}
-                    value={(rowGap ?? 8).toString()}
-                    onChange={(e) => {
-                      const n = Number.parseInt(e.target.value, 10);
-                      if (!Number.isNaN(n)) {
-                        setRowGap(Math.min(200, Math.max(0, n)));
-                      }
-                    }}
-                  />
-                </div>
+                <ClampedNumberField
+                  id="formation-row-gap"
+                  label={t("tools.formationDisplay.rowSpacing")}
+                  min={0}
+                  max={200}
+                  value={rowGap ?? DEFAULT_ROW_GAP}
+                  onValueChange={setRowGap}
+                />
 
                 <div className="flex gap-2 items-center">
                   <Label className="shrink-0">{t("common.scale")}</Label>
@@ -1156,6 +1105,7 @@ export function FormationEditor() {
                     checked={displayOverline}
                     onCheckedChange={setDisplayOverline}
                   />
+
                   <Label htmlFor="display-overline">
                     {t("tools.formationDisplay.displayOverline")}
                   </Label>
@@ -1167,6 +1117,7 @@ export function FormationEditor() {
                     checked={displayRoleIcon}
                     onCheckedChange={setDisplayRoleIcon}
                   />
+
                   <Label htmlFor="display-role-icon">
                     {t("tools.formationDisplay.displayRoleIcon")}
                   </Label>
@@ -1178,6 +1129,7 @@ export function FormationEditor() {
                     checked={groupsVertical}
                     onCheckedChange={setGroupsVertical}
                   />
+
                   <Label htmlFor="groups-vertical">
                     {t("tools.formationDisplay.verticalGroups")}
                   </Label>
@@ -1192,6 +1144,7 @@ export function FormationEditor() {
                     <Label className="shrink-0">
                       {t("tools.formationDisplay.formationName")}
                     </Label>
+
                     <Input
                       value={name}
                       onChange={(e) => setName(e.target.value)}

@@ -15,6 +15,7 @@ export default async function PVPSeasonLayout({
   await auth.protect();
 
   const { seasonId } = await params;
+
   return (
     <SignedOutRedirect>
       <PVPSeasonProvider key={seasonId} seasonId={seasonId as Id<"pvpSeason">}>

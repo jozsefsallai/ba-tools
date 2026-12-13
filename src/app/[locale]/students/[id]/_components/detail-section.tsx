@@ -39,6 +39,7 @@ export function DetailField({
       <dt className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
         {label}
       </dt>
+
       <dd className="text-sm">{children}</dd>
     </div>
   );

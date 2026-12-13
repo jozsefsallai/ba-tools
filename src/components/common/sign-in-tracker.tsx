@@ -6,6 +6,7 @@ import { track } from "@/lib/analytics/posthog.client";
 
 export function SignInTracker() {
   const { isLoaded, isSignedIn } = useAuth();
+
   const wasSignedIn = useRef<boolean | null>(null);
 
   useEffect(() => {

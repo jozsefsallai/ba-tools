@@ -3,12 +3,31 @@ import { createElement, useMemo } from "react";
 import { visit } from "unist-util-visit";
 import { FormationPreview } from "@/app/[locale]/formation-display/_components/formation-preview";
 import { useStudents } from "@/hooks/use-students";
-import { parseEchelon } from "@/lib/echelon-parser";
+import { type EchelonItem, parseEchelon } from "@/lib/echelon-parser";
 import { inferFormationType } from "@/lib/formation-type";
 
 type EchelonComponentProps = {
   data: string;
 };
+
+function toPreviewItems(items: EchelonItem[], idPrefix: string) {
+  return items.map((item, idx) =>
+    item
+      ? {
+          id: `${idPrefix}-${idx}`,
+          student: item.student,
+          level: item.level,
+          starLevel: item.starLevel,
+          ueLevel: item.ueLevel,
+          starter: item.starter,
+          starterOrder: item.starterOrder,
+          borrowed: item.borrowed,
+        }
+      : {
+          id: `${idPrefix}-empty-${idx}`,
+        },
+  );
+}
 
 function EchelonComponent({ data }: EchelonComponentProps) {
   const { students } = useStudents();
@@ -20,46 +39,14 @@ function EchelonComponent({ data }: EchelonComponentProps) {
   ]);
 
   const strikers = useMemo(
-    () =>
-      parsedData.strikers.map((item, idx) =>
-        item
-          ? {
-              id: `striker-${idx}`,
-              student: item.student,
-              level: item.level,
-              starLevel: item.starLevel,
-              ueLevel: item.ueLevel,
-              starter: item.starter,
-              starterOrder: item.starterOrder,
-              borrowed: item.borrowed,
-            }
-          : {
-              id: `striker-empty-${idx}`,
-            },
-      ),
+    () => toPreviewItems(parsedData.strikers, "striker"),
     [
       parsedData,
     ],
   );
 
   const specials = useMemo(
-    () =>
-      parsedData.specials.map((item, idx) =>
-        item
-          ? {
-              id: `special-${idx}`,
-              student: item.student,
-              level: item.level,
-              starLevel: item.starLevel,
-              ueLevel: item.ueLevel,
-              starter: item.starter,
-              starterOrder: item.starterOrder,
-              borrowed: item.borrowed,
-            }
-          : {
-              id: `special-empty-${idx}`,
-            },
-      ),
+    () => toPreviewItems(parsedData.specials, "special"),
     [
       parsedData,
     ],
@@ -102,6 +89,7 @@ export default function remarkEchelonPlugin() {
         const data = node.value;
 
         (node as any).type = "element";
+
         (node as any).value = createElement(EchelonComponent, {
           data,
         });

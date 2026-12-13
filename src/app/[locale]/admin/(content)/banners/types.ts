@@ -1,16 +1,6 @@
-import type { LayoutStudent } from "@/lib/data/layout-students";
+import type { serializeGameBanner } from "@/lib/admin/serialize-game-banner";
 
-export type AdminBanner = {
-  id: string;
-  name: string | null;
-  startDate: string;
-  endDate: string;
-  freePulls: number;
-  isSelectablePickup: boolean;
-  createdAt: string;
-  updatedAt: string;
-  pickupStudents: LayoutStudent[];
-};
+export type AdminBanner = ReturnType<typeof serializeGameBanner>;
 
 export type EmptyBannerGroup = {
   key: string;

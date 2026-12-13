@@ -19,6 +19,8 @@ export default async function NewFormationPresetPage({
   }>;
 }) {
   await auth.protect();
+
   const { seasonId } = await params;
+
   return <PVPFormationPresetForm seasonId={seasonId as Id<"pvpSeason">} />;
 }

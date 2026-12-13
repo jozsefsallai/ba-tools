@@ -11,7 +11,7 @@ import {
   generateShopResets,
   isDotItem,
 } from "@/lib/roadmap/layout";
-import { startOfMonth } from "@/lib/roadmap/time-zone";
+import { type RoadmapTimeZone, startOfMonth } from "@/lib/roadmap/time-zone";
 import type { RoadmapCategory, RoadmapItem } from "@/lib/roadmap/types";
 import { cn } from "@/lib/utils";
 
@@ -23,26 +23,61 @@ export type RoadmapListProps = {
   categories: RoadmapCategory[];
 };
 
+type MonthGroup = {
+  month: Date;
+  items: RoadmapItem[];
+};
+
+function groupByMonth(
+  items: RoadmapItem[],
+  rangeStart: Date,
+  tz: RoadmapTimeZone,
+) {
+  const map = new Map<string, MonthGroup>();
+
+  for (const item of items) {
+    // Ongoing items are listed under the current month.
+    const start = new Date(
+      Math.max(new Date(item.startDate).getTime(), rangeStart.getTime()),
+    );
+
+    const month = startOfMonth(start, tz);
+    const key = month.toISOString();
+
+    if (!map.has(key)) {
+      map.set(key, {
+        month,
+        items: [],
+      });
+    }
+
+    map.get(key)?.items.push(item);
+  }
+
+  return Array.from(map.entries());
+}
+
 export function RoadmapList({
   items,
   rangeStart,
   categories,
 }: RoadmapListProps) {
   const labels = useRoadmapLabels();
+
   const birthdaySources = useBirthdaySources();
 
   const groups = useMemo(() => {
     const tz = labels.tz;
-    const shopResetsEnd = startOfMonth(rangeStart, tz, SHOP_RESET_MONTHS);
+    const listEnd = startOfMonth(rangeStart, tz, SHOP_RESET_MONTHS);
 
     const visible = [
       ...items,
       ...(categories.includes("gaTicket") ? generateGaTickets(items) : []),
       ...(categories.includes("birthday")
-        ? generateBirthdays(rangeStart, shopResetsEnd, birthdaySources, tz)
+        ? generateBirthdays(rangeStart, listEnd, birthdaySources, tz)
         : []),
       ...(categories.includes("shopReset")
-        ? generateShopResets(rangeStart, shopResetsEnd)
+        ? generateShopResets(rangeStart, listEnd)
         : []),
     ]
       .filter(
@@ -57,32 +92,7 @@ export function RoadmapList({
           categories.indexOf(a.kind) - categories.indexOf(b.kind),
       );
 
-    const map = new Map<
-      string,
-      {
-        month: Date;
-        items: RoadmapItem[];
-      }
-    >();
-
-    for (const item of visible) {
-      // ongoing items are listed under the current month
-      const start = new Date(
-        Math.max(new Date(item.startDate).getTime(), rangeStart.getTime()),
-      );
-      const month = startOfMonth(start, tz);
-      const key = month.toISOString();
-
-      if (!map.has(key)) {
-        map.set(key, {
-          month,
-          items: [],
-        });
-      }
-      map.get(key)?.items.push(item);
-    }
-
-    return Array.from(map.entries());
+    return groupByMonth(visible, rangeStart, tz);
   }, [
     items,
     categories,
@@ -126,6 +136,7 @@ export function RoadmapList({
                         getCategorySwatch(item.kind).dot,
                       )}
                     />
+
                     {labels.category(item.kind)}
                   </span>
                 </div>

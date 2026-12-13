@@ -2,6 +2,7 @@
 
 import { ChevronRightIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { StudentChip } from "@/components/common/student-chip";
 import { Button } from "@/components/ui/button";
 import {
   Collapsible,
@@ -11,7 +12,6 @@ import {
 import { useStudents } from "@/hooks/use-students";
 import { getWriteVerb, type PlanaToolView } from "@/lib/ai/tool-parts";
 import { track } from "@/lib/analytics/posthog.client";
-import { buildStudentIconUrlFromId } from "@/lib/url";
 
 export function ToolApprovalCard({
   onRespond,
@@ -25,8 +25,10 @@ export function ToolApprovalCard({
   const { studentMap } = useStudents();
 
   const { approvalId } = tool;
+
   const titleKey =
     `tools.plana.approval.${tool.toolName}` as "tools.plana.approval.create_formation";
+
   const verb = getWriteVerb(tool.toolName) ?? "update";
 
   const isDelete = verb === "delete";
@@ -37,6 +39,7 @@ export function ToolApprovalCard({
       verb,
       approved,
     });
+
     onRespond(id, approved);
   }
 
@@ -57,19 +60,9 @@ export function ToolApprovalCard({
       {tool.students ? (
         <div className="flex flex-wrap gap-1.5">
           {tool.students.map((id) => (
-            <span
-              className="inline-flex items-center gap-1 rounded-full bg-muted py-0.5 pr-2 pl-0.5 text-xs"
-              key={id}
-            >
-              <img
-                alt=""
-                className="size-5 rounded-full object-cover"
-                loading="lazy"
-                src={buildStudentIconUrlFromId(id)}
-              />
-
+            <StudentChip className="text-xs" key={id} studentId={id}>
               {studentMap[id]?.name ?? id}
-            </span>
+            </StudentChip>
           ))}
         </div>
       ) : null}

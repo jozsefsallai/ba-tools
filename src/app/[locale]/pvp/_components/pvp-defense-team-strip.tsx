@@ -6,6 +6,7 @@ import { XIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRef } from "react";
 import { PVPFormationEditorStrip } from "@/app/[locale]/pvp/_components/pvp-formation-editor-strip";
+import { STRIKER_SLOTS } from "@/app/[locale]/pvp/_lib/team";
 import type { PVPFormationStudentItem } from "@/app/[locale]/pvp/_lib/types";
 import { EmptyCard } from "@/components/common/empty-card";
 import { StudentCard } from "@/components/common/student-card";
@@ -21,8 +22,12 @@ import {
 } from "@/components/ui/select";
 import type { LayoutStudent } from "@/lib/data/layout-students";
 import { preventTouchContextMenu, TOUCH_DRAG_CLASS } from "@/lib/dnd-mobile";
-import { PVP_COUNTER_RANGES } from "@/lib/types";
+import { PVP_COUNTER_RANGES, type PVPCounterRange } from "@/lib/types";
 import { cn } from "@/lib/utils";
+
+const RANGE_VALUE_PREFIX = "range:";
+
+type Counter = PVPFormationStudentItem["counter"];
 
 type PVPDefenseTeamStripProps = {
   formation: PVPFormationStudentItem[];
@@ -30,6 +35,16 @@ type PVPDefenseTeamStripProps = {
   onUpdate(index: number, item: Partial<PVPFormationStudentItem>): void;
   onMove(from: number, to: number): void;
   searchMode?: boolean;
+};
+
+type PVPDefenseTeamStripItemProps = {
+  id: string;
+  triggerId: string;
+  item: PVPFormationStudentItem;
+  index: number;
+  onUpdate: PVPDefenseTeamStripProps["onUpdate"];
+  searchMode: boolean;
+  students: LayoutStudent[];
 };
 
 export function PVPDefenseTeamStrip({
@@ -57,30 +72,91 @@ export function PVPDefenseTeamStrip({
           index={index}
           onUpdate={onUpdate}
           searchMode={searchMode}
-          students={students.filter(
-            (student) =>
-              student.id === item.student?.id ||
-              (student.combatClass === (index < 4 ? "Main" : "Support") &&
-                !formation.some(
-                  (other, otherIndex) =>
-                    otherIndex !== index && other.student?.id === student.id,
-                )),
-          )}
+          students={selectableStudents(students, formation, index)}
         />
       )}
     />
   );
 }
 
-type PVPDefenseTeamStripItemProps = {
-  id: string;
-  triggerId: string;
-  item: PVPFormationStudentItem;
-  index: number;
-  onUpdate: PVPDefenseTeamStripProps["onUpdate"];
-  searchMode: boolean;
-  students: LayoutStudent[];
-};
+function selectableStudents(
+  students: LayoutStudent[],
+  formation: PVPFormationStudentItem[],
+  index: number,
+) {
+  const current = formation[index].student;
+  const combatClass = index < STRIKER_SLOTS ? "Main" : "Support";
+
+  return students.filter(
+    (student) =>
+      student.id === current?.id ||
+      (student.combatClass === combatClass &&
+        !formation.some(
+          (other, otherIndex) =>
+            otherIndex !== index && other.student?.id === student.id,
+        )),
+  );
+}
+
+function criterionSelectValue(criterion: Counter) {
+  if (!criterion) {
+    return "student";
+  }
+
+  if (criterion.kind === "tank") {
+    return "tank";
+  }
+
+  return `${RANGE_VALUE_PREFIX}${criterion.value}`;
+}
+
+function criterionUpdate(value: string): Partial<PVPFormationStudentItem> {
+  if (value === "student") {
+    return {
+      counter: undefined,
+    };
+  }
+
+  if (value === "tank") {
+    return {
+      student: undefined,
+      counter: {
+        kind: "tank",
+      },
+    };
+  }
+
+  return {
+    student: undefined,
+    counter: {
+      kind: "range",
+      value: Number(value.slice(RANGE_VALUE_PREFIX.length)) as PVPCounterRange,
+    },
+  };
+}
+
+function DefenseSlotCard({
+  student,
+  criterionLabel,
+}: {
+  student?: LayoutStudent;
+  criterionLabel?: string;
+}) {
+  if (criterionLabel !== undefined) {
+    return (
+      <EmptyCard
+        className="w-[95px] border-primary/60 bg-primary/20 opacity-80"
+        label={criterionLabel || undefined}
+      />
+    );
+  }
+
+  if (student) {
+    return <StudentCard student={student} />;
+  }
+
+  return <EmptyCard className="w-[95px]" />;
+}
 
 function PVPDefenseTeamStripItem({
   id,
@@ -92,7 +168,9 @@ function PVPDefenseTeamStripItem({
   students,
 }: PVPDefenseTeamStripItemProps) {
   const t = useTranslations();
+
   const criterionTrigger = useRef<HTMLButtonElement>(null);
+
   const {
     attributes,
     listeners,
@@ -106,14 +184,9 @@ function PVPDefenseTeamStripItem({
     animateLayoutChanges: () => false,
   });
 
-  const slot = index < 4 ? `D${index + 1}` : `S${index + 1}`;
-
-  const criterion = searchMode && index < 4 ? item.counter : undefined;
-  const criterionValue = !criterion
-    ? "student"
-    : criterion.kind === "tank"
-      ? "tank"
-      : `range:${criterion.value}`;
+  const isStriker = index < STRIKER_SLOTS;
+  const slot = isStriker ? `D${index + 1}` : `S${index + 1}`;
+  const criterion = searchMode && isStriker ? item.counter : undefined;
 
   const criterionLabel =
     criterion &&
@@ -147,16 +220,7 @@ function PVPDefenseTeamStripItem({
       })}
       onClick={criterion ? () => criterionTrigger.current?.click() : undefined}
     >
-      {criterion ? (
-        <EmptyCard
-          className="w-[95px] border-primary/60 bg-primary/20 opacity-80"
-          label={criterionLabel || undefined}
-        />
-      ) : item.student ? (
-        <StudentCard student={item.student} />
-      ) : (
-        <EmptyCard className="w-[95px]" />
-      )}
+      <DefenseSlotCard student={item.student} criterionLabel={criterionLabel} />
     </Button>
   );
 
@@ -172,32 +236,11 @@ function PVPDefenseTeamStripItem({
         isDragging && "opacity-45",
       )}
     >
-      {searchMode && index < 4 && (
+      {searchMode && isStriker && (
         <Select
-          value={criterionValue}
+          value={criterionSelectValue(criterion)}
           onValueChange={(value) => {
-            if (value === "student") {
-              onUpdate(index, {
-                counter: undefined,
-              });
-            } else if (value === "tank") {
-              onUpdate(index, {
-                student: undefined,
-                counter: {
-                  kind: "tank",
-                },
-              });
-            } else {
-              onUpdate(index, {
-                student: undefined,
-                counter: {
-                  kind: "range",
-                  value: Number(
-                    value.slice(6),
-                  ) as (typeof PVP_COUNTER_RANGES)[number],
-                },
-              });
-            }
+            onUpdate(index, criterionUpdate(value));
 
             requestAnimationFrame(() =>
               document.getElementById(`${triggerId}-criterion`)?.focus(),
@@ -214,18 +257,21 @@ function PVPDefenseTeamStripItem({
           >
             <SelectValue className="min-w-0" />
           </SelectTrigger>
+
           <SelectContent>
             <SelectGroup>
               <SelectItem value="student">
                 {t("tools.pvp.stats.counterSlotStudent")}
               </SelectItem>
+
               {PVP_COUNTER_RANGES.map((range) => (
-                <SelectItem key={range} value={`range:${range}`}>
+                <SelectItem key={range} value={`${RANGE_VALUE_PREFIX}${range}`}>
                   {t("tools.pvp.stats.counterSlotRange", {
                     range,
                   })}
                 </SelectItem>
               ))}
+
               <SelectItem value="tank">
                 {t("tools.pvp.stats.counterSlotTank")}
               </SelectItem>
@@ -234,7 +280,7 @@ function PVPDefenseTeamStripItem({
         </Select>
       )}
 
-      {searchMode && index >= 4 && (
+      {searchMode && !isStriker && (
         <div className="hidden h-8 @min-[600px]/formation:block" />
       )}
 
@@ -275,6 +321,7 @@ function PVPDefenseTeamStripItem({
                 student: undefined,
                 counter: undefined,
               });
+
               focusIcon();
             }}
           >
@@ -282,10 +329,11 @@ function PVPDefenseTeamStripItem({
           </Button>
         )}
       </div>
+
       <div
         className={cn(
           "flex items-center rounded-md px-2 py-1 text-xs font-bold leading-none text-white",
-          index < 4 ? "bg-type-red" : "bg-type-blue",
+          isStriker ? "bg-type-red" : "bg-type-blue",
         )}
       >
         {slot}

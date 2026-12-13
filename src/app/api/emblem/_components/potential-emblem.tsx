@@ -16,6 +16,7 @@ export function PotentialEmblem({
   nameOverride,
 }: PotentialEmblemParams) {
   const backgroundUrl = buildPotentialEmblemBackgroundUrl(rank);
+
   const iconUrl = buildFavorEmblemIconUrl(
     DEVNAME_OVERRIDE[student.id] ?? student.devName,
   );

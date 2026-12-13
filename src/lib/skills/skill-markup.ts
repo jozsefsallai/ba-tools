@@ -1,6 +1,8 @@
 // Parses skill description templates (see `SkillTextData` in
-// src/lib/game-data/contract.ts): `{p:N}` parameters, `{e:ID}…{/e}` effects,
-// `{s:ID}…{/s}` stats, `{d:ID:N}` effect suffixes and `{{` for a literal `{`.
+// src/lib/game-data/contract.ts): `{p:N}` parameters, `{e:ID}...{/e}` effects,
+// `{s:ID}...{/s}` stats, `{d:ID:N}` effect suffixes and `{{` for a literal `{`.
+
+const TAG = /^\{(p|d|e|s|\/e|\/s)(?::([^}:]+))?(?::(\d+))?\}/;
 
 export type SkillMarkupNode =
   | {
@@ -27,19 +29,20 @@ export type SkillMarkupNode =
       index: number;
     };
 
-const TAG = /^\{(p|d|e|s|\/e|\/s)(?::([^}:]+))?(?::(\d+))?\}/;
-
 export function parseSkillMarkup(template: string): SkillMarkupNode[] {
   const root: SkillMarkupNode[] = [];
+
   const stack: SkillMarkupNode[][] = [
     root,
   ];
 
   let text = "";
 
-  const current = () => stack[stack.length - 1];
+  function current() {
+    return stack[stack.length - 1];
+  }
 
-  const flush = () => {
+  function flush() {
     if (text) {
       current().push({
         kind: "text",
@@ -48,7 +51,7 @@ export function parseSkillMarkup(template: string): SkillMarkupNode[] {
     }
 
     text = "";
-  };
+  }
 
   let i = 0;
 
@@ -79,25 +82,32 @@ export function parseSkillMarkup(template: string): SkillMarkupNode[] {
           kind: "param",
           index: Number(id),
         });
+
         break;
+
       case "d":
         current().push({
           kind: "suffix",
           id,
           index: Number(index),
         });
+
         break;
+
       case "e":
       case "s": {
         const children: SkillMarkupNode[] = [];
+
         current().push({
           kind: tag === "e" ? "effect" : "stat",
           id,
           children,
         });
+
         stack.push(children);
         break;
       }
+
       default:
         // A closing tag without an opening one is ignored.
         if (stack.length > 1) {
@@ -107,5 +117,6 @@ export function parseSkillMarkup(template: string): SkillMarkupNode[] {
   }
 
   flush();
+
   return root;
 }

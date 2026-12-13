@@ -5,14 +5,6 @@ import type {
 import { Storage } from "@/lib/storage";
 import type { InventoryManagementItem } from "@/workers/types";
 
-export type OldAoiInventoryData = {
-  first: InventoryManagementItem;
-  second: InventoryManagementItem;
-  third: InventoryManagementItem;
-
-  blockedCells: CellCoords[];
-};
-
 export type AoiInventoryDataSlot = {
   savedAt: number;
 
@@ -30,6 +22,11 @@ export type AoiInventoryDataSlot = {
   placedItems?: PlacedItem[];
 };
 
+export type OldAoiInventoryData = Pick<
+  AoiInventoryDataSlot,
+  "first" | "second" | "third" | "blockedCells"
+>;
+
 export type AoiInventoryData = {
   slot1?: AoiInventoryDataSlot;
   slot2?: AoiInventoryDataSlot;
@@ -45,6 +42,7 @@ export class AoiInventoryStorage extends Storage<AoiInventoryData> {
 
   get(): AoiInventoryData | null {
     const data = super.get() as AoiInventoryData | OldAoiInventoryData | null;
+
     if (!data) {
       return null;
     }

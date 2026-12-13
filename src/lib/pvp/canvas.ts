@@ -37,6 +37,7 @@ export function drawPvpCrop(
 
   context.fillStyle = "white";
   context.fillRect(0, 0, canvas.width, canvas.height);
+
   context.drawImage(
     source,
     padding,

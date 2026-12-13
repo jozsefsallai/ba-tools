@@ -1,5 +1,5 @@
 // Multiplies the light overlays by the alpha of their mask shapes; see
-// `AlphaMaskFilter` in renderer.ts.
+// `AlphaMaskFilter` in skeleton.ts.
 varying vec2 vTextureCoord;
 uniform sampler2D uSampler;
 uniform sampler2D uMask;

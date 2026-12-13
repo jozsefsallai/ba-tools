@@ -21,6 +21,7 @@ export default async function StudentsPage() {
     <div className="flex flex-col gap-10">
       <div className="flex flex-col gap-2">
         <h1 className="text-xl font-bold">{t("tools.students.title")}</h1>
+
         <p className="text-sm text-muted-foreground">
           {t("tools.students.description")}
         </p>

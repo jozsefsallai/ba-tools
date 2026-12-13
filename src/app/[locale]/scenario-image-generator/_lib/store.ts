@@ -12,6 +12,33 @@ import type {
   ScenarioFontData,
 } from "@/app/[locale]/scenario-image-generator/_lib/types";
 
+const INITIAL_STATE: ScenarioState = {
+  backgroundMode: "image",
+  name: "Name",
+  affiliation: "Affiliation",
+  content: "Dialogue text goes here...",
+  font: SCENARIO_FONT_EN,
+  fontSize: SCENARIO_TEXT_FONT_SIZE,
+  scrollSpeed: SCENARIO_TEXT_SCROLL_SPEED,
+  backgroundImage: null,
+  backgroundUrl: null,
+  backgroundScale: 1,
+  backgroundXOffset: 0,
+  backgroundYOffset: 0,
+  characters: [],
+  displayButtons: true,
+  autoEnabled: false,
+  displayLine: true,
+  displayGradient: true,
+  displayTriangle: true,
+  transparentBackground: false,
+  animate: false,
+  recordingMode: false,
+  backgroundName: null,
+  script: "",
+  scriptPlaying: false,
+};
+
 export type ScenarioState = {
   backgroundMode: BackgroundMode;
   name: string;
@@ -39,37 +66,10 @@ export type ScenarioState = {
   scriptPlaying: boolean;
 };
 
-const initialState: ScenarioState = {
-  backgroundMode: "image",
-  name: "Name",
-  affiliation: "Affiliation",
-  content: "Dialogue text goes here...",
-  font: SCENARIO_FONT_EN,
-  fontSize: SCENARIO_TEXT_FONT_SIZE,
-  scrollSpeed: SCENARIO_TEXT_SCROLL_SPEED,
-  backgroundImage: null,
-  backgroundUrl: null,
-  backgroundScale: 1,
-  backgroundXOffset: 0,
-  backgroundYOffset: 0,
-  characters: [],
-  displayButtons: true,
-  autoEnabled: false,
-  displayLine: true,
-  displayGradient: true,
-  displayTriangle: true,
-  transparentBackground: false,
-  animate: false,
-  recordingMode: false,
-  backgroundName: null,
-  script: "",
-  scriptPlaying: false,
-};
-
 type Listener = () => void;
 
 export class ScenarioStore {
-  private state: ScenarioState = initialState;
+  private state: ScenarioState = INITIAL_STATE;
   private listeners = new Set<Listener>();
 
   getState = (): ScenarioState => {
@@ -82,6 +82,7 @@ export class ScenarioStore {
       | ((state: ScenarioState) => Partial<ScenarioState>),
   ): void => {
     const patch = typeof partial === "function" ? partial(this.state) : partial;
+
     this.state = {
       ...this.state,
       ...patch,
@@ -94,6 +95,7 @@ export class ScenarioStore {
 
   subscribe = (listener: Listener): (() => void) => {
     this.listeners.add(listener);
+
     return () => {
       this.listeners.delete(listener);
     };

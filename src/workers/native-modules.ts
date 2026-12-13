@@ -13,28 +13,34 @@ let error: Error | null = null;
 
 async function loadNativeModules(baseUrl: string) {
   try {
-    // @ts-expect-error
+    // @ts-expect-error Go is defined by TinyGo's wasm_exec.js, which has no types
     const go = new Go();
-    let obj: WebAssembly.WebAssemblyInstantiatedSource;
+    let source: WebAssembly.WebAssemblyInstantiatedSource;
 
     if ("instantiateStreaming" in WebAssembly) {
-      obj = await WebAssembly.instantiateStreaming(
+      source = await WebAssembly.instantiateStreaming(
         fetch(`${baseUrl}/wasm/main.wasm`),
         go.importObject,
       );
     } else {
-      const res = await fetch(`${baseUrl}/wasm/main.wasm`);
-      const buffer = await res.arrayBuffer();
-      obj = await WebAssembly.instantiate(buffer, go.importObject);
+      const response = await fetch(`${baseUrl}/wasm/main.wasm`);
+      const buffer = await response.arrayBuffer();
+
+      source = await WebAssembly.instantiate(buffer, go.importObject);
     }
 
-    const wasm = obj.instance;
-    go.run(wasm);
+    go.run(source.instance);
 
-    nativeModules = (globalThis as any).NativeModules;
+    nativeModules =
+      (
+        globalThis as {
+          NativeModules?: NativeModulesType;
+        }
+      ).NativeModules ?? null;
+
     nativeModulesInitialized = true;
-  } catch (err: any) {
-    error = err;
+  } catch (caught) {
+    error = caught as Error;
   }
 }
 

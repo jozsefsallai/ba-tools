@@ -4,10 +4,10 @@ import { SearchIcon } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import {
-  DropIcon,
   dropDisplay,
   percent,
 } from "@/app/[locale]/missions/_components/mission-drops";
+import { GameItemIcon } from "@/components/common/game-item-icon";
 import { Input } from "@/components/ui/input";
 import { Link } from "@/i18n/navigation";
 import type { GameItemSummary } from "@/lib/data/game-items.server";
@@ -19,6 +19,20 @@ import { buildGameItemIconUrl } from "@/lib/url";
 import { cn } from "@/lib/utils";
 import type { MissionDifficulty } from "~prisma";
 
+const DIFFICULTIES = [
+  "Normal",
+  "Hard",
+] as const satisfies MissionDifficulty[];
+
+const SELECTED_DIFFICULTY_TAB: Record<MissionDifficulty, string> = {
+  Normal: "bg-sky-600 text-white",
+  Hard: "bg-primary text-primary-foreground",
+};
+
+type Drop = NonNullable<ReturnType<typeof dropDisplay>> & {
+  probability: number;
+};
+
 export function MissionList({
   missions,
   items,
@@ -27,6 +41,7 @@ export function MissionList({
   items: GameItemSummary[];
 }) {
   const t = useTranslations();
+
   const locale = useLocale();
 
   const [difficulty, setDifficulty] = useState<MissionDifficulty>("Normal");
@@ -49,26 +64,13 @@ export function MissionList({
 
   const areas = useMemo(() => {
     const q = query.trim().toLowerCase();
-
-    const matches = (m: MissionSummary) =>
-      !q ||
-      m.rewards.some((r) => {
-        if (r.tag !== "Default" && r.tag !== "Rare") {
-          return false;
-        }
-
-        const item = itemMap.get(gameItemKey(r.parcelType, r.parcelId));
-
-        return [
-          item?.name,
-          item?.nameJP,
-        ].some((n) => n?.toLowerCase().includes(q));
-      });
-
     const byArea = new Map<number, MissionSummary[]>();
 
     for (const m of missions) {
-      if (m.difficulty !== difficulty || !matches(m)) {
+      if (
+        m.difficulty !== difficulty ||
+        (q && !dropsItemNamed(m, itemMap, q))
+      ) {
         continue;
       }
 
@@ -92,12 +94,7 @@ export function MissionList({
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex rounded-md border p-0.5" role="tablist">
-          {(
-            [
-              "Normal",
-              "Hard",
-            ] as const
-          ).map((d) => (
+          {DIFFICULTIES.map((d) => (
             <button
               key={d}
               type="button"
@@ -107,9 +104,7 @@ export function MissionList({
               className={cn(
                 "rounded px-3 py-1 text-sm font-medium",
                 difficulty === d
-                  ? d === "Hard"
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-sky-600 text-white"
+                  ? SELECTED_DIFFICULTY_TAB[d]
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
@@ -120,6 +115,7 @@ export function MissionList({
 
         <div className="relative w-full max-w-xs">
           <SearchIcon className="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
+
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -162,9 +158,25 @@ export function MissionList({
   );
 }
 
-type Drop = NonNullable<ReturnType<typeof dropDisplay>> & {
-  probability: number;
-};
+/** Whether one of the mission's regular drops has `query` in its name. */
+function dropsItemNamed(
+  mission: MissionSummary,
+  itemMap: Map<string, GameItemSummary>,
+  query: string,
+) {
+  return mission.rewards.some((r) => {
+    if (r.tag !== "Default" && r.tag !== "Rare") {
+      return false;
+    }
+
+    const item = itemMap.get(gameItemKey(r.parcelType, r.parcelId));
+
+    return [
+      item?.name,
+      item?.nameJP,
+    ].some((n) => n?.toLowerCase().includes(query));
+  });
+}
 
 function dropsOf(
   m: MissionSummary,
@@ -180,11 +192,13 @@ function dropsOf(
     }
 
     const display = dropDisplay(r, itemMap, locale, pyroxene);
+
     if (!display) {
       continue;
     }
 
     const key = gameItemKey(r.parcelType, r.parcelId);
+
     drops.set(key, {
       ...display,
       probability: Math.max(drops.get(key)?.probability ?? 0, r.probability),
@@ -261,7 +275,7 @@ function MissionCard({
             className="flex w-10 flex-col items-center"
             title={`${d.name} ${percent(d.probability)}`}
           >
-            <DropIcon
+            <GameItemIcon
               iconName={d.iconName}
               rarity={d.rarity}
               alt={d.name}
@@ -269,7 +283,7 @@ function MissionCard({
             />
 
             <span className="font-nexon-football-gothic text-muted-foreground text-xs tabular-nums">
-              {d.probability >= 1 ? "\u00a0" : `${percent(d.probability)}`}
+              {d.probability >= 1 ? "\u00a0" : percent(d.probability)}
             </span>
           </li>
         ))}

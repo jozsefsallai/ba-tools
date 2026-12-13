@@ -14,6 +14,7 @@ export type PVPMatchEditViewProps = {
 
 export function PVPMatchEditView({ seasonId, matchId }: PVPMatchEditViewProps) {
   const t = useTranslations();
+
   const query = useQueryWithStatus(api.pvp.getMatchById, {
     seasonId,
     matchId,

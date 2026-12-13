@@ -2,12 +2,8 @@ import {
   createRecruitmentSession,
   listRecruitmentSessions,
 } from "@/lib/public-api/resources/recruitment.server";
-import { ok } from "@/lib/public-api/response";
+import { created, ok } from "@/lib/public-api/response";
 import { readJsonObject, userRoute } from "@/lib/public-api/route";
-
-type Params = {
-  accountId: string;
-};
 
 export const GET = userRoute<Params>(async (_req, { accountId }, userId) => {
   return ok(await listRecruitmentSessions(userId, accountId), {
@@ -16,15 +12,15 @@ export const GET = userRoute<Params>(async (_req, { accountId }, userId) => {
 });
 
 export const POST = userRoute<Params>(async (req, { accountId }, userId) => {
-  return ok(
+  return created(
     await createRecruitmentSession(
       userId,
       accountId,
       await readJsonObject(req),
     ),
-    {
-      cache: "private",
-      status: 201,
-    },
   );
 });
+
+type Params = {
+  accountId: string;
+};

@@ -2,11 +2,24 @@
 
 import { CalendarIcon } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { DefenseDot, TerrainIcon } from "@/components/raid/raid-chips";
 import type { RaidInfo, RaidSeason } from "@/lib/raid-info";
-import { DEFENSE_COLORS, getRaidBossLabel } from "@/lib/raid-labels";
+import { getRaidBossLabel } from "@/lib/raid-labels";
 import { getRaidArt } from "@/lib/roadmap/raid-images";
-import { TERRAIN_ICONS } from "@/lib/terrain";
 import { cn } from "@/lib/utils";
+
+const DIFFICULTY_TEXT_CLASSES: Partial<
+  Record<NonNullable<RaidInfo["difficulty"]>, string>
+> = {
+  Torment: "text-rose-600 dark:text-rose-400",
+  Lunatic: "text-fuchsia-700 dark:text-fuchsia-400",
+};
+
+type RaidSummaryProps = {
+  raid: RaidInfo;
+  showDates?: boolean;
+  className?: string;
+};
 
 export function formatRaidDates(
   season: Pick<RaidSeason, "startDate" | "endDate">,
@@ -33,23 +46,9 @@ export function formatRaidDate(date: string, locale: string) {
   }).format(new Date(date));
 }
 
-const DIFFICULTY_TEXT_CLASSES: Partial<
-  Record<NonNullable<RaidInfo["difficulty"]>, string>
-> = {
-  Torment: "text-rose-600 dark:text-rose-400",
-  Lunatic: "text-fuchsia-700 dark:text-fuchsia-400",
-};
-
-export function RaidSummary({
-  raid,
-  showDates,
-  className,
-}: {
-  raid: RaidInfo;
-  showDates?: boolean;
-  className?: string;
-}) {
+export function RaidSummary({ raid, showDates, className }: RaidSummaryProps) {
   const t = useTranslations();
+
   const locale = useLocale();
 
   const art = getRaidArt(raid.type, raid.boss);
@@ -74,6 +73,7 @@ export function RaidSummary({
 
       <div className="relative min-w-0">
         <div className="truncate text-xl font-bold">{boss ?? type}</div>
+
         {boss && (
           <div className="truncate text-sm text-muted-foreground">{type}</div>
         )}
@@ -86,25 +86,16 @@ export function RaidSummary({
         <div className="relative flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-medium">
           {raid.defenseTypes?.map((type) => (
             <span key={type} className="flex items-center gap-1.5">
-              <span
-                aria-hidden
-                className={cn(
-                  "size-2.5 rounded-full",
-                  DEFENSE_COLORS[type] ?? "bg-slate-500",
-                )}
-              />
+              <DefenseDot type={type} className="size-2.5" />
+
               {t(`common.defenseType.${type}`)}
             </span>
           ))}
 
           {raid.terrains?.map((terrain) => (
             <span key={terrain} className="flex items-center gap-1.5">
-              <img
-                src={TERRAIN_ICONS[terrain].src}
-                alt=""
-                draggable={false}
-                className="size-4 rounded-[3px]"
-              />
+              <TerrainIcon terrain={terrain} className="size-4" />
+
               {t(`common.terrain.${terrain}`)}
             </span>
           ))}
@@ -122,6 +113,7 @@ export function RaidSummary({
       {showDates && raid.season && (
         <div className="relative flex items-center gap-1.5 text-xs text-muted-foreground">
           <CalendarIcon className="size-3.5 shrink-0" />
+
           <span>
             {t("tools.raidDetails.globalSeason", {
               dates: formatRaidDates(raid.season, locale),

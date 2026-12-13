@@ -24,6 +24,7 @@ export function TimelineRaidSection({
   roadmapRaids,
 }: TimelineRaidSectionProps) {
   const t = useTranslations();
+
   const [collapsed, setCollapsed] = useState(true);
 
   const boss = raid ? getRaidBossLabel(t, raid.type, raid.boss) : undefined;
@@ -57,6 +58,7 @@ export function TimelineRaidSection({
                 {boss}
               </span>
             )}
+
             <RaidChips raid={raid} />
           </span>
         )}

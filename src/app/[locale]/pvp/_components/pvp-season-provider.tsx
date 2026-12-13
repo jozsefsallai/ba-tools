@@ -53,6 +53,7 @@ function useSeasonContext() {
 
 export function usePVPSeasonQuery() {
   const query = useSeasonContext();
+
   return {
     ...query,
     data: query.data?.season,

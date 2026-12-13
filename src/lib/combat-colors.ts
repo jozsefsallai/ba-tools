@@ -9,8 +9,6 @@ export const COMBAT_COLORS = [
   "green",
 ] as const;
 
-export type CombatColor = (typeof COMBAT_COLORS)[number];
-
 const ATTACK_TYPE_COLORS = {
   red: "Explosion",
   yellow: "Pierce",
@@ -27,12 +25,14 @@ const DEFENSE_TYPE_COLORS = {
   green: "CompositeArmor",
 } as const satisfies Record<CombatColor, DefenseType>;
 
+export const ATTACK_TYPE_COLOR_DOC = `Also accepts colors: ${describeColors(ATTACK_TYPE_COLORS)}.`;
+export const DEFENSE_TYPE_COLOR_DOC = `Also accepts colors: ${describeColors(DEFENSE_TYPE_COLORS)}.`;
+
+export type CombatColor = (typeof COMBAT_COLORS)[number];
+
 function describeColors(colors: Record<CombatColor, string>) {
   return COMBAT_COLORS.map((color) => `${color} = ${colors[color]}`).join(", ");
 }
-
-export const ATTACK_TYPE_COLOR_DOC = `Also accepts colors: ${describeColors(ATTACK_TYPE_COLORS)}.`;
-export const DEFENSE_TYPE_COLOR_DOC = `Also accepts colors: ${describeColors(DEFENSE_TYPE_COLORS)}.`;
 
 function isColor(value: string): value is CombatColor {
   return (COMBAT_COLORS as readonly string[]).includes(value);

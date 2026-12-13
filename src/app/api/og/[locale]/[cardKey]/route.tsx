@@ -4,6 +4,7 @@ import { makeOgImage } from "@/lib/og-image.server";
 import { getCardContent } from "@/lib/og-metadata.server";
 
 export const runtime = "nodejs";
+
 export async function GET(
   _request: Request,
   {

@@ -14,6 +14,7 @@ export function assertValidRaid(
   }
 
   const error = getRaidValidationError(raid, scope);
+
   if (error) {
     throw invalid(error);
   }

@@ -34,6 +34,16 @@ const PLAYBACK_RATE = 4;
 // How long a video may take to show its first frame before it's given up on
 const LOAD_TIMEOUT = 15_000;
 
+/** A small grey copy of a frame, which frames are compared by. */
+type Thumbnail = Uint8Array;
+
+type ReadVideoFramesOptions = {
+  /** Takes over the frame; scanning it is what the returned promise waits for */
+  onFrame: (frame: ImageBitmap, time: number) => Promise<void>;
+  onProgress: (fraction: number) => void;
+  signal: AbortSignal;
+};
+
 /** The browser can't decode the video (HEVC and AV1 aren't supported everywhere). */
 export class UnsupportedVideoError extends Error {
   constructor() {
@@ -42,7 +52,7 @@ export class UnsupportedVideoError extends Error {
   }
 }
 
-function difference(a: Uint8Array, b: Uint8Array) {
+function difference(a: Thumbnail, b: Thumbnail) {
   let total = 0;
 
   for (let i = 0; i < a.length; i++) {
@@ -51,9 +61,6 @@ function difference(a: Uint8Array, b: Uint8Array) {
 
   return total / a.length;
 }
-
-/** A small grey copy of a frame, which frames are compared by. */
-type Thumbnail = Uint8Array;
 
 /**
  * Decides which frames to read: a frame is read when it differs from the last
@@ -69,6 +76,7 @@ export class FrameSampler {
     const canvas = document.createElement("canvas");
     canvas.width = THUMB_WIDTH;
     canvas.height = THUMB_HEIGHT;
+
     const context = canvas.getContext("2d", {
       willReadFrequently: true,
     });
@@ -82,6 +90,7 @@ export class FrameSampler {
 
   thumbnail(source: CanvasImageSource): Thumbnail {
     this.context.drawImage(source, 0, 0, THUMB_WIDTH, THUMB_HEIGHT);
+
     const { data } = this.context.getImageData(0, 0, THUMB_WIDTH, THUMB_HEIGHT);
     const grey = new Uint8Array(THUMB_WIDTH * THUMB_HEIGHT);
 
@@ -98,9 +107,11 @@ export class FrameSampler {
    */
   decide(grey: Thumbnail, time: number) {
     const motion = this.previous ? difference(grey, this.previous) : 0;
+
     const change = this.read
       ? difference(grey, this.read)
       : Number.POSITIVE_INFINITY;
+
     this.previous = grey;
 
     if (change < CHANGED) {
@@ -167,24 +178,28 @@ function waitFor(
   timeoutMessage: string,
 ) {
   return new Promise<void>((resolve, reject) => {
-    const cleanup = () => {
+    function cleanup() {
       clearTimeout(timeout);
       video.removeEventListener(event, onEvent);
       video.removeEventListener("error", onError);
       signal.removeEventListener("abort", onAbort);
-    };
-    const onEvent = () => {
+    }
+
+    function onEvent() {
       cleanup();
       resolve();
-    };
-    const onError = () => {
+    }
+
+    function onError() {
       cleanup();
       reject(mediaError(video));
-    };
-    const onAbort = () => {
+    }
+
+    function onAbort() {
       cleanup();
       reject(abortError());
-    };
+    }
+
     const timeout = setTimeout(() => {
       cleanup();
       reject(new Error(timeoutMessage));
@@ -226,6 +241,7 @@ export function placeUnseen(video: HTMLVideoElement) {
   video.muted = true;
   video.playsInline = true;
   video.disableRemotePlayback = true;
+
   Object.assign(video.style, {
     position: "fixed",
     left: "0",
@@ -235,22 +251,14 @@ export function placeUnseen(video: HTMLVideoElement) {
     opacity: "0.01",
     pointerEvents: "none",
   });
+
   video.setAttribute("aria-hidden", "true");
   document.body.append(video);
 }
 
 export async function readVideoFrames(
   file: Blob,
-  {
-    onFrame,
-    onProgress,
-    signal,
-  }: {
-    /** Takes over the frame; scanning it is what the returned promise waits for */
-    onFrame: (frame: ImageBitmap, time: number) => Promise<void>;
-    onProgress: (fraction: number) => void;
-    signal: AbortSignal;
-  },
+  { onFrame, onProgress, signal }: ReadVideoFramesOptions,
 ) {
   const video = document.createElement("video");
 
@@ -259,45 +267,51 @@ export async function readVideoFrames(
   }
 
   const url = URL.createObjectURL(file);
+
   video.preload = "auto";
   placeUnseen(video);
   video.src = url;
 
   const sampler = new FrameSampler();
-
   const pending = new Set<Promise<void>>();
+
   // Stretches of the video that playback skipped
   const holes: [
     number,
     number,
   ][] = [];
+
   let lastSample = Number.NEGATIVE_INFINITY;
   let failure: unknown = null;
   let reportedPercent = -1;
 
-  // Playing until the end, then seeking (to fill in what playback skipped, or
-  // throughout when it may not play), when it mustn't start playing again
+  // Set once playback is over and the video is sought through instead (to fill
+  // in what playback skipped, or throughout when it may not play), so it
+  // mustn't start playing again
   let seeking = false;
 
-  const shouldPlay = () =>
-    !seeking &&
-    pending.size < MAX_PENDING &&
-    !document.hidden &&
-    !signal.aborted;
+  function shouldPlay() {
+    return (
+      !seeking &&
+      pending.size < MAX_PENDING &&
+      !document.hidden &&
+      !signal.aborted
+    );
+  }
 
-  const resume = () => {
+  function resume() {
     if (shouldPlay() && video.paused && !video.ended) {
       video.play().catch(() => {});
     }
-  };
+  }
 
-  const onVisibilityChange = () => {
+  function onVisibilityChange() {
     if (document.hidden) {
       video.pause();
     } else {
       resume();
     }
-  };
+  }
 
   function consider(time: number) {
     if (time - lastSample < SAMPLE_INTERVAL) {
@@ -348,31 +362,38 @@ export async function readVideoFrames(
     }
   }
 
+  // Waits for room among the frames being scanned before seeking
+  async function seekTo(time: number) {
+    while (pending.size >= MAX_PENDING) {
+      await Promise.race(pending);
+    }
+
+    if (signal.aborted) {
+      throw abortError();
+    }
+
+    video.currentTime = time;
+    await waitFor(video, "seeked", signal, "The video stopped loading");
+  }
+
   // Steps through the video by seeking, for when it isn't allowed to play
   // (like in iOS Low Power Mode). Slower, but sees every sampled frame
   async function seekThrough() {
     for (let time = 0; time < video.duration; time += SAMPLE_INTERVAL) {
-      while (pending.size >= MAX_PENDING) {
-        await Promise.race(pending);
-      }
-
-      if (signal.aborted) {
-        throw abortError();
-      }
-
-      video.currentTime = time;
-      await waitFor(video, "seeked", signal, "The video stopped loading");
+      await seekTo(time);
       consider(time);
     }
   }
 
   try {
     await loadMetadata(video, signal);
+
     document.addEventListener("visibilitychange", onVisibilityChange);
     video.playbackRate = PLAYBACK_RATE;
 
     const played = await new Promise<boolean>((resolve, reject) => {
       let started = false;
+
       // iOS only loads the video once it plays, so this is where a video that
       // won't load shows up
       const stalled = setTimeout(() => {
@@ -380,15 +401,16 @@ export async function readVideoFrames(
           reject(new Error("The video didn't start playing"));
         }
       }, LOAD_TIMEOUT);
-      const finish = (result: boolean) => {
+
+      function finish(result: boolean) {
         clearTimeout(stalled);
         resolve(result);
-      };
+      }
 
-      const onVideoFrame = (
+      function onVideoFrame(
         _now: number,
         metadata: VideoFrameCallbackMetadata,
-      ) => {
+      ) {
         // Seeks show frames too, which the seeking code reads itself
         if (signal.aborted || seeking) {
           return;
@@ -397,12 +419,14 @@ export async function readVideoFrames(
         started = true;
         consider(metadata.mediaTime);
         video.requestVideoFrameCallback(onVideoFrame);
-      };
+      }
 
       video.requestVideoFrameCallback(onVideoFrame);
+
       video.addEventListener("ended", () => finish(true), {
         once: true,
       });
+
       video.addEventListener(
         "error",
         () => {
@@ -413,6 +437,7 @@ export async function readVideoFrames(
           once: true,
         },
       );
+
       signal.addEventListener("abort", () => {
         clearTimeout(stalled);
         reject(abortError());
@@ -441,21 +466,13 @@ export async function readVideoFrames(
     // Fill in what playback skipped, a frame every MAX_GAP
     for (const [from, to] of holes) {
       for (let time = from + MAX_GAP; time < to; time += MAX_GAP) {
-        while (pending.size >= MAX_PENDING) {
-          await Promise.race(pending);
-        }
-
-        if (signal.aborted) {
-          throw abortError();
-        }
-
-        video.currentTime = time;
-        await waitFor(video, "seeked", signal, "The video stopped loading");
+        await seekTo(time);
         readFrame(time);
       }
     }
 
     await Promise.all(pending);
+
     onProgress(1);
 
     if (failure) {

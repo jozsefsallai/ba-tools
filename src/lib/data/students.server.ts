@@ -27,6 +27,39 @@ import type {
   WeaponType,
 } from "~prisma";
 
+export const BOND_STORY_SELECT = {
+  select: {
+    episode: true,
+    bondRank: true,
+    title: true,
+    titleJP: true,
+    titleKR: true,
+    titleTW: true,
+    titleTH: true,
+    isReleasedGlobal: true,
+    unlocksMemorialLobby: true,
+    unlocksBondGear: true,
+  },
+  orderBy: {
+    episode: "asc",
+  },
+} as const;
+
+export type StudentSearchFilters = {
+  query?: string;
+  school?: School;
+  club?: Club;
+  attackType?: AttackType;
+  defenseType?: DefenseType;
+  combatClass?: CombatClass;
+  combatRole?: CombatRole;
+  weaponType?: WeaponType;
+  rarity?: number;
+  /** Only these students. */
+  ids?: string[];
+  limit: number;
+};
+
 export const getCachedStudents = unstable_cache(
   () =>
     db.student.findMany({
@@ -53,6 +86,7 @@ export const getCachedDirectoryStats = unstable_cache(
     });
 
     const stats: Record<string, DirectoryStats> = {};
+
     for (const { id, ...rest } of rows) {
       stats[id] = rest;
     }
@@ -70,21 +104,6 @@ export const getCachedDirectoryStats = unstable_cache(
   },
 );
 
-export type StudentSearchFilters = {
-  query?: string;
-  school?: School;
-  club?: Club;
-  attackType?: AttackType;
-  defenseType?: DefenseType;
-  combatClass?: CombatClass;
-  combatRole?: CombatRole;
-  weaponType?: WeaponType;
-  rarity?: number;
-  /** Only these students. */
-  ids?: string[];
-  limit: number;
-};
-
 const studentSummarySelect = {
   id: true,
   name: true,
@@ -101,23 +120,21 @@ const studentSummarySelect = {
   searchTags: true,
 } as const;
 
-export const BOND_STORY_SELECT = {
+const studentGiftSelect = {
   select: {
-    episode: true,
-    bondRank: true,
-    title: true,
-    titleJP: true,
-    titleKR: true,
-    titleTW: true,
-    titleTH: true,
-    isReleasedGlobal: true,
-    unlocksMemorialLobby: true,
-    unlocksBondGear: true,
+    id: true,
+    name: true,
+    rarity: true,
   },
-  orderBy: {
-    episode: "asc",
+};
+
+const studentVariantSelect = {
+  select: {
+    id: true,
+    name: true,
+    devName: true,
   },
-} as const;
+};
 
 export function studentMediaUrls(id: string) {
   return {
@@ -191,35 +208,21 @@ export async function searchStudents(filters: StudentSearchFilters) {
 
 export async function getStudentDetails(identifier: string) {
   const resolved = await resolveStudentIdentifier(identifier);
+
   if (!resolved) {
     return null;
   }
-
-  const giftSelect = {
-    select: {
-      id: true,
-      name: true,
-      rarity: true,
-    },
-  };
-  const variantSelect = {
-    select: {
-      id: true,
-      name: true,
-      devName: true,
-    },
-  };
 
   return await db.student.findUnique({
     where: {
       id: resolved.id,
     },
     include: {
-      giftsAdored: giftSelect,
-      giftsLoved: giftSelect,
-      giftsLiked: giftSelect,
-      baseVariant: variantSelect,
-      variants: variantSelect,
+      giftsAdored: studentGiftSelect,
+      giftsLoved: studentGiftSelect,
+      giftsLiked: studentGiftSelect,
+      baseVariant: studentVariantSelect,
+      variants: studentVariantSelect,
       bondStories: BOND_STORY_SELECT,
     },
   });

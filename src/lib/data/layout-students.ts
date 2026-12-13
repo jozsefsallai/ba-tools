@@ -1,5 +1,9 @@
 import type { Prisma } from "~prisma";
 
+export type LayoutStudent = Prisma.StudentGetPayload<{
+  select: typeof layoutStudentSelect;
+}>;
+
 export const layoutStudentSelect = {
   id: true,
   devName: true,
@@ -44,7 +48,3 @@ export const layoutStudentSelect = {
   searchTags: true,
   baseVariantId: true,
 } as const satisfies Prisma.StudentSelect;
-
-export type LayoutStudent = Prisma.StudentGetPayload<{
-  select: typeof layoutStudentSelect;
-}>;

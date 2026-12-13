@@ -81,44 +81,6 @@ export const EVEN_Q_DELTAS: Record<
   ],
 };
 
-export function getNeighbor(
-  x: number,
-  y: number,
-  direction: Direction,
-): [
-  x: number,
-  y: number,
-] {
-  const [dx, dy] = EVEN_Q_DELTAS[direction][y % 2];
-  return [
-    x + dx,
-    y + dy,
-  ];
-}
-
-function makeBidirectional(connections: RailConnection[]): RailConnection[] {
-  const bidirectional: RailConnection[] = [];
-  for (const [from, to] of connections) {
-    bidirectional.push([
-      from,
-      to,
-    ]);
-  }
-
-  // the separate for loop here is intentional
-  for (const [from, to] of connections) {
-    bidirectional.push([
-      to,
-      from,
-    ]);
-  }
-
-  return bidirectional.filter(
-    (conn, idx, arr) =>
-      arr.findIndex(([a, b]) => a === conn[0] && b === conn[1]) === idx,
-  );
-}
-
 export const RAIL_CONNECTIONS: Record<RailType, RailConnection[]> = {
   STRAIGHT: makeBidirectional([
     [
@@ -188,6 +150,26 @@ export const RAIL_CONNECTIONS: Record<RailType, RailConnection[]> = {
   ]),
 };
 
+export function getNeighbor(
+  x: number,
+  y: number,
+  direction: Direction,
+): [
+  x: number,
+  y: number,
+] {
+  const [dx, dy] = EVEN_Q_DELTAS[direction][y % 2];
+
+  return [
+    x + dx,
+    y + dy,
+  ];
+}
+
+export function isInGrid(grid: Grid, x: number, y: number) {
+  return x >= 0 && y >= 0 && x < grid.width && y < grid.height;
+}
+
 export function isTilePlaceable(tile: Tile | undefined): boolean {
   return tile !== undefined && tile.state.type === "EMPTY";
 }
@@ -234,4 +216,29 @@ export function reverseDirection(direction: Direction): Direction {
     case "SE":
       return "NW";
   }
+}
+
+function makeBidirectional(connections: RailConnection[]): RailConnection[] {
+  const bidirectional: RailConnection[] = [];
+
+  for (const [from, to] of connections) {
+    bidirectional.push([
+      from,
+      to,
+    ]);
+  }
+
+  // All forward connections come before the reversed ones: this order is the
+  // order the solvers try the rails in.
+  for (const [from, to] of connections) {
+    bidirectional.push([
+      to,
+      from,
+    ]);
+  }
+
+  return bidirectional.filter(
+    (conn, idx, arr) =>
+      arr.findIndex(([a, b]) => a === conn[0] && b === conn[1]) === idx,
+  );
 }

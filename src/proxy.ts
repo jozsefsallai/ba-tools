@@ -7,6 +7,7 @@ const intlMiddleware = createMiddleware(routing);
 
 function isIntlExempt(req: NextRequest) {
   const pathname = req.nextUrl.pathname;
+
   return (
     pathname.startsWith("/api") ||
     pathname.startsWith("/mcp") ||

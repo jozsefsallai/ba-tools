@@ -28,9 +28,23 @@ import {
 } from "@/lib/pvp/ocr-asset-url";
 import config from "@/lib/pvp/ocr-assets.json";
 
+const CACHE_CONTROL = "public, max-age=31536000, immutable";
+const CORS_RULE_ID = "pvp-ocr-assets";
+
+type UploadFile = {
+  filename: string;
+  key: string;
+  body: Buffer;
+};
+
+type PlannedUpload = UploadFile & {
+  md5: Buffer;
+};
+
 // Only production deployments publish to the bucket; previews have no R2
 // credentials and reuse the assets production already uploaded
 const environment = deploymentEnvironment();
+
 if (environment && environment !== "production") {
   console.log(`Skipping OCR asset upload for ${environment} build`);
   process.exit(0);
@@ -62,7 +76,8 @@ const client = new S3Client({
 const root = fileURLToPath(new URL("../", import.meta.url));
 const assetUrl = getPvpOcrAssetBaseUrl();
 const directory = join(root, ".cache/pvp-ocr/v2/ocr", config.version);
-const cacheControl = "public, max-age=31536000, immutable";
+const iconDirectory = join(root, ".cache/pvp-ocr/v2/ocr/pvp-icons");
+const itemIconDirectory = join(root, ".cache/pvp-ocr/v2/ocr/item-icons");
 
 function contentType(filename: string) {
   if (filename.endsWith(".js")) {
@@ -84,7 +99,15 @@ function contentType(filename: string) {
   return "text/plain; charset=utf-8";
 }
 
-try {
+function catalogVersion(entries: unknown, templates: Buffer) {
+  return createHash("sha256")
+    .update(JSON.stringify(entries))
+    .update(templates)
+    .digest("hex")
+    .slice(0, 16);
+}
+
+async function readOcrFiles() {
   const manifest = JSON.parse(
     await readFile(join(directory, "manifest.json"), "utf8"),
   );
@@ -111,9 +134,18 @@ try {
     filenames.map((filename) => readFile(join(directory, filename))),
   );
 
-  const iconDirectory = join(root, ".cache/pvp-ocr/v2/ocr/pvp-icons");
-  const iconManifest = await readFile(join(iconDirectory, "manifest.json"));
-  const catalog: PvpIconCatalog = JSON.parse(iconManifest.toString());
+  return filenames.map(
+    (filename, index): UploadFile => ({
+      filename,
+      key: `v2/ocr/${config.version}/${filename}`,
+      body: bodies[index],
+    }),
+  );
+}
+
+async function readStudentIconFiles(): Promise<UploadFile[]> {
+  const manifest = await readFile(join(iconDirectory, "manifest.json"));
+  const catalog: PvpIconCatalog = JSON.parse(manifest.toString());
 
   if (
     catalog.format !== PVP_ICON_CATALOG_FORMAT ||
@@ -124,54 +156,16 @@ try {
   }
 
   const templates = await readFile(join(iconDirectory, catalog.asset));
-
-  const iconVersion = createHash("sha256")
-    .update(JSON.stringify(catalog.students))
-    .update(templates)
-    .digest("hex")
-    .slice(0, 16);
+  const version = catalogVersion(catalog.students, templates);
 
   if (
     templates.length !== catalog.students.length * PVP_ICON_TEMPLATE_BYTES ||
-    catalog.asset !== `${iconVersion}.bin`
+    catalog.asset !== `${version}.bin`
   ) {
     throw new Error("Student icon export is incomplete or has an invalid hash");
   }
 
-  const itemIconDirectory = join(root, ".cache/pvp-ocr/v2/ocr/item-icons");
-  const itemIconManifest = await readFile(
-    join(itemIconDirectory, "manifest.json"),
-  );
-  const itemCatalog: ItemIconCatalog = JSON.parse(itemIconManifest.toString());
-
-  if (
-    itemCatalog.format !== ITEM_ICON_CATALOG_FORMAT ||
-    !Array.isArray(itemCatalog.icons) ||
-    !/^[a-f0-9]{16}\.bin$/.test(itemCatalog.asset)
-  ) {
-    throw new Error("Invalid item icon export; run pnpm run ocr:assets");
-  }
-
-  const itemTemplates = await readFile(
-    join(itemIconDirectory, itemCatalog.asset),
-  );
-
-  const itemIconVersion = createHash("sha256")
-    .update(JSON.stringify(itemCatalog.icons))
-    .update(itemTemplates)
-    .digest("hex")
-    .slice(0, 16);
-
-  if (itemCatalog.asset !== `${itemIconVersion}.bin`) {
-    throw new Error("Item icon export has an invalid hash");
-  }
-
-  const uploadFiles = [
-    ...filenames.map((filename, index) => ({
-      filename,
-      key: `v2/ocr/${config.version}/${filename}`,
-      body: bodies[index],
-    })),
+  return [
     {
       filename: catalog.asset,
       key: `v2/ocr/pvp-icons/${catalog.asset}`,
@@ -179,118 +173,163 @@ try {
     },
     // Every build pins this immutable catalog, published after its binary
     {
-      filename: `${iconVersion}.json`,
-      key: `v2/ocr/pvp-icons/${iconVersion}.json`,
-      body: iconManifest,
-    },
-    {
-      filename: itemCatalog.asset,
-      key: `v2/ocr/item-icons/${itemCatalog.asset}`,
-      body: itemTemplates,
-    },
-    {
-      filename: `${itemIconVersion}.json`,
-      key: `v2/ocr/item-icons/${itemIconVersion}.json`,
-      body: itemIconManifest,
+      filename: `${version}.json`,
+      key: `v2/ocr/pvp-icons/${version}.json`,
+      body: manifest,
     },
   ];
+}
 
-  // Preflight the whole version before writing anything. Never replace an
-  // immutable URL's contents, even on a retry after a partial upload
-  const uploads: ((typeof uploadFiles)[number] & {
-    md5: Buffer;
-  })[] = [];
+async function readItemIconFiles(): Promise<UploadFile[]> {
+  const manifest = await readFile(join(itemIconDirectory, "manifest.json"));
+  const catalog: ItemIconCatalog = JSON.parse(manifest.toString());
 
-  for (const file of uploadFiles) {
-    const { filename, key, body } = file;
-    const md5 = createHash("md5").update(body).digest();
+  if (
+    catalog.format !== ITEM_ICON_CATALOG_FORMAT ||
+    !Array.isArray(catalog.icons) ||
+    !/^[a-f0-9]{16}\.bin$/.test(catalog.asset)
+  ) {
+    throw new Error("Invalid item icon export; run pnpm run ocr:assets");
+  }
 
-    try {
-      const existing = await client.send(
-        new HeadObjectCommand({
-          Bucket: bucket,
-          Key: key,
-        }),
-      );
+  const templates = await readFile(join(itemIconDirectory, catalog.asset));
+  const version = catalogVersion(catalog.icons, templates);
 
-      const identical =
-        existing.ETag === `"${md5.toString("hex")}"` &&
-        existing.CacheControl === cacheControl &&
-        existing.ContentType === contentType(filename) &&
-        !existing.ContentEncoding;
+  if (catalog.asset !== `${version}.bin`) {
+    throw new Error("Item icon export has an invalid hash");
+  }
 
-      if (identical) {
-        console.log(`Already uploaded: ${key}`);
-      } else {
-        throw new Error(
-          `Refusing to change immutable asset ${key}; publish a new asset version`,
-        );
-      }
-    } catch (error) {
-      if (
-        !(error instanceof S3ServiceException) ||
-        error.$metadata.httpStatusCode !== 404
-      ) {
-        throw error;
-      }
+  return [
+    {
+      filename: catalog.asset,
+      key: `v2/ocr/item-icons/${catalog.asset}`,
+      body: templates,
+    },
+    {
+      filename: `${version}.json`,
+      key: `v2/ocr/item-icons/${version}.json`,
+      body: manifest,
+    },
+  ];
+}
 
+async function findUploaded(key: string) {
+  try {
+    return await client.send(
+      new HeadObjectCommand({
+        Bucket: bucket,
+        Key: key,
+      }),
+    );
+  } catch (error) {
+    if (
+      error instanceof S3ServiceException &&
+      error.$metadata.httpStatusCode === 404
+    ) {
+      return null;
+    }
+
+    throw error;
+  }
+}
+
+// Preflight the whole version before writing anything. Never replace an
+// immutable URL's contents, even on a retry after a partial upload
+async function planUploads(files: UploadFile[]) {
+  const uploads: PlannedUpload[] = [];
+
+  for (const file of files) {
+    const md5 = createHash("md5").update(file.body).digest();
+    const existing = await findUploaded(file.key);
+
+    if (!existing) {
       uploads.push({
         ...file,
         md5,
       });
+
+      continue;
     }
+
+    const identical =
+      existing.ETag === `"${md5.toString("hex")}"` &&
+      existing.CacheControl === CACHE_CONTROL &&
+      existing.ContentType === contentType(file.filename) &&
+      !existing.ContentEncoding;
+
+    if (!identical) {
+      throw new Error(
+        `Refusing to change immutable asset ${file.key}; publish a new asset version`,
+      );
+    }
+
+    console.log(`Already uploaded: ${file.key}`);
   }
 
-  if (process.argv.includes("--configure-cors")) {
-    let rules: CORSRule[] = [];
+  return uploads;
+}
 
-    try {
-      const existing = await client.send(
-        new GetBucketCorsCommand({
-          Bucket: bucket,
-        }),
-      );
-
-      rules = existing.CORSRules ?? [];
-    } catch (error) {
-      if (
-        !(error instanceof S3ServiceException) ||
-        error.name !== "NoSuchCORSConfiguration"
-      ) {
-        throw error;
-      }
-    }
-
-    const id = "pvp-ocr-assets";
-
-    await client.send(
-      new PutBucketCorsCommand({
+async function readCorsRules() {
+  try {
+    const existing = await client.send(
+      new GetBucketCorsCommand({
         Bucket: bucket,
-        CORSConfiguration: {
-          CORSRules: [
-            ...rules.filter((rule) => rule.ID !== id),
-            {
-              ID: id,
-              AllowedOrigins: [
-                "*",
-              ],
-              AllowedMethods: [
-                "GET",
-                "HEAD",
-              ],
-              MaxAgeSeconds: 86400,
-            },
-          ],
-        },
       }),
     );
 
-    console.log("Configured OCR CORS rule; preserved other bucket rules");
+    return existing.CORSRules ?? [];
+  } catch (error) {
+    if (
+      error instanceof S3ServiceException &&
+      error.name === "NoSuchCORSConfiguration"
+    ) {
+      return [];
+    }
+
+    throw error;
+  }
+}
+
+async function configureCors() {
+  const rules: CORSRule[] = await readCorsRules();
+
+  await client.send(
+    new PutBucketCorsCommand({
+      Bucket: bucket,
+      CORSConfiguration: {
+        CORSRules: [
+          ...rules.filter((rule) => rule.ID !== CORS_RULE_ID),
+          {
+            ID: CORS_RULE_ID,
+            AllowedOrigins: [
+              "*",
+            ],
+            AllowedMethods: [
+              "GET",
+              "HEAD",
+            ],
+            MaxAgeSeconds: 86400,
+          },
+        ],
+      },
+    }),
+  );
+
+  console.log("Configured OCR CORS rule; preserved other bucket rules");
+}
+
+try {
+  const uploads = await planUploads([
+    ...(await readOcrFiles()),
+    ...(await readStudentIconFiles()),
+    ...(await readItemIconFiles()),
+  ]);
+
+  if (process.argv.includes("--configure-cors")) {
+    await configureCors();
   }
 
-  for (const file of uploads) {
-    const { filename, key, body, md5 } = file;
-
+  for (const { filename, key, body, md5 } of uploads) {
     await client.send(
       new PutObjectCommand({
         Bucket: bucket,
@@ -298,7 +337,7 @@ try {
         Body: body,
         ContentType: contentType(filename),
         ContentMD5: md5.toString("base64"),
-        CacheControl: cacheControl,
+        CacheControl: CACHE_CONTROL,
         IfNoneMatch: "*",
       }),
     );
@@ -307,6 +346,7 @@ try {
   }
 
   console.log(`OCR assets published at ${assetUrl.href}`);
+
   console.log(
     `Student icon assets published at ${getPvpIconAssetBaseUrl().href}`,
   );

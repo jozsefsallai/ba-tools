@@ -5,41 +5,70 @@ import {
   BannerKind,
 } from "../lib/db/client";
 
+export type RawGameBanner = z.infer<typeof rawGameBanner>;
+
+export type AddGameBannersPayload = z.infer<typeof addGameBannersPayload>;
+
+export type OffsetGameBannersPayload = z.infer<typeof offsetGameBannersPayload>;
+
+export type RawBanner = z.infer<typeof rawBanner>;
+
+export type SetBannersPayload = z.infer<typeof setBannersPayload>;
+
+export type SyncAronaBotBannersPayload = z.input<
+  typeof syncAronaBotBannersPayload
+>;
+
+export type UpdateAronaBotBannersPayload = z.infer<
+  typeof updateAronaBotBannersPayload
+>;
+
+export type ListNewStudentsPayload = z.input<typeof listNewStudentsPayload>;
+
+export type SyncImageAssetsPayload = z.input<typeof syncImageAssetsPayload>;
+
+export type SyncStudentSkillsPayload = z.input<typeof syncStudentSkillsPayload>;
+
+export type SyncBondStoriesPayload = z.input<typeof syncBondStoriesPayload>;
+
+export type SyncMissionsPayload = z.input<typeof syncMissionsPayload>;
+
+export type SyncGameItemsPayload = z.input<typeof syncGameItemsPayload>;
+
+export type SyncUpcomingContentPayload = z.input<
+  typeof syncUpcomingContentPayload
+>;
+
+export type SyncStoriesPayload = z.input<typeof syncStoriesPayload>;
+
+export type SeedStudentsPayload = z.input<typeof seedStudentsPayload>;
+
+export type SeedGiftsPayload = z.input<typeof seedGiftsPayload>;
+
+// [year, month, day]
+const calendarDate = z.tuple([
+  z.number().int(),
+  z.number().int(),
+  z.number().int(),
+]);
+
 export const rawGameBanner = z.object({
-  start: z.tuple([
-    z.number().int(),
-    z.number().int(),
-    z.number().int(),
-  ]),
-  end: z.tuple([
-    z.number().int(),
-    z.number().int(),
-    z.number().int(),
-  ]),
+  start: calendarDate,
+  end: calendarDate,
   students: z.array(z.string()),
   freePulls: z.number().int().optional(),
   name: z.string().optional(),
   isSelectablePickup: z.boolean().optional(),
 });
 
-export type RawGameBanner = z.infer<typeof rawGameBanner>;
-
 export const addGameBannersPayload = z.object({
   banners: z.array(rawGameBanner),
 });
 
-export type AddGameBannersPayload = z.infer<typeof addGameBannersPayload>;
-
 export const offsetGameBannersPayload = z.object({
-  currentStart: z.tuple([
-    z.number().int(),
-    z.number().int(),
-    z.number().int(),
-  ]),
+  currentStart: calendarDate,
   offsetDays: z.number().int(),
 });
-
-export type OffsetGameBannersPayload = z.infer<typeof offsetGameBannersPayload>;
 
 export const rawBanner = z.object({
   id: z.string(),
@@ -54,13 +83,9 @@ export const rawBanner = z.object({
   additionalThreeStarStudents: z.array(z.string()).optional(),
 });
 
-export type RawBanner = z.infer<typeof rawBanner>;
-
 export const setBannersPayload = z.object({
   banners: z.array(rawBanner),
 });
-
-export type SetBannersPayload = z.infer<typeof setBannersPayload>;
 
 export const syncAronaBotBannersPayload = z.object({
   source: z
@@ -72,20 +97,12 @@ export const syncAronaBotBannersPayload = z.object({
     .default("manual"),
 });
 
-export type SyncAronaBotBannersPayload = z.input<
-  typeof syncAronaBotBannersPayload
->;
-
 export const updateAronaBotBannersPayload = z.object({
   kinds: z.array(z.enum(BannerKind)).min(1),
   banners: z.array(rawBanner),
   // ISO timestamp of the sync, so a retried run uses the same date
   date: z.iso.datetime(),
 });
-
-export type UpdateAronaBotBannersPayload = z.infer<
-  typeof updateAronaBotBannersPayload
->;
 
 const sqlcipherKey = z
   .string()
@@ -95,8 +112,6 @@ const sqlcipherKey = z
 export const listNewStudentsPayload = z.object({
   sqlcipherKey,
 });
-
-export type ListNewStudentsPayload = z.input<typeof listNewStudentsPayload>;
 
 export const syncImageAssetsPayload = z.object({
   sqlcipherKey,
@@ -108,8 +123,6 @@ export const syncImageAssetsPayload = z.object({
   refreshSpriteVariants: z.boolean().default(false),
 });
 
-export type SyncImageAssetsPayload = z.input<typeof syncImageAssetsPayload>;
-
 export const syncStudentSkillsPayload = z.object({
   sqlcipherKey,
   globalSqlcipherKey: sqlcipherKey,
@@ -117,8 +130,6 @@ export const syncStudentSkillsPayload = z.object({
   devNames: z.array(z.string().min(1)).optional(),
   dryRun: z.boolean().default(false),
 });
-
-export type SyncStudentSkillsPayload = z.input<typeof syncStudentSkillsPayload>;
 
 export const syncBondStoriesPayload = z.object({
   sqlcipherKey,
@@ -128,23 +139,17 @@ export const syncBondStoriesPayload = z.object({
   dryRun: z.boolean().default(false),
 });
 
-export type SyncBondStoriesPayload = z.input<typeof syncBondStoriesPayload>;
-
 export const syncMissionsPayload = z.object({
   sqlcipherKey,
   globalSqlcipherKey: sqlcipherKey,
   dryRun: z.boolean().default(false),
 });
 
-export type SyncMissionsPayload = z.input<typeof syncMissionsPayload>;
-
 export const syncGameItemsPayload = z.object({
   sqlcipherKey,
   globalSqlcipherKey: sqlcipherKey,
   dryRun: z.boolean().default(false),
 });
-
-export type SyncGameItemsPayload = z.input<typeof syncGameItemsPayload>;
 
 export const syncUpcomingContentPayload = z.object({
   sqlcipherKey,
@@ -161,10 +166,6 @@ export const syncUpcomingContentPayload = z.object({
   // How many maintenance checks came before this one
   retry: z.number().int().min(0).default(0),
 });
-
-export type SyncUpcomingContentPayload = z.input<
-  typeof syncUpcomingContentPayload
->;
 
 export const syncStoriesPayload = z.object({
   globalSqlcipherKey: sqlcipherKey,
@@ -183,14 +184,13 @@ export const syncStoriesPayload = z.object({
   dryRun: z.boolean().default(false),
 });
 
-export type SyncStoriesPayload = z.input<typeof syncStoriesPayload>;
-
-const perServerTuple = <T extends z.ZodType>(item: T) =>
-  z.tuple([
+function perServerTuple<T extends z.ZodType>(item: T) {
+  return z.tuple([
     item,
     item,
     item,
   ]);
+}
 
 const nameOverride = z.object({
   name: z.string(),
@@ -222,8 +222,6 @@ export const seedStudentsPayload = z.object({
   students: z.array(seedStudentInput).optional(),
 });
 
-export type SeedStudentsPayload = z.input<typeof seedStudentsPayload>;
-
 export const seedGiftsStudentInput = z.looseObject({
   PathName: z.string().min(1),
   FavorItemTags: z.array(z.string()),
@@ -234,5 +232,3 @@ export const seedGiftsPayload = z.object({
   students: z.array(seedGiftsStudentInput).optional(),
   sqlcipherKey,
 });
-
-export type SeedGiftsPayload = z.input<typeof seedGiftsPayload>;

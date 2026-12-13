@@ -1,3 +1,4 @@
+import { clamp } from "@/lib/math";
 import { Storage } from "@/lib/storage";
 import type { ReportRarity } from "@/lib/student-exp-table";
 
@@ -7,15 +8,12 @@ export type StudentExpCalculatorData = {
   toLevel: number;
 };
 
-type LegacyStudentExpCalculatorData = {
-  reports?: Record<ReportRarity, string>;
+type LegacyStudentExpCalculatorData = Partial<StudentExpCalculatorData> & {
   maxLevel?: string;
-  fromLevel?: number;
-  toLevel?: number;
 };
 
 function clampLevel(level: number): number {
-  return Math.min(90, Math.max(1, Math.round(level)));
+  return clamp(Math.round(level), 1, 90);
 }
 
 class StudentExpStorage extends Storage<StudentExpCalculatorData> {
@@ -25,6 +23,7 @@ class StudentExpStorage extends Storage<StudentExpCalculatorData> {
 
   get(): StudentExpCalculatorData | null {
     const data = super.get() as LegacyStudentExpCalculatorData | null;
+
     if (!data) {
       return null;
     }

@@ -3,10 +3,11 @@
 import { useLocale, useTranslations } from "next-intl";
 import { CountInput } from "@/app/[locale]/inventory-scanner/_components/count-input";
 import type { InventoryEntry } from "@/app/[locale]/inventory-scanner/_lib/entries";
-import { DropIcon } from "@/app/[locale]/missions/_components/mission-drops";
+import { GameItemIcon } from "@/components/common/game-item-icon";
 import { findSchool, SchoolLogo } from "@/components/common/school-logo";
+import type { Translate } from "@/i18n/types";
 import type { MissingSpot } from "@/lib/inventory-scan/merge";
-import type { ScanGroup } from "@/lib/inventory-scan/scope";
+import { itemName, type ScanGroup } from "@/lib/inventory-scan/scope";
 import { cn } from "@/lib/utils";
 
 // Groups that fit next to each other
@@ -16,57 +17,52 @@ const SMALL_GROUPS = new Set<ScanGroup>([
   "workbooks",
 ]);
 
+type InventoryCellProps = {
+  entry: InventoryEntry;
+  onChange: (key: string, value: string) => void;
+  onView: (entry: InventoryEntry) => void;
+  label: (screenshot: number) => string;
+};
+
+type InventorySectionProps = Omit<InventoryCellProps, "entry"> & {
+  group: ScanGroup;
+  entries: InventoryEntry[];
+};
+
 /** Says between which screenshots an item would be. */
 export function missingText(
-  t: ReturnType<typeof useTranslations<"tools.inventoryScanner.missing">>,
+  t: Translate,
   { previous, next }: MissingSpot,
   label: (screenshot: number) => string,
 ) {
   if (previous !== null && next !== null) {
-    return t("between", {
+    return t("tools.inventoryScanner.missing.between", {
       previous: label(previous),
       next: label(next),
     });
   }
 
   if (previous !== null) {
-    return t("after", {
+    return t("tools.inventoryScanner.missing.after", {
       previous: label(previous),
     });
   }
 
   if (next !== null) {
-    return t("before", {
+    return t("tools.inventoryScanner.missing.before", {
       next: label(next),
     });
   }
 
-  return t("nowhere");
+  return t("tools.inventoryScanner.missing.nowhere");
 }
 
-export function itemName(entry: InventoryEntry, locale: string) {
-  const { name, nameJP, itemId } = entry.item;
-
-  return (
-    (locale === "ja" ? (nameJP ?? name) : (name ?? nameJP)) ?? String(itemId)
-  );
-}
-
-function InventoryCell({
-  entry,
-  onChange,
-  onView,
-  label,
-}: {
-  entry: InventoryEntry;
-  onChange: (key: string, value: string) => void;
-  onView: (entry: InventoryEntry) => void;
-  label: (screenshot: number) => string;
-}) {
-  const locale = useLocale();
+function InventoryCell({ entry, onChange, onView, label }: InventoryCellProps) {
   const t = useTranslations();
-  const missingT = useTranslations("tools.inventoryScanner.missing");
-  const name = itemName(entry, locale);
+
+  const locale = useLocale();
+
+  const name = itemName(entry.item, locale);
   const { tier, group } = entry.item;
 
   return (
@@ -74,7 +70,7 @@ function InventoryCell({
       className="flex w-16 flex-col items-stretch gap-1"
       title={
         entry.missing && entry.count === null
-          ? `${name}\n${missingText(missingT, entry.missing, label)}`
+          ? `${name}\n${missingText(t, entry.missing, label)}`
           : name
       }
     >
@@ -87,7 +83,7 @@ function InventoryCell({
         })}
         className="focus-visible:ring-ring relative block rounded-md enabled:cursor-zoom-in focus-visible:ring-2 focus-visible:outline-none"
       >
-        <DropIcon
+        <GameItemIcon
           iconName={entry.item.iconName}
           rarity={entry.item.rarity}
           alt={name}
@@ -131,6 +127,7 @@ function InventoryCell({
 /** Names the school of a row of Blu-rays or tech notes. */
 function SeriesLabel({ entry }: { entry: InventoryEntry }) {
   const t = useTranslations();
+
   const locale = useLocale();
 
   const school = findSchool(entry.item.series);
@@ -138,7 +135,7 @@ function SeriesLabel({ entry }: { entry: InventoryEntry }) {
   return (
     <h3 className="flex items-center gap-1.5 text-sm font-medium">
       {school && <SchoolLogo school={school} className="h-5 w-[22px]" />}
-      {school ? t(`common.school.${school}`) : itemName(entry, locale)}
+      {school ? t(`common.school.${school}`) : itemName(entry.item, locale)}
     </h3>
   );
 }
@@ -149,13 +146,7 @@ export function InventorySection({
   onChange,
   onView,
   label,
-}: {
-  group: ScanGroup;
-  entries: InventoryEntry[];
-  onChange: (key: string, value: string) => void;
-  onView: (entry: InventoryEntry) => void;
-  label: (screenshot: number) => string;
-}) {
+}: InventorySectionProps) {
   const t = useTranslations();
 
   // Keep the tiers of one thing together
