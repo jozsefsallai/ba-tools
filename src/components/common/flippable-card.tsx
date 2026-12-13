@@ -30,7 +30,7 @@ export function FlippableCard({
           isFlipped && "[transform:rotateY(180deg)]",
         )}
       >
-        <div className="relative inset-0 w-full h-full [backface-visibility:hidden]">
+        <div className="relative inset-0 w-full h-full [backface-visibility:hidden] [transform:rotateY(0deg)]">
           {front}
         </div>
 
