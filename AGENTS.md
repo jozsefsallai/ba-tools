@@ -63,6 +63,7 @@ All must be present in `.env.local`. See `.env.example` for the full list.
 - `DATABASE_URL` — PlanetScale Postgres connection string (used by both Next.js and Prisma config). Deployments use PgBouncer's port, `6432`: the database takes only 25 connections, about 10 of them PlanetScale's own, and the build's prerender workers open more than that on the direct port `5432`.
 - `NEXT_PUBLIC_CONVEX_URL`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `CLERK_JWT_ISSUER_DOMAIN`
 - `API_BRIDGE_SECRET` — must match the same variable on the Convex deployment; the public API (`/api/v1/me/*`) uses it to act for API key owners.
+- `ANTHROPIC_API_KEY` — optional; PvP opponent names that aren't in the name cache are read from the combat report's name crop by Claude Haiku 5.5 (`src/lib/pvp/server/name-recognition.ts`). Unset means those names come back unresolved.
 - `TRIGGER_SECRET_KEY` — optional; lets the roadmap admin page start the `sync-upcoming-content` task ("Read game files"). A manual run cancels the task's pending maintenance checks.
 - `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` — REST credentials of the Upstash database behind `REDIS_URL`; `@upstash/ratelimit` uses them to rate-limit `/api/v1`. When unset (or Upstash is down), requests aren't limited.
 - `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST` — optional; PostHog analytics and error tracking (see Analytics below). Unset means no analytics.

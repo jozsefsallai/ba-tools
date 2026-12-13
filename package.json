@@ -29,6 +29,7 @@
     "translations:check": "tsx scripts/check-translations.ts"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^3.0.148",
     "@ai-sdk/gateway": "^3.0.196",
     "@ai-sdk/react": "^3.0.289",
     "@clerk/localizations": "^4.17.1",
