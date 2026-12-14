@@ -5,6 +5,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { PVPMatch } from "@/app/[locale]/pvp/_components/pvp-match";
 import { Button } from "@/components/ui/button";
+import { browserTimeZone } from "@/lib/date";
 import type { api } from "~convex/api";
 import type { Doc, Id } from "~convex/dataModel";
 
@@ -86,6 +87,7 @@ export function PVPMatchGroup({
 
   const formattedDate = format.dateTime(new Date(group.dayTimestamp), {
     dateStyle: "long",
+    timeZone: browserTimeZone(),
   });
 
   const attackWins = stats?.attack.wins ?? 0;

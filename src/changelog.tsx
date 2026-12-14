@@ -50,7 +50,18 @@ export const CHANGELOG: ChangelogItemData[] = [
           'In the PVP counter search tool, special slots can now be marked as "Amy", giving you more flexibility when searching non-specific counters.',
       },
     ],
-    fixes: [],
+    fixes: [
+      {
+        scope: CHANGELOG_SCOPES.pvp,
+        description:
+          "Fix a bug where match dates would be displayed incorrectly for some users.",
+      },
+      {
+        scope: CHANGELOG_SCOPES.recruitment,
+        description:
+          "Fix a bug where recruitment session dates would be displayed incorrectly for some users.",
+      },
+    ],
     changes: [],
   },
   {

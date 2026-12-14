@@ -11,6 +11,7 @@ import type { SessionWithStats } from "@/app/[locale]/recruitment-tracker/_compo
 import { EmptyState } from "@/components/common/empty-state";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
+import { browserTimeZone } from "@/lib/date";
 import type { RecruitmentKind } from "@/lib/recruitment";
 import { buildStudentIconUrlFromId } from "@/lib/url";
 import { cn } from "@/lib/utils";
@@ -155,6 +156,7 @@ function SessionRow({ session, href }: SessionRowProps) {
           <span>
             {format.dateTime(new Date(session.date), {
               dateStyle: "medium",
+              timeZone: browserTimeZone(),
             })}
           </span>
 

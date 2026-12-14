@@ -16,6 +16,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { browserTimeZone } from "@/lib/date";
 import { HARD_PITY, type RecruitmentKind } from "@/lib/recruitment";
 import { cn } from "@/lib/utils";
 
@@ -92,6 +93,7 @@ export function DatePicker({ value, onChange }: DatePickerProps) {
         >
           {format.dateTime(value, {
             dateStyle: "medium",
+            timeZone: browserTimeZone(),
           })}
 
           <CalendarIcon className="text-muted-foreground" />

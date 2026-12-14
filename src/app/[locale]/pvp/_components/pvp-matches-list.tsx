@@ -67,7 +67,10 @@ function PVPMatchDay({
   seasonNumber,
 }: PVPMatchDayProps) {
   const dayStart = startOfDay(day).getTime();
-  const dayEnd = addDays(startOfDay(day), 1).getTime();
+
+  // Not startOfDay(day) + 1 day: where DST starts at midnight, the day starts
+  // at 01:00, and the next day's start would carry that hour over.
+  const dayEnd = startOfDay(addDays(day, 1)).getTime();
 
   const { results, status, loadMore } = usePaginatedQuery(
     api.pvp.getMatchesForDay,

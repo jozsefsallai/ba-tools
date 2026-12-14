@@ -1,5 +1,9 @@
 export const JST_OFFSET = 9; // JST is UTC+9, in hours
 
+export function browserTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
 export function dateToJST(date: Date): Date {
   return new Date(date.getTime() + JST_OFFSET * 60 * 60 * 1000);
 }

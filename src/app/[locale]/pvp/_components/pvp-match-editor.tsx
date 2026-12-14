@@ -1005,16 +1005,16 @@ export function PVPMatchEditor({ seasonId, current, review }: PVPMatchEditor) {
                     setNameUncertain(false);
                   }}
                 />
-
-                {nameUncertain && (
-                  <p
-                    id="opponent-name-hint"
-                    className="text-xs text-muted-foreground"
-                  >
-                    {t("tools.pvp.reportImport.nameUncertain")}
-                  </p>
-                )}
               </div>
+
+              {nameUncertain && (
+                <p
+                  id="opponent-name-hint"
+                  className="-mt-3 text-xs text-muted-foreground md:order-last md:col-span-full"
+                >
+                  {t("tools.pvp.reportImport.nameUncertain")}
+                </p>
+              )}
 
               <div className="flex min-w-0 flex-col gap-1">
                 <Label htmlFor="opponent-rank" className="text-xs">
