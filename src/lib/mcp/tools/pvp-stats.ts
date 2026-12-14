@@ -69,7 +69,7 @@ export function registerPvpStatsTools(server: McpServer) {
     {
       title: "Search PVP counters",
       description:
-        "Find attack teams that beat a given defense team in a PVP season. Send all six `defenseTeam` slots in order (four strikers, then two specials); use `{}` for a slot that can be anyone. Paginated.",
+        "Find attack teams that beat a given defense team in a PVP season. Send all six `defenseTeam` slots in order (four strikers, then two specials); use `{}` for an empty slot, and `{ any: true }` for a special slot that can be anyone. Paginated.",
       kind: "read",
       rateLimit: "search",
       input: {

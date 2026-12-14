@@ -807,6 +807,48 @@ export default defineSchema({
       "d4Tank",
       "confidenceScore",
       "total",
+    ])
+    .index("by_season_ranking", [
+      "seasonNumber",
+      "confidenceScore",
+      "total",
+    ])
+    .index("by_any_special_similarity_ranking", [
+      "seasonNumber",
+      "d1Range",
+      "d1Tank",
+      "d2Range",
+      "d2Tank",
+      "d3Range",
+      "d3Tank",
+      "d4Range",
+      "d4Tank",
+      "confidenceScore",
+      "total",
+    ])
+    .index("by_any_special_d1_student_id_ranking", [
+      "seasonNumber",
+      "d1StudentId",
+      "confidenceScore",
+      "total",
+    ])
+    .index("by_any_special_d2_student_id_ranking", [
+      "seasonNumber",
+      "d2StudentId",
+      "confidenceScore",
+      "total",
+    ])
+    .index("by_any_special_d3_student_id_ranking", [
+      "seasonNumber",
+      "d3StudentId",
+      "confidenceScore",
+      "total",
+    ])
+    .index("by_any_special_d4_student_id_ranking", [
+      "seasonNumber",
+      "d4StudentId",
+      "confidenceScore",
+      "total",
     ]),
 
   pvpStatsFormation: defineTable({

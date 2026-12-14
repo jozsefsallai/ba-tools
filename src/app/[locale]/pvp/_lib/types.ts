@@ -27,6 +27,9 @@ export type PVPFormationStudentItem = {
       }
     | {
         kind: "tank";
+      }
+    | {
+        kind: "any";
       };
 };
 

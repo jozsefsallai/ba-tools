@@ -131,6 +131,9 @@ export type PVPCounterDefenseSlot =
     }
   | {
       tank: true;
+    }
+  | {
+      any: true;
     };
 
 export type Student = LayoutStudent;

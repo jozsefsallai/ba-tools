@@ -30,6 +30,12 @@ const searchSlotSchema = z.object({
     .describe(
       "Striker slots only: `true` matches any tank instead of a specific student.",
     ),
+  any: z
+    .literal(true)
+    .optional()
+    .describe(
+      "Special slots only: `true` matches any special student, or none. Specials match in either order, so `any` with a student in the other special slot finds defenses with that student in either special slot.",
+    ),
 });
 
 export async function getPvpStatsStatus() {
@@ -122,7 +128,7 @@ export const pvpStatsSearchSchema = z.object({
     .array(searchSlotSchema)
     .max(6)
     .describe(
-      "The defense to beat: six slots in order (four strikers, then two specials), with at least one striker slot filled and no student twice.",
+      "The defense to beat: six slots in order (four strikers, then two specials), with at least one striker slot filled and no student twice. A slot with no criteria must be empty, except for specials set to `any`.",
     ),
   excludedStudentIds: z
     .array(z.string())

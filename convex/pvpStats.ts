@@ -103,7 +103,9 @@ type SearchAnchor = NonNullable<ReturnType<typeof getSearchAnchor>>;
 type RankedAggregatesOptions = {
   seasonNumber: PvpSeasonNumber;
   defenseTeamKey?: string;
-  defenseSpecialKey: string;
+  // Undefined when a special slot is "any", which the indexes keyed by the
+  // specials can't serve
+  defenseSpecialKey?: string;
   similarityTraits?: {
     range: number;
     tank: boolean;
@@ -124,6 +126,7 @@ const searchSlotValidator = v.object({
   studentId: v.optional(v.string()),
   range: v.optional(v.number()),
   tank: v.optional(v.boolean()),
+  any: v.optional(v.literal(true)),
 });
 
 const searchModeValidator = v.union(v.literal("primary"), v.literal("similar"));
@@ -151,6 +154,16 @@ function getStudentIds(team: Team) {
 function hasDuplicateStudentIds(team: Team) {
   const ids = getStudentIds(team);
   return ids.length !== new Set(ids).size;
+}
+
+function hasAnySpecial(team: SearchSlot[]) {
+  return team.slice(4).some((slot) => slot.any === true);
+}
+
+function hasMisplacedAny(team: SearchSlot[]) {
+  return team.some(
+    (slot, index) => slot.any && (index < 4 || slot.studentId !== undefined),
+  );
 }
 
 function hasSearchCriterion(slot: SearchSlot) {
@@ -199,8 +212,11 @@ function isSimilarityIndexableSlot(slot: SearchSlot, index: number) {
 }
 
 function isExactSearchSlot(slot: SearchSlot, index: number) {
+  if (index >= 4) {
+    return slot.any === undefined;
+  }
+
   return (
-    index >= 4 ||
     slot.studentId !== undefined ||
     (slot.range === undefined && slot.tank === undefined)
   );
@@ -365,24 +381,57 @@ function validSearchTeam(team: SearchSlot[]) {
 
   const hasUnsupportedRange = strikerSlots.some(hasUnsupportedRangeCriterion);
 
-  if (hasUnsupportedRange) {
+  if (hasUnsupportedRange || hasMisplacedAny(team)) {
     return false;
   }
 
   return specialSlots.every(isValidSpecialSearchSlot);
 }
 
+// Specials are stored sorted by student id, empty first, so the special that
+// isn't "any" can be in either field, unless it's empty. Exclusion teams may
+// leave the specials out, which only constrains the ones given.
+function getSpecialFilter(q: any, specials: SearchSlot[]) {
+  const [first, second] = specials;
+
+  if (!second) {
+    return !first || first.any
+      ? q.eq(true, true)
+      : q.eq(q.field("defenseS1StudentId"), first.studentId);
+  }
+
+  if (first.any && second.any) {
+    return q.eq(true, true);
+  }
+
+  if (!first.any && !second.any) {
+    const [s1, s2] = [
+      first.studentId ?? "",
+      second.studentId ?? "",
+    ].sort();
+
+    return q.and(
+      q.eq(q.field("defenseS1StudentId"), s1 || undefined),
+      q.eq(q.field("defenseS2StudentId"), s2 || undefined),
+    );
+  }
+
+  const studentId = first.any ? second.studentId : first.studentId;
+
+  if (!studentId) {
+    return q.eq(q.field("defenseS1StudentId"), undefined);
+  }
+
+  return q.or(
+    q.eq(q.field("defenseS1StudentId"), studentId),
+    q.eq(q.field("defenseS2StudentId"), studentId),
+  );
+}
+
 function getSearchTeamFilter(q: any, team: SearchSlot[], similar = false) {
-  const canonical = canonicalPvpTeam(team);
-
   return q.and(
-    ...canonical.map((slot, index) => {
-      if (index >= 4) {
-        const field = index === 4 ? "defenseS1StudentId" : "defenseS2StudentId";
-
-        return q.eq(q.field(field), slot.studentId);
-      }
-
+    getSpecialFilter(q, team.slice(4)),
+    ...team.slice(0, 4).map((slot, index) => {
       const fields = DEFENSE_TRAIT_FIELDS[index];
 
       if (similar && slot.studentId) {
@@ -481,6 +530,14 @@ function rankedAggregates(
       .order("desc");
   }
 
+  if (defenseSpecialKey === undefined) {
+    return rankedAggregatesAnySpecial(ctx, {
+      seasonNumber,
+      similarityTraits,
+      anchor,
+    });
+  }
+
   if (similarityTraits) {
     return aggregates
       .withIndex("by_similarity_ranking", (q) =>
@@ -520,6 +577,53 @@ function rankedAggregates(
         .eq("seasonNumber", seasonNumber)
         .eq("defenseSpecialTeamKey", defenseSpecialKey),
     )
+    .order("desc");
+}
+
+function rankedAggregatesAnySpecial(
+  ctx: QueryCtx,
+  {
+    seasonNumber,
+    similarityTraits,
+    anchor,
+  }: Omit<RankedAggregatesOptions, "defenseTeamKey" | "defenseSpecialKey">,
+): any {
+  const aggregates = ctx.db.query("pvpStatsAggregate");
+
+  if (similarityTraits) {
+    return aggregates
+      .withIndex("by_any_special_similarity_ranking", (q) =>
+        q
+          .eq("seasonNumber", seasonNumber)
+          .eq("d1Range", similarityTraits[0].range)
+          .eq("d1Tank", similarityTraits[0].tank)
+          .eq("d2Range", similarityTraits[1].range)
+          .eq("d2Tank", similarityTraits[1].tank)
+          .eq("d3Range", similarityTraits[2].range)
+          .eq("d3Tank", similarityTraits[2].tank)
+          .eq("d4Range", similarityTraits[3].range)
+          .eq("d4Tank", similarityTraits[3].tank),
+      )
+      .order("desc");
+  }
+
+  // Range and tank anchors match too many teams to be worth their own indexes,
+  // so those searches scan the season's ranking.
+  if (anchor?.kind === "student_id") {
+    const indexName = `by_any_special_d${anchor.index + 1}_student_id_ranking`;
+
+    // The index is picked at runtime, which the typed query builder can't follow.
+    return (aggregates as any)
+      .withIndex(indexName, (q: any) =>
+        q
+          .eq("seasonNumber", seasonNumber)
+          .eq(anchorField(anchor), anchor.value),
+      )
+      .order("desc");
+  }
+
+  return aggregates
+    .withIndex("by_season_ranking", (q) => q.eq("seasonNumber", seasonNumber))
     .order("desc");
 }
 
@@ -1325,6 +1429,12 @@ export const search = query({
       );
     }
 
+    if (excludeDefenseTeam && hasMisplacedAny(excludeDefenseTeam)) {
+      throw invalid(
+        "`any` is only allowed on special slots without a student.",
+      );
+    }
+
     const excluded = [
       ...new Set(excludedStudentIds.filter(Boolean)),
     ];
@@ -1343,7 +1453,11 @@ export const search = query({
     const similarityIndexable = isSimilarityIndexableSearch(defenseTeam);
 
     const defenseTeamKey = exact ? getPvpTeamKey(concreteTeam) : undefined;
-    const defenseSpecialKey = getSpecialTeamKey(concreteTeam);
+
+    const defenseSpecialKey = hasAnySpecial(defenseTeam)
+      ? undefined
+      : getSpecialTeamKey(concreteTeam);
+
     const anchor = getSearchAnchor(defenseTeam);
 
     const similarityTraits = defenseTeam.slice(0, 4).map((slot) => ({

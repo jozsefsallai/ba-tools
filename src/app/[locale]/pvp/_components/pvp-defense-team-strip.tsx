@@ -20,6 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import type { Translate } from "@/i18n/types";
 import type { LayoutStudent } from "@/lib/data/layout-students";
 import { preventTouchContextMenu, TOUCH_DRAG_CLASS } from "@/lib/dnd-mobile";
 import { PVP_COUNTER_RANGES, type PVPCounterRange } from "@/lib/types";
@@ -103,8 +104,8 @@ function criterionSelectValue(criterion: Counter) {
     return "student";
   }
 
-  if (criterion.kind === "tank") {
-    return "tank";
+  if (criterion.kind === "tank" || criterion.kind === "any") {
+    return criterion.kind;
   }
 
   return `${RANGE_VALUE_PREFIX}${criterion.value}`;
@@ -117,11 +118,11 @@ function criterionUpdate(value: string): Partial<PVPFormationStudentItem> {
     };
   }
 
-  if (value === "tank") {
+  if (value === "tank" || value === "any") {
     return {
       student: undefined,
       counter: {
-        kind: "tank",
+        kind: value,
       },
     };
   }
@@ -133,6 +134,24 @@ function criterionUpdate(value: string): Partial<PVPFormationStudentItem> {
       value: Number(value.slice(RANGE_VALUE_PREFIX.length)) as PVPCounterRange,
     },
   };
+}
+
+function criterionCardLabel(criterion: Counter, t: Translate) {
+  if (!criterion) {
+    return undefined;
+  }
+
+  if (criterion.kind === "tank") {
+    return t("tools.pvp.stats.counterCardTank");
+  }
+
+  if (criterion.kind === "any") {
+    return t("tools.pvp.stats.counterCardAny");
+  }
+
+  return t("tools.pvp.stats.counterCardRange", {
+    range: criterion.value,
+  });
 }
 
 function DefenseSlotCard({
@@ -186,15 +205,8 @@ function PVPDefenseTeamStripItem({
 
   const isStriker = index < STRIKER_SLOTS;
   const slot = isStriker ? `D${index + 1}` : `S${index + 1}`;
-  const criterion = searchMode && isStriker ? item.counter : undefined;
-
-  const criterionLabel =
-    criterion &&
-    (criterion.kind === "tank"
-      ? t("tools.pvp.stats.counterCardTank")
-      : t("tools.pvp.stats.counterCardRange", {
-          range: criterion.value,
-        }));
+  const criterion = searchMode ? item.counter : undefined;
+  const criterionLabel = criterionCardLabel(criterion, t);
 
   function focusIcon() {
     requestAnimationFrame(() => document.getElementById(triggerId)?.focus());
@@ -236,7 +248,7 @@ function PVPDefenseTeamStripItem({
         isDragging && "opacity-45",
       )}
     >
-      {searchMode && isStriker && (
+      {searchMode && (
         <Select
           value={criterionSelectValue(criterion)}
           onValueChange={(value) => {
@@ -250,7 +262,12 @@ function PVPDefenseTeamStripItem({
           <SelectTrigger
             ref={criterionTrigger}
             id={`${triggerId}-criterion`}
-            className="h-8 w-full gap-1 border-type-red/40 bg-background! bg-linear-to-b from-type-red/10 to-type-red/10 px-1 text-[10px]"
+            className={cn(
+              "h-8 w-full gap-1 bg-background! bg-linear-to-b px-1 text-[10px]",
+              isStriker
+                ? "border-type-red/40 from-type-red/10 to-type-red/10"
+                : "border-type-blue/40 from-type-blue/10 to-type-blue/10",
+            )}
             aria-label={t("tools.pvp.stats.selectDefenseSlot", {
               slot,
             })}
@@ -259,29 +276,13 @@ function PVPDefenseTeamStripItem({
           </SelectTrigger>
 
           <SelectContent>
-            <SelectGroup>
-              <SelectItem value="student">
-                {t("tools.pvp.stats.counterSlotStudent")}
-              </SelectItem>
-
-              {PVP_COUNTER_RANGES.map((range) => (
-                <SelectItem key={range} value={`${RANGE_VALUE_PREFIX}${range}`}>
-                  {t("tools.pvp.stats.counterSlotRange", {
-                    range,
-                  })}
-                </SelectItem>
-              ))}
-
-              <SelectItem value="tank">
-                {t("tools.pvp.stats.counterSlotTank")}
-              </SelectItem>
-            </SelectGroup>
+            {isStriker ? (
+              <StrikerCriterionOptions />
+            ) : (
+              <SpecialCriterionOptions />
+            )}
           </SelectContent>
         </Select>
-      )}
-
-      {searchMode && !isStriker && (
-        <div className="hidden h-8 @min-[600px]/formation:block" />
       )}
 
       <div className="relative h-[73px] w-[78px] max-md:@max-[420px]/formation:h-[66px] max-md:@max-[420px]/formation:w-[71px] max-md:@max-[380px]/formation:h-[56px] max-md:@max-[380px]/formation:w-[60px]">
@@ -339,5 +340,43 @@ function PVPDefenseTeamStripItem({
         {slot}
       </div>
     </div>
+  );
+}
+
+function StrikerCriterionOptions() {
+  const t = useTranslations();
+
+  return (
+    <SelectGroup>
+      <SelectItem value="student">
+        {t("tools.pvp.stats.counterSlotStudent")}
+      </SelectItem>
+
+      {PVP_COUNTER_RANGES.map((range) => (
+        <SelectItem key={range} value={`${RANGE_VALUE_PREFIX}${range}`}>
+          {t("tools.pvp.stats.counterSlotRange", {
+            range,
+          })}
+        </SelectItem>
+      ))}
+
+      <SelectItem value="tank">
+        {t("tools.pvp.stats.counterSlotTank")}
+      </SelectItem>
+    </SelectGroup>
+  );
+}
+
+function SpecialCriterionOptions() {
+  const t = useTranslations();
+
+  return (
+    <SelectGroup>
+      <SelectItem value="student">
+        {t("tools.pvp.stats.counterSlotStudent")}
+      </SelectItem>
+
+      <SelectItem value="any">{t("tools.pvp.stats.counterSlotAny")}</SelectItem>
+    </SelectGroup>
   );
 }

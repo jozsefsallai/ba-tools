@@ -255,6 +255,14 @@ function toEditorSlot(
     };
   }
 
+  if ("any" in slot) {
+    return {
+      counter: {
+        kind: "any",
+      },
+    };
+  }
+
   return {
     student: slot.studentId ? studentMap[slot.studentId] : undefined,
   };
@@ -271,6 +279,12 @@ function toDefenseCriteria(defenseTeam: PVPFormationStudentItem[]) {
     if (item.counter?.kind === "tank") {
       return {
         tank: true as const,
+      };
+    }
+
+    if (item.counter?.kind === "any") {
+      return {
+        any: true as const,
       };
     }
 

@@ -42,6 +42,18 @@ export const CHANGELOG_SCOPES = {
 
 export const CHANGELOG: ChangelogItemData[] = [
   {
+    date: "December 14, 2026",
+    features: [
+      {
+        scope: CHANGELOG_SCOPES.pvp,
+        description:
+          'In the PVP counter search tool, special slots can now be marked as "Amy", giving you more flexibility when searching non-specific counters.',
+      },
+    ],
+    fixes: [],
+    changes: [],
+  },
+  {
     date: "December 13, 2026",
     features: [
       {

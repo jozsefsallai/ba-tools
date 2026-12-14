@@ -28,6 +28,7 @@ const FLEXIBLE_FORMAT_MARKER = 0xf2;
 const FLEXIBLE_STUDENT_SLOT = 0;
 const FLEXIBLE_RANGE_SLOT = 1;
 const FLEXIBLE_TANK_SLOT = 2;
+const FLEXIBLE_ANY_SLOT = 3;
 
 export type InitialCounterSearch = {
   seasonNumber: PVPSeasonNumber;
@@ -216,6 +217,15 @@ function encodeFlexibleDefenseTeam(
       continue;
     }
 
+    if ("any" in slot && slot.any === true) {
+      if (index < STRIKER_SLOTS) {
+        throw new Error("Any criteria require a special slot");
+      }
+
+      appendBits(bits, FLEXIBLE_ANY_SLOT, 2);
+      continue;
+    }
+
     appendBits(bits, FLEXIBLE_STUDENT_SLOT, 2);
     appendBits(bits, 0, 8);
   }
@@ -252,6 +262,10 @@ function decodeFlexibleDefenseTeam(value: string): PVPCounterDefenseSlot[] {
     }
 
     const value = slot as Record<string, unknown>;
+
+    if ("any" in value && Object.keys(value).length > 1) {
+      throw new Error("Invalid defense payload");
+    }
 
     if ("studentId" in value) {
       if ("range" in value || "tank" in value) {
@@ -295,6 +309,16 @@ function decodeFlexibleDefenseTeam(value: string): PVPCounterDefenseSlot[] {
 
       return {
         tank: true as const,
+      };
+    }
+
+    if (value.any === true) {
+      if (index < STRIKER_SLOTS) {
+        throw new Error("Invalid defense payload");
+      }
+
+      return {
+        any: true as const,
       };
     }
 
@@ -357,7 +381,13 @@ function decodePackedFlexibleDefenseTeam(
       continue;
     }
 
-    throw new Error("Invalid defense payload");
+    if (index < STRIKER_SLOTS) {
+      throw new Error("Any criteria require a special slot");
+    }
+
+    defenseTeam.push({
+      any: true,
+    });
   }
 
   if (bits.slice(offset.value).some(Boolean)) {
