@@ -16,6 +16,13 @@ const commands = new Map([
     },
   ],
   [
+    "audio",
+    {
+      description: "Extract voice lines and BGM and upload them to the CDN",
+      run: () => import("./sync-audio-assets"),
+    },
+  ],
+  [
     "bond-stories",
     {
       description: "Sync the students' relationship stories",

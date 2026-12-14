@@ -8,6 +8,7 @@ export async function loadMxDataSync(): Promise<DataSyncModule> {
     listNewStudents,
     listFavorItems,
     extractImageAssets,
+    extractAudioAssets,
     extractStudentSkills,
     extractBondStories,
     extractStories,
@@ -21,6 +22,7 @@ export async function loadMxDataSync(): Promise<DataSyncModule> {
     !listNewStudents ||
     !listFavorItems ||
     !extractImageAssets ||
+    !extractAudioAssets ||
     !extractStudentSkills ||
     !extractBondStories ||
     !extractStories ||
@@ -38,6 +40,7 @@ export async function loadMxDataSync(): Promise<DataSyncModule> {
     listNewStudents,
     listFavorItems,
     extractImageAssets,
+    extractAudioAssets,
     extractStudentSkills,
     extractBondStories,
     extractStories,

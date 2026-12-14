@@ -738,6 +738,151 @@ export type ExtractImageAssetsResult = {
   warnings: string[];
 };
 
+export type ExtractAudioAssetsOptions = GameFilesOptions & {
+  /** Students whose voice lines are published; none publishes only the BGM. */
+  students: ImageStudent[];
+  /** Publish the BGM too (on by default). */
+  bgm?: boolean;
+  outDir: string;
+  /**
+   * Reads a file already on the CDN (`null` when there's none). The run reads
+   * the sources it published before (`AudioSources`) through it and skips the
+   * ones that haven't changed; without it, everything is extracted.
+   */
+  readPublished?: (key: string) => Promise<string | null>;
+  /** Extract every file again, even the ones whose source hasn't changed. */
+  fresh?: boolean;
+  /** Students whose files are downloaded at the same time; 6 by default. */
+  concurrency?: number;
+};
+
+export type ExtractAudioAssetsResult = {
+  gameVersion: {
+    jp: string;
+    global: string;
+  };
+  /**
+   * The audio files and manifests written to `outDir`. Audio whose source
+   * hasn't changed since the last run isn't extracted again, so only new and
+   * changed files are listed; manifests are always rewritten.
+   */
+  files: ExtractedImage[];
+  /**
+   * `v2/audio/sources.json` (`AudioSources`). Upload it after `files`, so a
+   * failed upload doesn't mark its sources as published.
+   */
+  sources: ExtractedImage;
+  missing: string[];
+  warnings: string[];
+};
+
+/**
+ * `v2/audio/sources.json`: the game file each published audio file came from,
+ * with its checksum, so later runs can skip the ones that haven't changed.
+ * Keyed by the CDN folder the files went to and the source's path.
+ */
+export type AudioSources = {
+  version: 1;
+  sources: Record<
+    string,
+    {
+      /** `crc32:<n>` for JP's files, `md5:<hex>` for Global's. */
+      checksum: string;
+    }
+  >;
+};
+
+/**
+ * Where a voice line's audio is: `v2/audio/voice/<folder>/<pathName>/<name>.ogg`.
+ * `jp-global` is Global's Japanese recording, only published where it differs
+ * from JP's (Seia's lines were recorded again for Global).
+ */
+export type VoiceAudioFolder = "jp" | "kr" | "jp-global";
+
+/** What a voice line says, in each language the game files have it in. */
+export type VoiceTranscript = Partial<Record<SkillLocale, string>>;
+
+export type StudentVoiceLine = {
+  /** The game's file name, lowercased and without `.ogg` (`aru_lobby_1`). */
+  name: string;
+  audio: VoiceAudioFolder[];
+  /**
+   * The game's voice group, without `CVGroup_` (`UILobby_Idle1`, `ExSkill_1`,
+   * `Battle_Buffed_1`); `null` for memorial lobby lines (see `talk`) and lines
+   * no table names.
+   */
+  group: string | null;
+  /**
+   * Line breaks are the game's (`\n`), and `[USERNAME]` stands for the
+   * player's name. `null` when no table has text for the line (battle shouts,
+   * minigames) or, for memorial lobby lines, when the talk's subtitles don't
+   * split by file (see `talks`).
+   */
+  transcript: VoiceTranscript | null;
+  /** The memorial lobby talk the line belongs to (`StudentVoiceManifest.talks`). */
+  talk?: number;
+};
+
+/**
+ * A memorial lobby talk: the `Talk_<nn>_M` animation plays its lines through
+ * Spine events while the game shows its subtitles one after another.
+ * Subtitles and lines don't always pair up one to one.
+ */
+export type MemorialLobbyTalk = {
+  /** The dialog group, the `<nn>` of `Talk_<nn>_M`. */
+  group: number;
+  /** Names of the lines it plays, in order. */
+  lines: string[];
+  subtitles: {
+    text: VoiceTranscript;
+    /** How long the subtitle shows with the Japanese voice, in ms. */
+    duration: number;
+    /** With the Korean voice, in ms; `null` when Global doesn't have it. */
+    durationKr: number | null;
+  }[];
+};
+
+/** `v2/audio/voice/<pathName>/manifest.json` */
+export type StudentVoiceManifest = {
+  version: 1;
+  gameVersion: {
+    jp: string;
+    global: string;
+  };
+  /** Every line in the student's voice files, by name. */
+  lines: StudentVoiceLine[];
+  talks: MemorialLobbyTalk[];
+};
+
+/** One of the game's BGM ids; a file can be several, with different loops. */
+export type BgmTrack = {
+  id: number;
+  /** The file, lowercased and without `.ogg`: `v2/audio/bgm/<name>.ogg`. */
+  name: string;
+  volume: number;
+  /**
+   * The part the game repeats, in seconds; `end` is `null` when it runs to
+   * the end of the file. `null` when the whole file loops.
+   */
+  loop: {
+    start: number;
+    end: number | null;
+  } | null;
+};
+
+/** `v2/audio/bgm/manifest.json` */
+export type BgmManifest = {
+  version: 1;
+  gameVersion: {
+    jp: string;
+    global: string;
+  };
+  /** Every BGM file, by name, including ones no track uses. */
+  files: string[];
+  /** JP's tracks, then the ones only Global has. */
+  tracks: BgmTrack[];
+};
+
 export type SkillLocale = "en" | "jp" | "kr" | "tw" | "th";
 
 /** The skill slot the game shows a skill in (Prisma's `SkillType`). */
@@ -1385,6 +1530,11 @@ export type DataSyncModule = {
   extractImageAssets(
     options: ExtractImageAssetsOptions,
   ): Promise<ExtractImageAssetsResult>;
+
+  /** Students' voice lines (JP and KR) with their transcripts, and the BGM. */
+  extractAudioAssets(
+    options: ExtractAudioAssetsOptions,
+  ): Promise<ExtractAudioAssetsResult>;
 
   extractStudentSkills(
     options: ExtractStudentSkillsOptions,

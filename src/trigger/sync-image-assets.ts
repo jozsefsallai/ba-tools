@@ -9,8 +9,8 @@ import {
 import { SPRITE_VARIANT_OVERRIDES } from "../lib/game-data/sprite-variants";
 import {
   createPublishedReader,
-  uploadImages,
-} from "../lib/game-data/upload-images.server";
+  uploadAssets,
+} from "../lib/game-data/upload-assets.server";
 import { loadMxDataSync } from "./lib/mx-data-sync";
 import { retryOnLargerMachine } from "./lib/retry";
 import { type SyncImageAssetsPayload, syncImageAssetsPayload } from "./schemas";
@@ -73,7 +73,7 @@ export const syncImageAssetsTask: Task<
           uploaded: [],
           unchanged: [],
         }
-      : await uploadImages(result.files, {
+      : await uploadAssets(result.files, {
           overwrite,
           logger,
         });

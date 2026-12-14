@@ -8,8 +8,8 @@ import {
 import { SPRITE_VARIANT_OVERRIDES } from "@/lib/game-data/sprite-variants";
 import {
   createPublishedReader,
-  uploadImages,
-} from "@/lib/game-data/upload-images.server";
+  uploadAssets,
+} from "@/lib/game-data/upload-assets.server";
 import {
   cacheDir,
   loadMxDataSync,
@@ -134,7 +134,7 @@ const result = await extractImageAssets({
 
 const upload = values["dry-run"]
   ? null
-  : await uploadImages(result.files, {
+  : await uploadAssets(result.files, {
       overwrite: !values["no-overwrite"],
       logger,
     });

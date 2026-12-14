@@ -30,11 +30,12 @@ const CONTENT_TYPES: Record<string, string> = {
   json: "application/json",
   atlas: "text/plain; charset=utf-8",
   skel: "application/octet-stream",
+  ogg: "audio/ogg",
 };
 
 type PublishedReader = NonNullable<ExtractImageAssetsOptions["readPublished"]>;
 
-export type UploadImagesResult = {
+export type UploadAssetsResult = {
   uploaded: string[];
   unchanged: string[];
 };
@@ -53,7 +54,7 @@ function required(name: string) {
   const value = process.env[name];
 
   if (!value) {
-    throw new Error(`${name} is required to upload images`);
+    throw new Error(`${name} is required to upload to the CDN`);
   }
 
   return value;
@@ -135,7 +136,7 @@ export function createPublishedReader(): PublishedReader {
   };
 }
 
-export async function uploadImages(
+export async function uploadAssets(
   files: ExtractedImage[],
   {
     overwrite,
@@ -144,11 +145,11 @@ export async function uploadImages(
     overwrite: boolean;
     logger?: Pick<SyncLogger, "info">;
   },
-): Promise<UploadImagesResult> {
+): Promise<UploadAssetsResult> {
   const bucket = required("R2_BUCKET_NAME");
   const client = createClient();
 
-  const result: UploadImagesResult = {
+  const result: UploadAssetsResult = {
     uploaded: [],
     unchanged: [],
   };
