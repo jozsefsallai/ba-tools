@@ -14,6 +14,8 @@ import { useTranslations } from "next-intl";
 import { type PointerEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { MemorialLobbyVideoDialog } from "@/app/[locale]/students/[id]/_components/memorial-lobby-video-dialog";
+import { useBgmVolume } from "@/app/[locale]/students/[id]/_lib/use-bgm-volume";
+import { VolumeControl } from "@/components/common/volume-control";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -23,6 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { track } from "@/lib/analytics/posthog.client";
+import { BgmPlayer, fetchMemorialLobbyBgm } from "@/lib/memorial-lobby/bgm";
 import type {
   MemorialLobbyAnimation,
   MemorialLobbyRenderer,
@@ -38,7 +41,8 @@ const SCREENSHOT_KEY = "s";
 /** The animation select's value for the lobby's own sequence. */
 const SEQUENCE = "sequence";
 
-const OVERLAY_BUTTON_CLASS = "bg-background/80 rounded-full backdrop-blur";
+const OVERLAY_BUTTON_CLASS =
+  "bg-background/80 dark:bg-background/80 rounded-full backdrop-blur";
 
 export const ZONE_LEGEND = [
   {
@@ -93,6 +97,8 @@ export function MemorialLobbyViewer({
 }: MemorialLobbyViewerProps) {
   const t = useTranslations();
 
+  const { volume, changeVolume, commitVolume, toggleMuted } = useBgmVolume();
+
   const [status, setStatus] = useState<Status>(autoPlay ? "loading" : "idle");
   const [lobbyIndex, setLobbyIndex] = useState(0);
   const [animations, setAnimations] = useState<MemorialLobbyAnimation[]>([]);
@@ -104,12 +110,14 @@ export function MemorialLobbyViewer({
   const [canFullscreen, setCanFullscreen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [hasBgm, setHasBgm] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<MemorialLobbyRenderer | null>(null);
   const touchModeRef = useRef<TouchMode | null>(null);
   const scrollBeforeFullscreenRef = useRef<number | null>(null);
+  const bgmPlayerRef = useRef<BgmPlayer | null>(null);
 
   // Screenshot key is used while interacting with the student in the memorial
   // lobby because you can't click the screenshot button.
@@ -122,6 +130,25 @@ export function MemorialLobbyViewer({
   const fullscreenLabel = isFullscreen
     ? t("tools.students.detail.memorialLobby.exitFullscreen")
     : t("tools.students.detail.memorialLobby.fullscreen");
+
+  const muteLabel =
+    volume === 0
+      ? t("tools.students.detail.memorialLobby.unmute")
+      : t("tools.students.detail.memorialLobby.mute");
+
+  useEffect(() => {
+    function handleVisibilityChange() {
+      bgmPlayerRef.current?.setSuspended(document.hidden);
+    }
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      bgmPlayerRef.current?.destroy();
+      bgmPlayerRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     setCanFullscreen(document.fullscreenEnabled);
@@ -240,6 +267,55 @@ export function MemorialLobbyViewer({
   ]);
 
   useEffect(() => {
+    const player = bgmPlayerRef.current;
+
+    setHasBgm(false);
+
+    if (status !== "ready" || !player) {
+      return;
+    }
+
+    const controller = new AbortController();
+
+    (async () => {
+      try {
+        const bgm = await fetchMemorialLobbyBgm(lobby.id);
+
+        if (!bgm || controller.signal.aborted) {
+          return;
+        }
+
+        await player.play(bgm, controller.signal);
+
+        if (!controller.signal.aborted) {
+          setHasBgm(true);
+        }
+      } catch (err) {
+        if (controller.signal.aborted) {
+          return;
+        }
+
+        // Not every browser decodes Ogg Vorbis; the lobby plays on without music.
+        console.error("Failed to play the memorial lobby's BGM", err);
+      }
+    })();
+
+    return () => {
+      controller.abort();
+      player.stop();
+    };
+  }, [
+    status === "ready",
+    lobby.id,
+  ]);
+
+  useEffect(() => {
+    bgmPlayerRef.current?.setVolume(volume);
+  }, [
+    volume,
+  ]);
+
+  useEffect(() => {
     if (status !== "ready") {
       return;
     }
@@ -271,6 +347,15 @@ export function MemorialLobbyViewer({
 
   function start() {
     setStatus("loading");
+
+    // Made in the click, so browsers let it play. Grids of lobbies stay quiet.
+    if (!compact && !bgmPlayerRef.current) {
+      try {
+        bgmPlayerRef.current = new BgmPlayer(volume);
+      } catch (err) {
+        console.error("Failed to start audio", err);
+      }
+    }
 
     if (studentId) {
       track("memorial_lobby_started", {
@@ -570,6 +655,18 @@ export function MemorialLobbyViewer({
             onPointerDown={(event) => event.stopPropagation()}
             className="absolute top-3 right-3 flex items-center gap-1.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
           >
+            {hasBgm && (
+              <VolumeControl
+                volume={volume}
+                onVolumeChange={changeVolume}
+                onVolumeCommit={commitVolume}
+                onToggleMuted={toggleMuted}
+                muteLabel={muteLabel}
+                sliderLabel={t("tools.students.detail.memorialLobby.volume")}
+                className={OVERLAY_BUTTON_CLASS}
+              />
+            )}
+
             <Button
               variant="outline"
               size="icon-sm"

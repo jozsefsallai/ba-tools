@@ -42,6 +42,22 @@ export const CHANGELOG_SCOPES = {
 
 export const CHANGELOG: ChangelogItemData[] = [
   {
+    date: "December 15, 2026",
+    features: [
+      {
+        scope: CHANGELOG_SCOPES.memorialLobby,
+        description: "Added background music to recollection lobbies.",
+      },
+      {
+        scope: CHANGELOG_SCOPES.memorialLobby,
+        description:
+          "Added a volume slider and a mute button to recollection lobbies.",
+      },
+    ],
+    changes: [],
+    fixes: [],
+  },
+  {
     date: "December 14, 2026",
     features: [
       {

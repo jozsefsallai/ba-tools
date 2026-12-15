@@ -2196,7 +2196,10 @@
         "exitFullscreen": "Exit fullscreen",
         "screenshot": "Copy screenshot",
         "screenshotCopied": "Screenshot copied to clipboard.",
-        "screenshotFailed": "Couldn't copy the screenshot."
+        "screenshotFailed": "Couldn't copy the screenshot.",
+        "mute": "Mute music",
+        "unmute": "Unmute music",
+        "volume": "Music volume"
       },
       "pills": {
         "attackType": "Attack Type",

@@ -872,7 +872,8 @@ export type BgmTrack = {
 
 /** `v2/audio/bgm/manifest.json` */
 export type BgmManifest = {
-  version: 1;
+  /** 2 adds `memorialLobbies`. */
+  version: 1 | 2;
   gameVersion: {
     jp: string;
     global: string;
@@ -881,6 +882,8 @@ export type BgmManifest = {
   files: string[];
   /** JP's tracks, then the ones only Global has. */
   tracks: BgmTrack[];
+  /** The BGM id each memorial lobby plays, by the lobby's `MemorialLobby.id`. */
+  memorialLobbies?: Record<string, number>;
 };
 
 export type SkillLocale = "en" | "jp" | "kr" | "tw" | "th";

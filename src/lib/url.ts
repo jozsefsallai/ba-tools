@@ -103,3 +103,11 @@ export function buildMemorialLobbyFileUrl(studentId: string, file: string) {
 export function buildMemorialLobbyManifestUrl(studentId: string) {
   return buildMemorialLobbyFileUrl(studentId, "manifest.json");
 }
+
+export function buildBgmManifestUrl() {
+  return buildCDNUrl("v2/audio/bgm/manifest.json");
+}
+
+export function buildBgmUrl(name: string) {
+  return buildCDNUrl(`v2/audio/bgm/${encodeURIComponent(name)}.ogg`);
+}

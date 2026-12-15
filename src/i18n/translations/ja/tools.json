@@ -2029,7 +2029,10 @@
         "exitFullscreen": "全画面表示を終了",
         "screenshot": "スクリーンショットをコピー",
         "screenshotCopied": "スクリーンショットをクリップボードにコピーしました。",
-        "screenshotFailed": "スクリーンショットをコピーできませんでした。"
+        "screenshotFailed": "スクリーンショットをコピーできませんでした。",
+        "mute": "BGMをミュート",
+        "unmute": "BGMのミュートを解除",
+        "volume": "BGMの音量"
       },
       "pills": {
         "attackType": "攻撃タイプ",
