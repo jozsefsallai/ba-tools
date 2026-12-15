@@ -4,6 +4,7 @@ import { DownloadIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import type { LobbyVersion } from "@/app/[locale]/students/[id]/_lib/lobby-versions";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -41,10 +42,8 @@ import {
   estimateRenderTime,
   estimateVideoSize,
 } from "@/lib/memorial-lobby/record";
-import type {
-  MemorialLobbyRenderer,
-  ResolvedMemorialLobby,
-} from "@/lib/memorial-lobby/renderer";
+import type { MemorialLobbyRenderer } from "@/lib/memorial-lobby/renderer";
+import type { ResolvedMemorialLobbyVersion } from "@/lib/student-spine";
 
 const WIDTHS = [
   2048,
@@ -77,9 +76,11 @@ type SizeOption = Size & {
 type MemorialLobbyVideoDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  lobby: ResolvedMemorialLobby;
+  lobby: ResolvedMemorialLobbyVersion;
   lobbyIndex: number;
   lobbyCount: number;
+  /** `null` for lobbies that only have one. */
+  version: LobbyVersion | null;
   animation: string | null;
   playbackLength: MemorialLobbyRenderer["playbackLength"];
   nativeSize: MemorialLobbyRenderer["nativeSize"];
@@ -135,6 +136,7 @@ export function MemorialLobbyVideoDialog({
   lobby,
   lobbyIndex,
   lobbyCount,
+  version,
   animation,
   playbackLength,
   nativeSize,
@@ -161,6 +163,10 @@ export function MemorialLobbyVideoDialog({
 
   const animationLabel =
     animation ?? t("tools.students.detail.memorialLobby.sequence");
+
+  const subject = version
+    ? `${t(`tools.students.detail.memorialLobby.versions.${version}`)} · ${animationLabel}`
+    : animationLabel;
 
   const size = sizes.find((s) => sizeKey(s) === sizeValue) ?? sizes[0];
 
@@ -224,9 +230,17 @@ export function MemorialLobbyVideoDialog({
         onProgress: setProgress,
       });
 
+      // Canceled while the file was being finished.
+      controller.signal.throwIfAborted();
+
       const name = [
         studentId ?? "memorial-lobby",
         `lobby-${lobbyIndex + 1}`,
+        ...(version
+          ? [
+              version,
+            ]
+          : []),
         animation ?? "sequence",
       ].join("-");
 
@@ -285,10 +299,10 @@ export function MemorialLobbyVideoDialog({
                   "tools.students.detail.memorialLobby.video.subjectWithLobby",
                   {
                     lobby: lobbyIndex + 1,
-                    animation: animationLabel,
+                    animation: subject,
                   },
                 )
-              : animationLabel}
+              : subject}
           </DialogDescription>
         </DialogHeader>
 

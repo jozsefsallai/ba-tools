@@ -1998,6 +1998,13 @@
         "error": "メモリアルロビーを読み込めませんでした。",
         "lobby": "ロビー{index}",
         "lobbyLabel": "ロビー",
+        "versionLabel": "バージョン",
+        "versions": {
+          "jp": "日本版",
+          "global": "グローバル版",
+          "original": "通常版",
+          "teen": "ティーン版"
+        },
         "talk": "会話{index}",
         "animation": "アニメーション",
         "sequence": "ロビーの流れ",

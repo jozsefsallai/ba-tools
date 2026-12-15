@@ -14,6 +14,10 @@ import { useTranslations } from "next-intl";
 import { type PointerEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { MemorialLobbyVideoDialog } from "@/app/[locale]/students/[id]/_components/memorial-lobby-video-dialog";
+import {
+  type LobbyVersion,
+  listLobbyVersions,
+} from "@/app/[locale]/students/[id]/_lib/lobby-versions";
 import { useBgmVolume } from "@/app/[locale]/students/[id]/_lib/use-bgm-volume";
 import { VolumeControl } from "@/components/common/volume-control";
 import { Button } from "@/components/ui/button";
@@ -29,9 +33,9 @@ import { BgmPlayer, fetchMemorialLobbyBgm } from "@/lib/memorial-lobby/bgm";
 import type {
   MemorialLobbyAnimation,
   MemorialLobbyRenderer,
-  ResolvedMemorialLobby,
   TouchMode,
 } from "@/lib/memorial-lobby/renderer";
+import type { ResolvedMemorialLobby } from "@/lib/student-spine";
 import { cn } from "@/lib/utils";
 
 const SHOW_DEBUG_TOOLS = process.env.NODE_ENV !== "production";
@@ -101,6 +105,11 @@ export function MemorialLobbyViewer({
 
   const [status, setStatus] = useState<Status>(autoPlay ? "loading" : "idle");
   const [lobbyIndex, setLobbyIndex] = useState(0);
+
+  const [selectedVersion, setSelectedVersion] = useState<LobbyVersion | null>(
+    null,
+  );
+
   const [animations, setAnimations] = useState<MemorialLobbyAnimation[]>([]);
   const [animation, setAnimation] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -125,7 +134,14 @@ export function MemorialLobbyViewer({
   copyScreenshotRef.current = copyScreenshot;
 
   const showZones = showZonesProp ?? localShowZones;
-  const lobby = lobbies[lobbyIndex] ?? lobbies[0];
+  const selectedLobby = lobbies[lobbyIndex] ?? lobbies[0];
+  const versions = listLobbyVersions(selectedLobby);
+
+  const version =
+    versions.find((v) => v === selectedVersion) ?? versions[0] ?? null;
+
+  const lobby =
+    selectedLobby.variants.find((v) => v.kind === version) ?? selectedLobby;
 
   const fullscreenLabel = isFullscreen
     ? t("tools.students.detail.memorialLobby.exitFullscreen")
@@ -548,9 +564,9 @@ export function MemorialLobbyViewer({
           </button>
         ) : (
           <canvas
-            // A destroyed WebGL context can't be reused, so each lobby gets a
-            // fresh canvas.
-            key={lobby.id}
+            // A destroyed WebGL context can't be reused, so each version of
+            // a lobby gets a fresh canvas.
+            key={`${lobby.id}-${lobby.prefab}`}
             ref={canvasRef}
             className={cn(
               "absolute inset-0 h-full w-full transition-opacity",
@@ -573,144 +589,179 @@ export function MemorialLobbyViewer({
           </div>
         )}
 
-        {(lobbies.length > 1 ||
-          (status === "ready" && animations.length > 0)) && (
-          <div
-            // Presses on the controls shouldn't touch the student.
-            onPointerDown={(event) => event.stopPropagation()}
-            className={cn(
-              "absolute top-3 left-3 flex items-center gap-1.5 transition-opacity",
-              // Out of the way while the lobby plays; nothing to hide before.
-              status === "ready" &&
-                !menuOpen &&
-                "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100",
-            )}
-          >
-            {lobbies.length > 1 && (
-              <Select
-                value={String(lobbyIndex)}
-                onValueChange={(value) => setLobbyIndex(Number(value))}
-                onOpenChange={setMenuOpen}
-              >
-                <SelectTrigger
-                  className={cn(OVERLAY_BUTTON_CLASS, "h-8 w-auto")}
-                  aria-label={t(
-                    "tools.students.detail.memorialLobby.lobbyLabel",
-                  )}
-                >
-                  <SelectValue />
-                </SelectTrigger>
-
-                <SelectContent
-                  container={isFullscreen ? containerRef.current : undefined}
-                >
-                  {lobbies.map((l, idx) => (
-                    <SelectItem key={l.id} value={String(idx)}>
-                      {t("tools.students.detail.memorialLobby.lobby", {
-                        index: idx + 1,
-                      })}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-
-            {status === "ready" && animations.length > 0 && (
-              <Select
-                value={animation ?? SEQUENCE}
-                onValueChange={selectAnimation}
-                onOpenChange={setMenuOpen}
-              >
-                <SelectTrigger
-                  className={cn(OVERLAY_BUTTON_CLASS, "h-8 w-auto max-w-48")}
-                  aria-label={t(
-                    "tools.students.detail.memorialLobby.animation",
-                  )}
-                >
-                  <SelectValue />
-                </SelectTrigger>
-
-                <SelectContent
-                  // The page's body isn't shown in fullscreen.
-                  container={isFullscreen ? containerRef.current : undefined}
-                >
-                  <SelectItem value={SEQUENCE}>
-                    {t("tools.students.detail.memorialLobby.sequence")}
-                  </SelectItem>
-
-                  {animations.map((a) => (
-                    <SelectItem key={a.id} value={a.id}>
-                      {a.id}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          </div>
-        )}
-
-        {status === "ready" && (
-          <div
-            // Presses on the controls shouldn't touch the student.
-            onPointerDown={(event) => event.stopPropagation()}
-            className="absolute top-3 right-3 flex items-center gap-1.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
-          >
-            {hasBgm && (
-              <VolumeControl
-                volume={volume}
-                onVolumeChange={changeVolume}
-                onVolumeCommit={commitVolume}
-                onToggleMuted={toggleMuted}
-                muteLabel={muteLabel}
-                sliderLabel={t("tools.students.detail.memorialLobby.volume")}
-                className={OVERLAY_BUTTON_CLASS}
-              />
-            )}
-
-            <Button
-              variant="outline"
-              size="icon-sm"
-              className={OVERLAY_BUTTON_CLASS}
-              onClick={copyScreenshot}
-              disabled={copied}
-              title={t("tools.students.detail.memorialLobby.screenshot")}
+        <div className="pointer-events-none absolute inset-x-3 top-3 flex items-start gap-1.5">
+          {(lobbies.length > 1 ||
+            versions.length > 0 ||
+            (status === "ready" && animations.length > 0)) && (
+            <div
+              // Presses on the controls shouldn't touch the student.
+              onPointerDown={(event) => event.stopPropagation()}
+              className={cn(
+                "pointer-events-auto flex min-w-0 flex-wrap items-center gap-1.5 transition-opacity",
+                // Out of the way while the lobby plays; nothing to hide before.
+                status === "ready" &&
+                  !menuOpen &&
+                  "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100",
+              )}
             >
-              {copied ? <CheckIcon /> : <CameraIcon />}
+              {lobbies.length > 1 && (
+                <Select
+                  value={String(lobbyIndex)}
+                  onValueChange={(value) => setLobbyIndex(Number(value))}
+                  onOpenChange={setMenuOpen}
+                >
+                  <SelectTrigger
+                    className={cn(OVERLAY_BUTTON_CLASS, "h-8 w-auto")}
+                    aria-label={t(
+                      "tools.students.detail.memorialLobby.lobbyLabel",
+                    )}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
 
-              <span className="sr-only">
-                {t("tools.students.detail.memorialLobby.screenshot")}
-              </span>
-            </Button>
+                  <SelectContent
+                    container={isFullscreen ? containerRef.current : undefined}
+                  >
+                    {lobbies.map((l, idx) => (
+                      <SelectItem key={l.id} value={String(idx)}>
+                        {t("tools.students.detail.memorialLobby.lobby", {
+                          index: idx + 1,
+                        })}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
 
-            <Button
-              variant="outline"
-              size="icon-sm"
-              className={OVERLAY_BUTTON_CLASS}
-              onClick={openVideoDialog}
-              title={t("tools.students.detail.memorialLobby.video.title")}
+              {version && (
+                <Select
+                  value={version}
+                  onValueChange={(value) =>
+                    setSelectedVersion(value as LobbyVersion)
+                  }
+                  onOpenChange={setMenuOpen}
+                >
+                  <SelectTrigger
+                    className={cn(OVERLAY_BUTTON_CLASS, "h-8 w-auto")}
+                    aria-label={t(
+                      "tools.students.detail.memorialLobby.versionLabel",
+                    )}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+
+                  <SelectContent
+                    container={isFullscreen ? containerRef.current : undefined}
+                  >
+                    {versions.map((v) => (
+                      <SelectItem key={v} value={v}>
+                        {t(`tools.students.detail.memorialLobby.versions.${v}`)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+
+              {status === "ready" && animations.length > 0 && (
+                <Select
+                  value={animation ?? SEQUENCE}
+                  onValueChange={selectAnimation}
+                  onOpenChange={setMenuOpen}
+                >
+                  <SelectTrigger
+                    className={cn(
+                      OVERLAY_BUTTON_CLASS,
+                      "h-8 w-auto max-w-[min(12rem,100%)]",
+                    )}
+                    aria-label={t(
+                      "tools.students.detail.memorialLobby.animation",
+                    )}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+
+                  <SelectContent
+                    // The page's body isn't shown in fullscreen.
+                    container={isFullscreen ? containerRef.current : undefined}
+                  >
+                    <SelectItem value={SEQUENCE}>
+                      {t("tools.students.detail.memorialLobby.sequence")}
+                    </SelectItem>
+
+                    {animations.map((a) => (
+                      <SelectItem key={a.id} value={a.id}>
+                        {a.id}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
+          )}
+
+          {status === "ready" && (
+            <div
+              // Presses on the controls shouldn't touch the student.
+              onPointerDown={(event) => event.stopPropagation()}
+              className="pointer-events-auto ml-auto flex shrink-0 items-center gap-1.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
             >
-              <FilmIcon />
+              {hasBgm && (
+                <VolumeControl
+                  volume={volume}
+                  onVolumeChange={changeVolume}
+                  onVolumeCommit={commitVolume}
+                  onToggleMuted={toggleMuted}
+                  muteLabel={muteLabel}
+                  sliderLabel={t("tools.students.detail.memorialLobby.volume")}
+                  className={OVERLAY_BUTTON_CLASS}
+                />
+              )}
 
-              <span className="sr-only">
-                {t("tools.students.detail.memorialLobby.video.title")}
-              </span>
-            </Button>
-
-            {canFullscreen && (
               <Button
                 variant="outline"
                 size="icon-sm"
                 className={OVERLAY_BUTTON_CLASS}
-                onClick={toggleFullscreen}
-                title={fullscreenLabel}
+                onClick={copyScreenshot}
+                disabled={copied}
+                title={t("tools.students.detail.memorialLobby.screenshot")}
               >
-                {isFullscreen ? <MinimizeIcon /> : <MaximizeIcon />}
+                {copied ? <CheckIcon /> : <CameraIcon />}
 
-                <span className="sr-only">{fullscreenLabel}</span>
+                <span className="sr-only">
+                  {t("tools.students.detail.memorialLobby.screenshot")}
+                </span>
               </Button>
-            )}
-          </div>
-        )}
+
+              <Button
+                variant="outline"
+                size="icon-sm"
+                className={OVERLAY_BUTTON_CLASS}
+                onClick={openVideoDialog}
+                title={t("tools.students.detail.memorialLobby.video.title")}
+              >
+                <FilmIcon />
+
+                <span className="sr-only">
+                  {t("tools.students.detail.memorialLobby.video.title")}
+                </span>
+              </Button>
+
+              {canFullscreen && (
+                <Button
+                  variant="outline"
+                  size="icon-sm"
+                  className={OVERLAY_BUTTON_CLASS}
+                  onClick={toggleFullscreen}
+                  title={fullscreenLabel}
+                >
+                  {isFullscreen ? <MinimizeIcon /> : <MaximizeIcon />}
+
+                  <span className="sr-only">{fullscreenLabel}</span>
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       {status === "ready" && !compact && (
@@ -759,6 +810,7 @@ export function MemorialLobbyViewer({
           lobby={lobby}
           lobbyIndex={lobbyIndex}
           lobbyCount={lobbies.length}
+          version={version}
           animation={animation}
           playbackLength={video.playbackLength}
           nativeSize={video.nativeSize}

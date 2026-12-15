@@ -1,6 +1,8 @@
 import type {
+  MemorialLobby,
   MemorialLobbyManifest,
   MemorialLobbySkeleton,
+  MemorialLobbyVariantKind,
   StudentSpriteManifest,
 } from "@/lib/game-data/contract";
 import {
@@ -47,15 +49,27 @@ export type MemorialLobbySkeletonUrls = MemorialLobbySkeleton & {
   textureUrls: Record<string, string>;
 };
 
+/** A lobby, or a variant of one, with what it takes to render it. */
+export type ResolvedMemorialLobbyVersion = Omit<
+  MemorialLobby,
+  "skeletons" | "variants"
+> & {
+  skeletons: MemorialLobbySkeletonUrls[];
+  effectsUrl: string | null;
+  fileBaseUrl: string;
+};
+
+export type ResolvedMemorialLobby = ResolvedMemorialLobbyVersion & {
+  variants: (ResolvedMemorialLobbyVersion & {
+    kind: MemorialLobbyVariantKind;
+  })[];
+};
+
 export type ResolvedMemorialLobbyManifest = Omit<
   MemorialLobbyManifest,
   "lobbies"
 > & {
-  lobbies: (MemorialLobbyManifest["lobbies"][number] & {
-    skeletons: MemorialLobbySkeletonUrls[];
-    effectsUrl: string | null;
-    fileBaseUrl: string;
-  })[];
+  lobbies: ResolvedMemorialLobby[];
 };
 
 async function fetchManifest<T>(url: string): Promise<T | null> {
@@ -186,6 +200,54 @@ export async function fetchRelatedSpriteGroups(
   return groups;
 }
 
+/** `folder` is where the lobby's files are: empty, or a path ending in `/`. */
+function resolveLobbyVersion(
+  studentId: string,
+  lobby: Omit<MemorialLobby, "variants">,
+  folder: string,
+): ResolvedMemorialLobbyVersion {
+  function url(file: string) {
+    return buildMemorialLobbyFileUrl(studentId, `${folder}${file}`);
+  }
+
+  return {
+    ...lobby,
+    skeletons: lobby.skeletons.map((skeleton) => ({
+      ...skeleton,
+      skelUrl: url(skeleton.skel),
+      atlasUrl: url(skeleton.atlas),
+      textureUrls: Object.fromEntries(
+        skeleton.textures.map((t) => [
+          t,
+          url(t),
+        ]),
+      ),
+    })),
+    effectsUrl: lobby.scene?.effects ? url(lobby.scene.effects) : null,
+    fileBaseUrl: url(""),
+  };
+}
+
+function resolveMemorialLobby(
+  studentId: string,
+  { variants = [], ...lobby }: MemorialLobby,
+): ResolvedMemorialLobby {
+  return {
+    ...resolveLobbyVersion(studentId, lobby, ""),
+    variants: variants.map(({ kind, ...variant }) => ({
+      ...resolveLobbyVersion(
+        studentId,
+        {
+          ...variant,
+          id: lobby.id,
+        },
+        `${kind}/`,
+      ),
+      kind,
+    })),
+  };
+}
+
 export async function fetchMemorialLobby(
   studentId: string,
 ): Promise<ResolvedMemorialLobbyManifest | null> {
@@ -197,27 +259,10 @@ export async function fetchMemorialLobby(
     return null;
   }
 
-  function url(file: string) {
-    return buildMemorialLobbyFileUrl(studentId, file);
-  }
-
   return {
     ...manifest,
-    lobbies: manifest.lobbies.map((lobby) => ({
-      ...lobby,
-      skeletons: lobby.skeletons.map((skeleton) => ({
-        ...skeleton,
-        skelUrl: url(skeleton.skel),
-        atlasUrl: url(skeleton.atlas),
-        textureUrls: Object.fromEntries(
-          skeleton.textures.map((t) => [
-            t,
-            url(t),
-          ]),
-        ),
-      })),
-      effectsUrl: lobby.scene?.effects ? url(lobby.scene.effects) : null,
-      fileBaseUrl: url(""),
-    })),
+    lobbies: manifest.lobbies.map((lobby) =>
+      resolveMemorialLobby(studentId, lobby),
+    ),
   };
 }

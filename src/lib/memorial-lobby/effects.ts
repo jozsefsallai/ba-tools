@@ -1367,7 +1367,7 @@ export class MemorialLobbyEffectPlayer {
   private constructor(
     private readonly data: MemorialLobbyEffects,
     private readonly screenHeight: number,
-    textures: Map<string, PIXI.Texture>,
+    private readonly textures: Map<string, PIXI.Texture>,
   ) {
     const materials = data.materials.map((m) => materialSetup(m, textures));
 
@@ -1953,6 +1953,10 @@ export class MemorialLobbyEffectPlayer {
   destroy() {
     for (const live of this.live) {
       live.display.destroy();
+    }
+
+    for (const texture of this.textures.values()) {
+      texture.destroy(true);
     }
   }
 }

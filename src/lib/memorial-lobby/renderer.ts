@@ -45,7 +45,7 @@ import {
   MIX_DURATION,
   maskLightOverlays,
 } from "@/lib/memorial-lobby/skeleton";
-import type { ResolvedMemorialLobbyManifest } from "@/lib/student-spine";
+import type { ResolvedMemorialLobbyVersion } from "@/lib/student-spine";
 
 // Interactions offered as buttons. Everything else is either driven by the
 // lobby itself (idle, intro, blinks) or by pressing on the lobby (look, pat,
@@ -129,9 +129,6 @@ const TOUCH_AREA_PRIORITY: MemorialLobbyTouchArea["kind"][] = [
   "other",
   "look",
 ];
-
-export type ResolvedMemorialLobby =
-  ResolvedMemorialLobbyManifest["lobbies"][number];
 
 export type TouchMode = "look" | "pat" | "cheek" | "hand";
 
@@ -313,6 +310,12 @@ export class MemorialLobbyRenderer {
   private app: PIXI.Application;
 
   private scene = new PIXI.Container();
+
+  /** The skeletons' textures, which nothing else frees. */
+  private textures: PIXI.BaseTexture[] = [];
+
+  private destroyed = false;
+
   /** Blends in linear light, as the game does (WebGL 2 only). */
   private linearFrame: LinearFrame | null = null;
   private main?: Spine;
@@ -470,7 +473,7 @@ export class MemorialLobbyRenderer {
     }
   }
 
-  async load(lobby: ResolvedMemorialLobby) {
+  async load(lobby: ResolvedMemorialLobbyVersion) {
     const ordered = [
       ...lobby.skeletons,
     ].sort((a, b) => skeletonOrder(a) - skeletonOrder(b));
@@ -479,7 +482,9 @@ export class MemorialLobbyRenderer {
 
     const [spines, effects] = await Promise.all([
       Promise.all(
-        ordered.map((skeleton) => loadSkeleton(skeleton, !!this.linearFrame)),
+        ordered.map((skeleton) =>
+          loadSkeleton(skeleton, !!this.linearFrame, this.textures),
+        ),
       ),
       scene && lobby.effectsUrl
         ? MemorialLobbyEffectPlayer.load(
@@ -489,6 +494,18 @@ export class MemorialLobbyRenderer {
           ).catch(() => null)
         : null,
     ]);
+
+    // Another lobby or version was picked while this one loaded.
+    if (this.destroyed) {
+      for (const spine of spines) {
+        spine.destroy();
+      }
+
+      effects?.destroy();
+      this.destroyTextures();
+
+      return;
+    }
 
     this.scene.removeChildren().forEach((child) => {
       child.destroy();
@@ -2211,13 +2228,30 @@ export class MemorialLobbyRenderer {
     );
   }
 
+  private destroyTextures() {
+    for (const texture of this.textures) {
+      texture.destroy();
+    }
+
+    this.textures = [];
+  }
+
   destroy() {
+    this.destroyed = true;
+
     this.app.ticker.remove(this.tick);
     this.app.ticker.remove(this.render, this);
     this.linearFrame?.destroy();
     this.linearFrame = null;
     this.effects?.destroy();
     this.effects = null;
+
+    // Not on the stage when it's drawn through the linear frame.
+    this.scene.destroy({
+      children: true,
+    });
+
+    this.destroyTextures();
 
     this.app.destroy(false, {
       children: true,

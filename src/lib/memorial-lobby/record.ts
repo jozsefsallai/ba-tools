@@ -1,4 +1,4 @@
-import type { ResolvedMemorialLobby } from "@/lib/memorial-lobby/renderer";
+import type { ResolvedMemorialLobbyVersion } from "@/lib/student-spine";
 
 // Codecs in order of preference, each with the codec strings to try (highest
 // level first) and the bits per pixel to encode at.
@@ -54,7 +54,7 @@ const YIELD_INTERVAL = 100;
 const SIZE_OVERSHOOT = 1.35;
 
 export type MemorialLobbyRecordingOptions = {
-  lobby: ResolvedMemorialLobby;
+  lobby: ResolvedMemorialLobbyVersion;
   animation: string | null;
   width: number;
   height: number;

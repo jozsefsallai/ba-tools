@@ -714,6 +714,22 @@ export type MemorialLobby = {
   skeletons: MemorialLobbySkeleton[];
   /** Absent when the lobby's prefab couldn't be read. */
   scene?: MemorialLobbyScene;
+  /** Other versions of the lobby, which only Global has. */
+  variants?: MemorialLobbyVariant[];
+};
+
+/**
+ * `global` replaces the lobby on Global: Seia's, whose talks are animated to
+ * Global's own recordings. `teen` is a toned-down one for teen-rated clients
+ * (Ako, Izumi (Swimsuit)).
+ */
+export type MemorialLobbyVariantKind = "global" | "teen";
+
+/** Its files are in the `<kind>/` folder next to the lobby's. */
+export type MemorialLobbyVariant = Omit<MemorialLobby, "id" | "variants"> & {
+  kind: MemorialLobbyVariantKind;
+  /** Global's game version, as the manifest's is JP's. */
+  gameVersion: string;
 };
 
 export type MemorialLobbyManifest = {

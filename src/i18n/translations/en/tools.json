@@ -2165,6 +2165,13 @@
         "error": "Couldn't load the recollection lobby.",
         "lobby": "Lobby {index}",
         "lobbyLabel": "Lobby",
+        "versionLabel": "Version",
+        "versions": {
+          "jp": "JP",
+          "global": "Global",
+          "original": "Original",
+          "teen": "Teen"
+        },
         "talk": "Talk {index}",
         "animation": "Animation",
         "sequence": "Lobby sequence",

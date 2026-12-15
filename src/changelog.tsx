@@ -53,6 +53,16 @@ export const CHANGELOG: ChangelogItemData[] = [
         description:
           "Added a volume slider and a mute button to recollection lobbies.",
       },
+      {
+        scope: CHANGELOG_SCOPES.memorialLobby,
+        description:
+          "Added the Global versions of Seia's and Seia (Swimsuit)'s recollection lobbies, which are animated to their Global voice lines. You can switch between the JP and Global versions in the top left corner of the lobby.",
+      },
+      {
+        scope: CHANGELOG_SCOPES.memorialLobby,
+        description:
+          "Added the teen versions of Ako's and Izumi (Swimsuit)'s recollection lobbies.",
+      },
     ],
     changes: [],
     fixes: [],
