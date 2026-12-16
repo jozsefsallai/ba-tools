@@ -468,9 +468,13 @@ export function PVPBulkImportDialog({ seasonId }: PVPBulkImportDialogProps) {
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <Button variant="outline">
-          <UploadIcon />
-          {t("tools.pvp.bulkImport.open")}
+        <Button
+          variant="outline"
+          size="icon"
+          aria-label={t("tools.pvp.bulkImport.open")}
+          title={t("tools.pvp.bulkImport.open")}
+        >
+          <FileJsonIcon />
         </Button>
       </DialogTrigger>
 

@@ -75,7 +75,12 @@ export const CHANGELOG: ChangelogItemData[] = [
           "Videos of recollection lobbies can now be rendered in the background while you use other pages of the site.",
       },
     ],
-    changes: [],
+    changes: [
+      {
+        scope: CHANGELOG_SCOPES.pvp,
+        description: "Slightly revamped top layout of PVP season view.",
+      },
+    ],
     fixes: [],
   },
   {

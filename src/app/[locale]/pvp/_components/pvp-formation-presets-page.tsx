@@ -1,7 +1,6 @@
 "use client";
 
 import { useMutation, useQuery } from "convex/react";
-import { ChevronLeftIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { usePVPSeasonDefaults } from "@/app/[locale]/pvp/_components/pvp-season-provider";
@@ -174,26 +173,6 @@ export function PVPFormationPresetsPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-4">
-          <Button variant="outline" size="sm" asChild>
-            <Link href={`/pvp/${seasonId}`}>
-              <ChevronLeftIcon />
-            </Link>
-          </Button>
-
-          <h1 className="text-xl font-bold">
-            {t("tools.pvp.presets.formationTitle")}
-          </h1>
-        </div>
-
-        <Button asChild>
-          <Link href={`/pvp/${seasonId}/presets/formations/new`}>
-            {t("tools.pvp.presets.createFormation")}
-          </Link>
-        </Button>
-      </div>
-
       <div className="flex w-full max-w-sm items-center gap-3">
         <Label htmlFor="formation-type-filter">
           {t("tools.pvp.presets.formationType")}

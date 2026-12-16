@@ -1,6 +1,5 @@
 "use client";
 
-import { ChevronLeftIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { usePVPSeasonQuery } from "@/app/[locale]/pvp/_components/pvp-season-provider";
@@ -89,19 +88,9 @@ export function StatisticsShell({ seasonId, children }: StatisticsShellProps) {
 
   const pathname = usePathname();
 
-  const seasonQuery = usePVPSeasonQuery();
+  const { data: season } = usePVPSeasonQuery();
 
   const { matches, failed, retry } = useSeasonMatches(seasonId);
-
-  const season = seasonQuery.data;
-
-  if (seasonQuery.status === "error") {
-    return (
-      <MessageBox className="border-destructive bg-destructive/10 text-xl text-foreground">
-        {t("tools.pvp.season.failedToLoad")}
-      </MessageBox>
-    );
-  }
 
   if (failed) {
     return (
@@ -142,45 +131,24 @@ export function StatisticsShell({ seasonId, children }: StatisticsShellProps) {
     <TooltipProvider>
       <StatisticsProvider season={season} matches={matches}>
         <div className="flex min-w-0 flex-col gap-6">
-          <div className="flex flex-col gap-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              asChild
-              className="-ml-2 self-start text-muted-foreground"
-            >
-              <Link href={`/pvp/${seasonId}`}>
-                <ChevronLeftIcon />
-
-                {t("common.backTo", {
-                  destination: season.name,
-                })}
-              </Link>
-            </Button>
-
+          <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-              <div>
-                <h1 className="text-xl font-bold">
-                  {t("tools.pvp.statistics.title")}
-                </h1>
-
-                <p className="text-sm text-muted-foreground">
-                  <StatisticsSummary />
-                </p>
-              </div>
+              <LinkTabs
+                secondary
+                label={t("tools.pvp.statistics.title")}
+                tabs={TABS.map(({ key, path }) => ({
+                  href: `${basePath}${path}`,
+                  label: t(`tools.pvp.statistics.tabs.${key}`),
+                  active: pathname === `${basePath}${path}`,
+                }))}
+              />
 
               <DateRangePicker />
             </div>
-          </div>
 
-          <div className="overflow-x-auto overflow-y-hidden whitespace-nowrap">
-            <LinkTabs
-              tabs={TABS.map(({ key, path }) => ({
-                href: `${basePath}${path}`,
-                label: t(`tools.pvp.statistics.tabs.${key}`),
-                active: pathname === `${basePath}${path}`,
-              }))}
-            />
+            <p className="text-sm text-muted-foreground">
+              <StatisticsSummary />
+            </p>
           </div>
 
           {children}

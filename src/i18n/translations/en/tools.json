@@ -1219,7 +1219,7 @@
     },
 
     "season": {
-      "title": "Season: {name}",
+      "matches": "Matches",
       "unknown": "Unknown",
       "recordNewMatch": "Record New Match",
       "formationPresets": "Formation Presets",
@@ -1227,7 +1227,6 @@
       "statistics": "Statistics",
       "hideEmptyDays": "Hide days without matches",
       "jumpToDate": "Jump to date",
-      "displayingDateRange": "Showing {start} – {end}",
       "noMatchesInRange": "No recorded PVP matches in this date range.",
       "failedToLoad": "Failed to load PVP matches for this season.",
       "seasonNumber": "Game season",

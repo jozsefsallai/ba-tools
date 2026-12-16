@@ -1,20 +1,29 @@
 "use client";
 
 import { usePaginatedQuery, useQuery } from "convex/react";
-import { addDays, format, startOfDay, subDays } from "date-fns";
-import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import { addDays, format, isSameDay, startOfDay, subDays } from "date-fns";
+import {
+  CalendarDaysIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+} from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
 import { PVPMatchGroup } from "@/app/[locale]/pvp/_components/pvp-match-group";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
+import { Label } from "@/components/ui/label";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { Switch } from "@/components/ui/switch";
+import { useUserPreferences } from "@/hooks/use-preferences";
 import { useRouter } from "@/i18n/navigation";
+import { browserTimeZone } from "@/lib/date";
 import { api } from "~convex/api";
 import type { Id } from "~convex/dataModel";
 
@@ -23,7 +32,6 @@ const AGENDA_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 export type PVPMatchesListProps = {
   seasonId: Id<"pvpSeason">;
-  hideEmptyDays?: boolean;
   seasonNumber?: number;
 };
 
@@ -35,7 +43,7 @@ type PVPMatchDayProps = {
   seasonNumber?: number;
 };
 
-export function parsePvpAgendaDate(value: string | null): Date {
+function parsePvpAgendaDate(value: string | null): Date {
   const match = value ? AGENDA_DATE_PATTERN.exec(value) : null;
 
   if (!match) {
@@ -127,10 +135,13 @@ function PVPMatchDay({
 
 export function PVPMatchesList({
   seasonId,
-  hideEmptyDays = false,
   seasonNumber,
 }: PVPMatchesListProps) {
   const t = useTranslations();
+
+  const formatter = useFormatter();
+
+  const { preferences, savePreferences } = useUserPreferences();
 
   const router = useRouter();
 
@@ -142,6 +153,7 @@ export function PVPMatchesList({
     {},
   );
 
+  const hideEmptyDays = preferences.pvp.hideEmptyAgendaDays;
   const selectedEnd = parsePvpAgendaDate(searchParams.get("end"));
   const rangeKey = selectedEnd.getTime();
 
@@ -180,6 +192,21 @@ export function PVPMatchesList({
     [],
   );
 
+  async function setHideEmptyDays(checked: boolean) {
+    try {
+      await savePreferences({
+        ...preferences,
+        pvp: {
+          ...preferences.pvp,
+          hideEmptyAgendaDays: checked,
+        },
+      });
+    } catch (error) {
+      console.error(error);
+      toast.error(t("common.userPreferences.toasts.saveFailed"));
+    }
+  }
+
   function setEnd(date: Date) {
     const params = new URLSearchParams(searchParams.toString());
 
@@ -194,29 +221,36 @@ export function PVPMatchesList({
   const hasMatches = Object.values(dayStates).some((value) => value === true);
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 max-md:grid max-md:grid-cols-2">
-        <Button
-          variant="outline"
-          onClick={() => setEnd(subDays(selectedEnd, 7))}
-          className="max-md:order-1"
-        >
-          <ChevronLeftIcon /> {t("tools.pvp.season.previousDays")}
-        </Button>
-
-        <div className="flex flex-wrap items-center gap-2 max-md:order-3 max-md:col-span-2 max-md:grid max-md:grid-cols-2">
-          <Button variant="outline" onClick={() => setEnd(new Date())}>
-            {t("tools.pvp.season.today")}
+    <div className="flex flex-col gap-8">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-lg border p-3">
+        <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label={t("tools.pvp.season.previousDays")}
+            title={t("tools.pvp.season.previousDays")}
+            onClick={() => setEnd(subDays(selectedEnd, 7))}
+          >
+            <ChevronLeftIcon />
           </Button>
 
           <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
             <PopoverTrigger asChild>
-              <Button variant="outline">
-                {t("tools.pvp.season.jumpToDate")}
+              <Button
+                variant="outline"
+                className="tabular-nums max-sm:flex-1 max-sm:has-[>svg]:px-2"
+                title={t("tools.pvp.season.jumpToDate")}
+              >
+                <CalendarDaysIcon className="text-muted-foreground max-sm:hidden" />
+
+                {formatter.dateTimeRange(subDays(selectedEnd, 6), selectedEnd, {
+                  dateStyle: "medium",
+                  timeZone: browserTimeZone(),
+                })}
               </Button>
             </PopoverTrigger>
 
-            <PopoverContent className="w-auto p-0" align="center">
+            <PopoverContent className="w-auto p-0" align="start">
               <Calendar
                 mode="single"
                 selected={selectedEnd}
@@ -231,15 +265,37 @@ export function PVPMatchesList({
               />
             </PopoverContent>
           </Popover>
+
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label={t("tools.pvp.season.nextDays")}
+            title={t("tools.pvp.season.nextDays")}
+            onClick={() => setEnd(addDays(selectedEnd, 7))}
+          >
+            <ChevronRightIcon />
+          </Button>
+
+          <Button
+            variant="ghost"
+            disabled={isSameDay(selectedEnd, new Date())}
+            onClick={() => setEnd(new Date())}
+          >
+            {t("tools.pvp.season.today")}
+          </Button>
         </div>
 
-        <Button
-          variant="outline"
-          onClick={() => setEnd(addDays(selectedEnd, 7))}
-          className="max-md:order-2"
-        >
-          {t("tools.pvp.season.nextDays")} <ChevronRightIcon />
-        </Button>
+        <div className="flex items-center gap-2">
+          <Switch
+            id="pvp-hide-empty-days"
+            checked={hideEmptyDays}
+            onCheckedChange={(checked) => void setHideEmptyDays(checked)}
+          />
+
+          <Label htmlFor="pvp-hide-empty-days">
+            {t("tools.pvp.season.hideEmptyDays")}
+          </Label>
+        </div>
       </div>
 
       {days.map((day) => (

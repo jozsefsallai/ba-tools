@@ -1,12 +1,7 @@
 "use client";
 
 import { useMutation } from "convex/react";
-import {
-  ChevronLeftIcon,
-  LoaderCircleIcon,
-  MoreHorizontalIcon,
-  SearchIcon,
-} from "lucide-react";
+import { LoaderCircleIcon, MoreHorizontalIcon, SearchIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { PVPEnemyPresetMergeDialog } from "@/app/[locale]/pvp/_components/pvp-enemy-preset-merge-dialog";
@@ -240,26 +235,6 @@ export function PVPEnemyPresetsPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-4">
-          <Button variant="outline" size="sm" asChild>
-            <Link href={`/pvp/${seasonId}`}>
-              <ChevronLeftIcon />
-            </Link>
-          </Button>
-
-          <h1 className="text-xl font-bold">
-            {t("tools.pvp.presets.enemyTitle")}
-          </h1>
-        </div>
-
-        <Button asChild>
-          <Link href={`/pvp/${seasonId}/presets/opponents/new`}>
-            {t("tools.pvp.presets.createEnemy")}
-          </Link>
-        </Button>
-      </div>
-
       <div className="relative max-w-md">
         <SearchIcon className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
 

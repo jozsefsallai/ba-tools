@@ -1096,7 +1096,7 @@
       "reorderFailed": "シーズンの並び順を保存できませんでした。"
     },
     "season": {
-      "title": "シーズン: {name}",
+      "matches": "対戦記録",
       "unknown": "不明",
       "recordNewMatch": "対戦記録を追加",
       "formationPresets": "編成プリセット",
@@ -1104,7 +1104,6 @@
       "statistics": "統計",
       "hideEmptyDays": "対戦のない日を非表示",
       "jumpToDate": "日付に移動",
-      "displayingDateRange": "表示期間: {start} – {end}",
       "noMatchesInRange": "この期間に記録された対戦はありません。",
       "failedToLoad": "このシーズンの対戦記録の読み込みに失敗したよ。",
       "seasonNumber": "ゲーム内シーズン",

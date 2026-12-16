@@ -1,9 +1,8 @@
 "use client";
 
 import { useMutation } from "convex/react";
-import { PencilIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -38,9 +37,13 @@ import type { Doc } from "~convex/dataModel";
 
 export type PVPSeasonEditDialogProps = {
   season: Doc<"pvpSeason">;
+  children: ReactNode;
 };
 
-export function PVPSeasonEditDialog({ season }: PVPSeasonEditDialogProps) {
+export function PVPSeasonEditDialog({
+  season,
+  children,
+}: PVPSeasonEditDialogProps) {
   const t = useTranslations();
 
   const [open, setOpen] = useState(false);
@@ -99,12 +102,7 @@ export function PVPSeasonEditDialog({ season }: PVPSeasonEditDialogProps) {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button variant="outline" size="sm">
-          <PencilIcon />
-          {t("tools.pvp.seasonEdit.edit")}
-        </Button>
-      </DialogTrigger>
+      <DialogTrigger asChild>{children}</DialogTrigger>
 
       <DialogContent>
         <DialogHeader>
