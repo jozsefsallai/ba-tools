@@ -17,6 +17,7 @@ import type * as lib_auth from "../lib/auth.js";
 import type * as lib_errors from "../lib/errors.js";
 import type * as lib_ownership from "../lib/ownership.js";
 import type * as lib_pvpEnemies from "../lib/pvpEnemies.js";
+import type * as lib_pvpHiddenTeams from "../lib/pvpHiddenTeams.js";
 import type * as lib_pvpRankings from "../lib/pvpRankings.js";
 import type * as lib_pvpVideo from "../lib/pvpVideo.js";
 import type * as lib_raid from "../lib/raid.js";
@@ -50,6 +51,7 @@ declare const fullApi: ApiFromModules<{
   "lib/errors": typeof lib_errors;
   "lib/ownership": typeof lib_ownership;
   "lib/pvpEnemies": typeof lib_pvpEnemies;
+  "lib/pvpHiddenTeams": typeof lib_pvpHiddenTeams;
   "lib/pvpRankings": typeof lib_pvpRankings;
   "lib/pvpVideo": typeof lib_pvpVideo;
   "lib/raid": typeof lib_raid;

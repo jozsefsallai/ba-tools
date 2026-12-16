@@ -22,7 +22,7 @@ import {
   mergeEnemyRoles,
   roleFromSet,
 } from "./lib/pvpEnemies";
-import { getPvpTeamKey } from "./lib/teamKey";
+import { canonicalPvpTeam, getPvpTeamKey } from "./lib/teamKey";
 import {
   pvpEnemyPresetCreateArgs,
   pvpEnemyPresetUpdateArgs,
@@ -51,6 +51,9 @@ const ENEMY_REP_SEARCH_MAX_STUDENTS = 10;
 const ENEMY_REP_SEARCH_MAX_RESULTS = 30;
 const MAX_PAGE_SIZE = 30;
 const MAX_BULK_IMPORT_MATCHES = 100;
+
+// About 2 MB. Loading a long season is slow because of the round trips.
+const STATISTICS_PAGE_SIZE = 2000;
 
 type PvpTeam = Infer<typeof pvpFormationStudentItem>[];
 
@@ -544,6 +547,46 @@ export const getMatchesForSeason = authenticatedQuery({
     return {
       season,
       matches: matches.sort((a, b) => b.date - a.date),
+    };
+  },
+});
+
+function statisticsTeam(team: PvpTeam) {
+  return canonicalPvpTeam(team).map((item) => item.studentId ?? null);
+}
+
+export const listMatchesForStatistics = authenticatedQuery({
+  args: {
+    seasonId: v.id("pvpSeason"),
+    cursor: v.union(v.string(), v.null()),
+  },
+  handler: async (ctx, { seasonId, cursor }) => {
+    await getSeasonForUser(ctx, seasonId);
+
+    const page = await ctx.db
+      .query("pvpMatchRecord")
+      .withIndex("by_seasonId_date", (q) => q.eq("seasonId", seasonId))
+      .order("asc")
+      .paginate({
+        numItems: STATISTICS_PAGE_SIZE,
+        cursor,
+      });
+
+    return {
+      matches: page.page.map((match) => ({
+        date: match.date,
+        matchType: match.matchType,
+        won: match.result === "win",
+        ownTeam: statisticsTeam(match.ownTeam),
+        opponentTeam: statisticsTeam(match.opponentTeam),
+        ownRank: match.ownRank,
+        opponentRank: match.opponentRank,
+        opponentName: match.opponentName?.trim() || undefined,
+        opponentStudentRepId: match.opponentStudentRepId,
+        enemyPresetId: match.enemyPresetId,
+      })),
+      isDone: page.isDone,
+      continueCursor: page.continueCursor,
     };
   },
 });

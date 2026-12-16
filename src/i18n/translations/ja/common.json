@@ -423,6 +423,13 @@
   "import": "インポート",
   "viewAll": "すべて表示",
   "searchPlaceholder": "検索...",
+  "pages": {
+    "range": "{total, number}件中{from, number}-{to, number}件",
+    "first": "最初のページ",
+    "previous": "前のページ",
+    "next": "次のページ",
+    "last": "最後のページ"
+  },
   "filters": {
     "selected": "{count}件選択",
     "clear": "フィルターをクリア"

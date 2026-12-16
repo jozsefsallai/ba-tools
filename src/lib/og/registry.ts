@@ -334,6 +334,17 @@ export const OG_CARDS = {
     icon: "swords",
   },
 
+  "pvp-seasonId-statistics": {
+    title: {
+      message: "tools.pvp.statistics.title",
+    },
+    description: {
+      message: "tools.pvp.statistics.description",
+    },
+    variant: "formation",
+    icon: "swords",
+  },
+
   "pvp-icon-debug": {
     title: {
       message: "common.sharing.cards.pvp-icon-debug.title",

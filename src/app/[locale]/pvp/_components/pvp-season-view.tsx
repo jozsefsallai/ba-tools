@@ -130,6 +130,12 @@ export function PVPSeasonView({ seasonId }: PVPSeasonViewProps) {
             {isSuperUser(user) && <PVPBulkImportDialog seasonId={seasonId} />}
 
             <Button variant="outline" asChild>
+              <Link href={`/pvp/${seasonId}/statistics`}>
+                {t("tools.pvp.season.statistics")}
+              </Link>
+            </Button>
+
+            <Button variant="outline" asChild>
               <Link href={`/pvp/${seasonId}/presets/formations`}>
                 {t("tools.pvp.season.formationPresets")}
               </Link>

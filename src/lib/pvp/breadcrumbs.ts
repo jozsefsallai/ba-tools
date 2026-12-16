@@ -122,6 +122,10 @@ export function buildPvpBreadcrumbs(
       crumbs.push({
         label: rankLabel(matchBreadcrumbLabel(parts[3])),
       });
+    } else if (parts[2] === "statistics") {
+      crumbs.push({
+        label: t("tools.pvp.statistics.title"),
+      });
     }
   }
 

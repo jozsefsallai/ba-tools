@@ -7,6 +7,10 @@ import {
   userMutation,
   userQuery,
 } from "@/lib/public-api/convex.server";
+import {
+  requireKnownStudents,
+  teamStudentIds,
+} from "@/lib/public-api/known-students.server";
 import { getResolvedPreferences } from "@/lib/public-api/resources/account.server";
 import { mergeForUpdate, notFound } from "@/lib/public-api/route";
 import { toPage, toResource } from "@/lib/public-api/serialize";
@@ -164,11 +168,21 @@ export async function getPvpMatch(
   return toResource(await findMatch(userId, seasonId, matchId));
 }
 
+async function requireKnownMatchStudents(input: Record<string, unknown>) {
+  await requireKnownStudents([
+    input.opponentStudentRepId,
+    ...teamStudentIds(input.ownTeam),
+    ...teamStudentIds(input.opponentTeam),
+  ]);
+}
+
 export async function createPvpMatch(
   userId: string,
   seasonId: string,
   input: Record<string, unknown>,
 ) {
+  await requireKnownMatchStudents(input);
+
   const preferences = await getResolvedPreferences(userId);
 
   const matchId = await userMutation(userId, api.pvp.recordMatch, {
@@ -186,6 +200,8 @@ export async function updatePvpMatch(
   matchId: string,
   patch: Record<string, unknown>,
 ) {
+  await requireKnownMatchStudents(patch);
+
   const current = await findMatch(userId, seasonId, matchId);
 
   return toResource(

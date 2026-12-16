@@ -455,6 +455,15 @@
 
   "viewAll": "View All",
   "searchPlaceholder": "Search...",
+
+  "pages": {
+    "range": "{from, number}-{to, number} of {total, number}",
+    "first": "First page",
+    "previous": "Previous page",
+    "next": "Next page",
+    "last": "Last page"
+  },
+
   "filters": {
     "selected": "{count} selected",
     "clear": "Clear filters"

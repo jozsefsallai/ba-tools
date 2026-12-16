@@ -14,6 +14,7 @@ import {
   query,
 } from "~convex/server";
 import { invalid } from "./lib/errors";
+import { getHiddenTeamsReport } from "./lib/pvpHiddenTeams";
 import { rankingIdentity, wilsonInterval } from "./lib/pvpRankings";
 import { getPvpVideoUrl } from "./lib/pvpVideo";
 import {
@@ -22,7 +23,12 @@ import {
   getTeamKey,
   type TeamMember,
 } from "./lib/teamKey";
-import { pvpMatchType, pvpSeasonNumber, pvpStatsTeam } from "./schema";
+import {
+  pvpMatchType,
+  pvpSeasonNumber,
+  pvpStatsTeam,
+  type pvpStudentUsage,
+} from "./schema";
 
 export const PVP_STATS_REFRESH_INTERVAL_HOURS = 12;
 
@@ -34,6 +40,18 @@ const STALE_REFRESH_MS = 20 * 60_000;
 
 const BATCH_SIZE = 100;
 const MAX_SEARCH_ROWS_READ = 500;
+
+// About 4 MB
+const MAX_HIDDEN_TEAMS_ROWS_READ = 5000;
+const LISTED_HIDDEN_TEAMS = 20;
+const LISTED_HIDDEN_STUDENTS = 12;
+
+// Keep made-up students from growing a document past Convex's size limit, which
+// would stop the whole refresh.
+const MAX_STUDENT_ID_LENGTH = 64;
+const MAX_COUNTED_STUDENTS = 1000;
+
+const STRIKER_SLOTS = 4;
 const RANKING_BATCH_SIZE = 50;
 
 const DEFENSE_TRAIT_FIELDS = [
@@ -120,6 +138,35 @@ type FormationTotals = {
   team: Team;
   wins: number;
   total: number;
+};
+
+type StudentUsage = Infer<typeof pvpStudentUsage>;
+
+type SeasonUsage = {
+  battles: number;
+  attackWins: number;
+  students: Map<string, StudentUsage>;
+};
+
+type UsageChanges = Map<PvpSeasonNumber, SeasonUsage>;
+
+type FetchedStudents = {
+  studentIds: string[];
+  metadata: StudentMetadata[];
+};
+
+type ProcessPendingOptions = {
+  metadata: Map<string, StudentMetadata>;
+  knownStudentIds: Set<string> | null;
+  usageChanges: UsageChanges;
+};
+
+type CountedBattles = {
+  seasonNumber: PvpSeasonNumber;
+  attackTeam: Team;
+  defenseTeam: Team;
+  total: number;
+  wins: number;
 };
 
 const searchSlotValidator = v.object({
@@ -767,9 +814,152 @@ export async function queueSeasonRebuild(
   }
 }
 
+function emptyStudentUsage(studentId: string): StudentUsage {
+  return {
+    studentId,
+    attacks: 0,
+    attackWins: 0,
+    attackSlots: [
+      0,
+      0,
+      0,
+      0,
+    ],
+    defenses: 0,
+    defenseWins: 0,
+    defenseSlots: [
+      0,
+      0,
+      0,
+      0,
+    ],
+  };
+}
+
+function isCountedStudent(studentId: string | undefined): studentId is string {
+  return !!studentId && studentId.length <= MAX_STUDENT_ID_LENGTH;
+}
+
+// Students dropped for the limit could otherwise go below 0
+function addCounts(count: number, change: number) {
+  return Math.max(0, count + change);
+}
+
+function addSlots(slots: number[], changes: number[]) {
+  return slots.map((count, index) => addCounts(count, changes[index]));
+}
+
+function usedTeams({ attacks, defenses }: StudentUsage) {
+  return attacks + defenses;
+}
+
+function countStudentUsage(
+  changes: UsageChanges,
+  { seasonNumber, attackTeam, defenseTeam, total, wins }: CountedBattles,
+) {
+  const season = changes.get(seasonNumber) ?? {
+    battles: 0,
+    attackWins: 0,
+    students: new Map<string, StudentUsage>(),
+  };
+
+  function usageOf(studentId: string) {
+    const usage =
+      season.students.get(studentId) ?? emptyStudentUsage(studentId);
+
+    season.students.set(studentId, usage);
+
+    return usage;
+  }
+
+  season.battles += total;
+  season.attackWins += wins;
+
+  for (const [slot, { studentId }] of attackTeam.entries()) {
+    if (!isCountedStudent(studentId)) {
+      continue;
+    }
+
+    const usage = usageOf(studentId);
+
+    usage.attacks += total;
+    usage.attackWins += wins;
+
+    if (slot < STRIKER_SLOTS) {
+      usage.attackSlots[slot] += total;
+    }
+  }
+
+  for (const [slot, { studentId }] of defenseTeam.entries()) {
+    if (!isCountedStudent(studentId)) {
+      continue;
+    }
+
+    const usage = usageOf(studentId);
+
+    usage.defenses += total;
+    usage.defenseWins += total - wins;
+
+    if (slot < STRIKER_SLOTS) {
+      usage.defenseSlots[slot] += total;
+    }
+  }
+
+  changes.set(seasonNumber, season);
+}
+
+async function saveStudentUsage(ctx: MutationCtx, changes: UsageChanges) {
+  for (const [seasonNumber, season] of changes) {
+    const existing = await ctx.db
+      .query("pvpStatsStudentUsage")
+      .withIndex("by_seasonNumber", (q) => q.eq("seasonNumber", seasonNumber))
+      .unique();
+
+    const students = new Map(
+      existing?.students.map((usage) => [
+        usage.studentId,
+        usage,
+      ]),
+    );
+
+    for (const [studentId, change] of season.students) {
+      const usage = students.get(studentId) ?? emptyStudentUsage(studentId);
+
+      students.set(studentId, {
+        studentId,
+        attacks: addCounts(usage.attacks, change.attacks),
+        attackWins: addCounts(usage.attackWins, change.attackWins),
+        attackSlots: addSlots(usage.attackSlots, change.attackSlots),
+        defenses: addCounts(usage.defenses, change.defenses),
+        defenseWins: addCounts(usage.defenseWins, change.defenseWins),
+        defenseSlots: addSlots(usage.defenseSlots, change.defenseSlots),
+      });
+    }
+
+    const next = {
+      seasonNumber,
+      battles: (existing?.battles ?? 0) + season.battles,
+      attackWins: (existing?.attackWins ?? 0) + season.attackWins,
+      students: [
+        ...students.values(),
+      ]
+        .filter((usage) => usedTeams(usage) > 0)
+        .sort((a, b) => usedTeams(b) - usedTeams(a))
+        .slice(0, MAX_COUNTED_STUDENTS),
+    };
+
+    if (existing) {
+      await ctx.db.replace(existing._id, next);
+    } else {
+      await ctx.db.insert("pvpStatsStudentUsage", next);
+    }
+  }
+}
+
 async function removeContribution(
   ctx: MutationCtx,
   contribution: Doc<"pvpStatsContribution">,
+  usageChanges: UsageChanges,
 ) {
   const aggregate = await ctx.db
     .query("pvpStatsAggregate")
@@ -784,6 +974,14 @@ async function removeContribution(
   if (aggregate) {
     const total = aggregate.total - 1;
     const wins = aggregate.wins - (contribution.attackWon ? 1 : 0);
+
+    countStudentUsage(usageChanges, {
+      seasonNumber: contribution.seasonNumber,
+      attackTeam: getStoredTeam(aggregate, "attack"),
+      defenseTeam: getStoredTeam(aggregate, "defense"),
+      total: -1,
+      wins: contribution.attackWon ? -1 : 0,
+    });
 
     if (total <= 0) {
       await ctx.db.delete(aggregate._id);
@@ -867,6 +1065,7 @@ async function addContribution(
   ctx: MutationCtx,
   value: any,
   metadata: Map<string, StudentMetadata>,
+  usageChanges: UsageChanges,
 ) {
   const aggregate = await ctx.db
     .query("pvpStatsAggregate")
@@ -906,14 +1105,35 @@ async function addContribution(
     });
   }
 
+  countStudentUsage(usageChanges, {
+    seasonNumber: value.seasonNumber,
+    attackTeam: value.attackTeam,
+    defenseTeam: value.defenseTeam,
+    total: 1,
+    wins: value.attackWon ? 1 : 0,
+  });
+
   await adjustSummary(ctx, value.seasonNumber, 1, value.attackWon ? 1 : 0);
+}
+
+// Not checked when a match is saved, since Convex's list can miss new students
+function hasOnlyKnownStudents(
+  team: Team,
+  knownStudentIds: ProcessPendingOptions["knownStudentIds"],
+) {
+  return team.every(
+    ({ studentId }) =>
+      !studentId ||
+      (isCountedStudent(studentId) &&
+        (!knownStudentIds || knownStudentIds.has(studentId))),
+  );
 }
 
 // The normalized fields are set on every pending entry that isn't a removal.
 async function processPending(
   ctx: MutationCtx,
   pending: any,
-  metadata: Map<string, StudentMetadata>,
+  { metadata, knownStudentIds, usageChanges }: ProcessPendingOptions,
 ) {
   const contribution = await ctx.db
     .query("pvpStatsContribution")
@@ -921,11 +1141,16 @@ async function processPending(
     .unique();
 
   if (contribution) {
-    await removeContribution(ctx, contribution);
+    await removeContribution(ctx, contribution, usageChanges);
     await ctx.db.delete(contribution._id);
   }
 
-  if (!pending.remove) {
+  const isCounted =
+    !pending.remove &&
+    hasOnlyKnownStudents(pending.attackTeam, knownStudentIds) &&
+    hasOnlyKnownStudents(pending.defenseTeam, knownStudentIds);
+
+  if (isCounted) {
     const attackTeam = canonicalPvpTeam(pending.attackTeam);
     const defenseTeam = canonicalPvpTeam(pending.defenseTeam);
 
@@ -937,7 +1162,7 @@ async function processPending(
       defenseTeamKey: getTeamKey(defenseTeam),
     };
 
-    await addContribution(ctx, value, metadata);
+    await addContribution(ctx, value, metadata, usageChanges);
 
     const match = await ctx.db.get(pending.matchId as Id<"pvpMatchRecord">);
 
@@ -1040,7 +1265,7 @@ function sameTraits(aggregate: any, traits: Record<string, unknown>) {
   );
 }
 
-async function fetchStudentMetadata(): Promise<StudentMetadata[] | null> {
+async function fetchStudents(): Promise<FetchedStudents | null> {
   const source =
     process.env.PVP_STUDENT_DATA_URL ?? "https://ba.joexyz.online/api/students";
 
@@ -1065,19 +1290,22 @@ async function fetchStudentMetadata(): Promise<StudentMetadata[] | null> {
       throw new Error("Duplicate student metadata record");
     }
 
-    return value.flatMap((student) =>
-      student.range > 0
-        ? [
-            {
-              studentId: student.id,
-              range: student.range,
-              isTank:
-                student.combatRole === "Tanker" ||
-                student.combatRole === "Tank",
-            },
-          ]
-        : [],
-    );
+    return {
+      studentIds: value.map((student) => student.id),
+      metadata: value.flatMap((student) =>
+        student.range > 0
+          ? [
+              {
+                studentId: student.id,
+                range: student.range,
+                isTank:
+                  student.combatRole === "Tanker" ||
+                  student.combatRole === "Tank",
+              },
+            ]
+          : [],
+      ),
+    };
   } catch (error) {
     console.error("[pvpStats] student metadata refresh failed", error);
     return null;
@@ -1138,8 +1366,9 @@ export const prepareRun = internalMutation({
   args: {
     refreshRunId: v.string(),
     students: v.union(v.array(studentMetadataValidator), v.null()),
+    studentIds: v.optional(v.array(v.string())),
   },
-  handler: async (ctx, { refreshRunId, students }) => {
+  handler: async (ctx, { refreshRunId, students, studentIds }) => {
     const refresh = await getRefreshDoc(ctx);
 
     if (
@@ -1175,7 +1404,8 @@ export const prepareRun = internalMutation({
       refresh.rankingsDirty === true ||
       hasPending ||
       hasRebuild ||
-      !status?.rankingsSnapshot;
+      !status?.rankingsSnapshot ||
+      !status.studentUsageReady;
 
     if (!needsTraits && !rankingsDirty) {
       console.info("[pvpStats] nothing changed since the last refresh");
@@ -1197,6 +1427,7 @@ export const prepareRun = internalMutation({
     await ctx.db.patch(refresh._id, {
       refreshHeartbeatAt: now,
       rankingsDirty,
+      studentIds,
       ...(metadataChanged
         ? {
             students: sorted ?? undefined,
@@ -1300,8 +1531,23 @@ export const processStatsBatch = internalMutation({
       .order("asc")
       .take(BATCH_SIZE);
 
+    const knownStudentIds = refresh.studentIds
+      ? new Set(refresh.studentIds)
+      : null;
+
+    const usageChanges: UsageChanges = new Map();
+
     for (const item of pending) {
-      await processPending(ctx, item, metadata);
+      await processPending(ctx, item, {
+        metadata,
+        knownStudentIds,
+        usageChanges,
+      });
+    }
+
+    // Until then, the rankings pass counts every aggregate, these included.
+    if (status?.studentUsageReady) {
+      await saveStudentUsage(ctx, usageChanges);
     }
 
     console.info("[pvpStats] batch processed", pending.length);
@@ -1376,11 +1622,12 @@ export const processStats = internalAction({
     }
 
     if (!prepared) {
-      const students = await fetchStudentMetadata();
+      const fetched = await fetchStudents();
 
       const proceed = await ctx.runMutation(internal.pvpStats.prepareRun, {
         refreshRunId,
-        students,
+        students: fetched?.metadata ?? null,
+        studentIds: fetched?.studentIds,
       });
 
       if (!proceed) {
@@ -1617,6 +1864,120 @@ export const getSummary = query({
   },
 });
 
+// Aggregates don't change while the rankings are built, so one pass over them
+// counts everything once.
+async function countPageStudentUsage(
+  ctx: MutationCtx,
+  aggregates: Doc<"pvpStatsAggregate">[],
+  isFirstPage: boolean,
+) {
+  if (isFirstPage) {
+    const unfinished = await ctx.db.query("pvpStatsStudentUsage").collect();
+
+    for (const usage of unfinished) {
+      await ctx.db.delete(usage._id);
+    }
+  }
+
+  const changes: UsageChanges = new Map();
+
+  for (const aggregate of aggregates) {
+    countStudentUsage(changes, {
+      seasonNumber: aggregate.seasonNumber,
+      attackTeam: getStoredTeam(aggregate, "attack"),
+      defenseTeam: getStoredTeam(aggregate, "defense"),
+      total: aggregate.total,
+      wins: aggregate.wins,
+    });
+  }
+
+  await saveStudentUsage(ctx, changes);
+}
+
+export const getStudentUsage = query({
+  args: {
+    seasonNumber: pvpSeasonNumber,
+  },
+  handler: async (ctx, { seasonNumber }) => {
+    const status = await getStatusDoc(ctx);
+
+    if (!status?.studentUsageReady) {
+      return null;
+    }
+
+    const usage = await ctx.db
+      .query("pvpStatsStudentUsage")
+      .withIndex("by_seasonNumber", (q) => q.eq("seasonNumber", seasonNumber))
+      .unique();
+
+    return {
+      battles: usage?.battles ?? 0,
+      attackWins: usage?.attackWins ?? 0,
+      students: usage?.students ?? [],
+    };
+  },
+});
+
+function toStudentIds(team: Team) {
+  return team.map(({ studentId }) => studentId ?? null);
+}
+
+// Don't subscribe to it: it can read a few MB, and would again with every batch
+// of a refresh.
+export const getHiddenTeams = query({
+  args: {
+    seasonNumber: pvpSeasonNumber,
+    frontStudentId: v.string(),
+    specialStudentIds: v.array(v.string()),
+  },
+  handler: async (ctx, { seasonNumber, frontStudentId, specialStudentIds }) => {
+    if (specialStudentIds.length > 2) {
+      throw invalid("A team has at most 2 Special students");
+    }
+
+    const visibleTeam = [
+      frontStudentId,
+      undefined,
+      undefined,
+      undefined,
+      specialStudentIds[0],
+      specialStudentIds[1],
+    ].map((studentId) => ({
+      studentId,
+    }));
+
+    const aggregates = await ctx.db
+      .query("pvpStatsAggregate")
+      .withIndex("by_d1_student_id_ranking", (q) =>
+        q
+          .eq("seasonNumber", seasonNumber)
+          .eq("defenseSpecialTeamKey", getSpecialTeamKey(visibleTeam))
+          .eq("d1StudentId", frontStudentId),
+      )
+      .order("desc")
+      .take(MAX_HIDDEN_TEAMS_ROWS_READ);
+
+    const report = getHiddenTeamsReport(
+      aggregates.map((aggregate) => ({
+        attackTeam: toStudentIds(getStoredTeam(aggregate, "attack")),
+        defenseTeam: toStudentIds(getStoredTeam(aggregate, "defense")),
+        record: {
+          wins: aggregate.wins,
+          losses: aggregate.total - aggregate.wins,
+        },
+      })),
+    );
+
+    return {
+      ...report,
+      truncated: aggregates.length === MAX_HIDDEN_TEAMS_ROWS_READ,
+      defenses: report.defenses.slice(0, LISTED_HIDDEN_TEAMS),
+      attacks: report.attacks.slice(0, LISTED_HIDDEN_TEAMS),
+      hiddenStudents: report.hiddenStudents.slice(0, LISTED_HIDDEN_STUDENTS),
+    };
+  },
+});
+
 export const processRankingBatch = internalMutation({
   args: {
     refreshRunId: v.string(),
@@ -1638,6 +1999,18 @@ export const processRankingBatch = internalMutation({
       numItems: RANKING_BATCH_SIZE,
       cursor: cursor ?? null,
     });
+
+    const status = await getStatusDoc(ctx);
+    const isFirstPage = cursor === undefined;
+
+    // A pass that was already past its first page can't count everything.
+    const countsStudentUsage =
+      !status?.studentUsageReady &&
+      (isFirstPage || refresh.studentUsageRunId === refreshRunId);
+
+    if (countsStudentUsage) {
+      await countPageStudentUsage(ctx, page.page, isFirstPage);
+    }
 
     const totals = new Map<string, FormationTotals>();
 
@@ -1707,6 +2080,11 @@ export const processRankingBatch = internalMutation({
       await ctx.db.patch(refresh._id, {
         rankingCursor: page.continueCursor,
         refreshHeartbeatAt: Date.now(),
+        ...(countsStudentUsage
+          ? {
+              studentUsageRunId: refreshRunId,
+            }
+          : {}),
       });
 
       await ctx.scheduler.runAfter(0, internal.pvpStats.processRankingBatch, {
@@ -1723,11 +2101,13 @@ export const processRankingBatch = internalMutation({
       rankingCursor: undefined,
       refreshPhase: undefined,
       rankingsDirty: false,
+      studentUsageRunId: undefined,
       refreshHeartbeatAt: now,
     });
 
     await patchStatus(ctx, {
       rankingsSnapshot: refreshRunId,
+      studentUsageReady: status?.studentUsageReady || countsStudentUsage,
       isUpdating: false,
       lastCompletedAt: now,
     });

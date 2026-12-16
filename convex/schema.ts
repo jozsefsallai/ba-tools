@@ -62,6 +62,16 @@ export const pvpStatsTeam = v.array(
   }),
 );
 
+export const pvpStudentUsage = v.object({
+  studentId: v.string(),
+  attacks: v.number(),
+  attackWins: v.number(),
+  attackSlots: v.array(v.number()),
+  defenses: v.number(),
+  defenseWins: v.number(),
+  defenseSlots: v.array(v.number()),
+});
+
 const refreshPhase = v.union(v.literal("stats"), v.literal("rankings"));
 
 export const formationStudentItem = v.object({
@@ -908,6 +918,15 @@ export default defineSchema({
     "seasonNumber",
   ]),
 
+  pvpStatsStudentUsage: defineTable({
+    seasonNumber: pvpSeasonNumber,
+    battles: v.number(),
+    attackWins: v.number(),
+    students: v.array(pvpStudentUsage),
+  }).index("by_seasonNumber", [
+    "seasonNumber",
+  ]),
+
   pvpStatsStatus: defineTable({
     key: v.literal("global"),
     lastCompletedAt: v.optional(v.number()),
@@ -916,6 +935,7 @@ export default defineSchema({
     traitsReady: v.optional(v.boolean()),
     traitsUpdatedAt: v.optional(v.number()),
     rankingsSnapshot: v.optional(v.string()),
+    studentUsageReady: v.optional(v.boolean()),
     // Legacy: moved to `pvpStatsRefresh`
     refreshRunId: v.optional(v.string()),
     refreshHeartbeatAt: v.optional(v.number()),
@@ -935,6 +955,9 @@ export default defineSchema({
     rankingCursor: v.optional(v.string()),
     // Whether this run changed the aggregates, so the rankings needs rebuilding
     rankingsDirty: v.optional(v.boolean()),
+    studentUsageRunId: v.optional(v.string()),
+    // Unset when they couldn't be read, which turns off checking against them
+    studentIds: v.optional(v.array(v.string())),
     // The student metadata the traits were last computed with, sorted by id
     students: v.optional(
       v.array(

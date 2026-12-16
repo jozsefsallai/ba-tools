@@ -1101,6 +1101,7 @@
       "recordNewMatch": "対戦記録を追加",
       "formationPresets": "編成プリセット",
       "enemyPresets": "相手プリセット",
+      "statistics": "統計",
       "hideEmptyDays": "対戦のない日を非表示",
       "jumpToDate": "日付に移動",
       "displayingDateRange": "表示期間: {start} – {end}",
@@ -1196,6 +1197,254 @@
       "progress": "{total}件中{processed}件をインポートしました。",
       "completed": "{count}件の対戦をインポートしました。",
       "failed": "すべての対戦をインポートする前に処理が停止しました。"
+    },
+    "statistics": {
+      "title": "シーズン統計",
+      "description": "記録した対戦から、シーズンごとの勝率、編成、生徒、対戦相手を確認できるよ。",
+      "loading": "シーズンの対戦記録を読み込み中...",
+      "failed": "このシーズンの対戦記録を読み込めませんでした。",
+      "retry": "再試行",
+      "summary": "{start}から{end}までの{count, number}件の対戦記録",
+      "noData": "まだ記録がありません。",
+      "emptySlot": "空欄",
+      "wins": "勝ち",
+      "losses": "負け",
+      "record": "{wins}勝{losses}敗",
+      "recordLabel": "{wins}勝{losses}敗",
+      "recentForm": "直近{count}戦の勝率 <strong>{rate}</strong>",
+      "emptySeason": {
+        "title": "対戦記録がまだありません",
+        "description": "このシーズンの対戦を記録すると、勝率、編成、対戦相手がここに表示されるよ。"
+      },
+      "range": {
+        "label": "期間",
+        "season": "シーズン全体",
+        "month": "直近30日間",
+        "week": "直近7日間"
+      },
+      "tabs": {
+        "overview": "概要",
+        "attack": "攻撃",
+        "hiddenTeams": "隠れた編成",
+        "defense": "防御",
+        "students": "生徒",
+        "opponents": "対戦相手"
+      },
+      "roles": {
+        "attack": "攻撃",
+        "defense": "防御"
+      },
+      "results": {
+        "attack": "攻撃で{wins}勝{losses}敗",
+        "defense": "防御で{wins}勝{losses}敗"
+      },
+      "sort": {
+        "label": "並び順",
+        "battles": "対戦数が多い順",
+        "recent": "新しい順",
+        "best": "勝率が高い順",
+        "worst": "勝率が低い順",
+        "fewBattlesLast": "{description}対戦数が{count}戦未満のものは最後に表示されます。"
+      },
+      "overview": {
+        "summary": "数字で見る対戦",
+        "allBattles": "記録した対戦",
+        "won": "勝率{rate}",
+        "activeDays": "対戦した日数",
+        "battlesPerDay": "1日あたりの対戦数",
+        "flawlessDays": "攻撃で負けなかった日数",
+        "ofDays": "攻撃した{count}日中",
+        "attackStreak": "攻撃の最多連勝",
+        "defenseStreak": "防御の最多連勝",
+        "bestRank": "最高順位",
+        "latestRank": "最新の順位"
+      },
+      "progress": {
+        "title": "勝率の推移",
+        "season": "通算",
+        "recent": "直近{count}戦",
+        "seasonHint": "各日までのすべての対戦の勝率です。",
+        "recentHint": "各日の終わりまでの直近{count}戦の勝率です。最近の調子がわかります。"
+      },
+      "daily": {
+        "attack": "1日ごとの攻撃",
+        "defense": "1日ごとの防御"
+      },
+      "rank": {
+        "title": "順位",
+        "description": "各日の最後に記録された順位です。",
+        "label": "順位"
+      },
+      "streaks": {
+        "current": "現在の連勝・連敗",
+        "wins": "{count}連勝",
+        "losses": "{count}連敗",
+        "longestWins": "最多連勝",
+        "longestLosses": "最多連敗"
+      },
+      "teams": {
+        "empty": "まだ編成が記録されていません。",
+        "lastUsed": "最終：{date}"
+      },
+      "rankGap": {
+        "attack": {
+          "between": "自分より{from}〜{to}上位",
+          "over": "自分より{from}を超えて上位"
+        },
+        "defense": {
+          "between": "自分より{from}〜{to}下位",
+          "over": "自分より{from}を超えて下位"
+        }
+      },
+      "attack": {
+        "teamsUsed": "使用した編成の種類",
+        "defensesMet": "対戦した防御編成の種類",
+        "ownTeams": "自分の攻撃編成",
+        "ownTeamsHint": "使用したすべての攻撃編成とその成績です。",
+        "defenses": "対戦した防御編成",
+        "defensesHint": "攻撃した相手の防御編成と、それに対する自分の成績です。",
+        "frontStriker": "先頭のストライカー別",
+        "frontStrikerHint": "防御編成の1枠目にいる生徒ごとの、自分の成績です。",
+        "specials": "スペシャル別",
+        "specialsHint": "防御編成のスペシャル2人の組み合わせごとの、自分の成績です。",
+        "frontArmor": "先頭のストライカーの防御タイプ別",
+        "frontArmorHint": "先頭の生徒の防御タイプごとの、自分の成績です。",
+        "rankGap": "順位差別",
+        "rankGapHint": "相手の順位がどれだけ上だったかごとの、自分の成績です。"
+      },
+      "hiddenTeams": {
+        "lookup": "防御編成を調べる",
+        "lookupHint": "上位の相手は、先頭のストライカーとスペシャルしか見えません。見えている生徒を選ぶと、隠れている可能性が高い生徒と、有効な編成がわかります。スペシャルの順番は関係ありません。",
+        "clear": "クリア",
+        "title": "見えている生徒別の防御編成",
+        "description": "攻撃した防御編成を、先頭のストライカーとスペシャルごとにまとめています。開くと、実際の編成と有効だった編成を確認できます。",
+        "noMatches": "これらの生徒がいる防御編成を攻撃した記録はありません。3人すべてを選ぶと、全プレイヤーの対戦を確認できます。",
+        "teams": "{count}編成",
+        "scopeLabel": "集計する対戦",
+        "hidden": "隠れている可能性が高いストライカー",
+        "hiddenHint": "隠れた3枠のいずれかに、各生徒がいた割合です。",
+        "defenses": "実際の編成",
+        "defensesHint": "{count, plural, =1 {毎回同じ編成でした。} other {#種類の編成がありました。多い順に表示しています。}}",
+        "commonDefensesHint": "{total, number}種類の編成のうち、多い順に{count}件を表示しています。",
+        "share": "対戦の{share}",
+        "usedBy": "使用者：{names}",
+        "others": "他{count}人",
+        "attacks": "有効な編成",
+        "attacksHint": "実際の編成がどれだったかを問わず、勝利した攻撃編成です。勝率が同じくらいなら、対戦数が多い編成ほど上に表示されます。",
+        "facedTeams": "{count}編成と対戦",
+        "noAttacks": "この防御編成に勝った攻撃編成はまだありません。",
+        "loading": "全プレイヤーの対戦を読み込み中...",
+        "failed": "全プレイヤーの対戦を読み込めませんでした。",
+        "truncated": "対戦数が多すぎるため、すべては集計されていません。攻撃側の成績が悪い対戦が除かれているので、勝率は実際より高く表示されています。",
+        "pick": {
+          "front": "先頭のストライカー（{slot}）：{name}",
+          "special": "スペシャル（{slot}）：{name}"
+        },
+        "scopes": {
+          "own": "自分の対戦",
+          "everyone": "全プレイヤーの対戦"
+        },
+        "battles": {
+          "own": "{count, number}回の攻撃",
+          "everyone": "公開統計にあるシーズン全体の{count, number}件の対戦です。勝率は攻撃側のものです。"
+        },
+        "empty": {
+          "own": "この防御編成を攻撃した記録はありません。",
+          "everyone": "この防御編成との対戦は、まだ公開統計に追加されていません。"
+        }
+      },
+      "defense": {
+        "perDay": "1日あたりに攻撃された回数",
+        "teamsUsed": "使用した編成の種類",
+        "ownTeams": "自分の防御編成",
+        "ownTeamsHint": "設定したすべての防御編成と、防御に成功した割合です。",
+        "attackers": "攻撃してきた編成",
+        "attackersHint": "相手の攻撃編成と、それに対して防御に成功した割合です。",
+        "strikers": "攻撃側のストライカー",
+        "specials": "攻撃側のスペシャル",
+        "studentsHint": "各生徒がいる編成に対して防御に成功した割合を、低い順に表示しています。対戦数が{count}戦未満の生徒は最後に表示されます。",
+        "opponents": "よく攻撃してくる相手",
+        "opponentsHint": "攻撃してきた相手と、防御に成功した割合です。",
+        "rankGap": "順位差別",
+        "rankGapHint": "攻撃側の順位がどれだけ下だったかごとの、自分の成績です。"
+      },
+      "students": {
+        "scopeLabel": "誰の編成を集計するか",
+        "roleLabel": "集計する編成",
+        "classLabel": "生徒のクラス",
+        "details": "{name}の詳細を表示",
+        "usage": "生徒の使用率",
+        "usageHint": "各生徒が入っていた編成の割合です。開くと詳細を確認できます。",
+        "noPublicData": "このシーズンの公開統計はまだありません。",
+        "publicLoading": "全プレイヤーの編成を読み込み中...",
+        "publicPreparing": "全プレイヤーの編成を集計中です。しばらくしてからもう一度ご確認ください。",
+        "attackTypes": "ストライカーの攻撃タイプ",
+        "armorTypes": "ストライカーの防御タイプ",
+        "partners": "よく一緒に編成される生徒",
+        "bestAgainst": "勝率が高い相手",
+        "worstAgainst": "勝率が低い相手",
+        "position": "{position}枠目：{share}",
+        "comparison": "{scope}：{rate}",
+        "scopes": {
+          "own": "自分",
+          "opponent": "相手",
+          "everyone": "全体"
+        },
+        "usedBy": {
+          "own": "自分の使用率",
+          "opponent": "相手の使用率",
+          "everyone": "全体の使用率"
+        },
+        "titles": {
+          "own": "自分の編成の生徒",
+          "opponent": "相手の編成の生徒",
+          "everyone": "全プレイヤーの編成の生徒"
+        },
+        "descriptions": {
+          "own": "使用した生徒と、その生徒がいた編成の成績です。",
+          "opponent": "相手が使用した生徒です。勝率は相手側のものなので、高いほど自分にとって手ごわい生徒です。",
+          "everyone": "{count, plural, =0 {プレイヤーが公開統計に追加した対戦の編成です。12時間ごとに更新されます。} other {プレイヤーが公開統計に追加した、シーズン全体の#件の対戦の編成です。12時間ごとに更新されます。攻撃側の勝率は{rate}です。}}"
+        },
+        "roles": {
+          "all": "すべての編成",
+          "attack": "攻撃",
+          "defense": "防御"
+        },
+        "in": {
+          "attack": "攻撃時",
+          "defense": "防御時"
+        },
+        "classes": {
+          "Main": "ストライカー",
+          "Support": "スペシャル"
+        },
+        "columns": {
+          "student": "生徒",
+          "usage": "使用率",
+          "teams": "編成数",
+          "winRate": "勝率",
+          "positions": "位置"
+        }
+      },
+      "opponents": {
+        "title": "対戦相手",
+        "description": "名前を記録したすべての相手です。名前を選ぶと、その相手との対戦を確認できます。",
+        "different": "対戦相手の人数",
+        "metAgain": "2回以上対戦した相手",
+        "bothWays": "攻撃と防御の両方で対戦した相手",
+        "unnamed": "相手の名前がない対戦",
+        "search": "対戦相手を検索",
+        "empty": "名前が記録された相手はまだいません。",
+        "noMatches": "検索に一致する相手はいません。",
+        "name": "相手",
+        "attacked": "自分の攻撃",
+        "defended": "自分の防御",
+        "lastMet": "最終対戦",
+        "none": {
+          "attack": "攻撃した記録なし",
+          "defense": "攻撃された記録なし"
+        }
+      }
     },
     "stats": {
       "title": "戦術対抗戦カウンター検索",

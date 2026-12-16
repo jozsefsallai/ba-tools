@@ -833,8 +833,8 @@
 
     "strikers": "Strikers",
     "specials": "Specials",
-    "noStrikers": "No strikers in formation.",
-    "noSpecials": "No specials in formation.",
+    "noStrikers": "No Strikers in formation.",
+    "noSpecials": "No Specials in formation.",
     "noStudentsInFormation": "No students in formation.",
 
     "loadingFormation": "Loading formation...",
@@ -1224,6 +1224,7 @@
       "recordNewMatch": "Record New Match",
       "formationPresets": "Formation Presets",
       "enemyPresets": "Opponent Presets",
+      "statistics": "Statistics",
       "hideEmptyDays": "Hide days without matches",
       "jumpToDate": "Jump to date",
       "displayingDateRange": "Showing {start} – {end}",
@@ -1308,7 +1309,7 @@
       "invalidResult": "Row {row} must contain a boolean attackWins value.",
       "invalidVideoUrl": "Row {row} must contain a string videoUrl when provided.",
       "invalidStudentValue": "Row {row}, slot {slot} contains an invalid student value.",
-      "missingStriker": "Row {row} has no striker in the {label} team.",
+      "missingStriker": "Row {row} has no Striker in the {label} team.",
       "unresolvedTitle": "These students could not be matched:",
       "unresolvedStudent": "{value} (row(s): {rows})",
       "duplicatesIgnored": "Skipped {count, plural, =1 {1 row} other {# rows}} containing repeated students.",
@@ -1322,6 +1323,287 @@
       "progress": "Imported {processed} of {total} matches.",
       "completed": "Imported {count} matches successfully.",
       "failed": "The import stopped before all matches were imported."
+    },
+
+    "statistics": {
+      "title": "Season Statistics",
+      "description": "Win rates, teams, students, and opponents of a PVP season, from the matches you recorded.",
+      "loading": "Loading season matches...",
+      "failed": "Failed to load the matches of this season.",
+      "retry": "Retry",
+      "summary": "{count, plural, one {# recorded match} other {# recorded matches}} from {start} to {end}",
+      "noData": "Nothing recorded for this yet.",
+      "emptySlot": "Empty slot",
+      "wins": "Wins",
+      "losses": "Losses",
+      "record": "{wins} W {losses} L",
+      "recordLabel": "{wins, plural, one {# win} other {# wins}}, {losses, plural, one {# loss} other {# losses}}",
+      "recentForm": "<strong>{rate}</strong> in the last {count, plural, one {battle} other {# battles}}",
+
+      "emptySeason": {
+        "title": "No matches yet",
+        "description": "Record some matches in this season to see your win rates, teams, and opponents here."
+      },
+
+      "range": {
+        "label": "Date range",
+        "season": "Whole season",
+        "month": "Last 30 days",
+        "week": "Last 7 days"
+      },
+
+      "tabs": {
+        "overview": "Overview",
+        "attack": "Attack",
+        "hiddenTeams": "Hidden teams",
+        "defense": "Defense",
+        "students": "Students",
+        "opponents": "Opponents"
+      },
+
+      "roles": {
+        "attack": "Attack",
+        "defense": "Defense"
+      },
+
+      "results": {
+        "attack": "{wins, plural, one {# win} other {# wins}} and {losses, plural, one {# loss} other {# losses}} attacking",
+        "defense": "{wins, plural, one {# attack} other {# attacks}} held off, {losses} lost"
+      },
+
+      "sort": {
+        "label": "Sort by",
+        "battles": "Most battles",
+        "recent": "Latest",
+        "best": "Highest win rate",
+        "worst": "Lowest win rate",
+        "fewBattlesLast": "{description} Win rates from fewer than {count} battles are listed last."
+      },
+
+      "overview": {
+        "summary": "In numbers",
+        "allBattles": "Recorded battles",
+        "won": "{rate} won",
+        "activeDays": "Days with battles",
+        "battlesPerDay": "Battles per day",
+        "flawlessDays": "Days without a lost attack",
+        "ofDays": "of {count, plural, one {# attack day} other {# attack days}}",
+        "attackStreak": "Longest attack win streak",
+        "defenseStreak": "Longest defense win streak",
+        "bestRank": "Best rank",
+        "latestRank": "Latest rank"
+      },
+
+      "progress": {
+        "title": "Win rate over time",
+        "season": "Overall",
+        "recent": "Last {count} battles",
+        "seasonHint": "Your win rate of all battles up to each day.",
+        "recentHint": "Your win rate of the {count} battles before the end of each day, which shows how you've been doing lately."
+      },
+
+      "daily": {
+        "attack": "Attacks per day",
+        "defense": "Defenses per day"
+      },
+
+      "rank": {
+        "title": "Rank",
+        "description": "The last rank recorded on each day.",
+        "label": "Rank"
+      },
+
+      "streaks": {
+        "current": "Current streak",
+        "wins": "{count, plural, one {# win} other {# wins}}",
+        "losses": "{count, plural, one {# loss} other {# losses}}",
+        "longestWins": "Longest win streak",
+        "longestLosses": "Longest loss streak"
+      },
+
+      "teams": {
+        "empty": "No teams recorded yet.",
+        "lastUsed": "Last seen {date}"
+      },
+
+      "rankGap": {
+        "attack": {
+          "between": "{from} to {to} above you",
+          "over": "More than {from} above you"
+        },
+
+        "defense": {
+          "between": "{from} to {to} below you",
+          "over": "More than {from} below you"
+        }
+      },
+
+      "attack": {
+        "teamsUsed": "Different teams used",
+        "defensesMet": "Different defenses fought",
+        "ownTeams": "Your attack teams",
+        "ownTeamsHint": "Every attack team you used and how it did.",
+        "defenses": "Defenses you fought",
+        "defensesHint": "The defense teams you attacked, with your results against them.",
+        "frontStriker": "By front Striker",
+        "frontStrikerHint": "Your results by the student in the defense's first slot.",
+        "specials": "By Special students",
+        "specialsHint": "Your results by the defense's pair of Special students.",
+        "frontArmor": "By front Striker's armor",
+        "frontArmorHint": "Your results by the armor type of the student in front.",
+        "rankGap": "By rank difference",
+        "rankGapHint": "Your results by how far above you the opponent was."
+      },
+
+      "hiddenTeams": {
+        "lookup": "Look up a defense",
+        "lookupHint": "For opponents in higher ranks, you can only see their first Striker and their Special students. Pick the ones you see to find out what's likely behind them and what beats it. The order of the Specials doesn't matter.",
+        "clear": "Clear",
+        "title": "Defenses by what's visible",
+        "description": "The defenses you attacked, grouped by their first Striker and Specials. Open one for the teams it turned out to be and what worked against them.",
+        "noMatches": "You haven't attacked a defense with these students. Pick all three to see everyone's battles against it.",
+        "teams": "{count, plural, one {# team} other {# teams}}",
+        "scopeLabel": "Whose battles to use",
+        "hidden": "Likely hidden Strikers",
+        "hiddenHint": "How often each student was in one of the three hidden slots.",
+        "defenses": "Teams behind it",
+        "defensesHint": "{count, plural, one {It was the same team every time.} other {It was one of # different teams, the most common first.}}",
+        "commonDefensesHint": "The {count} most common of {total} different teams.",
+        "share": "{share} of battles",
+        "usedBy": "Used by {names}",
+        "others": "{count, plural, one {# other} other {# others}}",
+        "attacks": "What works against it",
+        "attacksHint": "Attack teams that won, whichever of the teams was behind it. Teams with more battles behind their win rate rank higher.",
+        "facedTeams": "Against {count, plural, one {# team} other {# teams}}",
+        "noAttacks": "No attack has won against it yet.",
+        "loading": "Loading everyone's battles...",
+        "failed": "Failed to load everyone's battles.",
+        "truncated": "There are too many battles to count them all. The ones that went worst for the attackers are left out, so these win rates are higher than the real ones.",
+
+        "pick": {
+          "front": "First Striker ({slot}): {name}",
+          "special": "Special student ({slot}): {name}"
+        },
+
+        "scopes": {
+          "own": "Your battles",
+          "everyone": "Everyone's battles"
+        },
+
+        "battles": {
+          "own": "{count, plural, one {# attack} other {# attacks}}",
+          "everyone": "{count, plural, one {# battle} other {# battles}} of the whole season from the public statistics. The win rates are the attackers'."
+        },
+
+        "empty": {
+          "own": "You haven't attacked this defense.",
+          "everyone": "Nobody has added battles against this defense to the public statistics yet."
+        }
+      },
+
+      "defense": {
+        "perDay": "Attacks received per day",
+        "teamsUsed": "Different teams used",
+        "ownTeams": "Your defense teams",
+        "ownTeamsHint": "Every defense team you set and how often it held.",
+        "attackers": "Teams that attacked you",
+        "attackersHint": "The attack teams you faced, with how often you held against them.",
+        "strikers": "Attacking Strikers",
+        "specials": "Attacking Special students",
+        "studentsHint": "How often you held against teams with each student, the lowest win rates first. Students in fewer than {count} battles are listed last.",
+        "opponents": "Who attacks you the most",
+        "opponentsHint": "The opponents who attacked you, with how often you held.",
+        "rankGap": "By rank difference",
+        "rankGapHint": "Your results by how far below you the attacker was."
+      },
+
+      "students": {
+        "scopeLabel": "Whose teams to count",
+        "roleLabel": "Teams to count",
+        "classLabel": "Student class",
+        "details": "Show details of {name}",
+        "usage": "Student usage",
+        "usageHint": "The share of teams each student was in. Open one for details.",
+        "noPublicData": "There are no public statistics for this season yet.",
+        "publicLoading": "Loading everyone's teams...",
+        "publicPreparing": "Everyone's teams are still being counted. Check back later.",
+        "attackTypes": "Attack types of the Strikers",
+        "armorTypes": "Armor types of the Strikers",
+        "partners": "Most common teammates",
+        "bestAgainst": "Wins most against",
+        "worstAgainst": "Loses most against",
+        "position": "Position {position}: {share}",
+        "comparison": "{scope}: {rate}",
+
+        "scopes": {
+          "own": "You",
+          "opponent": "Opponents",
+          "everyone": "Everyone"
+        },
+
+        "usedBy": {
+          "own": "Your usage",
+          "opponent": "Opponents' usage",
+          "everyone": "Everyone's usage"
+        },
+
+        "titles": {
+          "own": "Students in your teams",
+          "opponent": "Students in your opponents' teams",
+          "everyone": "Students in everyone's teams"
+        },
+
+        "descriptions": {
+          "own": "Who you used, and how the teams they were in did.",
+          "opponent": "Who you were up against. The win rates are the opponents' own, so a high one means trouble for you.",
+          "everyone": "{count, plural, =0 {The teams in the battles players add to the public statistics, updated every 12 hours.} one {The teams of # battle from the whole season that players added to the public statistics, updated every 12 hours. Attackers won {rate} of them.} other {The teams of # battles from the whole season that players added to the public statistics, updated every 12 hours. Attackers won {rate} of them.}}"
+        },
+
+        "roles": {
+          "all": "All teams",
+          "attack": "Attack",
+          "defense": "Defense"
+        },
+
+        "in": {
+          "attack": "On attack",
+          "defense": "On defense"
+        },
+
+        "classes": {
+          "Main": "Strikers",
+          "Support": "Specials"
+        },
+
+        "columns": {
+          "student": "Student",
+          "usage": "Usage",
+          "teams": "Teams",
+          "winRate": "Win rate",
+          "positions": "Position"
+        }
+      },
+
+      "opponents": {
+        "title": "Your opponents",
+        "description": "Everyone you recorded by name. Pick a name to see your battles with them.",
+        "different": "Different opponents",
+        "metAgain": "Met more than once",
+        "bothWays": "Fought on both attack and defense",
+        "unnamed": "Battles without an opponent name",
+        "search": "Search opponents",
+        "empty": "No opponents recorded by name yet.",
+        "noMatches": "No opponents match your search.",
+        "name": "Opponent",
+        "attacked": "Your attacks",
+        "defended": "Your defenses",
+        "lastMet": "Last met",
+
+        "none": {
+          "attack": "Never attacked",
+          "defense": "Never attacked you"
+        }
+      }
     },
 
     "stats": {
@@ -1339,7 +1621,7 @@
       "shareLinkCopied": "Share link copied to clipboard!",
       "shareLinkCopyFailed": "Failed to copy share link.",
       "defenseTeam": "Defense team",
-      "exactDefenseHint": "Strikers match in their exact slots, including empty ones. Specials match in either order, and a special slot set to Any matches any student, or none.",
+      "exactDefenseHint": "Strikers match in their exact slots, including empty ones. Specials match in either order, and a Special slot set to Any matches any student, or none.",
       "reportImported": "Report imported. Review the defense team, then search.",
       "reportWasDefense": "This was a defense report, so the enemy team shown is the opponent's attack team, not a defense.",
       "reportUnresolvedStudents": "Some students could not be recognized. Fill in the empty slots manually.",
@@ -1347,7 +1629,7 @@
       "loadMoreExact": "Load more exact defense matches",
       "exactResultsDescription": "The following matches contain the exact same defense formation you provided. The counters here are more likely to work against the provided defense.",
       "similarResults": "Similar defenses",
-      "similarRequiresStudent": "Select a student in at least one striker slot to search for similar defenses.",
+      "similarRequiresStudent": "Select a student in at least one Striker slot to search for similar defenses.",
       "loadMoreSimilar": "Load more similar defenses",
       "similarResultsDescription": "The following matches contain defenses that use different tanks and/or students with ranges that are similar to the ones in the defense you provided. These are primarily here for informative reasons and the counters displayed in this section may not work reliably against your exact defense.",
       "observedDefense": "Defense team",
@@ -1375,7 +1657,7 @@
       "matchVideos": "Match videos",
       "watchVideo": "Video {number}",
       "loadMoreVideos": "More videos",
-      "minimumStriker": "Select at least one striker to search.",
+      "minimumStriker": "Select at least one Striker to search.",
       "noResults": "No opted-in matches were found for this defense and season.",
       "clearExclusionsAndSearch": "Clear exclusions and search again",
       "record": "{wins, plural, =1 {# win} other {# wins}}, {losses, plural, =1 {# loss} other {# losses}} ({total, plural, =1 {# match} other {# matches}})",

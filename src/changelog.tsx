@@ -45,6 +45,11 @@ export const CHANGELOG: ChangelogItemData[] = [
     date: "December 16, 2026",
     features: [
       {
+        scope: CHANGELOG_SCOPES.pvp,
+        description:
+          "Added statistics to seasons: win rates and how they change over time, your attack and defense teams, the teams and students you do best and worst against, student usage (yours, your opponents' and everyone's) and your history with each opponent. For opponents who only show their first Striker and Specials, the Hidden teams tab has the teams that could be behind them and what beats those, from your battles or everyone's. Open the statistics with the Statistics button of a season.",
+      },
+      {
         scope: CHANGELOG_SCOPES.memorialLobby,
         description:
           "Added voice lines to recollection lobbies. Clicking the lobby plays them one after another, with their text in the game's text bubbles. You can turn this off in the top right corner of the lobby.",
