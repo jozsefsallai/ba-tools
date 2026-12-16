@@ -10,6 +10,7 @@ import {
   updateAdminBanner,
 } from "@/app/[locale]/admin/(content)/banners/_lib/api";
 import type { AdminBanner } from "@/app/[locale]/admin/(content)/banners/types";
+import { ClampedNumberInput } from "@/components/common/clamped-number-input";
 import { StudentPicker } from "@/components/common/student-picker";
 import { Button } from "@/components/ui/button";
 import {
@@ -176,14 +177,12 @@ export function BannerDialog({
               {t("tools.admin.banners.fields.freePulls")}
             </Label>
 
-            <Input
+            <ClampedNumberInput
               id={`${id}-freePulls`}
-              type="number"
               min={0}
+              emptyValue={0}
               value={freePulls}
-              onChange={(e) =>
-                setFreePulls(Number.parseInt(e.target.value, 10) || 0)
-              }
+              onValueChange={setFreePulls}
             />
           </div>
 

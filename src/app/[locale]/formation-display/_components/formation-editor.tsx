@@ -15,6 +15,7 @@ import {
 import { FormationRowsStack } from "@/app/[locale]/formation-display/_components/formation-row-label";
 import { StarterOrderPanel } from "@/app/[locale]/formation-display/_components/starter-order-panel";
 import { useFormationRowsEditor } from "@/app/[locale]/formation-display/_hooks/use-formation-rows-editor";
+import { ClampedNumberInput } from "@/components/common/clamped-number-input";
 import { MessageBox } from "@/components/common/message-box";
 import { SaveStatus } from "@/components/common/save-status";
 import { StudentPicker } from "@/components/common/student-picker";
@@ -58,7 +59,6 @@ import {
   formationRowsToPayload,
 } from "@/lib/formation-display-utils";
 import { type FormationType, inferFormationType } from "@/lib/formation-type";
-import { clamp } from "@/lib/math";
 import { prepareCdnImagesForScreenshot } from "@/lib/screenshot";
 import { sleep } from "@/lib/sleep";
 import { cn } from "@/lib/utils";
@@ -161,21 +161,14 @@ function ClampedNumberField({
         {label}
       </Label>
 
-      <Input
+      <ClampedNumberInput
         id={id}
-        type="number"
         className="w-20"
         min={min}
         max={max}
         disabled={disabled}
-        value={value.toString()}
-        onChange={(e) => {
-          const n = Number.parseInt(e.target.value, 10);
-
-          if (!Number.isNaN(n)) {
-            onValueChange(clamp(n, min, max));
-          }
-        }}
+        value={value}
+        onValueChange={onValueChange}
       />
     </div>
   );

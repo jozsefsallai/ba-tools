@@ -22,9 +22,9 @@ import type {
   Tile,
 } from "@/app/[locale]/railroad-puzzle-solver/_lib/types";
 import { getNeighbor } from "@/app/[locale]/railroad-puzzle-solver/_lib/utils";
+import { ClampedNumberInput } from "@/components/common/clamped-number-input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -116,13 +116,11 @@ function RailCountField({
       <Label>{label}</Label>
 
       <div className="flex gap-1 items-center">
-        <Input
-          type="number"
+        <ClampedNumberInput
           min={0}
           max={max}
-          step={1}
-          value={value.toString()}
-          onChange={(e) => onValueChange(Number.parseInt(e.target.value, 10))}
+          value={value}
+          onValueChange={onValueChange}
           className="w-16"
         />
 

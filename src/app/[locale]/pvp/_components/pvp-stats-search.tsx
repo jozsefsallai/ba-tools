@@ -25,6 +25,7 @@ import { PVPFormation } from "@/app/[locale]/pvp/_components/pvp-formation";
 import { PVPStatsStatus } from "@/app/[locale]/pvp/_components/pvp-stats-status";
 import { emptyTeam } from "@/app/[locale]/pvp/_lib/team";
 import type { PVPFormationStudentItem } from "@/app/[locale]/pvp/_lib/types";
+import { ClampedNumberInput } from "@/components/common/clamped-number-input";
 import { MessageBox } from "@/components/common/message-box";
 import { StudentPicker } from "@/components/common/student-picker";
 import { Badge } from "@/components/ui/badge";
@@ -36,7 +37,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -925,19 +925,13 @@ export function PVPStatsSearch() {
               {t("tools.pvp.stats.minimumWins")}
             </label>
 
-            <Input
+            <ClampedNumberInput
               id="pvp-minimum-wins"
-              type="number"
               min={0}
-              step={1}
-              inputMode="numeric"
+              emptyValue={0}
               className="w-24"
               value={minimumWins}
-              onChange={(event) => {
-                const value = Number.parseInt(event.currentTarget.value, 10);
-
-                setMinimumWins(Number.isNaN(value) ? 0 : Math.max(0, value));
-              }}
+              onValueChange={setMinimumWins}
             />
           </div>
 

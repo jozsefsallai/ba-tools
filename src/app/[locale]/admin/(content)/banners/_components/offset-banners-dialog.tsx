@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { DatePickerButton } from "@/app/[locale]/admin/(content)/banners/_components/date-picker-button";
 import { offsetAdminBanners } from "@/app/[locale]/admin/(content)/banners/_lib/api";
 import type { AdminBanner } from "@/app/[locale]/admin/(content)/banners/types";
+import { ClampedNumberInput } from "@/components/common/clamped-number-input";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,7 +18,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toBannerStartFromCalendar } from "@/lib/admin/game-banner-dates";
 
@@ -104,13 +104,11 @@ export function OffsetBannersDialog({
               {t("tools.admin.banners.offset.offsetDays")}
             </Label>
 
-            <Input
+            <ClampedNumberInput
               id="offset-days"
-              type="number"
+              emptyValue={0}
               value={offsetDays}
-              onChange={(e) =>
-                setOffsetDays(Number.parseInt(e.target.value, 10) || 0)
-              }
+              onValueChange={setOffsetDays}
             />
 
             <p className="text-xs text-muted-foreground">

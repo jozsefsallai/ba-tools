@@ -5,6 +5,7 @@ import { ChevronDownIcon, XIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
+import { ClampedNumberInput } from "@/components/common/clamped-number-input";
 import { MarkdownTips } from "@/components/common/markdown-tips";
 import { StudentPicker } from "@/components/common/student-picker";
 import { VisibilityField } from "@/components/common/visibility-fields";
@@ -134,13 +135,12 @@ export function CreateRoster() {
       <div className="flex flex-col gap-2">
         <Label htmlFor="accountLevel">{t("common.accountLevel")}</Label>
 
-        <Input
+        <ClampedNumberInput
           id="accountLevel"
-          type="number"
           min={1}
           max={90}
           value={accountLevel}
-          onChange={(e) => setAccountLevel(Number(e.target.value))}
+          onValueChange={setAccountLevel}
           placeholder="1"
         />
       </div>

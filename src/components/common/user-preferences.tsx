@@ -4,9 +4,9 @@ import { useTranslations } from "next-intl";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { AnalyticsSettings } from "@/components/common/analytics-consent";
+import { ClampedNumberInput } from "@/components/common/clamped-number-input";
 import { ExportBackgroundControls } from "@/components/common/export-background-controls";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -19,7 +19,6 @@ import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { useUserPreferences } from "@/hooks/use-preferences";
 import { track } from "@/lib/analytics/posthog.client";
-import { clamp } from "@/lib/math";
 import type { UserPreferences as UserPreferencesType } from "@/lib/user-preferences";
 
 const SCALE_OPTIONS = [
@@ -98,16 +97,6 @@ function ScaleSelect({ value, onChange }: ScaleSelectProps) {
       </Select>
     </div>
   );
-}
-
-function parseClampedInt(text: string, min: number, max: number) {
-  const n = Number.parseInt(text, 10);
-
-  if (Number.isNaN(n)) {
-    return null;
-  }
-
-  return clamp(n, min, max);
 }
 
 export function UserPreferences() {
@@ -189,17 +178,12 @@ export function UserPreferences() {
           htmlFor="tl-default-item-spacing"
         >
           <div>
-            <Input
+            <ClampedNumberInput
               id="tl-default-item-spacing"
-              type="number"
               className="w-20"
-              value={newPreferences.timelineVisualizer.defaultItemSpacing.toString()}
-              onChange={(e) =>
-                setPreference(
-                  "timelineVisualizer",
-                  "defaultItemSpacing",
-                  Number.parseInt(e.target.value, 10),
-                )
+              value={newPreferences.timelineVisualizer.defaultItemSpacing}
+              onValueChange={(value) =>
+                setPreference("timelineVisualizer", "defaultItemSpacing", value)
               }
             />
           </div>
@@ -212,16 +196,17 @@ export function UserPreferences() {
           htmlFor="tl-default-vertical-separator-size"
         >
           <div>
-            <Input
+            <ClampedNumberInput
               id="tl-default-vertical-separator-size"
-              type="number"
               className="w-20"
-              value={newPreferences.timelineVisualizer.defaultVerticalSeparatorSize.toString()}
-              onChange={(e) =>
+              value={
+                newPreferences.timelineVisualizer.defaultVerticalSeparatorSize
+              }
+              onValueChange={(value) =>
                 setPreference(
                   "timelineVisualizer",
                   "defaultVerticalSeparatorSize",
-                  Number.parseInt(e.target.value, 10),
+                  value,
                 )
               }
             />
@@ -235,16 +220,17 @@ export function UserPreferences() {
           htmlFor="tl-default-horizontal-separator-size"
         >
           <div>
-            <Input
+            <ClampedNumberInput
               id="tl-default-horizontal-separator-size"
-              type="number"
               className="w-20"
-              value={newPreferences.timelineVisualizer.defaultHorizontalSeparatorSize.toString()}
-              onChange={(e) =>
+              value={
+                newPreferences.timelineVisualizer.defaultHorizontalSeparatorSize
+              }
+              onValueChange={(value) =>
                 setPreference(
                   "timelineVisualizer",
                   "defaultHorizontalSeparatorSize",
-                  Number.parseInt(e.target.value, 10),
+                  value,
                 )
               }
             />
@@ -435,22 +421,15 @@ export function UserPreferences() {
           label={t("common.userPreferences.formationDisplay.defaultRowGap")}
           htmlFor="echelontool-default-row-gap"
         >
-          <Input
+          <ClampedNumberInput
             id="echelontool-default-row-gap"
-            type="number"
             className="w-20"
             min={0}
             max={200}
-            value={(
-              newPreferences.formationDisplay.defaultRowGap ?? 8
-            ).toString()}
-            onChange={(e) => {
-              const rowGap = parseClampedInt(e.target.value, 0, 200);
-
-              if (rowGap !== null) {
-                setPreference("formationDisplay", "defaultRowGap", rowGap);
-              }
-            }}
+            value={newPreferences.formationDisplay.defaultRowGap ?? 8}
+            onValueChange={(rowGap) =>
+              setPreference("formationDisplay", "defaultRowGap", rowGap)
+            }
           />
         </PreferenceRow>
 
@@ -476,21 +455,16 @@ export function UserPreferences() {
           label={t("common.userPreferences.formationDisplay.defaultLevel")}
           htmlFor="echelontool-default-level"
         >
-          <Input
+          <ClampedNumberInput
             id="echelontool-default-level"
-            type="number"
             className="w-20"
             min={1}
             max={90}
             disabled={!newPreferences.formationDisplay.defaultLevelEnabled}
-            value={newPreferences.formationDisplay.defaultLevel.toString()}
-            onChange={(e) => {
-              const level = parseClampedInt(e.target.value, 1, 90);
-
-              if (level !== null) {
-                setPreference("formationDisplay", "defaultLevel", level);
-              }
-            }}
+            value={newPreferences.formationDisplay.defaultLevel}
+            onValueChange={(level) =>
+              setPreference("formationDisplay", "defaultLevel", level)
+            }
           />
         </PreferenceRow>
       </PreferenceSection>

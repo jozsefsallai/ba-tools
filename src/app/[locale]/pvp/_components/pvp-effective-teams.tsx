@@ -14,6 +14,7 @@ import {
 } from "react";
 import { PVPFormation } from "@/app/[locale]/pvp/_components/pvp-formation";
 import { PVPStatsStatus } from "@/app/[locale]/pvp/_components/pvp-stats-status";
+import { ClampedNumberInput } from "@/components/common/clamped-number-input";
 import { MessageBox } from "@/components/common/message-box";
 import { StudentPicker } from "@/components/common/student-picker";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -26,7 +27,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -609,19 +609,12 @@ function RankingsContent() {
                 {t("tools.pvp.rankings.minimumBattles")}
               </Label>
 
-              <Input
+              <ClampedNumberInput
                 id="rankings-minimum"
-                type="number"
                 min={1}
-                step={1}
+                max={Number.MAX_SAFE_INTEGER}
                 value={minimumBattles}
-                onChange={(event) => {
-                  const value = Number(event.target.value);
-
-                  if (Number.isSafeInteger(value) && value >= 1) {
-                    setMinimumBattles(value);
-                  }
-                }}
+                onValueChange={setMinimumBattles}
               />
             </div>
           </div>

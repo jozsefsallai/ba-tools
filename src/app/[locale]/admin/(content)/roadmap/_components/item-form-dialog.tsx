@@ -8,6 +8,7 @@ import {
   hasSuggestions,
   ItemSuggestions,
 } from "@/app/[locale]/admin/(content)/roadmap/_components/item-suggestions";
+import { ClampedNumberInput } from "@/components/common/clamped-number-input";
 import { StudentPicker } from "@/components/common/student-picker";
 import { useRoadmapLabels } from "@/components/roadmap/use-roadmap-labels";
 import { Button } from "@/components/ui/button";
@@ -863,14 +864,14 @@ export function ItemFormDialog({
                   label={t("tools.admin.roadmap.form.episodeCount")}
                   htmlFor={`${id}-episodes`}
                 >
-                  <Input
+                  <ClampedNumberInput
                     id={`${id}-episodes`}
-                    type="number"
                     min={0}
+                    emptyValue={0}
                     value={story.episodeCount}
-                    onChange={(e) =>
+                    onValueChange={(episodeCount) =>
                       update({
-                        episodeCount: Number(e.target.value) || 0,
+                        episodeCount,
                       })
                     }
                   />
@@ -901,14 +902,15 @@ export function ItemFormDialog({
                 label={t("tools.admin.roadmap.form.multiplier")}
                 htmlFor={`${id}-multiplier`}
               >
-                <Input
+                <ClampedNumberInput
                   id={`${id}-multiplier`}
-                  type="number"
                   min={1}
+                  allowDecimals
+                  emptyValue={1}
                   value={bonus.bonusMultiply}
-                  onChange={(e) =>
+                  onValueChange={(bonusMultiply) =>
                     update({
-                      bonusMultiply: Number(e.target.value) || 1,
+                      bonusMultiply,
                     })
                   }
                 />

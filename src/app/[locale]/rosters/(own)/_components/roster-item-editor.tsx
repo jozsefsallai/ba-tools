@@ -2,9 +2,9 @@
 
 import { GripVerticalIcon, XIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { type ChangeEvent, type HTMLAttributes, memo } from "react";
+import { type HTMLAttributes, memo } from "react";
+import { ClampedNumberInput } from "@/components/common/clamped-number-input";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -103,27 +103,16 @@ function NumberField({
   value,
   onChange,
 }: NumberFieldProps) {
-  function handleChange(event: ChangeEvent<HTMLInputElement>) {
-    const next = Number(event.target.value);
-
-    if (next < min || next > max) {
-      return;
-    }
-
-    onChange(next);
-  }
-
   return (
     <div className="flex flex-col">
       <Label className="text-[10px]">{label}</Label>
 
-      <Input
+      <ClampedNumberInput
         placeholder={placeholder}
-        type="number"
         min={min}
         max={max}
-        value={value ?? ""}
-        onChange={handleChange}
+        value={value}
+        onValueChange={onChange}
         className="w-full py-1 px-2 h-auto"
       />
     </div>

@@ -25,6 +25,7 @@ import {
   useScenarioStore,
 } from "@/app/[locale]/scenario-image-generator/_lib/store";
 import type { ScenarioCharacterData } from "@/app/[locale]/scenario-image-generator/_lib/types";
+import { ClampedNumberInput } from "@/components/common/clamped-number-input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -755,13 +756,14 @@ export function ScenarioEditorView() {
                     })}
                   </Label>
 
-                  <Input
+                  <ClampedNumberInput
                     id="fontSize"
-                    type="number"
+                    min={1}
+                    allowDecimals
                     value={fontSize}
-                    onChange={(e) =>
+                    onValueChange={(size) =>
                       scenarioStore.set({
-                        fontSize: Number(e.target.value),
+                        fontSize: size,
                       })
                     }
                     placeholder={t(
@@ -827,16 +829,16 @@ export function ScenarioEditorView() {
                     )}
                   </Label>
 
-                  <Input
+                  <ClampedNumberInput
                     id="scrollSpeed"
-                    type="number"
                     value={scrollSpeed}
                     min={0}
                     max={1}
                     step={0.01}
-                    onChange={(e) =>
+                    allowDecimals
+                    onValueChange={(speed) =>
                       scenarioStore.set({
-                        scrollSpeed: Number(e.target.value),
+                        scrollSpeed: speed,
                       })
                     }
                     placeholder={t(

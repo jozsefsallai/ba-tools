@@ -29,6 +29,7 @@ import type {
   RosterItemEditorProps,
 } from "@/app/[locale]/rosters/(own)/_components/roster-item-editor";
 import { RosterItemsGrid } from "@/app/[locale]/rosters/(own)/_components/roster-items-grid";
+import { ClampedNumberInput } from "@/components/common/clamped-number-input";
 import { SearchBar } from "@/components/common/list-controls";
 import { MarkdownTips } from "@/components/common/markdown-tips";
 import { MessageBox } from "@/components/common/message-box";
@@ -310,13 +311,12 @@ const RosterEditorDetails = memo(function RosterEditorDetails({
       <div className="flex flex-col gap-2">
         <Label htmlFor="accountLevel">{t("common.accountLevel")}</Label>
 
-        <Input
+        <ClampedNumberInput
           id="accountLevel"
-          type="number"
           min={1}
           max={90}
           value={accountLevel}
-          onChange={(e) => setAccountLevel(Number(e.target.value))}
+          onValueChange={setAccountLevel}
           placeholder="1"
         />
       </div>

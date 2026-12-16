@@ -8,10 +8,9 @@ import {
   ITEM_INDEXES,
   type ItemIndex,
 } from "@/app/[locale]/inventory-management/_lib/board";
+import { ClampedNumberInput } from "@/components/common/clamped-number-input";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { clamp } from "@/lib/math";
 import { cn } from "@/lib/utils";
 import type { InventoryManagementItem } from "@/workers/types";
 
@@ -67,19 +66,12 @@ function NumberField({
     <div className="flex min-w-0 flex-col gap-2">
       <Label htmlFor={id}>{label}</Label>
 
-      <Input
+      <ClampedNumberInput
         id={id}
-        type="number"
         min={min}
         max={max}
         value={value}
-        onChange={(event) => {
-          const next = Number(event.target.value);
-
-          if (event.target.value !== "" && !Number.isNaN(next)) {
-            onChange(clamp(Math.round(next), min, max));
-          }
-        }}
+        onValueChange={onChange}
       />
     </div>
   );
