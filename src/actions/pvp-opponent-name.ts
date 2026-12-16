@@ -78,7 +78,9 @@ export async function cachePvpOpponentName(
     );
 
     return true;
-  } catch {
+  } catch (error) {
+    console.error("[pvp] opponent name cache update failed", error);
+
     return false;
   }
 }

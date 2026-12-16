@@ -81,9 +81,8 @@ async function connectNameRedis() {
 
   client.on("error", () => {});
 
-  client.on("end", () => {
-    connection = undefined;
-  });
+  client.on("terminated", forgetConnection);
+  client.on("end", forgetConnection);
 
   await client.connect();
 
@@ -91,6 +90,10 @@ async function connectNameRedis() {
 }
 
 let connection: ReturnType<typeof connectNameRedis> | undefined;
+
+function forgetConnection() {
+  connection = undefined;
+}
 
 export function getNameRedis() {
   connection ??= connectNameRedis().catch((error) => {
