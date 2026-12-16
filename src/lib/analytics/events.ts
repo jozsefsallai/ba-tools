@@ -5,6 +5,8 @@
 // codes, search queries) or ids of the user's own items. Game data ids
 // (students, items, missions) and settings are fine.
 
+import type { LobbyTextLanguage, LobbyVoice } from "@/lib/memorial-lobby/voice";
+
 type Visibility = "public" | "private";
 
 type Theme = "light" | "dark" | "system";
@@ -290,6 +292,10 @@ export type AnalyticsEvents = {
     width: number;
     fps: number;
     loops: number;
+    audio: boolean;
+    bubbles: boolean;
+    voice: LobbyVoice | null;
+    bubble_language: LobbyTextLanguage | null;
     duration_ms: number;
   };
 

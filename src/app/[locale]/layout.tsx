@@ -9,6 +9,7 @@ import notoSansJP from "@/app/_fonts/noto-sans-jp";
 import outfit from "@/app/_fonts/outfit";
 import sono from "@/app/_fonts/sono";
 import { AppShell } from "@/components/common/app-shell";
+import { MemorialLobbyVideo } from "@/components/memorial-lobby/memorial-lobby-video";
 import { ConvexClientProvider } from "@/components/providers/convex-client-provider";
 import { NavigationGuardProvider } from "@/components/providers/navigation-guard-provider";
 import { StudentsProvider } from "@/components/providers/students-provider";
@@ -99,6 +100,7 @@ export default async function LocaleLayout({
                         {children}
                       </AppShell>
 
+                      <MemorialLobbyVideo />
                       <Toaster />
                     </UserPreferencesProvider>
                   </StudentsProvider>

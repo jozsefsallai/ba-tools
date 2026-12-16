@@ -670,6 +670,20 @@ export type MemorialLobbyMesh = {
   indices: number[];
 };
 
+export type MemorialLobbyCorner =
+  | "top-left"
+  | "top-right"
+  | "bottom-left"
+  | "bottom-right";
+
+/** Where a talk's text bubble goes on the game's 2732x2048 screen. */
+export type MemorialLobbyBubble = MemorialLobbyPoint & {
+  /** The bubble's corner at `x`, `y` (from the screen's center, y up); it grows away from it. */
+  corner: MemorialLobbyCorner;
+  /** The corner its tail is at, nearly always the same one. */
+  tail: MemorialLobbyCorner;
+};
+
 /** What the lobby's Unity prefab adds to its skeletons. */
 export type MemorialLobbyScene = {
   /** The game's 2732x2048 screen, in the main skeleton's coordinates (y up). */
@@ -682,6 +696,11 @@ export type MemorialLobbyScene = {
   controller: MemorialLobbyController | null;
   touch: MemorialLobbyTouchArea[];
   timeline: MemorialLobbyTimeline | null;
+  /** The text bubbles for what the student says and thinks; absent in older manifests. */
+  bubbles?: {
+    talk: MemorialLobbyBubble;
+    think: MemorialLobbyBubble;
+  } | null;
   /**
    * The file holding the lobby's effects (`MemorialLobbyEffects`), kept apart
    * from the manifest for its size; absent for lobbies without effects.
@@ -855,6 +874,7 @@ export type MemorialLobbyTalk = {
     duration: number;
     /** With the Korean voice, in ms; `null` when Global doesn't have it. */
     durationKr: number | null;
+    think?: true;
   }[];
 };
 

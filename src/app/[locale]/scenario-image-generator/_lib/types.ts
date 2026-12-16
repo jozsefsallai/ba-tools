@@ -1,3 +1,5 @@
+import type { GameFont } from "@/lib/game-fonts";
+
 export type BackgroundMode = "image" | "url";
 
 export type ScenarioCharacterData = {
@@ -16,15 +18,8 @@ export type ScenarioCharacterData = {
   expressions?: Record<string, string>;
 };
 
-export type ScenarioFontFile = {
-  src: string;
-  weights?: string[];
-};
-
-export type ScenarioFontData = {
+export type ScenarioFontData = GameFont & {
   label: string;
-  family: string;
-  files: ScenarioFontFile[];
   nameY?: number;
   affiliationY?: number;
 };

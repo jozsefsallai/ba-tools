@@ -22,6 +22,8 @@ import {
   introAnimation,
   REPEAT_ANIMATION_RE,
   restingAnimation,
+  SCENARIO,
+  SUBTITLE_FADE,
   touchAnimationNames,
   touchVariants,
 } from "@/lib/memorial-lobby/animations";
@@ -47,10 +49,18 @@ import {
 } from "@/lib/memorial-lobby/skeleton";
 import type { ResolvedMemorialLobbyVersion } from "@/lib/student-spine";
 
-// Interactions offered as buttons. Everything else is either driven by the
-// lobby itself (idle, intro, blinks) or by pressing on the lobby (look, pat,
-// cheek, hand), and some lobbies also ship unused `Dev/` animations.
-const BUTTON_INTERACTION_RE = /^Talk_\d+_[AM]$/;
+const TALK_ANIMATION_RE = /^Talk_(\d+)$/;
+
+// The Spine event that names the voice line to play.
+const VOICE_EVENT = "Talk";
+
+// Seconds before each talk of the full scenario, and after the last one in a
+// video. The game only plays talks when tapped, so its files don't say.
+const SCENARIO_PAUSE = 2;
+
+// How much sooner (in seconds) a looping talk starts over than its animation,
+// so a line right at the animation's start isn't silenced with the old ones.
+const TALK_LOOP_LEAD = 0.001;
 
 // Track 0 has the intro and idle loop. Right above it are the lobby's repeat
 // loops (`Cloud_00_R`, `Snow_00_R`, `Idle_01_R`, ...), which the game plays
@@ -134,12 +144,6 @@ export type TouchMode = "look" | "pat" | "cheek" | "hand";
 
 type ZoneMode = Exclude<TouchMode, "look">;
 
-export type MemorialLobbyInteraction = {
-  /** Animation name without the `_A` (body) / `_M` (mouth) suffix. */
-  id: string;
-  index: number;
-};
-
 export type MemorialLobbyAnimationKind = "intro" | "idle" | "talk" | "other";
 
 /** An animation of the main skeleton that can be played on its own. */
@@ -149,6 +153,49 @@ export type MemorialLobbyAnimation = {
   kind: MemorialLobbyAnimationKind;
   /** The skeleton's animations it plays, the body (`_A`) first. */
   parts: string[];
+};
+
+export type MemorialLobbyTalkTiming = {
+  group: number;
+  subtitles: number[];
+};
+
+export type MemorialLobbySize = {
+  width: number;
+  height: number;
+};
+
+export type MemorialLobbyPlaybackLength = {
+  intro: number;
+  loop: number;
+};
+
+export type MemorialLobbySubtitle = {
+  play: number;
+  talk: number;
+  index: number;
+};
+
+export type MemorialLobbyEvents = {
+  voiceLine?: (name: string) => void;
+  silence?: () => void;
+  talk?: (group: number) => void;
+  subtitle?: (subtitle: MemorialLobbySubtitle | null) => void;
+};
+
+type MemorialLobbyRendererOptions = {
+  manual?: boolean;
+  events?: MemorialLobbyEvents;
+};
+
+type LobbyTalk = MemorialLobbyTalkTiming & {
+  animation: MemorialLobbyAnimation;
+};
+
+type PlayingTalk = MemorialLobbyTalkTiming & {
+  startedAt: number;
+  length: number;
+  loops: boolean;
 };
 
 /**
@@ -252,6 +299,16 @@ function isInPolygon(x: number, y: number, polygon: MemorialLobbyPoint[]) {
  */
 function skeletonOrder(skeleton: MemorialLobbySkeleton) {
   return skeleton.order ?? (skeleton.role === "background" ? 0 : 1);
+}
+
+function talkGroup({ id }: MemorialLobbyAnimation) {
+  const match = TALK_ANIMATION_RE.exec(id);
+
+  return match ? Number(match[1]) : null;
+}
+
+function sum(values: number[]) {
+  return values.reduce((total, value) => total + value, 0);
 }
 
 function randomBetween(min: number, max: number) {
@@ -415,6 +472,17 @@ export class MemorialLobbyRenderer {
     TOUCH_BODY_TRACK,
   ]);
 
+  private events: MemorialLobbyEvents;
+
+  private talks: LobbyTalk[] = [];
+  private talk: PlayingTalk | null = null;
+  private talkPlays = 0;
+  private nextTalk = 0;
+  private shownSubtitle: MemorialLobbySubtitle | null = null;
+
+  private scenario = false;
+  private scenarioNextAt: number | null = null;
+
   private activeArea: MemorialLobbyTouchArea | null = null;
   private activeAreaSince = 0;
   private activeAreaTriggered = false;
@@ -431,12 +499,10 @@ export class MemorialLobbyRenderer {
     canvas: HTMLCanvasElement,
     width: number,
     height: number,
-    {
-      manual = false,
-    }: {
-      manual?: boolean;
-    } = {},
+    { manual = false, events = {} }: MemorialLobbyRendererOptions = {},
   ) {
+    this.events = events;
+
     this.app = new PIXI.Application({
       view: canvas,
       width,
@@ -541,6 +607,14 @@ export class MemorialLobbyRenderer {
       }
 
       spine.visible = skeleton.active ?? true;
+
+      spine.state.addListener({
+        event: (_, event) => {
+          if (event.data.name === VOICE_EVENT && event.stringValue) {
+            this.events.voiceLine?.(event.stringValue.toLowerCase());
+          }
+        },
+      });
 
       drawn.push({
         order: skeleton.order ?? idx,
@@ -648,6 +722,7 @@ export class MemorialLobbyRenderer {
     this.updateTimeline();
     this.updateRandomIdle();
     this.updateTouchTrigger();
+    this.updateTalk();
 
     for (const { spine } of this.spines) {
       spine.update(dt);
@@ -853,8 +928,13 @@ export class MemorialLobbyRenderer {
       const clip = controller.clips[idx];
 
       // Clips that block touches (a yawn) don't start in the middle of an
-      // interaction; they wait until it and its reaction are over.
-      if (clip.blocksTouch && this.interacting) {
+      // interaction; they wait until it and its reaction are over. The full
+      // scenario's talks would wait for them in turn, and outlast its length.
+      if (
+        clip.blocksTouch &&
+        (this.interacting ||
+          (this.scenario && this.nextTalk < this.talks.length))
+      ) {
         this.randomIdleAt.set(idx, this.time + 1);
         continue;
       }
@@ -1064,14 +1144,17 @@ export class MemorialLobbyRenderer {
 
   /**
    * The length of what's playing, in seconds: the part played once (the
-   * intro of the lobby sequence) and the part that loops (the idle loop, or
-   * the animation played on its own). Until the idle begins, when it will is
-   * estimated from the intro.
+   * intro of the lobby sequence, or the whole scenario) and the part that
+   * loops (the idle loop, or the animation played on its own). Until the idle
+   * begins, when it will is estimated from the intro.
    */
-  get playbackLength(): {
-    intro: number;
-    loop: number;
-  } {
+  get playbackLength(): MemorialLobbyPlaybackLength {
+    return this.playbackLengthWith(this.talks);
+  }
+
+  playbackLengthWith(
+    talks: MemorialLobbyTalkTiming[],
+  ): MemorialLobbyPlaybackLength {
     const main = this.main;
 
     if (!main) {
@@ -1090,7 +1173,7 @@ export class MemorialLobbyRenderer {
     if (this.selected) {
       return {
         intro: 0,
-        loop: Math.max(0, ...this.selected.parts.map(length)),
+        loop: this.animationLength(this.selected),
       };
     }
 
@@ -1111,14 +1194,27 @@ export class MemorialLobbyRenderer {
         ? (held?.start ?? timeline.duration)
         : (introAnimation(data)?.duration ?? 0));
 
+    if (this.scenario) {
+      return {
+        intro: this.scenarioLength(intro, this.matchTalks(talks)),
+        loop: 0,
+      };
+    }
+
     return {
       intro,
       loop,
     };
   }
 
+  private scenarioLength(introLength: number, talks: LobbyTalk[]) {
+    const lengths = talks.map((talk) => this.talkLength(talk) + SCENARIO_PAUSE);
+
+    return introLength + SCENARIO_PAUSE + sum(lengths);
+  }
+
   /** The size of the in-game screen at the scene's own scale, in pixels. */
-  get nativeSize() {
+  get nativeSize(): MemorialLobbySize | null {
     const bounds = this.frame;
 
     if (!bounds) {
@@ -1136,12 +1232,15 @@ export class MemorialLobbyRenderer {
 
   /**
    * Plays one of `animations` on a loop, with the rest of the scene as it is
-   * once the intro is over, or the lobby sequence again with `null`. Touches
-   * work while an idle animation plays.
+   * once the intro is over, or the lobby sequence again with `null`.
+   * `SCENARIO` plays the sequence with every talk in it. Touches work while an
+   * idle animation plays.
    */
   playAnimation(id: string | null) {
+    const scenario = id === SCENARIO;
+
     const animation =
-      id === null ? null : this.animations.find((a) => a.id === id);
+      id === null || scenario ? null : this.animations.find((a) => a.id === id);
 
     if (!this.main || animation === undefined) {
       return;
@@ -1149,6 +1248,7 @@ export class MemorialLobbyRenderer {
 
     this.reset();
     this.selected = animation;
+    this.scenario = scenario;
 
     if (animation) {
       this.startAnimation(animation);
@@ -1180,6 +1280,12 @@ export class MemorialLobbyRenderer {
     this.sceneryLoopsStarted = false;
     this.blockedUntil = 0;
     this.randomIdleAt.clear();
+
+    this.talk = null;
+    this.nextTalk = 0;
+    this.scenarioNextAt = null;
+    this.events.silence?.();
+    this.updateSubtitle();
 
     this.touchMode = null;
     this.lookTarget = null;
@@ -1290,45 +1396,111 @@ export class MemorialLobbyRenderer {
     if (animation.kind === "idle") {
       this.idleStartedAt = 0;
     }
+
+    this.followSelectedTalk();
   }
 
-  get interactions(): MemorialLobbyInteraction[] {
-    if (!this.main) {
-      return [];
+  private followSelectedTalk() {
+    const { selected } = this;
+    const talk = this.talks.find((t) => t.animation.id === selected?.id);
+
+    if (!talk) {
+      return;
     }
 
-    const ids = new Set<string>();
+    const length = this.animationLength(talk.animation);
 
-    for (const { name } of this.main.skeleton.data.animations) {
-      if (BUTTON_INTERACTION_RE.test(name)) {
-        ids.add(name.replace(/_[AM]$/, ""));
-      }
+    this.talkPlays += 1;
+
+    this.talk = {
+      group: talk.group,
+      subtitles: talk.subtitles,
+      startedAt: length > 0 ? this.time - (this.time % length) : this.time,
+      length,
+      loops: true,
+    };
+
+    this.events.talk?.(talk.group);
+  }
+
+  setTalks(talks: MemorialLobbyTalkTiming[]) {
+    this.talks = this.matchTalks(talks);
+
+    // They may come after a talk was selected, when they're slow to load.
+    if (!this.talk) {
+      this.followSelectedTalk();
     }
+  }
 
-    return [
-      ...ids,
-    ]
-      .sort()
-      .map((id) => ({
-        id,
-        index: Number.parseInt(id.split("_")[1], 10) || 1,
-      }));
+  private matchTalks(talks: MemorialLobbyTalkTiming[]): LobbyTalk[] {
+    const { animations } = this;
+
+    return talks.flatMap((talk) => {
+      const animation = animations.find((a) => talkGroup(a) === talk.group);
+
+      return animation
+        ? [
+            {
+              ...talk,
+              animation,
+            },
+          ]
+        : [];
+    });
+  }
+
+  get hasTalks() {
+    return this.talks.length > 0;
+  }
+
+  get playsTalks() {
+    return (
+      (this.scenario && this.hasTalks) ||
+      this.talks.some((talk) => talk.animation.id === this.selected?.id)
+    );
   }
 
   /**
-   * Plays an interaction on top of the idle loop: the body (`_A`) and the
-   * mouth (`_M`) on the interaction tracks, each followed by the matching
-   * `End` animation when there is one (e.g. `Talk_01` → `TalkEnd_01`).
+   * Plays the next talk over the idle loop, cutting off the one playing (which
+   * the game doesn't allow), and starts over after the last one, which also
+   * replays the full scenario's talks. Not during the intro or a clip that
+   * blocks interactions.
    */
-  playInteraction(id: string) {
+  playNextTalk() {
+    if (
+      !this.hasTalks ||
+      this.idleStartedAt === null ||
+      this.time < this.blockedUntil ||
+      (this.selected && REPEAT_ANIMATION_RE.test(this.selected.id))
+    ) {
+      return;
+    }
+
+    if (this.nextTalk >= this.talks.length) {
+      this.nextTalk = 0;
+    }
+
+    const talk = this.talks[this.nextTalk];
+
+    this.nextTalk += 1;
+    this.scenarioNextAt = null;
+    this.startTalk(talk);
+  }
+
+  /**
+   * Plays a talk's body (`_A`) and mouth (`_M`) on the interaction tracks,
+   * each followed by the matching `End` animation when there is one (e.g.
+   * `Talk_01` → `TalkEnd_01`).
+   */
+  private startTalk(talk: LobbyTalk) {
     const spine = this.main;
 
     if (!spine) {
       return;
     }
 
-    const [prefix, index] = id.split("_");
-    const endId = `${prefix}End_${index}`;
+    const { state } = spine;
+    const { id } = talk.animation;
 
     for (const [track, suffix] of [
       [
@@ -1341,31 +1513,143 @@ export class MemorialLobbyRenderer {
       ],
     ] as const) {
       const name = `${id}${suffix}`;
-      const endName = `${endId}${suffix}`;
+      const endName = `${id.replace("_", "End_")}${suffix}`;
 
       if (!hasAnimation(spine, name)) {
-        spine.state.setEmptyAnimation(track, MIX_DURATION);
+        state.setEmptyAnimation(track, MIX_DURATION);
         continue;
       }
 
-      spine.state.setAnimation(track, name, false);
-
-      if (hasAnimation(spine, endName)) {
-        spine.state.addAnimation(track, endName, false, 0);
+      // With nothing on the track, Spine would snap straight to the pose.
+      if (state.getCurrent(track)) {
+        state.setAnimation(track, name, false);
+      } else {
+        state.setEmptyAnimation(track, 0);
+        state.addAnimation(track, name, false, 0).mixDuration = MIX_DURATION;
       }
 
-      spine.state.addEmptyAnimation(track, MIX_DURATION, 0);
+      if (hasAnimation(spine, endName)) {
+        state.addAnimation(track, endName, false, 0);
+      }
+
+      state.addEmptyAnimation(track, MIX_DURATION, 0);
     }
+
+    this.events.silence?.();
+    this.talkPlays += 1;
+
+    this.talk = {
+      group: talk.group,
+      subtitles: talk.subtitles,
+      startedAt: this.time,
+      length: this.talkLength(talk),
+      loops: false,
+    };
+
+    this.events.talk?.(talk.group);
+  }
+
+  private talkLength({ animation, subtitles }: LobbyTalk) {
+    return Math.max(
+      this.animationLength(animation),
+      sum(subtitles) + SUBTITLE_FADE * Math.max(0, subtitles.length - 1),
+    );
+  }
+
+  private animationLength({ parts }: MemorialLobbyAnimation) {
+    const data = this.main?.skeleton.data;
+
+    return Math.max(
+      0,
+      ...parts.map((name) => data?.findAnimation(name)?.duration ?? 0),
+    );
+  }
+
+  private updateTalk() {
+    const { talk } = this;
+
+    const lead = talk?.loops ? TALK_LOOP_LEAD : 0;
+
+    if (talk && this.time >= talk.startedAt + talk.length - lead) {
+      if (talk.loops) {
+        // The voice may have been switched, which changes the timings.
+        const current = this.talks.find((t) => t.group === talk.group);
+
+        talk.subtitles = current?.subtitles ?? talk.subtitles;
+        talk.startedAt += talk.length;
+        this.talkPlays += 1;
+        this.events.silence?.();
+      } else {
+        this.talk = null;
+      }
+    }
+
+    if (this.scenario && !this.talk) {
+      this.updateScenario();
+    }
+
+    this.updateSubtitle();
+  }
+
+  private updateScenario() {
+    if (this.idleStartedAt === null || this.nextTalk >= this.talks.length) {
+      return;
+    }
+
+    this.scenarioNextAt ??= this.time + SCENARIO_PAUSE;
+
+    if (this.time >= this.scenarioNextAt && !this.interacting) {
+      this.playNextTalk();
+    }
+  }
+
+  private updateSubtitle() {
+    const subtitle = this.currentSubtitle();
+    const shown = this.shownSubtitle;
+
+    if (subtitle?.play === shown?.play && subtitle?.index === shown?.index) {
+      return;
+    }
+
+    this.shownSubtitle = subtitle;
+    this.events.subtitle?.(subtitle);
+  }
+
+  private currentSubtitle(): MemorialLobbySubtitle | null {
+    const { talk } = this;
+
+    if (!talk) {
+      return null;
+    }
+
+    let end = talk.startedAt;
+
+    for (const [index, duration] of talk.subtitles.entries()) {
+      end += duration;
+
+      if (this.time < end) {
+        return {
+          play: this.talkPlays,
+          talk: talk.group,
+          index,
+        };
+      }
+
+      end += SUBTITLE_FADE;
+    }
+
+    return null;
   }
 
   /**
    * Whether the character reacts to touches right now. Not during the intro,
    * which moves a virtual camera around and makes it look jarring, nor while
-   * a clip that blocks touches (a yawn) plays.
+   * a talk or a clip that blocks touches (a yawn) plays.
    */
   get canTouch() {
     return (
       (this.lookBone !== null || this.hasTouchAreas) &&
+      !this.talk &&
       this.idleStartedAt !== null &&
       this.time >= this.blockedUntil
     );
@@ -1430,7 +1714,7 @@ export class MemorialLobbyRenderer {
    * reaction is still playing.
    */
   private get interacting() {
-    if (this.touchMode !== null || this.activeArea !== null) {
+    if (this.touchMode !== null || this.activeArea !== null || this.talk) {
       return true;
     }
 
@@ -1601,7 +1885,12 @@ export class MemorialLobbyRenderer {
     return null;
   }
 
-  private zoneAt(x: number, y: number): TouchMode | null {
+  /**
+   * The spot that reacts specially (head, cheeks, hand) at a point in canvas
+   * (CSS pixel) coordinates, or `null` where touches just make the character
+   * look.
+   */
+  zoneAt(x: number, y: number): TouchMode | null {
     if (this.hasTouchAreas) {
       const area = this.touchAreaAt(x, y);
       const mode = area && touchAreaMode(area);
@@ -1616,14 +1905,6 @@ export class MemorialLobbyRenderer {
     );
 
     return zone?.mode ?? null;
-  }
-
-  /**
-   * Whether a point in canvas (CSS pixel) coordinates is on a spot that
-   * reacts specially (head, cheeks, hand), as opposed to just looking.
-   */
-  isOverSpot(x: number, y: number) {
-    return this.zoneAt(x, y) !== null;
   }
 
   /**

@@ -6,19 +6,20 @@ import {
   FilmIcon,
   LoaderCircleIcon,
   MaximizeIcon,
+  MessageCircleIcon,
+  MessageCircleOffIcon,
   MinimizeIcon,
   PlayIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { type PointerEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { MemorialLobbyVideoDialog } from "@/app/[locale]/students/[id]/_components/memorial-lobby-video-dialog";
-import {
-  type LobbyVersion,
-  listLobbyVersions,
-} from "@/app/[locale]/students/[id]/_lib/lobby-versions";
-import { useBgmVolume } from "@/app/[locale]/students/[id]/_lib/use-bgm-volume";
+import { MemorialLobbyBubble } from "@/app/[locale]/students/[id]/_components/memorial-lobby-bubble";
+import { MemorialLobbyTips } from "@/app/[locale]/students/[id]/_components/memorial-lobby-tips";
+import { useLobbyTalks } from "@/app/[locale]/students/[id]/_lib/use-lobby-talks";
+import { useLobbyVolume } from "@/app/[locale]/students/[id]/_lib/use-lobby-volume";
+import { useVoiceSettings } from "@/app/[locale]/students/[id]/_lib/use-voice-settings";
 import { VolumeControl } from "@/components/common/volume-control";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,13 +29,35 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useLobbyVideoRendering } from "@/hooks/use-lobby-video";
 import { track } from "@/lib/analytics/posthog.client";
+import type {
+  MemorialLobbyPoint,
+  StudentVoiceManifest,
+} from "@/lib/game-data/contract";
+import { SCENARIO } from "@/lib/memorial-lobby/animations";
+import { LobbyAudio } from "@/lib/memorial-lobby/audio";
 import { BgmPlayer, fetchMemorialLobbyBgm } from "@/lib/memorial-lobby/bgm";
 import type {
   MemorialLobbyAnimation,
   MemorialLobbyRenderer,
   TouchMode,
 } from "@/lib/memorial-lobby/renderer";
+import {
+  type LobbyVersion,
+  listLobbyVersions,
+  lobbyTalkTimings,
+} from "@/lib/memorial-lobby/versions";
+import { openLobbyVideo } from "@/lib/memorial-lobby/video";
+import {
+  findSubtitle,
+  hasKoreanVoice,
+  LOBBY_VOICES,
+  type LobbyTextLanguage,
+  type LobbyVoice,
+  VoicePlayer,
+} from "@/lib/memorial-lobby/voice";
+import { sleep } from "@/lib/sleep";
 import type { ResolvedMemorialLobby } from "@/lib/student-spine";
 import { cn } from "@/lib/utils";
 
@@ -44,6 +67,13 @@ const SCREENSHOT_KEY = "s";
 
 /** The animation select's value for the lobby's own sequence. */
 const SEQUENCE = "sequence";
+
+// Presses within these (ms and px) are clicks; others are touches.
+const CLICK_DURATION = 300;
+const CLICK_DISTANCE = 10;
+
+// How long (ms) the lobby waits for its voice lines, which intros may have.
+const TALKS_TIMEOUT = 4000;
 
 const OVERLAY_BUTTON_CLASS =
   "bg-background/80 dark:bg-background/80 rounded-full backdrop-blur";
@@ -67,10 +97,13 @@ type Status = "idle" | "loading" | "ready" | "error";
 
 type Cursor = "default" | "grab" | "grabbing";
 
-type VideoDialogState = {
-  open: boolean;
-  playbackLength: MemorialLobbyRenderer["playbackLength"];
-  nativeSize: MemorialLobbyRenderer["nativeSize"];
+type Press = MemorialLobbyPoint & {
+  pointerId: number;
+  time: number;
+  mode: TouchMode | null;
+  dragged: boolean;
+  position: MemorialLobbyPoint;
+  holdTimer: number | undefined;
 };
 
 type MemorialLobbyViewerProps = {
@@ -91,6 +124,49 @@ function pointerPosition(event: PointerEvent<HTMLDivElement>) {
   };
 }
 
+function isDrag(press: Press, event: PointerEvent<HTMLDivElement>) {
+  return (
+    Math.hypot(event.clientX - press.x, event.clientY - press.y) >
+    CLICK_DISTANCE
+  );
+}
+
+function isTalkClick(press: Press, event: PointerEvent<HTMLDivElement>) {
+  return (
+    press.mode === null &&
+    event.timeStamp - press.time <= CLICK_DURATION &&
+    !press.dragged &&
+    !isDrag(press, event)
+  );
+}
+
+// Lobbies with a Global version speak the language of each server.
+function lobbyTextLanguage(
+  version: LobbyVersion | null,
+  locale: string,
+): LobbyTextLanguage {
+  if (version === "jp") {
+    return "jp";
+  }
+
+  if (version === "global") {
+    return "en";
+  }
+
+  return locale === "ja" ? "jp" : "en";
+}
+
+function playbackLengthIn(
+  voice: LobbyVoice,
+  renderer: MemorialLobbyRenderer,
+  version: LobbyVersion | null,
+  manifest: StudentVoiceManifest | null,
+) {
+  return renderer.playbackLengthWith(
+    manifest ? lobbyTalkTimings(manifest, version, voice) : [],
+  );
+}
+
 export function MemorialLobbyViewer({
   lobbies,
   posterUrl,
@@ -101,7 +177,13 @@ export function MemorialLobbyViewer({
 }: MemorialLobbyViewerProps) {
   const t = useTranslations();
 
-  const { volume, changeVolume, commitVolume, toggleMuted } = useBgmVolume();
+  const locale = useLocale();
+
+  const { volume, changeVolume, commitVolume, toggleMuted } = useLobbyVolume();
+
+  const { voice, clickToTalk, changeSettings } = useVoiceSettings();
+
+  const rendering = useLobbyVideoRendering();
 
   const [status, setStatus] = useState<Status>(autoPlay ? "loading" : "idle");
   const [lobbyIndex, setLobbyIndex] = useState(0);
@@ -113,20 +195,23 @@ export function MemorialLobbyViewer({
   const [animations, setAnimations] = useState<MemorialLobbyAnimation[]>([]);
   const [animation, setAnimation] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [video, setVideo] = useState<VideoDialogState | null>(null);
   const [localShowZones, setShowZones] = useState(false);
   const [cursor, setCursor] = useState<Cursor>("default");
   const [canFullscreen, setCanFullscreen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [hasBgm, setHasBgm] = useState(false);
+  const [hasTalks, setHasTalks] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<MemorialLobbyRenderer | null>(null);
   const touchModeRef = useRef<TouchMode | null>(null);
   const scrollBeforeFullscreenRef = useRef<number | null>(null);
+  const pressRef = useRef<Press | null>(null);
+  const audioRef = useRef<LobbyAudio | null>(null);
   const bgmPlayerRef = useRef<BgmPlayer | null>(null);
+  const voicePlayerRef = useRef<VoicePlayer | null>(null);
 
   // Screenshot key is used while interacting with the student in the memorial
   // lobby because you can't click the screenshot button.
@@ -143,6 +228,22 @@ export function MemorialLobbyViewer({
   const lobby =
     selectedLobby.variants.find((v) => v.kind === version) ?? selectedLobby;
 
+  const { manifest, subtitle, timings, events, loadTalks } = useLobbyTalks({
+    studentId: compact ? undefined : studentId,
+    version,
+    voice,
+    playerRef: voicePlayerRef,
+  });
+
+  const textLanguage = lobbyTextLanguage(version, locale);
+
+  const spoken =
+    manifest && subtitle && findSubtitle(manifest, subtitle, textLanguage);
+
+  const clickToTalkLabel = clickToTalk
+    ? t("tools.students.detail.memorialLobby.clickToTalkOff")
+    : t("tools.students.detail.memorialLobby.clickToTalkOn");
+
   const fullscreenLabel = isFullscreen
     ? t("tools.students.detail.memorialLobby.exitFullscreen")
     : t("tools.students.detail.memorialLobby.fullscreen");
@@ -152,17 +253,25 @@ export function MemorialLobbyViewer({
       ? t("tools.students.detail.memorialLobby.unmute")
       : t("tools.students.detail.memorialLobby.mute");
 
+  const videoLabel = rendering
+    ? t("tools.students.detail.memorialLobby.video.show")
+    : t("tools.students.detail.memorialLobby.video.title");
+
   useEffect(() => {
     function handleVisibilityChange() {
-      bgmPlayerRef.current?.setSuspended(document.hidden);
+      audioRef.current?.setSuspended(document.hidden);
     }
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
-      bgmPlayerRef.current?.destroy();
+      bgmPlayerRef.current?.stop();
       bgmPlayerRef.current = null;
+      voicePlayerRef.current?.stop();
+      voicePlayerRef.current = null;
+      audioRef.current?.destroy();
+      audioRef.current = null;
     };
   }, []);
 
@@ -214,15 +323,20 @@ export function MemorialLobbyViewer({
 
     setStatus("loading");
     setAnimations([]);
+    setHasTalks(false);
 
     // A new renderer starts with the lobby's sequence.
     setAnimation(null);
 
     (async () => {
       try {
-        const { MemorialLobbyRenderer } = await import(
-          "@/lib/memorial-lobby/renderer"
-        );
+        const [{ MemorialLobbyRenderer }] = await Promise.all([
+          import("@/lib/memorial-lobby/renderer"),
+          Promise.race([
+            loadTalks(),
+            sleep(TALKS_TIMEOUT),
+          ]),
+        ]);
 
         if (cancelled) {
           return;
@@ -232,6 +346,9 @@ export function MemorialLobbyViewer({
           canvas,
           container.clientWidth,
           container.clientHeight,
+          {
+            events,
+          },
         );
 
         rendererRef.current = renderer;
@@ -261,8 +378,11 @@ export function MemorialLobbyViewer({
 
     return () => {
       cancelled = true;
+      forgetPress();
       observer.disconnect();
       renderer?.destroy();
+      events.silence?.();
+      events.subtitle?.(null);
 
       if (rendererRef.current === renderer) {
         rendererRef.current = null;
@@ -271,6 +391,18 @@ export function MemorialLobbyViewer({
   }, [
     status === "idle",
     lobby,
+  ]);
+
+  useEffect(() => {
+    const renderer = rendererRef.current;
+
+    if (status === "ready" && renderer) {
+      renderer.setTalks(timings);
+      setHasTalks(renderer.hasTalks);
+    }
+  }, [
+    timings,
+    status,
   ]);
 
   useEffect(() => {
@@ -326,7 +458,7 @@ export function MemorialLobbyViewer({
   ]);
 
   useEffect(() => {
-    bgmPlayerRef.current?.setVolume(volume);
+    audioRef.current?.setVolume(volume);
   }, [
     volume,
   ]);
@@ -364,10 +496,14 @@ export function MemorialLobbyViewer({
   function start() {
     setStatus("loading");
 
-    // Made in the click, so browsers let it play. Grids of lobbies stay quiet.
-    if (!compact && !bgmPlayerRef.current) {
+    // Made in the click, so browsers let it play.
+    if (!compact && !audioRef.current) {
       try {
-        bgmPlayerRef.current = new BgmPlayer(volume);
+        const audio = new LobbyAudio(volume);
+
+        audioRef.current = audio;
+        bgmPlayerRef.current = new BgmPlayer(audio);
+        voicePlayerRef.current = new VoicePlayer(audio);
       } catch (err) {
         console.error("Failed to start audio", err);
       }
@@ -385,8 +521,7 @@ export function MemorialLobbyViewer({
     const id = value === SEQUENCE ? null : value;
 
     setAnimation(id);
-    setCursor("default");
-    touchModeRef.current = null;
+    forgetPress();
     rendererRef.current?.playAnimation(id);
   }
 
@@ -401,10 +536,23 @@ export function MemorialLobbyViewer({
       document.exitFullscreen().catch(() => {});
     }
 
-    setVideo({
-      open: true,
-      playbackLength: renderer.playbackLength,
+    openLobbyVideo({
+      studentId,
+      lobby,
+      lobbyIndex,
+      lobbyCount: lobbies.length,
+      version,
+      animation,
+      playsTalks: renderer.playsTalks,
+      playbackLengths: {
+        jp: playbackLengthIn("jp", renderer, version, manifest),
+        kr: playbackLengthIn("kr", renderer, version, manifest),
+      },
       nativeSize: renderer.nativeSize,
+      manifest: hasTalks ? manifest : null,
+      hasAudio: hasBgm || hasTalks,
+      defaultVoice: voice,
+      defaultTextLanguage: textLanguage,
     });
   }
 
@@ -459,21 +607,61 @@ export function MemorialLobbyViewer({
   function handlePointerDown(event: PointerEvent<HTMLDivElement>) {
     const renderer = rendererRef.current;
 
-    if (status !== "ready" || !renderer?.canTouch || event.button !== 0) {
+    if (
+      status !== "ready" ||
+      !renderer ||
+      event.button !== 0 ||
+      pressRef.current
+    ) {
       return;
     }
 
-    const { x, y } = pointerPosition(event);
+    const position = pointerPosition(event);
+    const zone = renderer.zoneAt(position.x, position.y);
 
-    const mode = renderer.startTouch(x, y);
-
-    if (!mode) {
-      return;
-    }
+    // Cheeks and hands react to clicks on their own.
+    const mayBeClick =
+      clickToTalk && hasTalks && zone !== "cheek" && zone !== "hand";
 
     event.currentTarget.setPointerCapture(event.pointerId);
+
+    pressRef.current = {
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      time: event.timeStamp,
+      mode: null,
+      dragged: false,
+      position,
+      holdTimer: mayBeClick
+        ? window.setTimeout(startTouch, CLICK_DURATION)
+        : undefined,
+    };
+
+    if (!mayBeClick) {
+      startTouch();
+    }
+  }
+
+  function startTouch() {
+    const press = pressRef.current;
+
+    if (!press) {
+      return;
+    }
+
+    const mode =
+      rendererRef.current?.startTouch(press.position.x, press.position.y) ??
+      null;
+
+    window.clearTimeout(press.holdTimer);
+    press.holdTimer = undefined;
+    press.mode = mode;
     touchModeRef.current = mode;
-    setCursor(mode === "look" ? "default" : "grabbing");
+
+    if (mode) {
+      setCursor(mode === "look" ? "default" : "grabbing");
+    }
   }
 
   function handlePointerMove(event: PointerEvent<HTMLDivElement>) {
@@ -483,45 +671,81 @@ export function MemorialLobbyViewer({
       return;
     }
 
+    const press = pressRef.current;
+
+    if (press && press.pointerId !== event.pointerId) {
+      return;
+    }
+
     const { x, y } = pointerPosition(event);
+
+    if (press) {
+      press.position = {
+        x,
+        y,
+      };
+
+      press.dragged ||= isDrag(press, event);
+
+      if (press.dragged && press.holdTimer !== undefined) {
+        startTouch();
+      }
+    }
 
     if (touchModeRef.current) {
       renderer.moveTouch(x, y);
     } else if (event.pointerType === "mouse") {
       setCursor(
-        renderer.canTouch && renderer.isOverSpot(x, y) ? "grab" : "default",
+        renderer.canTouch && renderer.zoneAt(x, y) ? "grab" : "default",
       );
     }
   }
 
   function handlePointerUp(event: PointerEvent<HTMLDivElement>) {
-    if (!touchModeRef.current) {
+    const press = pressRef.current;
+
+    if (press?.pointerId !== event.pointerId) {
+      return;
+    }
+
+    endPress(event);
+
+    if (clickToTalk && isTalkClick(press, event)) {
+      rendererRef.current?.playNextTalk();
+    }
+  }
+
+  function endPress(event: PointerEvent<HTMLDivElement>) {
+    const press = pressRef.current;
+
+    if (press?.pointerId !== event.pointerId) {
+      return;
+    }
+
+    forgetPress();
+
+    if (!press.mode) {
       return;
     }
 
     const renderer = rendererRef.current;
 
-    touchModeRef.current = null;
     renderer?.endTouch();
 
     const { x, y } = pointerPosition(event);
 
     setCursor(
-      event.pointerType === "mouse" && renderer?.isOverSpot(x, y)
+      event.pointerType === "mouse" && renderer?.zoneAt(x, y)
         ? "grab"
         : "default",
     );
   }
 
-  function handleVideoOpenChange(open: boolean) {
-    setVideo((current) =>
-      current
-        ? {
-            ...current,
-            open,
-          }
-        : null,
-    );
+  function forgetPress() {
+    window.clearTimeout(pressRef.current?.holdTimer);
+    pressRef.current = null;
+    touchModeRef.current = null;
+    setCursor("default");
   }
 
   return (
@@ -531,8 +755,8 @@ export function MemorialLobbyViewer({
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
-        onLostPointerCapture={handlePointerUp}
+        onPointerCancel={endPress}
+        onLostPointerCapture={endPress}
         style={{
           cursor: cursor === "default" ? undefined : cursor,
         }}
@@ -587,6 +811,16 @@ export function MemorialLobbyViewer({
             <TriangleAlertIcon className="size-4" />
             {t("tools.students.detail.memorialLobby.error")}
           </div>
+        )}
+
+        {hasTalks && (
+          <MemorialLobbyBubble
+            subtitle={spoken}
+            bubbleKey={`${subtitle?.play}-${!!spoken?.think}`}
+            textKey={String(subtitle?.index)}
+            places={lobby.scene?.bubbles}
+            containerRef={containerRef}
+          />
         )}
 
         <div className="pointer-events-none absolute inset-x-3 top-3 flex items-start gap-1.5">
@@ -688,9 +922,46 @@ export function MemorialLobbyViewer({
                       {t("tools.students.detail.memorialLobby.sequence")}
                     </SelectItem>
 
+                    {hasTalks && (
+                      <SelectItem value={SCENARIO}>
+                        {t("tools.students.detail.memorialLobby.scenario")}
+                      </SelectItem>
+                    )}
+
                     {animations.map((a) => (
                       <SelectItem key={a.id} value={a.id}>
                         {a.id}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+
+              {hasTalks && manifest && hasKoreanVoice(manifest) && (
+                <Select
+                  value={voice}
+                  onValueChange={(value) =>
+                    changeSettings({
+                      voice: value as LobbyVoice,
+                    })
+                  }
+                  onOpenChange={setMenuOpen}
+                >
+                  <SelectTrigger
+                    className={cn(OVERLAY_BUTTON_CLASS, "h-8 w-auto")}
+                    aria-label={t(
+                      "tools.students.detail.memorialLobby.voiceLabel",
+                    )}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+
+                  <SelectContent
+                    container={isFullscreen ? containerRef.current : undefined}
+                  >
+                    {LOBBY_VOICES.map((v) => (
+                      <SelectItem key={v} value={v}>
+                        {t(`tools.students.detail.memorialLobby.voices.${v}`)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -705,7 +976,7 @@ export function MemorialLobbyViewer({
               onPointerDown={(event) => event.stopPropagation()}
               className="pointer-events-auto ml-auto flex shrink-0 items-center gap-1.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
             >
-              {hasBgm && (
+              {(hasBgm || hasTalks) && (
                 <VolumeControl
                   volume={volume}
                   onVolumeChange={changeVolume}
@@ -715,6 +986,28 @@ export function MemorialLobbyViewer({
                   sliderLabel={t("tools.students.detail.memorialLobby.volume")}
                   className={OVERLAY_BUTTON_CLASS}
                 />
+              )}
+
+              {hasTalks && (
+                <Button
+                  variant="outline"
+                  size="icon-sm"
+                  className={OVERLAY_BUTTON_CLASS}
+                  onClick={() =>
+                    changeSettings({
+                      clickToTalk: !clickToTalk,
+                    })
+                  }
+                  title={clickToTalkLabel}
+                >
+                  {clickToTalk ? (
+                    <MessageCircleIcon />
+                  ) : (
+                    <MessageCircleOffIcon />
+                  )}
+
+                  <span className="sr-only">{clickToTalkLabel}</span>
+                </Button>
               )}
 
               <Button
@@ -737,13 +1030,11 @@ export function MemorialLobbyViewer({
                 size="icon-sm"
                 className={OVERLAY_BUTTON_CLASS}
                 onClick={openVideoDialog}
-                title={t("tools.students.detail.memorialLobby.video.title")}
+                title={videoLabel}
               >
                 <FilmIcon />
 
-                <span className="sr-only">
-                  {t("tools.students.detail.memorialLobby.video.title")}
-                </span>
+                <span className="sr-only">{videoLabel}</span>
               </Button>
 
               {canFullscreen && (
@@ -764,11 +1055,7 @@ export function MemorialLobbyViewer({
         </div>
       </div>
 
-      {status === "ready" && !compact && (
-        <p className="text-muted-foreground text-xs">
-          {t("tools.students.detail.memorialLobby.hint")}
-        </p>
-      )}
+      {status === "ready" && !compact && <MemorialLobbyTips />}
 
       {SHOW_DEBUG_TOOLS &&
         showZonesProp === undefined &&
@@ -802,21 +1089,6 @@ export function MemorialLobbyViewer({
               ))}
           </div>
         )}
-
-      {video && (
-        <MemorialLobbyVideoDialog
-          open={video.open}
-          onOpenChange={handleVideoOpenChange}
-          lobby={lobby}
-          lobbyIndex={lobbyIndex}
-          lobbyCount={lobbies.length}
-          version={version}
-          animation={animation}
-          playbackLength={video.playbackLength}
-          nativeSize={video.nativeSize}
-          studentId={studentId}
-        />
-      )}
     </div>
   );
 }

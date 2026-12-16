@@ -2175,38 +2175,63 @@
         "talk": "Talk {index}",
         "animation": "Animation",
         "sequence": "Lobby sequence",
+        "scenario": "Full scenario",
+        "voiceLabel": "Voice",
+        "voices": {
+          "jp": "JP Voice",
+          "kr": "KR Voice"
+        },
+        "clickToTalkOn": "Play voice lines on click",
+        "clickToTalkOff": "Don't play voice lines on click",
         "video": {
           "title": "Download video",
-          "subjectWithLobby": "Lobby {lobby} · {animation}",
           "resolution": "Resolution",
           "size": "{width}x{height}",
           "nativeSize": "{width}x{height} (native)",
           "frameRate": "Frame rate",
           "fps": "{fps} fps",
           "loops": "Loops",
+          "audio": "Include audio",
+          "audioLanguage": "Audio language",
+          "bubbles": "Include speech bubbles",
+          "bubbleLanguage": "Speech bubble language",
+          "bubbleLanguages": {
+            "en": "English",
+            "jp": "Japanese"
+          },
+          "talksHint": "For voice lines and speech bubbles, pick \"Full scenario\" or one of the talks as the lobby's animation first.",
           "summary": "Length: {length} · About {size} MB",
+          "background": "Render in background",
+          "popupTitle": "Rendering video",
+          "show": "Show the video being rendered",
           "slow": {
             "title": "This video will take a while",
-            "description": "Rendering it could take several minutes. Keep this tab open until it's done, or go back and pick a lower resolution, frame rate or fewer loops.",
+            "description": "Rendering it could take several minutes. You can do it in the background and keep using the site, as long as this tab stays open. Or go back and pick a lower resolution, frame rate or fewer loops.",
             "confirm": "Render anyway"
           },
           "progress": "Rendering... {percent}%",
-          "recording": "Rendering...",
           "download": "Download",
           "cancel": "Cancel",
           "done": "Video downloaded.",
           "error": "Couldn't render the video.",
+          "audioUnsupported": "Your browser can't add the lobby's audio to videos. Turn off \"Include audio\", or try a recent version of Chrome, Edge, Safari or Firefox.",
           "unsupported": "Your browser can't encode videos. Try a recent version of Chrome, Edge, Safari or Firefox."
         },
-        "hint": "Tip: You can press on the student's head to give headpats, or anywhere else to have her follow your cursor. Some students also react to their cheeks or hands. Options to take a screenshot of the current frame or to toggle fullscreen mode are available in the top right corner of the lobby. While interacting with a student (e.g. headpats, cheek pinch/poke, cursor follow, etc.), you can press the S key to take a screenshot. Screenshots will be copied to your clipboard.",
+        "tips": {
+          "title": "Tips:",
+          "interactions": "Student interactions, such as headpats, cheek pinching, etc. work exactly as in the game.",
+          "voiceLines": "Clicking on the lobby will also play the lobby scenario's voice lines.",
+          "scenario": "Pick \"Full scenario\" to play all of them from start to finish.",
+          "screenshot": "You can also press the <key>S</key> key while interacting with the student to take a screenshot."
+        },
         "fullscreen": "Fullscreen",
         "exitFullscreen": "Exit fullscreen",
         "screenshot": "Copy screenshot",
         "screenshotCopied": "Screenshot copied to clipboard.",
         "screenshotFailed": "Couldn't copy the screenshot.",
-        "mute": "Mute music",
-        "unmute": "Unmute music",
-        "volume": "Music volume"
+        "mute": "Mute",
+        "unmute": "Unmute",
+        "volume": "Volume"
       },
       "pills": {
         "attackType": "Attack Type",

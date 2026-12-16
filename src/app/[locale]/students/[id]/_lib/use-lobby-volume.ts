@@ -3,14 +3,14 @@ import { Storage } from "@/lib/storage";
 
 const DEFAULT_VOLUME = 0.75;
 
-const VOLUME_STORAGE = new Storage<BgmVolume>("memorial-lobby-volume");
+const VOLUME_STORAGE = new Storage<LobbyVolume>("memorial-lobby-volume");
 
-type BgmVolume = {
+type LobbyVolume = {
   volume: number;
   muted: boolean;
 };
 
-function isValidVolume(saved: BgmVolume | null) {
+function isValidVolume(saved: LobbyVolume | null) {
   return (
     typeof saved?.volume === "number" &&
     saved.volume > 0 &&
@@ -29,7 +29,7 @@ function readVolume() {
   }
 }
 
-function saveVolume(volume: BgmVolume) {
+function saveVolume(volume: LobbyVolume) {
   try {
     VOLUME_STORAGE.set(volume);
   } catch {
@@ -37,7 +37,7 @@ function saveVolume(volume: BgmVolume) {
   }
 }
 
-export function useBgmVolume() {
+export function useLobbyVolume() {
   const [volume, setVolume] = useState(DEFAULT_VOLUME);
   const [muted, setMuted] = useState(false);
 

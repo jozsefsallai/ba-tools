@@ -2,6 +2,11 @@ import type { SkeletonData, Spine } from "@esotericsoftware/spine-pixi-v7";
 
 import type { MemorialLobbyAnimationKind } from "@/lib/memorial-lobby/renderer";
 
+export const SCENARIO = "scenario";
+
+// Seconds between a talk's subtitles, on top of their durations.
+export const SUBTITLE_FADE = 0.5;
+
 // Repeat loops end in `_R`, sometimes numbered (`light1_R1`, `Idle_R_01`).
 export const REPEAT_ANIMATION_RE = /_R(_?\d+)?$/;
 

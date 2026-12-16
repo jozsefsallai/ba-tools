@@ -1,16 +1,19 @@
 import type { BgmManifest, BgmTrack } from "@/lib/game-data/contract";
+import {
+  fadeOut,
+  type LobbyAudio,
+  loadAudio,
+  type PlayingAudio,
+} from "@/lib/memorial-lobby/audio";
 import { fetchOk } from "@/lib/memorial-lobby/load";
 import { buildBgmManifestUrl, buildBgmUrl } from "@/lib/url";
 
-const FADE_SECONDS = 0.4;
+// Just enough to stop without a click.
+const BGM_STOP_FADE = 0.05;
 
-/** Time constant that keeps volume changes from clicking. */
-const VOLUME_SMOOTHING_SECONDS = 0.04;
-
-type Playing = {
-  source: AudioBufferSourceNode;
-  fade: GainNode;
-};
+// The game plays its music much quieter than its voices; the files are about
+// equally loud.
+export const BGM_LEVEL = 0.25;
 
 let manifestPromise: Promise<BgmManifest> | null = null;
 
@@ -38,73 +41,59 @@ export async function fetchMemorialLobbyBgm(
   return manifest.tracks.find((track) => track.id === id) ?? null;
 }
 
-function ramp(param: AudioParam, from: number, to: number, start: number) {
-  param.cancelScheduledValues(start);
-  param.setValueAtTime(from, start);
-  param.linearRampToValueAtTime(to, start + FADE_SECONDS);
-}
-
 /**
- * Plays a BGM track on a loop the way the game does: from the start, then
+ * Starts a BGM track on a loop the way the game does: from the start, then
  * over and over between the track's loop points. Web Audio rather than an
  * `<audio>` element, which can only loop the whole file.
  */
-export class BgmPlayer {
-  private context: AudioContext;
-  private master: GainNode;
-  private playing: Playing | null = null;
-  private destroyed = false;
+export function startBgm(
+  output: AudioNode,
+  track: BgmTrack,
+  buffer: AudioBuffer,
+): PlayingAudio {
+  const { context } = output;
 
-  /** Create it in a click handler, or browsers keep it suspended. */
-  constructor(volume: number) {
-    this.context = new AudioContext();
-    this.master = this.context.createGain();
-    this.master.gain.value = volume;
-    this.master.connect(this.context.destination);
-    this.resume();
+  const source = context.createBufferSource();
+  const fade = context.createGain();
+
+  source.buffer = buffer;
+  source.loop = true;
+
+  if (track.loop) {
+    source.loopStart = track.loop.start;
+    source.loopEnd = track.loop.end ?? buffer.duration;
   }
 
+  source.connect(fade);
+  fade.connect(output);
+
+  // No fade-in: some tracks begin right on a note.
+  fade.gain.value = track.volume * BGM_LEVEL;
+
+  source.start();
+
+  return {
+    source,
+    fade,
+  };
+}
+
+export class BgmPlayer {
+  private playing: PlayingAudio | null = null;
+
+  constructor(private audio: LobbyAudio) {}
+
   async play(track: BgmTrack, signal: AbortSignal) {
-    const res = await fetchOk(buildBgmUrl(track.name), signal);
-    const data = await res.arrayBuffer();
+    const { context, output } = this.audio;
 
-    if (signal.aborted || this.destroyed) {
-      return;
-    }
+    const buffer = await loadAudio(context, buildBgmUrl(track.name), signal);
 
-    const buffer = await this.context.decodeAudioData(data);
-
-    if (signal.aborted || this.destroyed) {
+    if (signal.aborted) {
       return;
     }
 
     this.stop();
-
-    const source = this.context.createBufferSource();
-    const fade = this.context.createGain();
-
-    source.buffer = buffer;
-    source.loop = true;
-
-    if (track.loop) {
-      source.loopStart = track.loop.start;
-      source.loopEnd = track.loop.end ?? buffer.duration;
-    }
-
-    source.connect(fade);
-    fade.connect(this.master);
-
-    // The ramp only shows in `value` once audio renders, and `stop` may read it
-    // before that (while suspended, for one).
-    fade.gain.value = 0;
-
-    ramp(fade.gain, 0, track.volume, this.context.currentTime);
-    source.start();
-
-    this.playing = {
-      source,
-      fade,
-    };
+    this.playing = startBgm(output, track, buffer);
   }
 
   stop() {
@@ -112,56 +101,7 @@ export class BgmPlayer {
       return;
     }
 
-    const { source, fade } = this.playing;
-    const now = this.context.currentTime;
-
+    fadeOut(this.playing, this.audio.context.currentTime, BGM_STOP_FADE);
     this.playing = null;
-
-    ramp(fade.gain, fade.gain.value, 0, now);
-    source.stop(now + FADE_SECONDS);
-  }
-
-  setVolume(volume: number) {
-    this.master.gain.setTargetAtTime(
-      volume,
-      this.context.currentTime,
-      VOLUME_SMOOTHING_SECONDS,
-    );
-
-    // Calls and other apps can suspend the audio without hiding the page.
-    if (this.context.state !== "running") {
-      this.resume();
-    }
-  }
-
-  setSuspended(suspended: boolean) {
-    if (this.destroyed) {
-      return;
-    }
-
-    if (suspended) {
-      this.context.suspend().catch(() => {});
-    } else {
-      this.resume();
-    }
-  }
-
-  destroy() {
-    if (this.destroyed) {
-      return;
-    }
-
-    this.destroyed = true;
-    this.stop();
-
-    const context = this.context;
-
-    setTimeout(() => {
-      context.close().catch(() => {});
-    }, FADE_SECONDS * 1000);
-  }
-
-  private resume() {
-    this.context.resume().catch(() => {});
   }
 }

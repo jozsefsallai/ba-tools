@@ -42,6 +42,38 @@ export const CHANGELOG_SCOPES = {
 
 export const CHANGELOG: ChangelogItemData[] = [
   {
+    date: "December 16, 2026",
+    features: [
+      {
+        scope: CHANGELOG_SCOPES.memorialLobby,
+        description:
+          "Added voice lines to recollection lobbies. Clicking the lobby plays them one after another, with their text in the game's text bubbles. You can turn this off in the top right corner of the lobby.",
+      },
+      {
+        scope: CHANGELOG_SCOPES.memorialLobby,
+        description:
+          "Added a voice language selector (JP Voice and KR Voice) to recollection lobbies.",
+      },
+      {
+        scope: CHANGELOG_SCOPES.memorialLobby,
+        description:
+          'Added a "Full scenario" animation to recollection lobbies, which plays the whole lobby with all of its voice lines.',
+      },
+      {
+        scope: CHANGELOG_SCOPES.memorialLobby,
+        description:
+          "Videos of recollection lobbies can now have audio and speech bubbles, each in the language you pick.",
+      },
+      {
+        scope: CHANGELOG_SCOPES.memorialLobby,
+        description:
+          "Videos of recollection lobbies can now be rendered in the background while you use other pages of the site.",
+      },
+    ],
+    changes: [],
+    fixes: [],
+  },
+  {
     date: "December 15, 2026",
     features: [
       {

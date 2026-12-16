@@ -1,3 +1,4 @@
+import type { VoiceAudioFolder } from "@/lib/game-data/contract";
 import type { Student } from "@/lib/types";
 
 export function buildCDNUrl(key: string) {
@@ -110,4 +111,20 @@ export function buildBgmManifestUrl() {
 
 export function buildBgmUrl(name: string) {
   return buildCDNUrl(`v2/audio/bgm/${encodeURIComponent(name)}.ogg`);
+}
+
+export function buildVoiceManifestUrl(studentId: string) {
+  return buildCDNUrl(
+    `v2/audio/voice/${encodeURIComponent(studentId)}/manifest.json`,
+  );
+}
+
+export function buildVoiceLineUrl(
+  folder: VoiceAudioFolder,
+  studentId: string,
+  name: string,
+) {
+  return buildCDNUrl(
+    `v2/audio/voice/${folder}/${encodeURIComponent(studentId)}/${encodeURIComponent(name)}.ogg`,
+  );
 }
