@@ -33,6 +33,7 @@ import { useTimelineHistory } from "@/app/[locale]/timeline-visualizer/_hooks/us
 import { ExportBackgroundControls } from "@/components/common/export-background-controls";
 import { MarkdownTips } from "@/components/common/markdown-tips";
 import { MessageBox } from "@/components/common/message-box";
+import { PanelTab, PanelTabList } from "@/components/common/panel-tabs";
 import { SaveStatus } from "@/components/common/save-status";
 import {
   StudentPicker,
@@ -52,7 +53,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { getInitialAutoName, useAutoName } from "@/hooks/use-auto-name";
 import { useDirtyStateTracker } from "@/hooks/use-dirty-state-tracker";
@@ -1069,25 +1070,25 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
       <Card>
         <CardContent>
           <Tabs defaultValue="items" className="gap-4">
-            <TabsList className="place-self-center max-md:max-w-full max-md:justify-start max-md:overflow-x-auto">
-              <TabsTrigger value="items">
+            <PanelTabList centered>
+              <PanelTab value="items">
                 {t("tools.timeline.tabs.items.title")}
-              </TabsTrigger>
+              </PanelTab>
 
               <Authenticated>
-                <TabsTrigger value="settings">
+                <PanelTab value="settings">
                   {t("tools.timeline.tabs.settings.title")}
-                </TabsTrigger>
+                </PanelTab>
               </Authenticated>
 
-              <TabsTrigger value="appearance">
+              <PanelTab value="appearance">
                 {t("tools.timeline.tabs.appearance.title")}
-              </TabsTrigger>
+              </PanelTab>
 
-              <TabsTrigger value="save">
+              <PanelTab value="save">
                 {t("tools.timeline.tabs.save.title")}
-              </TabsTrigger>
-            </TabsList>
+              </PanelTab>
+            </PanelTabList>
 
             <TabsContent
               value="items"

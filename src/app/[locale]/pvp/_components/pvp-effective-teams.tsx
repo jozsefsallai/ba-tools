@@ -16,6 +16,7 @@ import { PVPFormation } from "@/app/[locale]/pvp/_components/pvp-formation";
 import { PVPStatsStatus } from "@/app/[locale]/pvp/_components/pvp-stats-status";
 import { ClampedNumberInput } from "@/components/common/clamped-number-input";
 import { MessageBox } from "@/components/common/message-box";
+import { PanelTab, PanelTabList } from "@/components/common/panel-tabs";
 import { StudentPicker } from "@/components/common/student-picker";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -36,7 +37,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import {
   Tooltip,
   TooltipContent,
@@ -671,17 +672,17 @@ function RankingsContent() {
         </div>
 
         <Tabs value={role} onValueChange={(value) => setRole(value as Role)}>
-          <TabsList aria-label={t("tools.pvp.rankings.title")}>
-            <TabsTrigger value="attack">
+          <PanelTabList label={t("tools.pvp.rankings.title")}>
+            <PanelTab value="attack">
               <SwordIcon className="size-4" />
               {t("tools.pvp.rankings.attack")}
-            </TabsTrigger>
+            </PanelTab>
 
-            <TabsTrigger value="defense">
+            <PanelTab value="defense">
               <ShieldIcon className="size-4" />
               {t("tools.pvp.rankings.defense")}
-            </TabsTrigger>
-          </TabsList>
+            </PanelTab>
+          </PanelTabList>
 
           {ROLES.map((tab) => (
             <TabsContent key={tab} value={tab} className="mt-4">

@@ -26,6 +26,7 @@ import {
 } from "@/app/[locale]/scenario-image-generator/_lib/store";
 import type { ScenarioCharacterData } from "@/app/[locale]/scenario-image-generator/_lib/types";
 import { ClampedNumberInput } from "@/components/common/clamped-number-input";
+import { PanelTab, PanelTabList } from "@/components/common/panel-tabs";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -39,7 +40,7 @@ import {
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { track } from "@/lib/analytics/posthog.client";
 
@@ -503,33 +504,33 @@ export function ScenarioEditorView() {
 
           <CardContent>
             <Tabs defaultValue="content" className="gap-4">
-              <TabsList className="place-self-center max-md:max-w-full max-md:justify-start max-md:overflow-x-auto">
-                <TabsTrigger value="content">
+              <PanelTabList centered>
+                <PanelTab value="content">
                   {t("tools.scenarioImageGenerator.tabs.content")}
-                </TabsTrigger>
+                </PanelTab>
 
-                <TabsTrigger value="background">
+                <PanelTab value="background">
                   {t("tools.scenarioImageGenerator.tabs.background")}
-                </TabsTrigger>
+                </PanelTab>
 
-                <TabsTrigger value="font">
+                <PanelTab value="font">
                   {t("tools.scenarioImageGenerator.tabs.font")}
-                </TabsTrigger>
+                </PanelTab>
 
-                <TabsTrigger value="elements">
+                <PanelTab value="elements">
                   {t("tools.scenarioImageGenerator.tabs.elements")}
-                </TabsTrigger>
+                </PanelTab>
 
-                <TabsTrigger value="behavior">
+                <PanelTab value="behavior">
                   {t("tools.scenarioImageGenerator.tabs.behavior")}
-                </TabsTrigger>
+                </PanelTab>
 
                 {SCRIPTING_ENABLED && (
-                  <TabsTrigger value="script">
+                  <PanelTab value="script">
                     {t("tools.scenarioImageGenerator.tabs.script")}
-                  </TabsTrigger>
+                  </PanelTab>
                 )}
-              </TabsList>
+              </PanelTabList>
 
               <TabsContent value="content">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

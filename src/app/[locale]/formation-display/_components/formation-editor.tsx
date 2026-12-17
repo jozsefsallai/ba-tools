@@ -17,6 +17,7 @@ import { StarterOrderPanel } from "@/app/[locale]/formation-display/_components/
 import { useFormationRowsEditor } from "@/app/[locale]/formation-display/_hooks/use-formation-rows-editor";
 import { ClampedNumberInput } from "@/components/common/clamped-number-input";
 import { MessageBox } from "@/components/common/message-box";
+import { PanelTab, PanelTabList } from "@/components/common/panel-tabs";
 import { SaveStatus } from "@/components/common/save-status";
 import { StudentPicker } from "@/components/common/student-picker";
 import { ParseEchelonDataDialog } from "@/components/dialogs/parse-echelon-data-dialog";
@@ -34,7 +35,7 @@ import {
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useDirtyStateTracker } from "@/hooks/use-dirty-state-tracker";
 import { useNavigationGuard } from "@/hooks/use-navigation-guard";
@@ -939,21 +940,21 @@ export function FormationEditor() {
       <Card>
         <CardContent>
           <Tabs defaultValue="items" className="gap-4">
-            <TabsList className="place-self-center">
-              <TabsTrigger value="items">
+            <PanelTabList centered>
+              <PanelTab value="items">
                 {t("tools.formationDisplay.tabs.items")}
-              </TabsTrigger>
+              </PanelTab>
 
-              <TabsTrigger value="appearance">
+              <PanelTab value="appearance">
                 {t("tools.formationDisplay.tabs.appearance")}
-              </TabsTrigger>
+              </PanelTab>
 
               <Authenticated>
-                <TabsTrigger value="cloud">
+                <PanelTab value="cloud">
                   {t("tools.formationDisplay.tabs.cloud")}
-                </TabsTrigger>
+                </PanelTab>
               </Authenticated>
-            </TabsList>
+            </PanelTabList>
 
             <TabsContent value="items">
               <div className="flex flex-col gap-4">
