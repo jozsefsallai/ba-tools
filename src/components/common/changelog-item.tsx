@@ -1,6 +1,31 @@
 import type { Change, ChangelogItemData } from "@/changelog";
+import { GitHubMention } from "@/components/common/github-mention";
 import { PlateLabel } from "@/components/common/plate-label";
 import { cn } from "@/lib/utils";
+
+// The contributor credit that ends a plain text entry, like "(@username).".
+const CREDIT_PATTERN = /\s*\(@([a-z\d-]+)\)(\.?)$/i;
+
+function ChangeDescription({ description }: Pick<Change, "description">) {
+  if (typeof description !== "string") {
+    return description;
+  }
+
+  const credit = description.match(CREDIT_PATTERN);
+
+  if (!credit) {
+    return description;
+  }
+
+  const [, username, period] = credit;
+
+  return (
+    <>
+      {description.slice(0, credit.index)}
+      {period} <GitHubMention username={username} />
+    </>
+  );
+}
 
 export function ChangeEntry({
   change,
@@ -13,7 +38,9 @@ export function ChangeEntry({
     <li className={cn("flex flex-col gap-0.5", className)}>
       {change.scope && <span className="font-semibold">{change.scope}</span>}
 
-      <div className="text-muted-foreground">{change.description}</div>
+      <div className="text-muted-foreground">
+        <ChangeDescription description={change.description} />
+      </div>
     </li>
   );
 }

@@ -322,6 +322,11 @@ const nextConfig: NextConfig = {
         hostname: imageCdnUrl.hostname,
         port: imageCdnUrl.port ?? "",
       },
+      {
+        protocol: "https",
+        hostname: "github.com",
+        pathname: "/*.png",
+      },
     ],
   },
 
