@@ -2,6 +2,7 @@
 
 import { formatDistanceToNow } from "date-fns";
 import {
+  CheckCircle2Icon,
   ChevronDownIcon,
   EraserIcon,
   EyeIcon,
@@ -55,6 +56,14 @@ import { ConfirmDialog } from "@/components/dialogs/confirm-dialog";
 import { LoadInventoryPresetDialog } from "@/components/dialogs/load-inventory-management-preset-dialog";
 import { Button } from "@/components/ui/button";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
@@ -63,6 +72,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Kbd } from "@/components/ui/kbd";
+import { useNavigationGuard } from "@/hooks/use-navigation-guard";
 import { track } from "@/lib/analytics/posthog.client";
 import {
   type AoiInventoryData,
@@ -106,6 +116,12 @@ type SlotMenuProps = {
   saveData: AoiInventoryData | null;
   savedOnly?: boolean;
   onSelect: (slot: AoiInventorySlot) => void;
+};
+
+type RoundCompleteBannerProps = {
+  hasNextRound: boolean;
+  onNextRound: () => void;
+  onReset: () => void;
 };
 
 function findPreset(id: string | null | undefined) {
@@ -161,6 +177,10 @@ function savedBoard(saved: AoiInventoryDataSlot): BoardState {
     ),
     placedItems,
   };
+}
+
+function isBoardEmpty(board: BoardState) {
+  return board.emptyCells.length === 0 && board.placedItems.length === 0;
 }
 
 function parseSlotParam(slotParam: string | null) {
@@ -305,6 +325,53 @@ function SlotMenu({
   );
 }
 
+function RoundCompleteBanner({
+  hasNextRound,
+  onNextRound,
+  onReset,
+}: RoundCompleteBannerProps) {
+  const t = useTranslations();
+
+  return (
+    <div
+      role="status"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-500/25 bg-emerald-500/[0.06] px-4 py-3"
+    >
+      <div className="flex min-w-0 items-start gap-2.5">
+        <CheckCircle2Icon
+          className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+          aria-hidden="true"
+        />
+
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-foreground">
+            {t("tools.inventoryManagement.roundComplete.title")}
+          </p>
+
+          <p className="text-sm text-muted-foreground">
+            {hasNextRound
+              ? t(
+                  "tools.inventoryManagement.roundComplete.nextRoundDescription",
+                )
+              : t("tools.inventoryManagement.roundComplete.resetDescription")}
+          </p>
+        </div>
+      </div>
+
+      {hasNextRound ? (
+        <Button size="sm" onClick={onNextRound}>
+          {t("tools.inventoryManagement.nextRound")}
+        </Button>
+      ) : (
+        <Button variant="outline" size="sm" onClick={onReset}>
+          <EraserIcon />
+          {t("tools.inventoryManagement.reset")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export function InventoryManagementSimulatorView({
   recommendedPresetIds = [],
 }: {
@@ -331,6 +398,7 @@ export function InventoryManagementSimulatorView({
   const [calculationError, setCalculationError] = useState<string | null>(null);
   const [calculating, setCalculating] = useState(false);
   const [saveData, setSaveData] = useState<AoiInventoryData | null>(null);
+  const [savedSnapshot, setSavedSnapshot] = useState<Snapshot | null>(null);
 
   const workerRef = useRef<Worker | null>(null);
 
@@ -354,6 +422,20 @@ export function InventoryManagementSimulatorView({
   const { board } = snapshot;
   const preset = findPreset(snapshot.presetId) ?? null;
   const round = preset ? presetRound(preset, snapshot.roundIndex) : undefined;
+  const boardEmpty = isBoardEmpty(board);
+
+  const roundComplete =
+    !boardEmpty && board.items.every((item) => item.count === 0);
+
+  const hasNextRound =
+    preset !== null && snapshot.roundIndex + 1 < preset.rounds.length;
+
+  const hasUnsavedProgress =
+    !boardEmpty && !roundComplete && snapshot !== savedSnapshot;
+
+  const navigationGuard = useNavigationGuard({
+    enabled: hasUnsavedProgress,
+  });
 
   const defaultItemNames = [
     t("tools.inventoryManagement.firstItem"),
@@ -423,11 +505,14 @@ export function InventoryManagementSimulatorView({
 
     const savedPreset = findPreset(saved.presetId);
 
-    setSnapshot(() => ({
+    const next: Snapshot = {
       board: savedBoard(saved),
       presetId: savedPreset?.id ?? null,
       roundIndex: savedPreset ? (saved.roundIndex ?? 0) : 0,
-    }));
+    };
+
+    setSnapshot(() => next);
+    setSavedSnapshot(next);
 
     setHeld(null);
 
@@ -458,6 +543,7 @@ export function InventoryManagementSimulatorView({
 
     aoiInventoryStorage.set(next);
     setSaveData(next);
+    setSavedSnapshot(snapshot);
 
     toast.success(t("tools.inventoryManagement.toasts.dataSaved"));
 
@@ -507,7 +593,7 @@ export function InventoryManagementSimulatorView({
 
   function handleReset() {
     updateBoard((current) =>
-      current.emptyCells.length === 0 && current.placedItems.length === 0
+      isBoardEmpty(current)
         ? current
         : current.placedItems.reduce(removePlacedItem, {
             ...current,
@@ -516,6 +602,24 @@ export function InventoryManagementSimulatorView({
     );
 
     setHeld(null);
+  }
+
+  function handleRestartRound() {
+    if (preset) {
+      updateBoard(() => presetBoard(preset, snapshot.roundIndex));
+      setHeld(null);
+      return;
+    }
+
+    handleReset();
+  }
+
+  function handleNextRound() {
+    if (!preset) {
+      return;
+    }
+
+    handlePresetLoaded(preset.id, snapshot.roundIndex + 1, "next_round");
   }
 
   useEffect(() => {
@@ -762,31 +866,30 @@ export function InventoryManagementSimulatorView({
           )}
 
           <div className="flex items-center gap-2">
-            {preset && snapshot.roundIndex + 1 < preset.rounds.length && (
-              <ConfirmDialog
-                title={t("tools.inventoryManagement.confirmNextRound.title")}
-                description={t(
-                  "tools.inventoryManagement.confirmNextRound.description",
-                )}
-                confirmText={t(
-                  "tools.inventoryManagement.confirmNextRound.confirm",
-                )}
-                cancelText={t(
-                  "tools.inventoryManagement.confirmNextRound.cancel",
-                )}
-                onConfirm={() =>
-                  handlePresetLoaded(
-                    preset.id,
-                    snapshot.roundIndex + 1,
-                    "next_round",
-                  )
-                }
-              >
-                <Button variant="outline" size="sm">
+            {hasNextRound &&
+              (roundComplete || boardEmpty ? (
+                <Button variant="outline" size="sm" onClick={handleNextRound}>
                   {t("tools.inventoryManagement.nextRound")}
                 </Button>
-              </ConfirmDialog>
-            )}
+              ) : (
+                <ConfirmDialog
+                  title={t("tools.inventoryManagement.confirmNextRound.title")}
+                  description={t(
+                    "tools.inventoryManagement.confirmNextRound.description",
+                  )}
+                  confirmText={t(
+                    "tools.inventoryManagement.confirmNextRound.confirm",
+                  )}
+                  cancelText={t(
+                    "tools.inventoryManagement.confirmNextRound.cancel",
+                  )}
+                  onConfirm={handleNextRound}
+                >
+                  <Button variant="outline" size="sm">
+                    {t("tools.inventoryManagement.nextRound")}
+                  </Button>
+                </ConfirmDialog>
+              ))}
 
             <LoadInventoryPresetDialog
               onFinish={(id, roundIndex) =>
@@ -858,7 +961,12 @@ export function InventoryManagementSimulatorView({
               onSelect={handleSave}
             />
 
-            <Button variant="ghost" size="sm" onClick={handleReset}>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={boardEmpty}
+              onClick={handleReset}
+            >
               <EraserIcon />
               {t("tools.inventoryManagement.reset")}
             </Button>
@@ -883,6 +991,14 @@ export function InventoryManagementSimulatorView({
           }
           onRotate={rotateHeld}
         />
+
+        {roundComplete && (
+          <RoundCompleteBanner
+            hasNextRound={hasNextRound}
+            onNextRound={handleNextRound}
+            onReset={handleRestartRound}
+          />
+        )}
 
         {calculationError && (
           <p className="text-sm text-destructive" role="alert">
@@ -917,6 +1033,37 @@ export function InventoryManagementSimulatorView({
         onHold={hold}
         onRotate={rotateHeld}
       />
+
+      <Dialog
+        open={navigationGuard.active}
+        onOpenChange={(open) => {
+          if (!open) {
+            navigationGuard.reject();
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {t("tools.inventoryManagement.leaveDialog.title")}
+            </DialogTitle>
+
+            <DialogDescription>
+              {t("tools.inventoryManagement.leaveDialog.description")}
+            </DialogDescription>
+          </DialogHeader>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={navigationGuard.reject}>
+              {t("tools.inventoryManagement.leaveDialog.stay")}
+            </Button>
+
+            <Button variant="destructive" onClick={navigationGuard.accept}>
+              {t("tools.inventoryManagement.leaveDialog.leave")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
