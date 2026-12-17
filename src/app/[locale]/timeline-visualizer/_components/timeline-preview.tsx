@@ -170,6 +170,7 @@ export type TimelinePreviewProps = {
   itemSpacing?: number;
   verticalSeparatorSize?: number;
   horizontalSeparatorSize?: number;
+  wrapNotes?: boolean;
   busy?: boolean;
   exportHeader?: ReactNode;
   onItemClicked?: (item: TimelineItem) => void;
@@ -673,7 +674,7 @@ const TimelineItemContent = memo(function TimelineItemContent({
           <div
             data-selection-outline=""
             className={cn(
-              "font-nexon-football-gothic font-bold text-sm text-white px-3 -ml-6 whitespace-pre-wrap text-center",
+              "font-nexon-football-gothic font-bold text-sm text-white px-3 -ml-6 whitespace-pre-wrap text-center group-data-wrap-notes/timeline:max-w-38 group-data-wrap-notes/timeline:wrap-break-word",
               {
                 "mt-2": targets.length === 0,
                 "mt-12": targets.length > 0,
@@ -978,6 +979,7 @@ export function TimelinePreview({
   itemSpacing = 10,
   verticalSeparatorSize = 20,
   horizontalSeparatorSize = 20,
+  wrapNotes = false,
   busy = false,
   exportHeader,
   onItemClicked,
@@ -1472,7 +1474,8 @@ export function TimelinePreview({
 
   const previewContent = (
     <div
-      className={cn("relative", editableConfig && "select-none")}
+      data-wrap-notes={wrapNotes || undefined}
+      className={cn("group/timeline relative", editableConfig && "select-none")}
       onPointerDown={editableConfig ? handleContainerPointerDown : undefined}
       onContextMenuCapture={
         editableConfig ? handleContextMenuCapture : undefined

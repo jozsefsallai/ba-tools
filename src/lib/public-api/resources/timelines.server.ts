@@ -28,6 +28,7 @@ const UPDATE_KEYS = [
   "itemSpacing",
   "verticalSeparatorSize",
   "horizontalSeparatorSize",
+  "wrapNotes",
   "exportWithTransparentBackground",
   "exportBackgroundColor",
   "exportBackgroundOpacity",

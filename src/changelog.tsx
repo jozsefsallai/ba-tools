@@ -42,6 +42,35 @@ export const CHANGELOG_SCOPES = {
 
 export const CHANGELOG: ChangelogItemData[] = [
   {
+    date: "December 17, 2026",
+    features: [
+      {
+        scope: CHANGELOG_SCOPES.inventoryManagement,
+        description:
+          "When finishing a board, you get an option to reset it (no preset) or go to the next round (with preset) (@Toppeerz).",
+      },
+      {
+        scope: CHANGELOG_SCOPES.timelineVisualizer,
+        description:
+          "Added an option to wrap long notes, so they don't push the cards next to them away. You can find it in the Appearance tab, as well as your user prefererences.",
+      },
+    ],
+    changes: [
+      {
+        scope: CHANGELOG_SCOPES.inventoryManagement,
+        description:
+          "When changing a board, attempting to leave the page will ask you to confirm if you want to do that (@Toppeerz).",
+      },
+    ],
+    fixes: [
+      {
+        scope: CHANGELOG_SCOPES.inventoryManagement,
+        description:
+          "Fixed incorrect ghost item behavior when swapping between item types using keyboard shortcuts (@Toppeerz).",
+      },
+    ],
+  },
+  {
     date: "December 16, 2026",
     features: [
       {

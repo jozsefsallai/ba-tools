@@ -57,6 +57,7 @@ function timelineFields(args: TimelineArgs) {
     itemSpacing: args.itemSpacing,
     verticalSeparatorSize: args.verticalSeparatorSize,
     horizontalSeparatorSize: args.horizontalSeparatorSize,
+    wrapNotes: args.wrapNotes,
     exportWithTransparentBackground: args.exportWithTransparentBackground,
     exportBackgroundColor: args.exportBackgroundColor,
     exportBackgroundOpacity: args.exportBackgroundOpacity,

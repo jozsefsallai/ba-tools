@@ -195,7 +195,7 @@ export const timelineDocs: FieldDocs<typeof timelineArgs> = {
       variantId:
         "`student` items: alternate skill card art, for EX skills that show their own (stances, Hina (Dress)'s shots, Ibuki riding the tank). The ids are the `cardVariantId`s of the student's EX skills in `get_student_skills`; leave it out for the default card.",
       notes:
-        "`student` items: a few words shown under the card, such as `after boss shield`. New lines are allowed. Long notes push the next cards far apart.",
+        "`student` items: a few words shown under the card, such as `after boss shield`. New lines are allowed. Long notes push the next cards far apart, unless the timeline has `wrapNotes` on.",
       highlightColor:
         "`student` items: makes the card glow in this hex color, like `#ef4444`, to call attention to it.",
       orientation:
@@ -207,6 +207,7 @@ export const timelineDocs: FieldDocs<typeof timelineArgs> = {
   itemSpacing: `Space between items in pixels. ${FROM_PREFERENCE}`,
   verticalSeparatorSize: `Space added by \`vertical\` separators in pixels. ${FROM_PREFERENCE}`,
   horizontalSeparatorSize: `Width of \`horizontal\` separators in pixels. ${FROM_PREFERENCE}`,
+  wrapNotes: `Wrap long notes onto new lines, so they take about the width of their card instead of pushing the next cards away. ${FROM_PREFERENCE}`,
   exportWithTransparentBackground: `Export the timeline image without a background. ${FROM_PREFERENCE}`,
   exportBackgroundColor: `Export background. ${CSS_COLOR} ${FROM_PREFERENCE}`,
   exportBackgroundOpacity: `Export background opacity, 0-100. ${FROM_PREFERENCE}`,
@@ -353,6 +354,8 @@ export const userPreferencesDocs: FieldDocs<typeof userPreferencesArgs> = {
       defaultItemSpacing: "Space between items in pixels.",
       defaultVerticalSeparatorSize: "Vertical separator size in pixels.",
       defaultHorizontalSeparatorSize: "Horizontal separator size in pixels.",
+      defaultWrapNotes:
+        "Wrap long notes instead of letting them push the next cards away.",
       defaultExportWithTransparentBackground:
         "Export images without a background.",
       defaultExportBackgroundColor: `Export background. ${CSS_COLOR}`,

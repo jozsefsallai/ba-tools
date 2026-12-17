@@ -33,6 +33,7 @@
         "itemSpacing": "Item Spacing",
         "vsSize": "Vertical Separator Size",
         "hsSize": "Horizontal Separator Size",
+        "wrapNotes": "Wrap Long Notes",
         "exportWithTransparentBackground": "Export With Transparent Background",
         "exportBackgroundColor": "Export Background Color",
         "exportBackgroundOpacity": "Export Background Opacity"

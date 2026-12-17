@@ -175,6 +175,7 @@ export function TimelineView({ id }: TimelineViewProps) {
         itemSpacing: query.data.itemSpacing,
         verticalSeparatorSize: query.data.verticalSeparatorSize,
         horizontalSeparatorSize: query.data.horizontalSeparatorSize,
+        wrapNotes: query.data.wrapNotes,
         exportWithTransparentBackground,
         exportBackgroundColor,
         exportBackgroundOpacity,
@@ -292,6 +293,7 @@ export function TimelineView({ id }: TimelineViewProps) {
         itemSpacing={query.data.itemSpacing}
         verticalSeparatorSize={query.data.verticalSeparatorSize}
         horizontalSeparatorSize={query.data.horizontalSeparatorSize}
+        wrapNotes={query.data.wrapNotes}
         busy={generationInProgress}
         exportHeader={
           formation && hasFormation && exportIncludeFormation ? (

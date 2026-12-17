@@ -53,6 +53,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { getInitialAutoName, useAutoName } from "@/hooks/use-auto-name";
@@ -116,6 +117,7 @@ type TimelineLayout = Required<
     | "itemSpacing"
     | "verticalSeparatorSize"
     | "horizontalSeparatorSize"
+    | "wrapNotes"
     | "exportWithTransparentBackground"
     | "exportBackgroundColor"
     | "exportBackgroundOpacity"
@@ -208,6 +210,7 @@ function getStoredLayout(data: Partial<TimelineLayout>): TimelineLayout {
       data.verticalSeparatorSize || DEFAULT_VERTICAL_SEPARATOR_SIZE,
     horizontalSeparatorSize:
       data.horizontalSeparatorSize || DEFAULT_HORIZONTAL_SEPARATOR_SIZE,
+    wrapNotes: data.wrapNotes ?? false,
     exportWithTransparentBackground:
       data.exportWithTransparentBackground ??
       DEFAULT_EXPORT_WITH_TRANSPARENT_BACKGROUND,
@@ -225,6 +228,7 @@ function getPreferredLayout(
     itemSpacing: preferences.defaultItemSpacing,
     verticalSeparatorSize: preferences.defaultVerticalSeparatorSize,
     horizontalSeparatorSize: preferences.defaultHorizontalSeparatorSize,
+    wrapNotes: preferences.defaultWrapNotes,
     exportWithTransparentBackground:
       preferences.defaultExportWithTransparentBackground,
     exportBackgroundColor: preferences.defaultExportBackgroundColor,
@@ -353,6 +357,10 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
     setHorizontalSeparatorSizeUnchecked,
   ] = useSaveableState(
     preferences.timelineVisualizer.defaultHorizontalSeparatorSize,
+  );
+
+  const [wrapNotes, setWrapNotes, setWrapNotesUnchecked] = useSaveableState(
+    preferences.timelineVisualizer.defaultWrapNotes,
   );
 
   const [
@@ -594,6 +602,7 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
       itemSpacing,
       verticalSeparatorSize,
       horizontalSeparatorSize,
+      wrapNotes,
       exportWithTransparentBackground,
       exportBackgroundColor,
       exportBackgroundOpacity,
@@ -773,6 +782,7 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
     setItemSpacingUnchecked(layout.itemSpacing);
     setVerticalSeparatorSizeUnchecked(layout.verticalSeparatorSize);
     setHorizontalSeparatorSizeUnchecked(layout.horizontalSeparatorSize);
+    setWrapNotesUnchecked(layout.wrapNotes);
 
     setExportWithTransparentBackgroundUnchecked(
       layout.exportWithTransparentBackground,
@@ -1049,6 +1059,7 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
           itemSpacing={itemSpacing}
           verticalSeparatorSize={verticalSeparatorSize}
           horizontalSeparatorSize={horizontalSeparatorSize}
+          wrapNotes={wrapNotes}
           busy={generationInProgress}
           exportHeader={
             formation && canIncludeFormation && exportIncludeFormation ? (
@@ -1219,7 +1230,7 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
 
             <TabsContent value="appearance">
               <div className="flex flex-col gap-6">
-                <div className="flex flex-col md:flex-row gap-6 md:gap-12 items-center justify-center">
+                <div className="flex flex-col md:flex-row md:flex-wrap gap-6 md:gap-x-12 items-center justify-center">
                   <div className="flex gap-2 items-center">
                     <Label className="shrink-0">
                       {t("tools.timeline.tabs.appearance.scale")}
@@ -1286,6 +1297,18 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
                       }
                       className="w-20"
                     />
+                  </div>
+
+                  <div className="flex gap-2 items-center">
+                    <Switch
+                      id="tl-wrap-notes"
+                      checked={wrapNotes}
+                      onCheckedChange={setWrapNotes}
+                    />
+
+                    <Label htmlFor="tl-wrap-notes" className="shrink-0">
+                      {t("tools.timeline.tabs.appearance.wrapNotes")}
+                    </Label>
                   </div>
                 </div>
 

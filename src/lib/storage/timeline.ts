@@ -36,6 +36,7 @@ export type TimelineStorageData = {
   itemSpacing: number;
   verticalSeparatorSize: number;
   horizontalSeparatorSize: number;
+  wrapNotes?: boolean;
   exportWithTransparentBackground?: boolean;
   exportBackgroundColor?: string;
   exportBackgroundOpacity?: number;

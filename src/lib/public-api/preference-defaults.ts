@@ -54,6 +54,7 @@ export function timelineDefaults({ timelineVisualizer }: UserPreferences) {
     itemSpacing: timelineVisualizer.defaultItemSpacing,
     verticalSeparatorSize: timelineVisualizer.defaultVerticalSeparatorSize,
     horizontalSeparatorSize: timelineVisualizer.defaultHorizontalSeparatorSize,
+    wrapNotes: timelineVisualizer.defaultWrapNotes,
     exportWithTransparentBackground:
       timelineVisualizer.defaultExportWithTransparentBackground,
     exportBackgroundColor: timelineVisualizer.defaultExportBackgroundColor,

@@ -239,6 +239,21 @@ export function UserPreferences() {
 
         <PreferenceRow
           label={t(
+            "common.userPreferences.timelineVisualizer.defaultWrapNotes",
+          )}
+          htmlFor="tl-default-wrap-notes"
+        >
+          <Switch
+            id="tl-default-wrap-notes"
+            checked={newPreferences.timelineVisualizer.defaultWrapNotes}
+            onCheckedChange={(checked) =>
+              setPreference("timelineVisualizer", "defaultWrapNotes", checked)
+            }
+          />
+        </PreferenceRow>
+
+        <PreferenceRow
+          label={t(
             "common.userPreferences.timelineVisualizer.triggerAutoFocus",
           )}
           htmlFor="tl-trigger-autofocus"

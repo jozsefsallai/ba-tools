@@ -380,6 +380,7 @@
       "defaultItemSpacing": "デフォルトのアイテム間隔",
       "defaultVerticalSeparatorSize": "デフォルトの縦スペースサイズ",
       "defaultHorizontalSeparatorSize": "デフォルトの横スペースサイズ",
+      "defaultWrapNotes": "デフォルトで長い備考を折り返す",
       "defaultExportWithTransparentBackground": "デフォルトで透明背景でエクスポート",
       "defaultExportBackgroundColor": "デフォルトのエクスポート背景色",
       "defaultExportBackgroundOpacity": "デフォルトのエクスポート背景の不透明度",

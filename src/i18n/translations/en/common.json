@@ -408,6 +408,7 @@
       "defaultItemSpacing": "Default item spacing",
       "defaultVerticalSeparatorSize": "Default vertical separator size",
       "defaultHorizontalSeparatorSize": "Default horizontal separator size",
+      "defaultWrapNotes": "Default wrap long notes",
       "defaultExportWithTransparentBackground": "Default export with transparent background",
       "defaultExportBackgroundColor": "Default export background color",
       "defaultExportBackgroundOpacity": "Default export background opacity",
