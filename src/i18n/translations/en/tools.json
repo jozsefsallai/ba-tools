@@ -1810,6 +1810,19 @@
       "cancel": "Nevermind"
     },
 
+    "roundComplete": {
+      "title": "All items found",
+      "nextRoundDescription": "Ready for the next round.",
+      "resetDescription": "Reset the board to start another round."
+    },
+
+    "leaveDialog": {
+      "title": "Leave this board?",
+      "description": "You have unsaved progress on the current board. Save to a slot first if you want to keep it.",
+      "stay": "Stay",
+      "leave": "Leave"
+    },
+
     "firstItem": "First Item",
     "secondItem": "Second Item",
     "thirdItem": "Third Item",

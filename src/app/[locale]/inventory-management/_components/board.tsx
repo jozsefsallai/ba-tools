@@ -218,6 +218,7 @@ export function Board({
 }: BoardProps) {
   const gridRef = useRef<HTMLDivElement>(null);
   const strokeRef = useRef<Stroke | null>(null);
+  const hoveredCellRef = useRef<CellCoords | null>(null);
 
   const [ghostCell, setGhostCell] = useState<CellCoords | null>(null);
   const [stroke, setStroke] = useState<Stroke | null>(null);
@@ -225,9 +226,12 @@ export function Board({
   const size = held ? heldSize(board, held) : null;
 
   useEffect(() => {
-    if (!held) {
-      setGhostCell(null);
+    if (held) {
+      setGhostCell((current) => current ?? hoveredCellRef.current);
+      return;
     }
+
+    setGhostCell(null);
   }, [
     held,
   ]);
@@ -361,6 +365,10 @@ export function Board({
       return;
     }
 
+    if (event.pointerType === "mouse") {
+      hoveredCellRef.current = cell;
+    }
+
     if (held) {
       if (event.pointerType === "mouse") {
         return;
@@ -398,6 +406,10 @@ export function Board({
 
   function handlePointerMove(event: PointerEvent<HTMLDivElement>) {
     const cell = cellFromPointer(event);
+
+    if (event.pointerType === "mouse") {
+      hoveredCellRef.current = cell;
+    }
 
     if (held) {
       if (event.pointerType === "mouse") {
@@ -439,7 +451,13 @@ export function Board({
   }
 
   function handlePointerLeave(event: PointerEvent<HTMLDivElement>) {
-    if (held && event.pointerType === "mouse") {
+    if (event.pointerType !== "mouse") {
+      return;
+    }
+
+    hoveredCellRef.current = null;
+
+    if (held) {
       setGhostCell(null);
     }
   }
