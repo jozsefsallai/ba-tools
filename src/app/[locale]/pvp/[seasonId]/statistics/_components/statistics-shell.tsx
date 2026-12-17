@@ -29,12 +29,12 @@ const TABS = [
     path: "/attack",
   },
   {
-    key: "hiddenTeams",
-    path: "/hidden-teams",
-  },
-  {
     key: "defense",
     path: "/defense",
+  },
+  {
+    key: "hiddenTeams",
+    path: "/hidden-teams",
   },
   {
     key: "students",
