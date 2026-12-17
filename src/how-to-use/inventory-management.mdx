@@ -44,16 +44,35 @@ by themselves whenever you change the board.
 **Show chances for**, above the board, limits the chances to some of the
 items, for example to find where the largest one can still be.
 
-**Reset**, next to **Load** and **Save** above the board, clears the board but
-keeps the items (and can be undone).
+**Reset**, next to the undo and redo buttons, clears the board but keeps the
+items (and can be undone).
 
-## Load/Save
+## Saves
 
-Once you've run out of currency in-game, you can click on the **Save** button to
-save your progress. Later on, you can use the **Load** button to load the last
-saved state. Please note that none of these actions will ask for confirmation
-and that your progress will be lost if you clear your browser's local storage.
-Since this data is saved locally, you cannot sync it across devices/browsers.
+Ran out of currency in-game? Click **Save board** at the top of the tool and
+give the save a name, like the account you're playing on. The save keeps the
+board, the event preset and the round. The bar at the top always shows which
+save is open; after you change the board it says **Unsaved changes**, and
+**Save** (or **Ctrl+S**) brings the save up to date. Opening another save
+saves the open one's changes first.
+
+The menu on the left of that bar lists your saves, with the event, round and
+when each was last changed. Pick one to continue where you left off, or use the
+menu next to it to rename or delete it.
+
+To play another account, click **New save** in the menu while a save is open.
+The new save starts at the first round of the same event, and the open save's
+changes are saved first. If no save is open, **New save** saves the current board.
+
+### Where saves are kept
+
+- **Signed in:** saves are kept in your account, so you can open them in any
+  browser or device you sign in on.
+- **Signed out:** saves are kept in this browser only. They're lost if you
+  clear the site's data. If you sign in later, the saves menu offers to move
+  them to your account.
+
+Saves from the old **Save** slots are kept as "Slot 1", "Slot 2" and "Slot 3".
 
 ## Presets
 

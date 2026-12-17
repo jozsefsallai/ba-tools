@@ -189,6 +189,20 @@ export const inventoryManagementCoords = v.object({
   y: v.number(),
 });
 
+export const inventoryManagementBoard = v.object({
+  items: v.array(inventoryManagementItem),
+  emptyCells: v.array(inventoryManagementCoords),
+  placedItems: v.array(
+    v.object({
+      item: v.union(v.literal(0), v.literal(1), v.literal(2)),
+      x: v.number(),
+      y: v.number(),
+      width: v.number(),
+      height: v.number(),
+    }),
+  ),
+});
+
 export const rosterItem = v.object({
   studentId: v.string(),
   starLevel,
@@ -443,15 +457,16 @@ export default defineSchema({
       "friendCode",
     ]),
 
-  inventoryManagementGrid: defineTable({
+  inventoryManagementSave: defineTable({
     userId: v.id("users"),
-    name: v.optional(v.string()),
-    first: inventoryManagementItem,
-    second: inventoryManagementItem,
-    third: inventoryManagementItem,
-    blockedCells: v.array(inventoryManagementCoords),
-  }).index("by_userId", [
+    name: v.string(),
+    presetId: v.optional(v.string()),
+    roundIndex: v.number(),
+    board: inventoryManagementBoard,
+    updatedAt: v.number(),
+  }).index("by_userId_updatedAt", [
     "userId",
+    "updatedAt",
   ]),
 
   giftInventory: defineTable({

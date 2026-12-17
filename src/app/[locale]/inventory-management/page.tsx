@@ -15,6 +15,7 @@ const HOW_TO_STEPS = [
   "copy",
   "repeat",
   "nextRound",
+  "save",
 ] as const;
 
 function recommendedPresetIds() {

@@ -6,6 +6,7 @@ import {
   formationType,
   gameServer,
   giftCount,
+  inventoryManagementBoard,
   pvpFormationStudentItem,
   pvpMatchResult,
   pvpMatchType,
@@ -268,4 +269,11 @@ export const pvpEnemyTeamCreateArgs = {
 export const pvpEnemyTeamUpdateArgs = {
   matchType: v.optional(pvpPresetMatchType),
   team: v.optional(v.array(pvpFormationStudentItem)),
+};
+
+export const inventoryManagementSaveArgs = {
+  name: v.string(),
+  presetId: v.optional(v.string()),
+  roundIndex: v.number(),
+  board: inventoryManagementBoard,
 };

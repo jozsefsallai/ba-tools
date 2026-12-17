@@ -18,6 +18,10 @@ type Action<T> =
     }
   | {
       type: "redo";
+    }
+  | {
+      type: "reset";
+      present: T;
     };
 
 function reducer<T>(history: History<T>, action: Action<T>): History<T> {
@@ -72,6 +76,14 @@ function reducer<T>(history: History<T>, action: Action<T>): History<T> {
         future,
       };
     }
+
+    case "reset": {
+      return {
+        past: [],
+        present: action.present,
+        future: [],
+      };
+    }
   }
 }
 
@@ -111,9 +123,19 @@ export function useHistory<T>(initial: () => T) {
     [],
   );
 
+  const reset = useCallback(
+    (present: T) =>
+      dispatch({
+        type: "reset",
+        present,
+      }),
+    [],
+  );
+
   return {
     state: history.present,
     set,
+    reset,
     undo,
     redo,
     canUndo: history.past.length > 0,

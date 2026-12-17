@@ -318,13 +318,21 @@ export type AnalyticsEvents = {
     preset_id: string;
   };
 
-  inventory_layout_saved: {
-    slot: string;
+  inventory_save_created: {
+    location: "account" | "device";
+    started_over: boolean;
   };
 
-  inventory_layout_loaded: {
-    slot: string;
-    source: "button" | "url";
+  inventory_save_updated: {
+    location: "account" | "device";
+  };
+
+  inventory_save_opened: {
+    location: "account" | "device";
+  };
+
+  inventory_saves_moved_to_account: {
+    count: number;
   };
 
   // Inventory scanner

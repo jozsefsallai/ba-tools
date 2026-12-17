@@ -780,3 +780,11 @@ export const inventoryManagementPresets: InventoryManagementPreset[] = [
     ],
   },
 ];
+
+export function findPreset(id: string | null | undefined) {
+  if (!id) {
+    return undefined;
+  }
+
+  return inventoryManagementPresets.find((preset) => preset.id === id);
+}

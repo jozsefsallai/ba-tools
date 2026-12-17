@@ -1597,8 +1597,6 @@
     "description": "アオイのイベントなどの「在庫管理」（海戦ゲーム形式）ミニゲームで、各アイテムの配置確率をシミュレートできるツールだよ。",
     "notice": "<strong>注意：</strong>確率は、開いたマスの周りに残りのアイテムが収まる配置をすべて同じ確率として計算しているよ。ゲームが実際にそう配置を選んでいるとは限らないから、結果はあくまで目安として使ってね。",
     "remainingSlots": "残りのマス：",
-    "load": "読み込む",
-    "save": "保存する",
     "loadPreset": "プリセットを読み込む",
     "reset": "リセット",
     "roundNumber": "ラウンド {round}",
@@ -1641,9 +1639,6 @@
     "chances": {
       "all": "すべてのアイテム"
     },
-    "slot": "スロット {number}",
-    "slotLastSave": "スロット {number} - 最終保存：{time}",
-    "slotEmpty": "スロット {number} - (空)",
     "presetDialog": {
       "title": "在庫管理のプリセットを選択",
       "description": "シミュレーターに読み込むイベントのプリセットを選んでね。",
@@ -1656,9 +1651,6 @@
       "loadPresetData": "プリセットデータを読み込む"
     },
     "toasts": {
-      "noSavedData": "保存されたデータが見つからないよ。",
-      "dataLoaded": "データを読み込んだよ。",
-      "dataSaved": "データを保存したよ。",
       "presetLoaded": "プリセット「{name}、ラウンド {round}」を読み込んだよ。",
       "presetNotFound": "プリセットが見つからないよ。",
       "invalidRound": "選択したプリセットに該当するラウンドがないよ。",

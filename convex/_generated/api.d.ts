@@ -13,6 +13,7 @@ import type * as donations from "../donations.js";
 import type * as formation from "../formation.js";
 import type * as gifts from "../gifts.js";
 import type * as http from "../http.js";
+import type * as inventoryManagement from "../inventoryManagement.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_errors from "../lib/errors.js";
 import type * as lib_ownership from "../lib/ownership.js";
@@ -47,6 +48,7 @@ declare const fullApi: ApiFromModules<{
   formation: typeof formation;
   gifts: typeof gifts;
   http: typeof http;
+  inventoryManagement: typeof inventoryManagement;
   "lib/auth": typeof lib_auth;
   "lib/errors": typeof lib_errors;
   "lib/ownership": typeof lib_ownership;

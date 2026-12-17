@@ -3,6 +3,8 @@ import type { InventoryManagementItem } from "@/workers/types";
 export const BOARD_WIDTH = 9;
 export const BOARD_HEIGHT = 5;
 export const BOARD_CELLS = BOARD_WIDTH * BOARD_HEIGHT;
+export const MAX_ITEM_SIZE = 4;
+export const MAX_ITEM_COUNT = 7;
 
 export const ITEM_INDEXES: ItemIndex[] = [
   0,

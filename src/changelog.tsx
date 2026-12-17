@@ -42,6 +42,25 @@ export const CHANGELOG_SCOPES = {
 
 export const CHANGELOG: ChangelogItemData[] = [
   {
+    date: "December 18, 2026",
+    features: [
+      {
+        scope: CHANGELOG_SCOPES.inventoryManagement,
+        description: "Added arbitrary save slots.",
+      },
+      {
+        scope: CHANGELOG_SCOPES.inventoryManagement,
+        description: "Added save naming and details about a saved progress.",
+      },
+      {
+        scope: CHANGELOG_SCOPES.inventoryManagement,
+        description: "Added cloud saves.",
+      },
+    ],
+    changes: [],
+    fixes: [],
+  },
+  {
     date: "December 17, 2026",
     features: [
       {

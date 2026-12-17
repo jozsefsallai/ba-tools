@@ -1769,8 +1769,6 @@
     "notice": "<strong>Note:</strong> The probabilities treat every way the remaining items could fit around the revealed cells as equally likely. The game may not pick layouts that way, so use the results as a guideline, not as a guarantee.",
 
     "remainingSlots": "Remaining Slots:",
-    "load": "Load",
-    "save": "Save",
     "loadPreset": "Load Preset",
     "reset": "Reset",
     "roundNumber": "Round {round}",
@@ -1819,7 +1817,7 @@
 
     "leaveDialog": {
       "title": "Leave this board?",
-      "description": "You have unsaved progress on the current board. Save to a slot first if you want to keep it.",
+      "description": "You have unsaved progress on the current board. Save the board first if you want to keep it.",
       "stay": "Stay",
       "leave": "Leave"
     },
@@ -1833,9 +1831,87 @@
       "all": "All items"
     },
 
-    "slot": "Slot {number}",
-    "slotLastSave": "Slot {number} - last save: {time}",
-    "slotEmpty": "Slot {number} - (empty)",
+    "saves": {
+      "title": "{count, plural, =0 {Saves} other {Saves (#)}}",
+      "heading": "Saves",
+      "new": "New save",
+      "saveBoard": "Save board",
+      "save": "Save",
+      "saveShortcut": "Save (Ctrl+S)",
+      "name": "Save name",
+      "namePlaceholder": "For example, the account it's for",
+      "cancel": "Cancel",
+      "empty": "No saves yet. Save the board to continue where you left off later, round included.",
+      "progress": "{preset}, round {round}",
+      "customBoard": "Custom board",
+      "updated": "Updated {time}",
+      "actions": "Actions for {name}",
+      "rename": "Rename",
+      "delete": "Delete",
+
+      "location": {
+        "account": "In your account",
+        "device": "On this device"
+      },
+
+      "status": {
+        "unsaved": "This board isn't saved.",
+        "changed": "Unsaved changes",
+        "saving": "Saving...",
+        "account": "Saved to your account",
+        "device": "Saved on this device"
+      },
+
+      "signInHint": "Without an account, saves stay in this browser. Sign in to keep them in your account and open them on any device.",
+      "deviceSavesHint": "{count, plural, one {# save is} other {# saves are}} only in this browser.",
+      "moveToAccount": "Move {count, plural, one {it} other {them}} to your account",
+
+      "saveDialog": {
+        "title": "Save board",
+
+        "description": {
+          "account": "Name the save, for example after the account you're playing. It keeps the board and the round in your account, so you can continue where you left off.",
+          "device": "Name the save, for example after the account you're playing. It keeps the board and the round in this browser, so you can continue where you left off."
+        },
+
+        "submit": "Save"
+      },
+
+      "newDialog": {
+        "title": "New save",
+        "description": "Starts a new board at the first round of the current event, for example for another account. Changes to the open save are saved first."
+      },
+
+      "renameDialog": {
+        "title": "Rename save",
+        "description": "Give the save a name you'll recognize, like the account it's for.",
+        "submit": "Rename"
+      },
+
+      "deleteDialog": {
+        "title": "Delete \"{name}\"?",
+
+        "description": {
+          "account": "The save is removed from your account on every device. This can't be undone.",
+          "device": "The save is removed from this browser. This can't be undone."
+        }
+      },
+
+      "discardDialog": {
+        "title": "Open \"{name}\"?",
+        "description": "The board you're working on isn't saved. Opening this save replaces it, and it can't be undone. To keep it, close this and click Save board first.",
+        "confirm": "Open without saving"
+      },
+
+      "toasts": {
+        "opened": "Opened \"{name}\".",
+        "created": "Saved as \"{name}\".",
+        "deleted": "Deleted \"{name}\".",
+        "moved": "{count, plural, one {Moved # save} other {Moved # saves}} to your account.",
+        "saveFailed": "Couldn't save the board: {error}",
+        "updatedElsewhere": "\"{name}\" was saved on another device or tab, so the board now shows that version."
+      }
+    },
 
     "presetDialog": {
       "title": "Select Inventory Management Preset",
@@ -1850,9 +1926,6 @@
     },
 
     "toasts": {
-      "noSavedData": "No saved data found.",
-      "dataLoaded": "Data loaded successfully.",
-      "dataSaved": "Data saved successfully.",
       "presetLoaded": "Preset \"{name}, round {round}\" loaded successfully.",
       "presetNotFound": "Preset not found.",
       "invalidRound": "Invalid round index for the selected preset.",
@@ -1873,7 +1946,8 @@
         "surroundings": "If you see part of an item, carefully uncover the tiles around it too.",
         "copy": "Copy what you found onto the board: click the tiles that were empty (or drag across several), and place any item you uncovered by picking it below the board and clicking where it is. Your board on the tool should always match the in-game board. Made a mistake? Undo it.",
         "repeat": "Rinse and repeat until you uncover all the items from this round.",
-        "nextRound": "When you're done with the round, click <strong>Next Round</strong> above the board and repeat the process."
+        "nextRound": "When you're done with the round, click <strong>Next Round</strong> above the board and repeat the process.",
+        "save": "Out of currency for now? Click <strong>Save board</strong> above the board and name the save, for example after your account. Click <strong>Save</strong> (or press Ctrl+S) after your moves to keep the save up to date, and next time you can continue where you left off."
       },
       "videoTitle": "Too many words/don't get it, just show me what to do"
     }

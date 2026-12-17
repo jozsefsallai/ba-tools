@@ -30,7 +30,6 @@ function useSharePreset(presetId: string) {
 
     url.searchParams.set("preset", presetId);
     url.searchParams.delete("round");
-    url.searchParams.delete("slot");
 
     try {
       await navigator.clipboard.writeText(url.toString());

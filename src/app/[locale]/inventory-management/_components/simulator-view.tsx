@@ -1,23 +1,19 @@
 "use client";
 
-import { formatDistanceToNow } from "date-fns";
 import {
   CheckCircle2Icon,
   ChevronDownIcon,
   EraserIcon,
   EyeIcon,
-  FolderOpenIcon,
   LightbulbIcon,
   LoaderCircleIcon,
   Redo2Icon,
-  SaveIcon,
   Undo2Icon,
 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
   type Dispatch,
-  type ReactNode,
   type SetStateAction,
   useEffect,
   useRef,
@@ -32,14 +28,16 @@ import {
 import { ItemTray } from "@/app/[locale]/inventory-management/_components/item-tray";
 import { RecommendedPresetCard } from "@/app/[locale]/inventory-management/_components/recommended-preset-card";
 import {
+  SaveBar,
+  type SaveStatus,
+} from "@/app/[locale]/inventory-management/_components/save-bar";
+import {
   BOARD_CELLS,
   type BoardState,
-  cellKey,
   emptyBoard,
   ITEM_INDEXES,
   type ItemIndex,
   openedCells,
-  placedItemCells,
   placeItem,
   removePlacedItem,
   setCellsEmpty,
@@ -47,10 +45,19 @@ import {
 } from "@/app/[locale]/inventory-management/_lib/board";
 import { paletteClassName } from "@/app/[locale]/inventory-management/_lib/palette";
 import {
+  findPreset,
   type InventoryManagementPreset,
   inventoryManagementPresets,
 } from "@/app/[locale]/inventory-management/_lib/presets";
+import {
+  type InventorySave,
+  isSameSave,
+  isSameSnapshot,
+  type SaveRef,
+  type Snapshot,
+} from "@/app/[locale]/inventory-management/_lib/saves";
 import { useHistory } from "@/app/[locale]/inventory-management/_lib/use-history";
+import { useInventorySaves } from "@/app/[locale]/inventory-management/_lib/use-inventory-saves";
 import { MessageBox } from "@/components/common/message-box";
 import { ConfirmDialog } from "@/components/dialogs/confirm-dialog";
 import { LoadInventoryPresetDialog } from "@/components/dialogs/load-inventory-management-preset-dialog";
@@ -67,19 +74,13 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Kbd } from "@/components/ui/kbd";
 import { useNavigationGuard } from "@/hooks/use-navigation-guard";
 import { track } from "@/lib/analytics/posthog.client";
-import {
-  type AoiInventoryData,
-  type AoiInventoryDataSlot,
-  type AoiInventorySlot,
-  aoiInventoryStorage,
-} from "@/lib/storage/aoi-inventory";
+import { getErrorMessage } from "@/lib/convex-error";
 import { cn } from "@/lib/utils";
 import { createNativeModulesWorker } from "@/workers/create-native-modules-worker";
 import type {
@@ -89,20 +90,8 @@ import type {
   WorkerResponse,
 } from "@/workers/types";
 
-const SLOTS: AoiInventorySlot[] = [
-  "slot1",
-  "slot2",
-  "slot3",
-];
-
 // The spinner only shows when a calculation takes longer than this.
 const CALCULATING_INDICATOR_DELAY_MS = 150;
-
-type Snapshot = {
-  board: BoardState;
-  presetId: string | null;
-  roundIndex: number;
-};
 
 type ShownItemsMenuProps = {
   shownItems: ItemIndex[];
@@ -110,27 +99,11 @@ type ShownItemsMenuProps = {
   onChange: Dispatch<SetStateAction<ItemIndex[]>>;
 };
 
-type SlotMenuProps = {
-  icon: ReactNode;
-  label: string;
-  saveData: AoiInventoryData | null;
-  savedOnly?: boolean;
-  onSelect: (slot: AoiInventorySlot) => void;
-};
-
 type RoundCompleteBannerProps = {
   hasNextRound: boolean;
   onNextRound: () => void;
   onReset: () => void;
 };
-
-function findPreset(id: string | null | undefined) {
-  if (!id) {
-    return undefined;
-  }
-
-  return inventoryManagementPresets.find((preset) => preset.id === id);
-}
 
 function presetRound(preset: InventoryManagementPreset, roundIndex: number) {
   return preset.rounds[Math.min(roundIndex, preset.rounds.length - 1)];
@@ -159,38 +132,32 @@ function initialSnapshot(): Snapshot {
   };
 }
 
-function savedBoard(saved: AoiInventoryDataSlot): BoardState {
-  const placedItems = saved.placedItems ?? [];
-
-  const covered = new Set(
-    placedItems.flatMap(placedItemCells).map((cell) => cellKey(cell.x, cell.y)),
-  );
+function firstRoundSnapshot(
+  preset: InventoryManagementPreset | null,
+): Snapshot {
+  if (!preset) {
+    return initialSnapshot();
+  }
 
   return {
-    items: [
-      saved.first,
-      saved.second,
-      saved.third,
-    ],
-    emptyCells: saved.blockedCells.filter(
-      (cell) => !covered.has(cellKey(cell.x, cell.y)),
-    ),
-    placedItems,
+    board: presetBoard(preset, 0),
+    presetId: preset.id,
+    roundIndex: 0,
+  };
+}
+
+function savedSnapshotOf(save: InventorySave): Snapshot {
+  const preset = findPreset(save.presetId);
+
+  return {
+    board: save.board,
+    presetId: preset?.id ?? null,
+    roundIndex: preset ? save.roundIndex : 0,
   };
 }
 
 function isBoardEmpty(board: BoardState) {
   return board.emptyCells.length === 0 && board.placedItems.length === 0;
-}
-
-function parseSlotParam(slotParam: string | null) {
-  const slot = slotParam ? Number.parseInt(slotParam, 10) : Number.NaN;
-
-  if (slot >= 1 && slot <= SLOTS.length) {
-    return SLOTS[slot - 1];
-  }
-
-  return undefined;
 }
 
 function parseRoundParam(roundParam: string | null) {
@@ -276,55 +243,6 @@ function ShownItemsMenu({
   );
 }
 
-function SlotMenu({
-  icon,
-  label,
-  saveData,
-  savedOnly = false,
-  onSelect,
-}: SlotMenuProps) {
-  const t = useTranslations();
-
-  function slotLabel(slot: AoiInventorySlot, index: number) {
-    const saved = saveData?.[slot];
-
-    if (!saved) {
-      return t("tools.inventoryManagement.slotEmpty", {
-        number: index + 1,
-      });
-    }
-
-    return t("tools.inventoryManagement.slotLastSave", {
-      number: index + 1,
-      time: formatDistanceToNow(saved.savedAt, {
-        addSuffix: true,
-      }),
-    });
-  }
-
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label={label} title={label}>
-          {icon}
-        </Button>
-      </DropdownMenuTrigger>
-
-      <DropdownMenuContent align="end">
-        {SLOTS.map((slot, index) => (
-          <DropdownMenuItem
-            key={slot}
-            disabled={savedOnly && !saveData?.[slot]}
-            onSelect={() => onSelect(slot)}
-          >
-            {slotLabel(slot, index)}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
 function RoundCompleteBanner({
   hasNextRound,
   onNextRound,
@@ -384,11 +302,14 @@ export function InventoryManagementSimulatorView({
   const {
     state: snapshot,
     set: setSnapshot,
+    reset: resetSnapshot,
     undo,
     redo,
     canUndo,
     canRedo,
   } = useHistory<Snapshot>(initialSnapshot);
+
+  const inventorySaves = useInventorySaves();
 
   const [ready, setReady] = useState(false);
   const [initError, setInitError] = useState<string | null>(null);
@@ -397,8 +318,12 @@ export function InventoryManagementSimulatorView({
   const [results, setResults] = useState<Probabilities | undefined>();
   const [calculationError, setCalculationError] = useState<string | null>(null);
   const [calculating, setCalculating] = useState(false);
-  const [saveData, setSaveData] = useState<AoiInventoryData | null>(null);
+  const [activeSaveRef, setActiveSaveRef] = useState<SaveRef | null>(null);
   const [savedSnapshot, setSavedSnapshot] = useState<Snapshot | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [switching, setSwitching] = useState(false);
+  const [pendingOpen, setPendingOpen] = useState<InventorySave | null>(null);
+  const [loadedBoard, setLoadedBoard] = useState(snapshot.board);
 
   const workerRef = useRef<Worker | null>(null);
 
@@ -414,9 +339,20 @@ export function InventoryManagementSimulatorView({
   const ingestRef = useRef(ingestSimulationResult);
   ingestRef.current = ingestSimulationResult;
 
+  const saveRef = useRef(handleSave);
+  saveRef.current = handleSave;
+
+  const latestActiveSaveRef = useRef(activeSaveRef);
+  latestActiveSaveRef.current = activeSaveRef;
+
+  const switchingRef = useRef(false);
+
+  const deletingRef = useRef<SaveRef | null>(null);
+
+  const movingSavesRef = useRef(false);
+
   const presetParam = searchParams.get("preset");
   const roundParam = searchParams.get("round");
-  const slotParam = searchParams.get("slot");
   const presetFromSearchParams = findPreset(presetParam);
 
   const { board } = snapshot;
@@ -430,8 +366,19 @@ export function InventoryManagementSimulatorView({
   const hasNextRound =
     preset !== null && snapshot.roundIndex + 1 < preset.rounds.length;
 
+  const activeSave =
+    inventorySaves.saves.find((save) => isSameSave(save, activeSaveRef)) ??
+    null;
+
+  const hasUnsavedChanges =
+    activeSaveRef !== null && snapshot !== savedSnapshot;
+
+  const boardChanged = board !== loadedBoard;
+
   const hasUnsavedProgress =
-    !boardEmpty && !roundComplete && snapshot !== savedSnapshot;
+    hasUnsavedChanges || (!activeSaveRef && boardChanged && !roundComplete);
+
+  const saveStatus = getSaveStatus();
 
   const navigationGuard = useNavigationGuard({
     enabled: hasUnsavedProgress,
@@ -452,6 +399,10 @@ export function InventoryManagementSimulatorView({
   );
 
   function updateBoard(update: (board: BoardState) => BoardState) {
+    if (switchingRef.current) {
+      return;
+    }
+
     setSnapshot((current) => {
       const next = update(current.board);
 
@@ -492,65 +443,313 @@ export function InventoryManagementSimulatorView({
     );
   }
 
-  function handleLoad(
-    slot: AoiInventorySlot,
-    source: "button" | "url" = "button",
-  ) {
-    const saved = aoiInventoryStorage.get()?.[slot];
+  function getSaveStatus(): SaveStatus {
+    if (!activeSaveRef) {
+      return "unsaved";
+    }
 
-    if (!saved) {
-      toast.warning(t("tools.inventoryManagement.toasts.noSavedData"));
+    if (saving || switching) {
+      return "saving";
+    }
+
+    return hasUnsavedChanges ? "changed" : "saved";
+  }
+
+  function undoUnlessSwitching() {
+    if (!switchingRef.current) {
+      undo();
+    }
+  }
+
+  function redoUnlessSwitching() {
+    if (!switchingRef.current) {
+      redo();
+    }
+  }
+
+  function startSwitching() {
+    switchingRef.current = true;
+    setSwitching(true);
+  }
+
+  function stopSwitching() {
+    switchingRef.current = false;
+    setSwitching(false);
+  }
+
+  function showSaveError(error: unknown) {
+    console.error(error);
+
+    toast.error(
+      t("tools.inventoryManagement.saves.toasts.saveFailed", {
+        error: getErrorMessage(error),
+      }),
+    );
+  }
+
+  async function writeActiveSave() {
+    const target = activeSaveRef;
+
+    if (!target || !hasUnsavedChanges) {
       return;
     }
 
-    const savedPreset = findPreset(saved.presetId);
+    const written = snapshot;
 
-    const next: Snapshot = {
-      board: savedBoard(saved),
-      presetId: savedPreset?.id ?? null,
-      roundIndex: savedPreset ? (saved.roundIndex ?? 0) : 0,
-    };
+    setSaving(true);
 
-    setSnapshot(() => next);
-    setSavedSnapshot(next);
+    try {
+      await inventorySaves.writeBoard(target, written);
 
+      if (isSameSave(latestActiveSaveRef.current, target)) {
+        setSavedSnapshot(written);
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleSave() {
+    if (saving || switching || !hasUnsavedChanges || !activeSaveRef) {
+      return;
+    }
+
+    try {
+      await writeActiveSave();
+
+      track("inventory_save_updated", {
+        location: activeSaveRef.location,
+      });
+    } catch (error) {
+      showSaveError(error);
+    }
+  }
+
+  function attachSave(ref: SaveRef, saved: Snapshot) {
+    setActiveSaveRef({
+      id: ref.id,
+      location: ref.location,
+    });
+
+    setSavedSnapshot(saved);
+    setLoadedBoard(saved.board);
+  }
+
+  function requestOpenSave(save: InventorySave) {
+    if (saving || switching || isSameSave(save, activeSaveRef)) {
+      return;
+    }
+
+    if (!activeSaveRef && boardChanged && !roundComplete) {
+      setPendingOpen(save);
+
+      return;
+    }
+
+    openSave(save);
+  }
+
+  async function openSave(save: InventorySave) {
+    startSwitching();
+
+    try {
+      await writeActiveSave();
+    } catch (error) {
+      showSaveError(error);
+      stopSwitching();
+      return;
+    }
+
+    const next = savedSnapshotOf(save);
+
+    attachSave(save, next);
+    resetSnapshot(next);
+    setHeld(null);
+    stopSwitching();
+
+    toast.success(
+      t("tools.inventoryManagement.saves.toasts.opened", {
+        name: save.name,
+      }),
+    );
+
+    track("inventory_save_opened", {
+      location: save.location,
+    });
+  }
+
+  async function handleCreateSave(name: string) {
+    if (saving || switching) {
+      return false;
+    }
+
+    const startOver = activeSaveRef !== null;
+
+    if (startOver) {
+      startSwitching();
+    }
+
+    try {
+      await writeActiveSave();
+    } catch (error) {
+      showSaveError(error);
+      stopSwitching();
+      return false;
+    }
+
+    const next = startOver ? firstRoundSnapshot(preset) : snapshot;
+
+    try {
+      const ref = await inventorySaves.createSave(name, next);
+
+      if (startOver) {
+        resetSnapshot(next);
+        setHeld(null);
+      }
+
+      attachSave(ref, next);
+
+      toast.success(
+        t("tools.inventoryManagement.saves.toasts.created", {
+          name,
+        }),
+      );
+
+      track("inventory_save_created", {
+        location: ref.location,
+        started_over: startOver,
+      });
+
+      return true;
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+      return false;
+    } finally {
+      stopSwitching();
+    }
+  }
+
+  async function handleRenameSave(save: InventorySave, name: string) {
+    try {
+      await inventorySaves.renameSave(save, name);
+      return true;
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+      return false;
+    }
+  }
+
+  async function handleDeleteSave(save: InventorySave) {
+    deletingRef.current = save;
+
+    try {
+      await inventorySaves.deleteSave(save);
+
+      if (isSameSave(save, latestActiveSaveRef.current)) {
+        setActiveSaveRef(null);
+        setSavedSnapshot(null);
+      }
+
+      toast.success(
+        t("tools.inventoryManagement.saves.toasts.deleted", {
+          name: save.name,
+        }),
+      );
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    } finally {
+      deletingRef.current = null;
+    }
+  }
+
+  async function handleMoveToAccount() {
+    movingSavesRef.current = true;
+
+    try {
+      const movedIds = await inventorySaves.moveDeviceSavesToAccount();
+
+      if (movedIds.size === 0) {
+        return;
+      }
+
+      setActiveSaveRef((current) => {
+        const movedId =
+          current?.location === "device" ? movedIds.get(current.id) : undefined;
+
+        return movedId
+          ? {
+              id: movedId,
+              location: "account",
+            }
+          : current;
+      });
+
+      toast.success(
+        t("tools.inventoryManagement.saves.toasts.moved", {
+          count: movedIds.size,
+        }),
+      );
+
+      track("inventory_saves_moved_to_account", {
+        count: movedIds.size,
+      });
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    } finally {
+      movingSavesRef.current = false;
+    }
+  }
+
+  useEffect(() => {
+    if (
+      activeSaveRef &&
+      !activeSave &&
+      !inventorySaves.loading &&
+      !movingSavesRef.current &&
+      !(deletingRef.current && isSameSave(deletingRef.current, activeSaveRef))
+    ) {
+      setActiveSaveRef(null);
+      setSavedSnapshot(null);
+    }
+  }, [
+    activeSaveRef,
+    activeSave,
+    inventorySaves.loading,
+  ]);
+
+  useEffect(() => {
+    if (
+      !activeSave ||
+      !savedSnapshot ||
+      hasUnsavedChanges ||
+      saving ||
+      switching
+    ) {
+      return;
+    }
+
+    const saved = savedSnapshotOf(activeSave);
+
+    if (isSameSnapshot(saved, savedSnapshot)) {
+      return;
+    }
+
+    attachSave(activeSave, saved);
+    resetSnapshot(saved);
     setHeld(null);
 
-    toast.success(t("tools.inventoryManagement.toasts.dataLoaded"));
-
-    track("inventory_layout_loaded", {
-      slot,
-      source,
-    });
-  }
-
-  function handleSave(slot: AoiInventorySlot) {
-    const slotData = {
-      savedAt: Date.now(),
-      presetId: preset?.id,
-      roundIndex: snapshot.roundIndex,
-      first: board.items[0],
-      second: board.items[1],
-      third: board.items[2],
-      blockedCells: openedCells(board),
-      placedItems: board.placedItems,
-    };
-
-    const next = {
-      ...(aoiInventoryStorage.get() ?? {}),
-      [slot]: slotData,
-    };
-
-    aoiInventoryStorage.set(next);
-    setSaveData(next);
-    setSavedSnapshot(snapshot);
-
-    toast.success(t("tools.inventoryManagement.toasts.dataSaved"));
-
-    track("inventory_layout_saved", {
-      slot,
-    });
-  }
+    toast.info(
+      t("tools.inventoryManagement.saves.toasts.updatedElsewhere", {
+        name: activeSave.name,
+      }),
+    );
+  }, [
+    activeSave,
+    savedSnapshot,
+    hasUnsavedChanges,
+    saving,
+    switching,
+  ]);
 
   function handlePresetLoaded(
     id: string,
@@ -569,11 +768,19 @@ export function InventoryManagementSimulatorView({
       return;
     }
 
+    if (switchingRef.current) {
+      return;
+    }
+
+    const nextBoard = presetBoard(loaded, roundIndex);
+
     setSnapshot(() => ({
-      board: presetBoard(loaded, roundIndex),
+      board: nextBoard,
       presetId: loaded.id,
       roundIndex,
     }));
+
+    setLoadedBoard(nextBoard);
 
     setHeld(null);
 
@@ -635,17 +842,23 @@ export function InventoryManagementSimulatorView({
         event.preventDefault();
 
         if (event.shiftKey) {
-          redo();
+          redoUnlessSwitching();
         } else {
-          undo();
+          undoUnlessSwitching();
         }
 
         return;
       }
 
+      if (mod && key === "s") {
+        event.preventDefault();
+        saveRef.current();
+        return;
+      }
+
       if (mod && key === "y") {
         event.preventDefault();
-        redo();
+        redoUnlessSwitching();
         return;
       }
 
@@ -785,8 +998,6 @@ export function InventoryManagementSimulatorView({
       },
     } satisfies InitEvent);
 
-    setSaveData(aoiInventoryStorage.get());
-
     return () => {
       worker.terminate();
       workerRef.current = null;
@@ -794,13 +1005,6 @@ export function InventoryManagementSimulatorView({
   }, []);
 
   useEffect(() => {
-    const slot = parseSlotParam(slotParam);
-
-    if (slot) {
-      handleLoad(slot, "url");
-      return;
-    }
-
     if (presetFromSearchParams) {
       handlePresetLoaded(
         presetFromSearchParams.id,
@@ -811,7 +1015,6 @@ export function InventoryManagementSimulatorView({
   }, [
     presetParam,
     roundParam,
-    slotParam,
   ]);
 
   if (initError) {
@@ -838,16 +1041,37 @@ export function InventoryManagementSimulatorView({
         "flex min-w-0 flex-col items-center gap-6",
       )}
     >
-      {!preset && !presetFromSearchParams && recommendedPresets.length > 0 && (
-        <RecommendedPresetCard
-          presets={recommendedPresets}
-          onApply={(recommended) =>
-            handlePresetLoaded(recommended.id, 0, "recommended")
-          }
-        />
-      )}
+      {!activeSaveRef &&
+        !preset &&
+        !presetFromSearchParams &&
+        recommendedPresets.length > 0 && (
+          <RecommendedPresetCard
+            presets={recommendedPresets}
+            onApply={(recommended) =>
+              handlePresetLoaded(recommended.id, 0, "recommended")
+            }
+          />
+        )}
 
       <div className="flex w-full max-w-[40rem] flex-col gap-3">
+        <SaveBar
+          saves={inventorySaves.saves}
+          loading={inventorySaves.loading}
+          moving={inventorySaves.moving}
+          activeSave={activeSave}
+          status={saveStatus}
+          isAuthenticated={inventorySaves.isAuthenticated}
+          newSaveLocation={inventorySaves.newSaveLocation}
+          deviceSaveCount={inventorySaves.deviceSaveCount}
+          canSaveBoard={boardChanged || preset !== null}
+          onOpen={requestOpenSave}
+          onSave={handleSave}
+          onCreate={handleCreateSave}
+          onRename={handleRenameSave}
+          onDelete={handleDeleteSave}
+          onMoveToAccount={handleMoveToAccount}
+        />
+
         <div className="flex flex-wrap items-center justify-between gap-2">
           {preset ? (
             <div className="min-w-0 flex-1">
@@ -928,7 +1152,7 @@ export function InventoryManagementSimulatorView({
               variant="ghost"
               size="icon-sm"
               disabled={!canUndo}
-              onClick={undo}
+              onClick={undoUnlessSwitching}
               aria-label={t("tools.inventoryManagement.undo")}
               title={t("tools.inventoryManagement.undoShortcut")}
             >
@@ -939,27 +1163,12 @@ export function InventoryManagementSimulatorView({
               variant="ghost"
               size="icon-sm"
               disabled={!canRedo}
-              onClick={redo}
+              onClick={redoUnlessSwitching}
               aria-label={t("tools.inventoryManagement.redo")}
               title={t("tools.inventoryManagement.redoShortcut")}
             >
               <Redo2Icon />
             </Button>
-
-            <SlotMenu
-              icon={<FolderOpenIcon />}
-              label={t("tools.inventoryManagement.load")}
-              saveData={saveData}
-              savedOnly
-              onSelect={(slot) => handleLoad(slot)}
-            />
-
-            <SlotMenu
-              icon={<SaveIcon />}
-              label={t("tools.inventoryManagement.save")}
-              saveData={saveData}
-              onSelect={handleSave}
-            />
 
             <Button
               variant="ghost"
@@ -1064,6 +1273,28 @@ export function InventoryManagementSimulatorView({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={pendingOpen !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setPendingOpen(null);
+          }
+        }}
+        title={t("tools.inventoryManagement.saves.discardDialog.title", {
+          name: pendingOpen?.name ?? "",
+        })}
+        description={t(
+          "tools.inventoryManagement.saves.discardDialog.description",
+        )}
+        confirmText={t("tools.inventoryManagement.saves.discardDialog.confirm")}
+        confirmVariant="destructive"
+        onConfirm={() => {
+          if (pendingOpen) {
+            openSave(pendingOpen);
+          }
+        }}
+      />
     </div>
   );
 }

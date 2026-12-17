@@ -7,15 +7,14 @@ import {
   type BoardState,
   ITEM_INDEXES,
   type ItemIndex,
+  MAX_ITEM_COUNT,
+  MAX_ITEM_SIZE,
 } from "@/app/[locale]/inventory-management/_lib/board";
 import { ClampedNumberInput } from "@/components/common/clamped-number-input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import type { InventoryManagementItem } from "@/workers/types";
-
-const MAX_SIZE = 4;
-const MAX_COUNT = 7;
 
 type NumberFieldProps = {
   id: string;
@@ -179,7 +178,7 @@ function ItemCard({
           label={t("common.width")}
           value={item.width}
           min={1}
-          max={MAX_SIZE}
+          max={MAX_ITEM_SIZE}
           onChange={(width) =>
             onChange({
               width,
@@ -192,7 +191,7 @@ function ItemCard({
           label={t("common.height")}
           value={item.height}
           min={1}
-          max={MAX_SIZE}
+          max={MAX_ITEM_SIZE}
           onChange={(height) =>
             onChange({
               height,
@@ -205,7 +204,7 @@ function ItemCard({
           label={t("common.count")}
           value={item.count}
           min={0}
-          max={MAX_COUNT}
+          max={MAX_ITEM_COUNT}
           onChange={(count) =>
             onChange({
               count,
