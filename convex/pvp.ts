@@ -381,7 +381,7 @@ async function getSeasonForUser(
   ctx: AuthenticatedCtx,
   seasonId: Id<"pvpSeason">,
 ) {
-  return await getOwnDoc(ctx, seasonId, "Season not found");
+  return await getOwnDoc(ctx, seasonId, "PVP log not found.");
 }
 
 function getSeasonSortOrder(season: {
@@ -461,7 +461,7 @@ export const reorderSeasons = authenticatedMutation({
       requestedSeasons.size !== activeSeasons.length ||
       !activeSeasons.every((season) => requestedSeasons.has(season._id))
     ) {
-      throw invalid("Season order must include every active season once.");
+      throw invalid("Log order must include every active log once.");
     }
 
     for (const [sortOrder, seasonId] of seasonIds.entries()) {
@@ -537,7 +537,7 @@ export const updateSeason = authenticatedMutation({
     const trimmedName = name.trim();
 
     if (!trimmedName) {
-      throw invalid("Season name cannot be empty.");
+      throw invalid("Log name cannot be empty.");
     }
 
     assertPvpSeasonAvailable(gameServer, seasonNumber);
@@ -1022,7 +1022,7 @@ export const bulkImportMatches = staffMutation({
       throw invalid("Bulk imports are limited to 100 matches per batch.");
     }
 
-    const season = await getOwnDoc(ctx, seasonId, "Season not found.");
+    const season = await getOwnDoc(ctx, seasonId, "PVP log not found.");
 
     const date = Date.now();
 
@@ -1061,7 +1061,7 @@ export const clearSeasonMatches = staffMutation({
     cursor: v.optional(v.string()),
   },
   handler: async (ctx, { seasonId, cursor }) => {
-    await getOwnDoc(ctx, seasonId, "Season not found.");
+    await getOwnDoc(ctx, seasonId, "PVP log not found.");
 
     const page = await ctx.db
       .query("pvpMatchRecord")

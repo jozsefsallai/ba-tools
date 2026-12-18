@@ -58,7 +58,7 @@ import {
 } from "~convex-lib/validators";
 
 const seasonFields = convexToZodShape(pvpSeasonArgs, pvpSeasonDocs);
-const seasonId = idInput("PVP season id from `list_pvp_seasons`.");
+const seasonId = idInput("PVP log id from `list_pvp_seasons`.");
 const matchId = idInput("Match id.");
 const presetId = idInput("Preset id.");
 const teamId = idInput("Enemy team id.");
@@ -69,9 +69,9 @@ function registerSeasonTools(server: McpServer) {
     server,
     "list_pvp_seasons",
     {
-      title: "List my PVP seasons",
+      title: "List my PVP logs",
       description:
-        "The user's tracked PVP (Tactical Challenge) seasons. Matches, presets, and enemy teams all belong to a season.",
+        "The user's PVP (Tactical Challenge) logs, each holding the matches of one game account on one game server in one game season (`seasonNumber`). A user can have several logs in the same game season. Matches, presets, and enemy teams all belong to a log. The `season` in tool names and `seasonId` refer to these logs.",
       kind: "read",
     },
     (_input, userId) => listPvpSeasons(userId),
@@ -81,8 +81,8 @@ function registerSeasonTools(server: McpServer) {
     server,
     "get_pvp_season",
     {
-      title: "Get PVP season",
-      description: "One tracked PVP season.",
+      title: "Get PVP log",
+      description: "One PVP log.",
       kind: "read",
       input: {
         seasonId,
@@ -95,8 +95,9 @@ function registerSeasonTools(server: McpServer) {
     server,
     "create_pvp_season",
     {
-      title: "Create PVP season",
-      description: "Start tracking a PVP season on a game server.",
+      title: "Create PVP log",
+      description:
+        "Start a PVP log for a game account's matches in one game season.",
       kind: "create",
       input: seasonFields,
     },
@@ -107,9 +108,9 @@ function registerSeasonTools(server: McpServer) {
     server,
     "update_pvp_season",
     {
-      title: "Update PVP season",
+      title: "Update PVP log",
       description:
-        "Change a PVP season, or archive it with `archived`. Only the fields sent change.",
+        "Change a PVP log, or archive it with `archived`. Only the fields sent change.",
       kind: "update",
       input: {
         seasonId,
@@ -117,7 +118,7 @@ function registerSeasonTools(server: McpServer) {
         archived: z
           .boolean()
           .optional()
-          .describe("Archives the season, or restores it with `false`."),
+          .describe("Archives the log, or restores it with `false`."),
       },
     },
     ({ seasonId, ...patch }, userId) =>
@@ -128,9 +129,9 @@ function registerSeasonTools(server: McpServer) {
     server,
     "delete_pvp_season",
     {
-      title: "Delete PVP season",
+      title: "Delete PVP log",
       description:
-        "Permanently delete a PVP season with all of its matches, presets, and enemy teams.",
+        "Permanently delete a PVP log with all of its matches, presets, and enemy teams.",
       kind: "delete",
       input: {
         seasonId,
@@ -147,7 +148,7 @@ function registerMatchTools(server: McpServer) {
     {
       title: "List PVP matches",
       description:
-        "The matches recorded in a season. `from` and `to` (Unix ms) narrow it to a date range.",
+        "The matches recorded in a PVP log. `from` and `to` (Unix ms) narrow it to a date range.",
       kind: "read",
       input: {
         seasonId,
@@ -238,7 +239,7 @@ function registerFormationPresetTools(server: McpServer) {
     "list_pvp_formation_presets",
     {
       title: "List PVP formation presets",
-      description: "The user's saved teams in a season.",
+      description: "The user's saved teams in a PVP log.",
       kind: "read",
       input: {
         seasonId,
@@ -331,7 +332,7 @@ function registerEnemyTools(server: McpServer) {
     {
       title: "List PVP enemy presets",
       description:
-        "Opponents the user tracks in a season, each grouping that opponent's teams. Paginated.",
+        "Opponents the user tracks in a PVP log, each grouping that opponent's teams. Paginated.",
       kind: "read",
       input: {
         seasonId,
@@ -387,7 +388,7 @@ function registerEnemyTools(server: McpServer) {
     "create_pvp_enemy_preset",
     {
       title: "Create PVP enemy preset",
-      description: "Start tracking an opponent in a season.",
+      description: "Start tracking an opponent in a PVP log.",
       kind: "create",
       input: {
         seasonId,

@@ -433,7 +433,7 @@ export const recruitmentSessionDocs: FieldDocs<typeof recruitmentSessionArgs> =
   };
 
 export const pvpSeasonDocs: FieldDocs<typeof pvpSeasonArgs> = {
-  name: "Season name, not empty.",
+  name: "Log name, not empty.",
   gameServer: GAME_SERVER_DOC,
   seasonNumber: `The Tactical Challenge season number. It can't be newer than the season \`gameServer\` has reached: ${GAME_SERVERS.map((server) => `${server} ${LATEST_PVP_SEASON_BY_SERVER[server]}`).join(", ")}.`,
 };

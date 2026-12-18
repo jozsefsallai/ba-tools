@@ -68,7 +68,13 @@ export const CHANGELOG: ChangelogItemData[] = [
         ),
       },
     ],
-    changes: [],
+    changes: [
+      {
+        scope: CHANGELOG_SCOPES.pvp,
+        description:
+          'PVP Seasons have been renamed as PVP Logs to avoid confusion regarding actual in-game seasons and game accounts. The API paths and MCP tool names continue to use "season" when referring to a PVP log.',
+      },
+    ],
     fixes: [],
   },
   {

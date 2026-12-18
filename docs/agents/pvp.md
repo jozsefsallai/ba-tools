@@ -2,6 +2,10 @@
 
 Read this before working on PVP logs, season statistics or combat report recognition.
 
+## Logs are called seasons in code
+
+The `pvpSeason` table (and `seasonId`, `/pvp/[seasonId]`, `/api/v1/me/pvp/seasons`, the `*_pvp_season` MCP tools) is really a PVP log: the matches of one game account in one game season (`seasonNumber`), so a user can have several in the same game season. The code keeps the old name, since renaming the table, routes, API paths and tool names would break links and clients. Text users or agents read says "log" ("PVP log" where the context doesn't make it clear), and "season" only for actual game seasons. "Log" means only this container: the records in it are matches.
+
 ## Opponent names
 
 PVP opponent names that aren't in the name cache are read from the combat report's name crop by Claude Haiku 5.5 (`src/lib/pvp/server/name-recognition.ts`, needs `ANTHROPIC_API_KEY`). Unset means those names come back unresolved.

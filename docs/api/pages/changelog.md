@@ -7,6 +7,7 @@ icon: history
 
 ## v1 (2026-11)
 
+- The docs and MCP tool descriptions now call the PVP tracker's seasons logs, since you can keep several logs (one per game account) in the same game season. Paths, fields and tool names are unchanged (`/api/v1/me/pvp/seasons`, `seasonId`, `list_pvp_seasons`).
 - Recording or updating a PVP match rejects ids of students that don't exist.
 - `GET /api/v1/students` (and `search_students`) can find students by what their skills do with `skillEffects`: buffs, debuffs, crowd control, healing and damage, on the skills and targets you pick. `GET /api/v1/skill-effects` (and `list_skill_effects`) lists the effects.
 - `GET /api/v1/calculators/raid-score` (and `calculate_raid_score`) works out Total Assault and Grand Assault scores and clear times. `GET /api/v1/calculators/student-exp` (and `calculate_student_exp`) works out how many students your Activity Reports can raise.
