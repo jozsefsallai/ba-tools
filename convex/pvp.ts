@@ -137,30 +137,6 @@ function enemyPresetMatchesName(
   );
 }
 
-async function updateEnemyPresetRecency(
-  ctx: MutationCtx,
-  presetId: Id<"pvpEnemyPreset">,
-) {
-  const preset = await ctx.db.get(presetId);
-
-  if (!preset) {
-    return;
-  }
-
-  const matches = await ctx.db
-    .query("pvpMatchRecord")
-    .withIndex("by_enemyPresetId_date", (q) => q.eq("enemyPresetId", presetId))
-    .collect();
-
-  const lastRecordedAt = latestCreationTime(matches);
-
-  if (preset.lastRecordedAt !== lastRecordedAt) {
-    await ctx.db.patch(presetId, {
-      lastRecordedAt,
-    });
-  }
-}
-
 async function validateEnemyPresetForMatch(
   ctx: AuthenticatedCtx,
   presetId: Id<"pvpEnemyPreset"> | undefined,
@@ -290,18 +266,10 @@ function addEnemyTeam(
   }
 }
 
-async function getUniqueEnemyTeamsForPreset(
-  ctx: QueryCtx,
-  preset: {
-    seasonId: Id<"pvpSeason">;
-    _id?: Id<"pvpEnemyPreset">;
-  },
+function uniqueEnemyTeams(
+  matches: Doc<"pvpMatchRecord">[],
+  manualTeams: Doc<"pvpEnemyTeam">[],
 ) {
-  const [matches, manualTeams] = await Promise.all([
-    getOpponentMatches(ctx, preset.seasonId, preset._id),
-    getManualEnemyTeams(ctx, preset.seasonId, preset._id),
-  ]);
-
   const byKey = new Map<string, EnemyTeamEntry>();
 
   for (const match of matches) {
@@ -332,15 +300,69 @@ async function getUniqueEnemyTeamsForPreset(
     }));
 }
 
+async function getUniqueEnemyTeamsForPreset(
+  ctx: QueryCtx,
+  preset: {
+    seasonId: Id<"pvpSeason">;
+    _id?: Id<"pvpEnemyPreset">;
+  },
+) {
+  const [matches, manualTeams] = await Promise.all([
+    getOpponentMatches(ctx, preset.seasonId, preset._id),
+    getManualEnemyTeams(ctx, preset.seasonId, preset._id),
+  ]);
+
+  return uniqueEnemyTeams(matches, manualTeams);
+}
+
+export async function getEnemyPresetSummary(
+  ctx: QueryCtx,
+  preset: Doc<"pvpEnemyPreset">,
+) {
+  const [matches, manualTeams] = await Promise.all([
+    getOpponentMatches(ctx, preset.seasonId, preset._id),
+    getManualEnemyTeams(ctx, preset.seasonId, preset._id),
+  ]);
+
+  return {
+    lastRecordedAt: latestCreationTime(matches),
+    latestTeam: uniqueEnemyTeams(matches, manualTeams)[0]?.team ?? null,
+  };
+}
+
+async function refreshEnemyPresetSummary(
+  ctx: MutationCtx,
+  presetId: Id<"pvpEnemyPreset"> | undefined,
+) {
+  const preset = presetId ? await ctx.db.get(presetId) : null;
+
+  if (!preset) {
+    return;
+  }
+
+  const summary = await getEnemyPresetSummary(ctx, preset);
+
+  if (
+    preset.lastRecordedAt !== summary.lastRecordedAt ||
+    JSON.stringify(preset.latestTeam) !== JSON.stringify(summary.latestTeam)
+  ) {
+    await ctx.db.patch(preset._id, summary);
+  }
+}
+
+// Presets saved before latestTeam was stored work it out from their matches.
 async function withLatestTeam<Preset extends Doc<"pvpEnemyPreset">>(
   ctx: QueryCtx,
   preset: Preset,
 ) {
-  const teams = await getUniqueEnemyTeamsForPreset(ctx, preset);
+  const latestTeam =
+    preset.latestTeam === undefined
+      ? (await getUniqueEnemyTeamsForPreset(ctx, preset))[0]?.team
+      : preset.latestTeam;
 
   return {
     ...preset,
-    latestTeam: teams[0]?.team,
+    latestTeam: latestTeam ?? undefined,
   };
 }
 
@@ -977,9 +999,7 @@ export const recordMatch = authenticatedMutation({
       await queueMatchStats(ctx, match);
     }
 
-    if (savedEnemyPresetId) {
-      await updateEnemyPresetRecency(ctx, savedEnemyPresetId);
-    }
+    await refreshEnemyPresetSummary(ctx, savedEnemyPresetId);
 
     return matchId;
   },
@@ -1051,15 +1071,19 @@ export const clearSeasonMatches = staffMutation({
         cursor: cursor ?? null,
       });
 
-    for (const match of page.page) {
-      const presetId = match.enemyPresetId;
+    const presetIds = new Set<Id<"pvpEnemyPreset">>();
 
+    for (const match of page.page) {
       await queueMatchRemoval(ctx, match._id);
       await ctx.db.delete(match._id);
 
-      if (presetId) {
-        await updateEnemyPresetRecency(ctx, presetId);
+      if (match.enemyPresetId) {
+        presetIds.add(match.enemyPresetId);
       }
+    }
+
+    for (const presetId of presetIds) {
+      await refreshEnemyPresetSummary(ctx, presetId);
     }
 
     return {
@@ -1132,12 +1156,10 @@ export const updateMatch = authenticatedMutation({
     const previousEnemyPresetId = match.enemyPresetId;
     const nextEnemyPresetId = next.enemyPresetId;
 
-    if (previousEnemyPresetId) {
-      await updateEnemyPresetRecency(ctx, previousEnemyPresetId);
-    }
+    await refreshEnemyPresetSummary(ctx, previousEnemyPresetId);
 
-    if (nextEnemyPresetId && nextEnemyPresetId !== previousEnemyPresetId) {
-      await updateEnemyPresetRecency(ctx, nextEnemyPresetId);
+    if (nextEnemyPresetId !== previousEnemyPresetId) {
+      await refreshEnemyPresetSummary(ctx, nextEnemyPresetId);
     }
 
     return await ctx.db.get(matchId);
@@ -1150,14 +1172,10 @@ export const deleteMatch = authenticatedMutation({
   },
   handler: async (ctx, { matchId }) => {
     const match = await getOwnDoc(ctx, matchId, "Match not found");
-    const presetId = match.enemyPresetId;
 
     await queueMatchRemoval(ctx, matchId);
     await ctx.db.delete(matchId);
-
-    if (presetId) {
-      await updateEnemyPresetRecency(ctx, presetId);
-    }
+    await refreshEnemyPresetSummary(ctx, match.enemyPresetId);
   },
 });
 
@@ -1383,7 +1401,7 @@ export const mergeEnemyPresets = authenticatedMutation({
     );
 
     await ctx.db.delete(sourcePresetId);
-    await updateEnemyPresetRecency(ctx, targetPresetId);
+    await refreshEnemyPresetSummary(ctx, targetPresetId);
 
     return targetPresetId;
   },
@@ -1492,10 +1510,12 @@ export const createEnemyTeam = authenticatedMutation({
         updatedAt,
       });
 
+      await refreshEnemyPresetSummary(ctx, args.enemyPresetId);
+
       return existing._id;
     }
 
-    return await ctx.db.insert("pvpEnemyTeam", {
+    const teamId = await ctx.db.insert("pvpEnemyTeam", {
       userId: ctx.user._id,
       seasonId: args.seasonId,
       enemyPresetId: args.enemyPresetId,
@@ -1504,6 +1524,10 @@ export const createEnemyTeam = authenticatedMutation({
       matchType: args.matchType,
       updatedAt,
     });
+
+    await refreshEnemyPresetSummary(ctx, args.enemyPresetId);
+
+    return teamId;
   },
 });
 
@@ -1543,6 +1567,7 @@ export const updateEnemyTeam = authenticatedMutation({
       });
 
       await ctx.db.delete(current._id);
+      await refreshEnemyPresetSummary(ctx, current.enemyPresetId);
 
       return collision._id;
     }
@@ -1554,6 +1579,8 @@ export const updateEnemyTeam = authenticatedMutation({
       updatedAt: Date.now(),
     });
 
+    await refreshEnemyPresetSummary(ctx, current.enemyPresetId);
+
     return current._id;
   },
 });
@@ -1563,7 +1590,9 @@ export const deleteEnemyTeam = authenticatedMutation({
     teamId: v.id("pvpEnemyTeam"),
   },
   handler: async (ctx, { teamId }) => {
-    await getOwnDoc(ctx, teamId, "Team not found");
+    const team = await getOwnDoc(ctx, teamId, "Team not found");
+
     await ctx.db.delete(teamId);
+    await refreshEnemyPresetSummary(ctx, team.enemyPresetId);
   },
 });

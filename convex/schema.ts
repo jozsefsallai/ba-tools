@@ -543,6 +543,7 @@ export default defineSchema({
     opponentName: v.optional(v.string()),
     opponentStudentRepId: v.optional(v.string()),
     lastRecordedAt: v.optional(v.number()),
+    latestTeam: v.optional(v.union(v.array(pvpFormationStudentItem), v.null())),
   })
     .index("by_seasonId", [
       "seasonId",

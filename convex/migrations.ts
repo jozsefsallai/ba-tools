@@ -9,6 +9,7 @@ import {
 } from "./lib/pvpEnemies";
 import { getPvpVideoUrl } from "./lib/pvpVideo";
 import { getPvpTeamKey, getTeamKey, type TeamMember } from "./lib/teamKey";
+import { getEnemyPresetSummary } from "./pvp";
 import { queueMatchStatsForSeason, queueSeasonRebuild } from "./pvpStats";
 import schema from "./schema";
 
@@ -72,11 +73,23 @@ export const backfillPvpEnemyPresetRecency = migrations.define({
   },
 });
 
+export const backfillPvpEnemyPresetLatestTeam = migrations.define({
+  table: "pvpEnemyPreset",
+  migrateOne: async (ctx, preset) =>
+    preset.latestTeam === undefined
+      ? await getEnemyPresetSummary(ctx, preset)
+      : undefined,
+});
+
 export const runPvpTeamKeyBackfill = migrations.runner([
   internal.migrations.backfillPvpFormationPresetTeamKeys,
   internal.migrations.backfillPvpEnemyTeamKeys,
   internal.migrations.backfillPvpMatchTeamKeys,
   internal.migrations.backfillPvpEnemyPresetRecency,
+]);
+
+export const runPvpEnemyPresetLatestTeamBackfill = migrations.runner([
+  internal.migrations.backfillPvpEnemyPresetLatestTeam,
 ]);
 
 export const rekeyPvpFormationPresets = migrations.define({
