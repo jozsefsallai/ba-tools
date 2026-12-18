@@ -17,7 +17,7 @@ export const logger: SyncLogger = {
 export async function loadMxDataSync(): Promise<DataSyncModule> {
   if (!existsSync(entry)) {
     console.error(
-      "The private mx-data-sync submodule is not available (see AGENTS.md).",
+      "The private mx-data-sync submodule is not available (see docs/agents/game-data.md).",
     );
 
     process.exit(1);

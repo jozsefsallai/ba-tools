@@ -1,0 +1,8 @@
+# Plana AI
+
+Read this before working on the Plana AI chat. The page is `src/app/[locale]/plana-ai/`, its route is `POST /api/plana-ai/chat`, and the logic is in `src/lib/ai/`. Users bring their own provider key (a cookie, `src/actions/plana-config.ts`). It's gated by `NEXT_PUBLIC_PLANA_AI_ENABLED` and the `canAccessPlanaAI` role; the Upstash Vector index (`UPSTASH_VECTOR_REST_URL`/`TOKEN`) holds the stories `search_story` and Plana look up.
+
+- **Saving.** The client creates the chat and turn in Convex before sending. The route saves the reply in `onFinish` through the API bridge (`userMutation`), including partial replies after a Stop or a closed tab. `consumeSseStream` and `after()` are what let that finish once the browser has gone.
+- **Tools.** `src/lib/ai/tools/index.server.ts` exposes every MCP tool automatically, by registering them on a stand-in server. `create_`, `update_` and `delete_` tools require approval in the chat and take an extra `change_summary` for the approval card. Plana-specific versions override a few of them there, for chat-sized output or safer behaviour (`update_roster` merges students instead of replacing the list). New read tools need labels under `tools.plana.tools.running` and `.done`.
+- **Messages.** Replies keep a `[expression: x]` marker in their text, which the client strips and uses to animate Plana. Only text and a compact tool summary are stored (`planaToolPart`), and past turns reach the model as text only.
+- **Security.** `/plana-ai` gets a stricter `img-src` in the CSP so model replies can't leak chat data through image URLs, and analytics never autocapture on it.
