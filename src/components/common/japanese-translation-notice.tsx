@@ -4,10 +4,17 @@ import { XIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
+import { cn } from "@/lib/utils";
 
 const STORAGE_KEY = "ja-translation-notice-dismissed";
 
-export function JapaneseTranslationNotice() {
+type JapaneseTranslationNoticeProps = {
+  className?: string;
+};
+
+export function JapaneseTranslationNotice({
+  className,
+}: JapaneseTranslationNoticeProps) {
   const [isDismissed, setIsDismissed] = useState(true);
   const [mounted, setMounted] = useState(false);
 
@@ -40,7 +47,10 @@ export function JapaneseTranslationNotice() {
   return (
     <section
       aria-label="Japanese translation notice"
-      className="bg-yellow-500/10 text-yellow-500/80 border border-yellow-500/20 rounded-md mt-12"
+      className={cn(
+        "bg-yellow-500/10 text-yellow-500/80 border border-yellow-500/20 rounded-md mt-12",
+        className,
+      )}
     >
       <div className="container px-4 py-3 flex items-start gap-3">
         <div className="flex-1 min-w-0 text-sm space-y-1">

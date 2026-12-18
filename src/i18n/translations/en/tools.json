@@ -3369,6 +3369,17 @@
     }
   },
 
+  "recollectionLobbies": {
+    "title": "Recollection Lobbies",
+    "description": "Watch every student's recollection lobby right in your browser. Touch the student like in the game, play their voice lines, and download the lobby as a video.",
+    "search": "Search students...",
+    "studentPage": "Student page",
+    "previous": "Previous student",
+    "next": "Next student",
+    "noResults": "No students match your search.",
+    "pickStudent": "Pick a student to watch their recollection lobby.",
+    "studentTitle": "{name}'s Recollection Lobby"
+  },
   "missions": {
     "title": "Missions",
     "description": "Every campaign mission with its drops. Open one to see its map and get a step by step guide on how to clear it in the fewest number of turns in Concentrated Command.",

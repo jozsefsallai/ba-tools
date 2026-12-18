@@ -56,6 +56,17 @@ export const CHANGELOG: ChangelogItemData[] = [
         scope: CHANGELOG_SCOPES.inventoryManagement,
         description: "Added cloud saves.",
       },
+      {
+        scope: CHANGELOG_SCOPES.memorialLobby,
+        description: (
+          <>
+            Added a{" "}
+            <Link href="/recollection-lobbies">Recollection Lobbies</Link> page,
+            where you can browse and watch every student's recollection lobby in
+            one place.
+          </>
+        ),
+      },
     ],
     changes: [],
     fixes: [],

@@ -15,12 +15,9 @@ import {
 import { useLocale, useTranslations } from "next-intl";
 import { type PointerEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { MemorialLobbyBubble } from "@/app/[locale]/students/[id]/_components/memorial-lobby-bubble";
-import { MemorialLobbyTips } from "@/app/[locale]/students/[id]/_components/memorial-lobby-tips";
-import { useLobbyTalks } from "@/app/[locale]/students/[id]/_lib/use-lobby-talks";
-import { useLobbyVolume } from "@/app/[locale]/students/[id]/_lib/use-lobby-volume";
-import { useVoiceSettings } from "@/app/[locale]/students/[id]/_lib/use-voice-settings";
 import { VolumeControl } from "@/components/common/volume-control";
+import { MemorialLobbyBubble } from "@/components/memorial-lobby/memorial-lobby-bubble";
+import { MemorialLobbyTips } from "@/components/memorial-lobby/memorial-lobby-tips";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -29,7 +26,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useLobbyTalks } from "@/hooks/use-lobby-talks";
 import { useLobbyVideoRendering } from "@/hooks/use-lobby-video";
+import { useLobbyVolume } from "@/hooks/use-lobby-volume";
+import { useVoiceSettings } from "@/hooks/use-voice-settings";
 import { track } from "@/lib/analytics/posthog.client";
 import type {
   MemorialLobbyPoint,
@@ -106,13 +106,14 @@ type Press = MemorialLobbyPoint & {
   holdTimer: number | undefined;
 };
 
-type MemorialLobbyViewerProps = {
+export type MemorialLobbyViewerProps = {
   lobbies: ResolvedMemorialLobby[];
   posterUrl: string;
   studentId?: string;
   autoPlay?: boolean;
   compact?: boolean;
   showZones?: boolean;
+  hideTips?: boolean;
 };
 
 function pointerPosition(event: PointerEvent<HTMLDivElement>) {
@@ -174,6 +175,7 @@ export function MemorialLobbyViewer({
   autoPlay = false,
   compact = false,
   showZones: showZonesProp,
+  hideTips = false,
 }: MemorialLobbyViewerProps) {
   const t = useTranslations();
 
@@ -272,6 +274,26 @@ export function MemorialLobbyViewer({
       voicePlayerRef.current = null;
       audioRef.current?.destroy();
       audioRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!autoPlay || compact) {
+      return;
+    }
+
+    startAudio();
+
+    function resumeAudio() {
+      audioRef.current?.resume();
+    }
+
+    window.addEventListener("pointerdown", resumeAudio, true);
+    window.addEventListener("pointerup", resumeAudio, true);
+
+    return () => {
+      window.removeEventListener("pointerdown", resumeAudio, true);
+      window.removeEventListener("pointerup", resumeAudio, true);
     };
   }, []);
 
@@ -493,21 +515,27 @@ export function MemorialLobbyViewer({
     status,
   ]);
 
+  function startAudio() {
+    if (compact || audioRef.current) {
+      return;
+    }
+
+    try {
+      const audio = new LobbyAudio(volume);
+
+      audioRef.current = audio;
+      bgmPlayerRef.current = new BgmPlayer(audio);
+      voicePlayerRef.current = new VoicePlayer(audio);
+    } catch (err) {
+      console.error("Failed to start audio", err);
+    }
+  }
+
   function start() {
     setStatus("loading");
 
     // Made in the click, so browsers let it play.
-    if (!compact && !audioRef.current) {
-      try {
-        const audio = new LobbyAudio(volume);
-
-        audioRef.current = audio;
-        bgmPlayerRef.current = new BgmPlayer(audio);
-        voicePlayerRef.current = new VoicePlayer(audio);
-      } catch (err) {
-        console.error("Failed to start audio", err);
-      }
-    }
+    startAudio();
 
     if (studentId) {
       track("memorial_lobby_started", {
@@ -1055,7 +1083,7 @@ export function MemorialLobbyViewer({
         </div>
       </div>
 
-      {status === "ready" && !compact && <MemorialLobbyTips />}
+      {status === "ready" && !compact && !hideTips && <MemorialLobbyTips />}
 
       {SHOW_DEBUG_TOOLS &&
         showZonesProp === undefined &&

@@ -25,6 +25,7 @@ import {
   Grid2x2Icon,
   HeartIcon,
   IdCardIcon,
+  ImagePlayIcon,
   ListOrderedIcon,
   LogIn,
   MapIcon,
@@ -335,6 +336,11 @@ function getNavigationGroups(t: Translate, access: NavigationAccess) {
       href: "/scenario-image-generator",
       text: t("common.header.nav.misc.scenarioImageGenerator"),
       icon: BookOpenTextIcon,
+    },
+    {
+      href: "/recollection-lobbies",
+      text: t("common.header.nav.misc.recollectionLobbies"),
+      icon: ImagePlayIcon,
     },
     ...(access.canShowPlanaAi
       ? [

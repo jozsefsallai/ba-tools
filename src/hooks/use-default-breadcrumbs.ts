@@ -96,6 +96,10 @@ function buildPathLabels(t: Translate): Record<string, PathLabel> {
       label: t("common.header.nav.resouces.students"),
       group: t("common.header.nav.resouces.title"),
     },
+    "/recollection-lobbies": {
+      label: t("common.header.nav.misc.recollectionLobbies"),
+      group: t("common.header.nav.resouces.title"),
+    },
     "/missions": {
       label: t("common.header.nav.resouces.missions"),
       group: t("common.header.nav.resouces.title"),

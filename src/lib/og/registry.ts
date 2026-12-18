@@ -421,6 +421,17 @@ export const OG_CARDS = {
     icon: "swords",
   },
 
+  "recollection-lobbies": {
+    title: {
+      message: "tools.recollectionLobbies.title",
+    },
+    description: {
+      message: "static.home.toollist.recollectionLobbies.description",
+    },
+    variant: "home",
+    icon: "heart",
+  },
+
   "railroad-puzzle-solver": {
     title: {
       message: "tools.railroad.title",

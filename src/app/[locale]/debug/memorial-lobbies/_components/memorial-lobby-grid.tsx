@@ -13,7 +13,7 @@ import type { DebugLobbyStudent } from "@/app/[locale]/debug/memorial-lobbies/pa
 import {
   MemorialLobbyViewer,
   ZONE_LEGEND,
-} from "@/app/[locale]/students/[id]/_components/memorial-lobby-viewer";
+} from "@/components/memorial-lobby/memorial-lobby-viewer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {

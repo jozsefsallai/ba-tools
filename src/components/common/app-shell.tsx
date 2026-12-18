@@ -10,7 +10,18 @@ import { InsetHeader } from "@/components/common/the-header";
 import { AppBreadcrumbsProvider } from "@/components/providers/app-breadcrumbs-provider";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { usePathname } from "@/i18n/navigation";
+import { getFullHeightLayout } from "@/lib/full-height-pages";
 import { cn } from "@/lib/utils";
+
+const PROVIDER_CLASS = {
+  always: "h-svh overflow-hidden",
+  wide: "lg:h-svh lg:overflow-hidden",
+} as const;
+
+const INSET_CLASS = {
+  always: "flex min-h-0 flex-1 flex-col overflow-hidden",
+  wide: "lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden",
+} as const;
 
 type AppShellProps = PropsWithChildren<{
   commitHash: string;
@@ -18,7 +29,7 @@ type AppShellProps = PropsWithChildren<{
 
 export function AppShell({ children, commitHash }: AppShellProps) {
   const pathname = usePathname();
-  const isPlanaAi = pathname.startsWith("/plana-ai");
+  const fullHeight = getFullHeightLayout(pathname);
 
   // Student profiles pin their hero below the header, so the header has to
   // stay put as well.
@@ -26,14 +37,10 @@ export function AppShell({ children, commitHash }: AppShellProps) {
 
   return (
     <AppBreadcrumbsProvider>
-      <SidebarProvider className={cn(isPlanaAi && "h-svh overflow-hidden")}>
+      <SidebarProvider className={cn(fullHeight && PROVIDER_CLASS[fullHeight])}>
         <AppSidebar />
 
-        <SidebarInset
-          className={cn(
-            isPlanaAi && "flex min-h-0 flex-1 flex-col overflow-hidden",
-          )}
-        >
+        <SidebarInset className={cn(fullHeight && INSET_CLASS[fullHeight])}>
           <InsetHeader sticky={isStudentProfile} />
 
           <AppMain>{children}</AppMain>

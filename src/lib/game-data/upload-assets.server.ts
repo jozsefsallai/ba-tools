@@ -27,6 +27,7 @@ const MANIFEST_CACHE_CONTROL = "public, max-age=300";
 const CONTENT_TYPES: Record<string, string> = {
   png: "image/png",
   webp: "image/webp",
+  jpg: "image/jpeg",
   json: "application/json",
   atlas: "text/plain; charset=utf-8",
   skel: "application/octet-stream",

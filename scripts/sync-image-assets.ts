@@ -10,6 +10,7 @@ import {
   createPublishedReader,
   uploadAssets,
 } from "@/lib/game-data/upload-assets.server";
+import { renderLobbyStills } from "./lib/lobby-stills";
 import {
   cacheDir,
   loadMxDataSync,
@@ -48,6 +49,14 @@ const { values } = parseArgs({
       default: false,
     },
     "no-memorial-lobbies": {
+      type: "boolean",
+      default: false,
+    },
+    "no-lobby-stills": {
+      type: "boolean",
+      default: false,
+    },
+    "all-lobby-stills": {
       type: "boolean",
       default: false,
     },
@@ -109,6 +118,7 @@ async function resolveStudents() {
 const { extractImageAssets } = await loadMxDataSync();
 
 const spineSprites = !values["no-spine-sprites"];
+const memorialLobbies = !values["no-memorial-lobbies"];
 
 const result = await extractImageAssets({
   sqlcipherKey,
@@ -117,7 +127,7 @@ const result = await extractImageAssets({
   cacheDir,
   logger,
   spineSprites,
-  memorialLobbies: !values["no-memorial-lobbies"],
+  memorialLobbies,
   reuseExisting: !values.fresh,
   ...(spineSprites && {
     spriteStudents: await resolveSpriteStudents(),
@@ -132,12 +142,47 @@ const result = await extractImageAssets({
       : Number(values["render-threads"]),
 });
 
-const upload = values["dry-run"]
-  ? null
-  : await uploadAssets(result.files, {
-      overwrite: !values["no-overwrite"],
+const stills =
+  memorialLobbies && !values["no-lobby-stills"]
+    ? await renderLobbyStills({
+        files: result.files,
+        outDir: values.out,
+        all: values["all-lobby-stills"],
+        logger,
+      })
+    : null;
+
+async function upload() {
+  const done = await uploadAssets(result.files, {
+    overwrite: !values["no-overwrite"],
+    logger,
+  });
+
+  if (!stills?.manifest) {
+    return done;
+  }
+
+  // A new still replaces the old one whatever `--no-overwrite` says, and the
+  // manifest goes last, so it never lists a still that isn't there yet.
+  for (const files of [
+    stills.files,
+    [
+      stills.manifest,
+    ],
+  ]) {
+    const stillsDone = await uploadAssets(files, {
+      overwrite: true,
       logger,
     });
+
+    done.uploaded.push(...stillsDone.uploaded);
+    done.unchanged.push(...stillsDone.unchanged);
+  }
+
+  return done;
+}
+
+const uploaded = values["dry-run"] ? null : await upload();
 
 console.log(
   JSON.stringify(
@@ -146,8 +191,10 @@ console.log(
       dryRun: values["dry-run"],
       outDir: values.out,
       extracted: result.files.length,
-      uploaded: upload?.uploaded ?? [],
-      unchanged: upload?.unchanged ?? [],
+      uploaded: uploaded?.uploaded ?? [],
+      unchanged: uploaded?.unchanged ?? [],
+      lobbyStills: stills?.files.length ?? 0,
+      failedLobbyStills: stills?.failed ?? [],
       missing: result.missing,
       warnings: result.warnings,
     },

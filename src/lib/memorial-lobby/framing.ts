@@ -52,6 +52,11 @@ const BACKDROP_MIN_HEIGHT = 1400;
 // Sample points per side when checking that a view is covered by backdrop.
 const COVERAGE_SAMPLES = 9;
 
+// Art that a widened frame shows must reach this far (relative to the frame's
+// height) past its sides: textures fade out a little inside their meshes, so
+// the canvas would show through as a dark line at the edge.
+const WIDEN_EDGE_MARGIN = 0.01;
+
 type Bounds = {
   minX: number;
   minY: number;
@@ -439,4 +444,150 @@ export function measureFrame(main: Spine, backgrounds: Spine[]) {
     covered.width,
     covered.height,
   );
+}
+
+function toScenePoint(spine: Spine, x: number, y: number) {
+  const scaledX = x * spine.scale.x;
+  const scaledY = y * spine.scale.y;
+  const cos = Math.cos(spine.rotation);
+  const sin = Math.sin(spine.rotation);
+
+  return {
+    x: spine.position.x + cos * scaledX - sin * scaledY,
+    y: spine.position.y + sin * scaledX + cos * scaledY,
+  };
+}
+
+function toScene(spine: Spine, measured: MeasuredSlot[]): MeasuredSlot[] {
+  return measured.map(({ slot, bounds, triangles }) => {
+    const corners = [
+      toScenePoint(spine, bounds.minX, bounds.minY),
+      toScenePoint(spine, bounds.maxX, bounds.minY),
+      toScenePoint(spine, bounds.minX, bounds.maxY),
+      toScenePoint(spine, bounds.maxX, bounds.maxY),
+    ];
+
+    const xs = corners.map((corner) => corner.x);
+    const ys = corners.map((corner) => corner.y);
+    const sceneTriangles: number[] = [];
+
+    for (let i = 0; i < triangles.length; i += 2) {
+      const point = toScenePoint(spine, triangles[i], triangles[i + 1]);
+
+      sceneTriangles.push(point.x, point.y);
+    }
+
+    return {
+      slot,
+      bounds: {
+        minX: Math.min(...xs),
+        minY: Math.min(...ys),
+        maxX: Math.max(...xs),
+        maxY: Math.max(...ys),
+      },
+      triangles: sceneTriangles,
+    };
+  });
+}
+
+// Inset like `measureFrame`'s backdrop: the edges often have seams, haze or a
+// dark rim from the empty canvas.
+function findInsetBackdrop(spines: Spine[], measured: MeasuredSlot[][]) {
+  let widest: Bounds | null = null;
+
+  for (const [idx, spine] of spines.entries()) {
+    const parts = findBackdrop(measured[idx]);
+
+    if (!parts || !isPlausibleBackdrop(parts)) {
+      continue;
+    }
+
+    const bounds = union(toScene(spine, parts).map((part) => part.bounds));
+
+    if (!widest || bounds.maxX - bounds.minX > widest.maxX - widest.minX) {
+      widest = bounds;
+    }
+  }
+
+  if (!widest) {
+    return null;
+  }
+
+  const { minX, maxX } = widest;
+  const inset = (maxX - minX) * FRAME_INSET;
+
+  return {
+    minX: minX + inset,
+    maxX: maxX - inset,
+  };
+}
+
+// Shows the art painted beside the game's 4:3 camera, as phones wider than
+// 4:3 do, as far as the art covers the frame's height.
+export function widenFrame(
+  frame: PIXI.Rectangle,
+  aspect: number,
+  spines: Spine[],
+): PIXI.Rectangle {
+  const visible = spines.filter((spine) => spine.visible);
+  const measured = visible.map(measureIdlePose);
+  const cx = frame.x + frame.width / 2;
+  const backdrop = findInsetBackdrop(visible, measured);
+
+  const target = Math.min(
+    frame.height * aspect,
+    backdrop
+      ? Math.min(cx - backdrop.minX, backdrop.maxX - cx) * 2
+      : Number.POSITIVE_INFINITY,
+  );
+
+  if (target <= frame.width) {
+    return frame;
+  }
+
+  const art = visible.flatMap((spine, idx) =>
+    toScene(
+      spine,
+      measured[idx].filter(
+        ({ slot }) => slot.data.blendMode === BlendMode.Normal,
+      ),
+    ),
+  );
+
+  const margin = frame.height * WIDEN_EDGE_MARGIN;
+
+  function covers(width: number) {
+    for (let i = 0; i < COVERAGE_SAMPLES; i++) {
+      for (let j = 0; j < COVERAGE_SAMPLES; j++) {
+        const x =
+          cx + (i / (COVERAGE_SAMPLES - 1) - 0.5) * (width + margin * 2);
+        const y = frame.y + (j / (COVERAGE_SAMPLES - 1)) * frame.height;
+
+        if (!isCovered(x, y, art)) {
+          return false;
+        }
+      }
+    }
+
+    return true;
+  }
+
+  let low = frame.width;
+  let high = target;
+
+  if (covers(high)) {
+    low = high;
+  }
+
+  for (let step = 0; step < 12 && low < high; step++) {
+    const mid = (low + high) / 2;
+
+    if (covers(mid)) {
+      low = mid;
+    } else {
+      high = mid;
+    }
+  }
+
+  return new PIXI.Rectangle(cx - low / 2, frame.y, low, frame.height);
 }

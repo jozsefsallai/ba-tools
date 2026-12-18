@@ -12,6 +12,7 @@ import {
   Grid2X2Icon,
   HeartIcon,
   IdCardIcon,
+  ImagePlayIcon,
   ListOrderedIcon,
   MapIcon,
   RectangleEllipsisIcon,
@@ -223,6 +224,16 @@ export async function ToolDirectory() {
           description: t(
             "static.home.toollist.scenarioImageGenerator.description",
           ),
+        },
+        {
+          path: "/recollection-lobbies",
+          icon: ImagePlayIcon,
+          iconClassName: "text-rose-400",
+          name: t("static.home.toollist.recollectionLobbies.title"),
+          description: t(
+            "static.home.toollist.recollectionLobbies.description",
+          ),
+          badge: "new",
         },
         {
           path: "/gacha-rate-stats",

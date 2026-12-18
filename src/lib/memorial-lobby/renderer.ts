@@ -28,7 +28,11 @@ import {
   touchVariants,
 } from "@/lib/memorial-lobby/animations";
 import { MemorialLobbyEffectPlayer } from "@/lib/memorial-lobby/effects";
-import { measureFrame, SCENE_ASPECT } from "@/lib/memorial-lobby/framing";
+import {
+  measureFrame,
+  SCENE_ASPECT,
+  widenFrame,
+} from "@/lib/memorial-lobby/framing";
 import {
   LinearFrame,
   storeTexturesAsSrgb,
@@ -186,6 +190,7 @@ export type MemorialLobbyEvents = {
 type MemorialLobbyRendererOptions = {
   manual?: boolean;
   events?: MemorialLobbyEvents;
+  aspect?: number;
 };
 
 type LobbyTalk = MemorialLobbyTalkTiming & {
@@ -474,6 +479,8 @@ export class MemorialLobbyRenderer {
 
   private events: MemorialLobbyEvents;
 
+  private aspect: number;
+
   private talks: LobbyTalk[] = [];
   private talk: PlayingTalk | null = null;
   private talkPlays = 0;
@@ -499,9 +506,14 @@ export class MemorialLobbyRenderer {
     canvas: HTMLCanvasElement,
     width: number,
     height: number,
-    { manual = false, events = {} }: MemorialLobbyRendererOptions = {},
+    {
+      manual = false,
+      events = {},
+      aspect = SCENE_ASPECT,
+    }: MemorialLobbyRendererOptions = {},
   ) {
     this.events = events;
+    this.aspect = aspect;
 
     this.app = new PIXI.Application({
       view: canvas,
@@ -2488,17 +2500,26 @@ export class MemorialLobbyRenderer {
   }
 
   private fit() {
-    const bounds = this.frame;
-
-    if (!bounds) {
+    if (!this.frame) {
       return;
     }
+
+    // Measured against what's visible now, so call `resize` once a selected
+    // animation has set the scene up.
+    const bounds =
+      this.aspect > SCENE_ASPECT
+        ? widenFrame(
+            this.frame,
+            this.aspect,
+            this.spines.map(({ spine }) => spine),
+          )
+        : this.frame;
 
     const { width, height } = this.app.screen;
 
     // Crop the frame to a centered window, then cover the canvas with it.
-    const windowWidth = Math.min(bounds.width, bounds.height * SCENE_ASPECT);
-    const windowHeight = windowWidth / SCENE_ASPECT;
+    const windowWidth = Math.min(bounds.width, bounds.height * this.aspect);
+    const windowHeight = windowWidth / this.aspect;
     const scale = Math.max(width / windowWidth, height / windowHeight);
 
     this.scene.scale.set(scale);

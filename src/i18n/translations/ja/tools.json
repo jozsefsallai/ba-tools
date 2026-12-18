@@ -3184,5 +3184,16 @@
     "card": {
       "level": "Lv. {level}"
     }
+  },
+  "recollectionLobbies": {
+    "title": "メモリアルロビー",
+    "description": "全生徒のメモリアルロビーをブラウザで見られます。ゲームと同じように生徒に触れたり、ボイスを再生したり、ロビーを動画としてダウンロードしたりできます。",
+    "search": "生徒を検索...",
+    "studentPage": "生徒ページ",
+    "previous": "前の生徒",
+    "next": "次の生徒",
+    "noResults": "検索に一致する生徒がいません。",
+    "pickStudent": "生徒を選ぶと、その生徒のメモリアルロビーを見られます。",
+    "studentTitle": "{name}のメモリアルロビー"
   }
 }

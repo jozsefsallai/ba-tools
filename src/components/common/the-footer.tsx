@@ -3,18 +3,27 @@
 import { useTranslations } from "next-intl";
 import { AnalyticsSettingsDialog } from "@/components/common/analytics-consent";
 import { Link, usePathname } from "@/i18n/navigation";
+import { getFullHeightLayout } from "@/lib/full-height-pages";
+import { cn } from "@/lib/utils";
 
 export function TheFooter({ commitHash }: { commitHash: string }) {
   const t = useTranslations();
 
   const pathname = usePathname();
 
-  if (pathname === "/plana" || pathname.startsWith("/plana-ai")) {
+  const fullHeight = getFullHeightLayout(pathname);
+
+  if (pathname === "/plana" || fullHeight === "always") {
     return null;
   }
 
   return (
-    <footer className="border-t px-4 py-8 text-muted-foreground text-center text-sm">
+    <footer
+      className={cn(
+        "border-t px-4 py-8 text-muted-foreground text-center text-sm",
+        fullHeight === "wide" && "lg:hidden",
+      )}
+    >
       <div>
         {t.rich("common.footer.copyright", {
           a: (children) => (

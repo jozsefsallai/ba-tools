@@ -94,6 +94,10 @@
       "missions": {
         "title": "Missions",
         "description": "Main story mission maps with their drops and the routes that clear them in the fewest turns."
+      },
+      "recollectionLobbies": {
+        "title": "Recollection Lobbies",
+        "description": "Watch any student's recollection lobby with its voice lines and BGM, interact with the student like in the game, and download it as a video."
       }
     },
 
