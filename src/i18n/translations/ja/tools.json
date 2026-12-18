@@ -848,7 +848,7 @@
     "description": "カウンター編成の検索、有効なチームの確認、戦術対抗戦の対戦記録ができるよ。",
     "needAccount": "戦術対抗戦トラッカーを使うにはアカウントが必要だよ。",
     "trackerTitle": "個人用戦術対抗戦トラッカー",
-    "trackerDescription": "対戦を記録して、自分のシーズン、対戦相手、編成を管理できるよ。",
+    "trackerDescription": "対戦を記録して、対抗戦ログ、対戦相手、編成を管理できるよ。",
     "rankings": {
       "title": "有効なチームランキング",
       "description": "シーズンごとに、記録された成績が優秀な攻撃・防御編成を確認できるよ。",
@@ -881,7 +881,7 @@
       "formation": "{role}編成 #{number}",
       "graphLabel": "記録された{total}対戦中、{wins}勝・{losses}敗",
       "breadCrumb": "戦術対抗戦",
-      "seasonFallback": "シーズン",
+      "seasonFallback": "ログ",
       "opponentFallback": "対戦相手",
       "counterBreadcrumb": "カウンター検索",
       "presetsBreadcrumb": "プリセット",
@@ -903,17 +903,17 @@
       "anonymous": "匿名",
       "mergeWith": "他のプリセットと統合...",
       "mergeTitle": "{name}を統合",
-      "mergeDescription": "このシーズンの統合先プリセットを選択してください。統合先の名前と当番生徒は変更されません。",
+      "mergeDescription": "このログの統合先プリセットを選択してください。統合先の名前と当番生徒は変更されません。",
       "noMergeTargets": "統合先となる他のプリセットが見つかりません。",
       "mergeConfirmation": "{source}の対戦履歴と編成をすべて{target}に移し、{source}を完全に削除します。各対戦の記録内容は保持されます。",
       "merge": "プリセットを統合",
       "merging": "統合中...",
-      "mergeFailed": "プリセットを統合できませんでした。両方がこのシーズンに存在することを確認して、もう一度お試しください。",
+      "mergeFailed": "プリセットを統合できませんでした。両方がこのログに存在することを確認して、もう一度お試しください。",
       "title": "戦術対抗戦プリセット",
       "formationTitle": "編成プリセット",
       "enemyTitle": "相手プリセット",
-      "formationDescription": "このシーズンの対戦で再利用できる編成プリセットだよ。",
-      "enemyDescription": "このシーズンで対戦した相手だよ。相手を選ぶと、対戦記録時に最後に使われた編成を自動で読み込むよ。",
+      "formationDescription": "このログの対戦で再利用できる編成プリセットだよ。",
+      "enemyDescription": "このログで対戦した相手だよ。相手を選ぶと、対戦記録時に最後に使われた編成を自動で読み込むよ。",
       "createFormation": "編成プリセットを作成",
       "createEnemy": "相手プリセットを作成",
       "editFormation": "編成プリセットを編集",
@@ -963,7 +963,7 @@
       "notFound": "プリセットが見つかりません。",
       "noFormations": "この条件に一致する編成プリセットはありません。",
       "noEnemies": "相手プリセットはまだありません。",
-      "searchEnemies": "相手プリセットを検索…",
+      "searchEnemies": "相手プリセットを検索...",
       "loadMoreEnemies": "相手プリセットをさらに読み込む",
       "noTeams": "この相手の編成はまだ記録・追加されていません。",
       "noTeamsForFilter": "このフィルターに一致する編成はありません。",
@@ -1021,13 +1021,13 @@
       "remove": "{name}を削除",
       "previewDescription": "スクリーンショットのプレビュー",
       "import": "インポート",
-      "importing": "インポート中…",
+      "importing": "インポート中...",
       "progress": "{total}枚中{processed}枚を処理しました。",
       "counts": "{imported}件インポート済み・{failed}件失敗・{skipped}件スキップ",
       "invalidReport": "この画像から戦術対抗戦の戦闘履歴を認識できませんでした。",
       "missingRequired": "攻撃・防御の種別または勝敗を検出できませんでした。保存には両方が必要です。",
       "unknownError": "予期しないエラーが発生しました。",
-      "seasonUnavailable": "このシーズンを読み込めませんでした。",
+      "seasonUnavailable": "この対抗戦ログを読み込めませんでした。",
       "errorReport": "インポートのエラーレポート",
       "savedWithErrors": "対戦は保存されましたが、対戦相手名のキャッシュを更新できませんでした。この画像を再度インポートしないでください。",
       "notSaved": "この画像の対戦は保存されませんでした。",
@@ -1077,24 +1077,24 @@
       "screenshotCrop": "スクリーンショットの切り抜き"
     },
     "seasons": {
-      "createNew": "新しいシーズンを作成",
+      "createNew": "新しいログを作成",
       "server": "サーバー: {server}",
       "number": "シーズン {number}",
       "unassigned": "未設定",
-      "failedToLoad": "シーズンの読み込みに失敗したよ。",
+      "failedToLoad": "対抗戦ログの読み込みに失敗したよ。",
       "active": "使用中",
       "archived": "アーカイブ済み ({count})",
       "reorder": "{name}を並べ替える",
       "actions": "{name}の操作",
-      "archive": "シーズンをアーカイブ",
-      "unarchive": "シーズンを元に戻す",
-      "empty": "使用中の対抗戦シーズンはまだありません。",
-      "archivedEmpty": "アーカイブ済みの対抗戦シーズンはありません。",
-      "archivedSuccess": "対抗戦シーズンをアーカイブしました。",
-      "archiveFailed": "対抗戦シーズンをアーカイブできませんでした。",
-      "unarchivedSuccess": "対抗戦シーズンを元に戻しました。",
-      "unarchiveFailed": "対抗戦シーズンを元に戻せませんでした。",
-      "reorderFailed": "シーズンの並び順を保存できませんでした。"
+      "archive": "ログをアーカイブ",
+      "unarchive": "ログを元に戻す",
+      "empty": "使用中の対抗戦ログはまだありません。",
+      "archivedEmpty": "アーカイブ済みの対抗戦ログはありません。",
+      "archivedSuccess": "対抗戦ログをアーカイブしました。",
+      "archiveFailed": "対抗戦ログをアーカイブできませんでした。",
+      "unarchivedSuccess": "対抗戦ログを元に戻しました。",
+      "unarchiveFailed": "対抗戦ログを元に戻せませんでした。",
+      "reorderFailed": "ログの並び順を保存できませんでした。"
     },
     "season": {
       "matches": "対戦記録",
@@ -1106,26 +1106,26 @@
       "hideEmptyDays": "対戦のない日を非表示",
       "jumpToDate": "日付に移動",
       "noMatchesInRange": "この期間に記録された対戦はありません。",
-      "failedToLoad": "このシーズンの対戦記録の読み込みに失敗したよ。",
+      "failedToLoad": "この対抗戦ログの対戦記録の読み込みに失敗したよ。",
       "seasonNumber": "ゲーム内シーズン",
       "selectSeasonNumber": "選択",
       "assignSeasonNumber": "公開統計に対戦を含める前に、ゲーム内シーズンを選択してください。",
-      "notConfiguredTitle": "シーズンが設定されていません",
-      "notConfiguredDescription": "このシーズンの対戦を記録するには、ゲーム内シーズン番号を指定する必要があります。下のボタンから設定してください。",
+      "notConfiguredTitle": "ゲーム内シーズンが設定されていません",
+      "notConfiguredDescription": "このログに対戦を記録するには、ゲーム内シーズン番号を指定する必要があります。下のボタンから設定してください。",
       "previousDays": "前の7日間",
       "today": "今日",
       "nextDays": "次の7日間"
     },
     "seasonEdit": {
-      "edit": "シーズンを編集",
-      "title": "対抗戦シーズンを編集",
-      "description": "シーズン名、ゲーム地域、ゲーム内シーズンを変更します。",
-      "name": "シーズン名",
+      "edit": "ログを編集",
+      "title": "対抗戦ログを編集",
+      "description": "ログ名、ゲーム地域、ゲーム内シーズンを変更します。",
+      "name": "ログ名",
       "gameServer": "ゲーム地域",
       "seasonNumber": "ゲーム内シーズン",
       "save": "変更を保存",
-      "saved": "対抗戦シーズンを更新しました。",
-      "saveFailed": "対抗戦シーズンの更新に失敗しました。"
+      "saved": "対抗戦ログを更新しました。",
+      "saveFailed": "対抗戦ログの更新に失敗しました。"
     },
     "match": {
       "editMatch": "記録を編集",
@@ -1161,9 +1161,9 @@
       "rankInline": "（順位：<rank></rank>）"
     },
     "newSeason": {
-      "title": "新しい対抗戦シーズン",
-      "description": "シーズン名、ゲームサーバー、ゲーム内シーズンを入力してね。",
-      "seasonName": "シーズン名",
+      "title": "新しい対抗戦ログ",
+      "description": "ログ名、ゲームサーバー、ゲーム内シーズンを入力してね。",
+      "seasonName": "ログ名",
       "seasonNumber": "ゲーム内シーズン"
     },
     "bulkImport": {
@@ -1174,7 +1174,7 @@
       "dropFile": "ここにドロップするかクリックして選択",
       "replaceFile": "クリックして別のファイルを選択",
       "studentsUnavailable": "生徒一覧を読み込み中です。少し待ってからもう一度お試しください。",
-      "validating": "対戦を検証中…",
+      "validating": "対戦を検証中...",
       "validationFailed": "ファイルに不正な行があります：",
       "rootMustBeArray": "JSONのルートは対戦の配列である必要があります。",
       "invalidJson": "ファイルは有効なJSONではありません。",
@@ -1188,12 +1188,12 @@
       "unresolvedStudent": "{value}（行：{rows}）",
       "duplicatesIgnored": "重複した生徒を含む{count}行をスキップしました。",
       "ready": "{count}件の対戦をインポートできます。",
-      "replaceExisting": "このシーズンの既存の対戦を先に削除する",
-      "replaceExistingDescription": "このアカウントのこのシーズンにある既存の対戦をすべて削除してから、このファイルをインポートします。",
-      "confirmReplaceExisting": "インポート前に、このシーズンの既存の対戦をすべて削除しますか？この操作は元に戻せません。",
+      "replaceExisting": "このログの既存の対戦を先に削除する",
+      "replaceExistingDescription": "このログにある既存の対戦をすべて削除してから、このファイルをインポートします。",
+      "confirmReplaceExisting": "インポート前に、このログの既存の対戦をすべて削除しますか？この操作は元に戻せません。",
       "import": "対戦をインポート",
-      "importing": "インポート中…",
-      "clearingExisting": "既存の対戦を削除中…",
+      "importing": "インポート中...",
+      "clearingExisting": "既存の対戦を削除中...",
       "progress": "{total}件中{processed}件をインポートしました。",
       "completed": "{count}件の対戦をインポートしました。",
       "failed": "すべての対戦をインポートする前に処理が停止しました。"
@@ -1541,7 +1541,7 @@
       "matchUpdated": "対戦記録を更新したよ。",
       "matchRecorded": "対戦を記録したよ。",
       "matchSaveFail": "保存に失敗したよ。もう一度試してみてね。",
-      "seasonCreateFail": "シーズンの作成に失敗したよ。"
+      "seasonCreateFail": "対抗戦ログの作成に失敗したよ。"
     }
   },
   "railroad": {
@@ -1606,7 +1606,7 @@
     "undoShortcut": "元に戻す (Ctrl+Z)",
     "redoShortcut": "やり直す (Ctrl+Shift+Z)",
     "board": {
-      "calculating": "計算中…",
+      "calculating": "計算中...",
       "rotateTip": "<strong>ヒント：</strong>アイテムを置くときに回転させるには、<key>R</key>キーを押すか盤面を右クリックしてね。タッチ画面では、アイテムのカードにある回転ボタンをタップしてね。",
       "cellLabel": "{x}列目、{y}行目：アイテムがある確率 {chance}",
       "emptyCellLabel": "{x}列目、{y}行目：開いた、空",
@@ -1632,12 +1632,92 @@
       "confirm": "はい",
       "cancel": "やめておく"
     },
+    "roundComplete": {
+      "title": "すべてのアイテムを見つけたよ",
+      "nextRoundDescription": "次のラウンドに進めるよ。",
+      "resetDescription": "盤面をリセットして、次のラウンドを始めてね。"
+    },
+    "leaveDialog": {
+      "title": "この盤面から離れる？",
+      "description": "今の盤面には保存していない進行状況があるよ。残しておきたいなら、先に盤面を保存してね。",
+      "stay": "とどまる",
+      "leave": "離れる"
+    },
     "firstItem": "1つ目のアイテム",
     "secondItem": "2つ目のアイテム",
     "thirdItem": "3つ目のアイテム",
     "displayedItems": "確率を表示するアイテム",
     "chances": {
       "all": "すべてのアイテム"
+    },
+    "saves": {
+      "title": "{count, plural, =0 {セーブ} other {セーブ (#)}}",
+      "heading": "セーブ",
+      "new": "新しいセーブ",
+      "saveBoard": "盤面を保存",
+      "save": "保存",
+      "saveShortcut": "保存 (Ctrl+S)",
+      "name": "セーブ名",
+      "namePlaceholder": "例：使うアカウントの名前",
+      "cancel": "キャンセル",
+      "empty": "セーブはまだないよ。盤面を保存すると、ラウンドも含めて後で続きから再開できるよ。",
+      "progress": "{preset}、ラウンド {round}",
+      "customBoard": "カスタム盤面",
+      "updated": "{time}に更新",
+      "actions": "{name}の操作",
+      "rename": "名前を変更",
+      "delete": "削除",
+      "location": {
+        "account": "アカウント内",
+        "device": "この端末内"
+      },
+      "status": {
+        "unsaved": "この盤面は保存されていないよ。",
+        "changed": "未保存の変更あり",
+        "saving": "保存中...",
+        "account": "アカウントに保存済み",
+        "device": "この端末に保存済み"
+      },
+      "signInHint": "アカウントがないと、セーブはこのブラウザにだけ残るよ。ログインすると、セーブをアカウントに保存して、どの端末からでも開けるよ。",
+      "deviceSavesHint": "{count, plural, other {#件のセーブ}}がこのブラウザにだけ保存されているよ。",
+      "moveToAccount": "{count, plural, other {アカウントに移動}}",
+      "saveDialog": {
+        "title": "盤面を保存",
+        "description": {
+          "account": "プレイしているアカウントの名前などで、セーブに名前を付けてね。盤面とラウンドがアカウントに保存されるから、続きから再開できるよ。",
+          "device": "プレイしているアカウントの名前などで、セーブに名前を付けてね。盤面とラウンドがこのブラウザに保存されるから、続きから再開できるよ。"
+        },
+        "submit": "保存"
+      },
+      "newDialog": {
+        "title": "新しいセーブ",
+        "description": "今のイベントの最初のラウンドから、新しい盤面を始めるよ（別のアカウント用など）。開いているセーブへの変更は先に保存されるよ。"
+      },
+      "renameDialog": {
+        "title": "セーブの名前を変更",
+        "description": "どのアカウント用かなど、わかりやすい名前を付けてね。",
+        "submit": "名前を変更"
+      },
+      "deleteDialog": {
+        "title": "「{name}」を削除する？",
+        "description": {
+          "account": "このセーブはアカウントから削除されて、すべての端末で消えるよ。元に戻せないよ。",
+          "device": "このセーブはこのブラウザから削除されるよ。元に戻せないよ。"
+        }
+      },
+      "discardDialog": {
+        "title": "「{name}」を開く？",
+        "description": "作業中の盤面は保存されていないよ。このセーブを開くと置き換えられて、元に戻せないよ。残しておきたいなら、これを閉じて先に「盤面を保存」をクリックしてね。",
+        "confirm": "保存せずに開く"
+      },
+      "toasts": {
+        "opened": "「{name}」を開いたよ。",
+        "created": "「{name}」として保存したよ。",
+        "deleted": "「{name}」を削除したよ。",
+        "moved": "{count, plural, other {#件のセーブ}}をアカウントに移動したよ。",
+        "saveFailed": "盤面を保存できなかったよ：{error}",
+        "updatedElsewhere": "「{name}」が別の端末かタブで保存されたから、盤面をそのバージョンに更新したよ。"
+      }
     },
     "presetDialog": {
       "title": "在庫管理のプリセットを選択",
@@ -1671,7 +1751,8 @@
         "surroundings": "アイテムの一部が見えたら、その周りのマスも慎重に開けてね。",
         "copy": "見つけたものを盤面に写してね：空だったマスをクリック（またはドラッグでまとめて選択）して、見つけたアイテムは盤面の下から選んでその場所をクリックして置いてね。ツールの盤面は常にゲーム内の盤面と同じにしておいてね。間違えたら元に戻せるよ。",
         "repeat": "このラウンドのアイテムをすべて見つけるまで繰り返してね。",
-        "nextRound": "ラウンドが終わったら、盤面の上の<strong>次のラウンドへ</strong>をクリックして、同じ手順を繰り返してね。"
+        "nextRound": "ラウンドが終わったら、盤面の上の<strong>次のラウンドへ</strong>をクリックして、同じ手順を繰り返してね。",
+        "save": "今は通貨が足りない？盤面の上の<strong>盤面を保存</strong>をクリックして、アカウントの名前などでセーブに名前を付けてね。操作のあとに<strong>保存</strong>をクリック（またはCtrl+Sを押す）してセーブを最新にしておけば、次回は続きから再開できるよ。"
       },
       "videoTitle": "文章が長すぎる・よくわからない人は、こっちの動画を見てね"
     }
@@ -2450,8 +2531,8 @@
         "get_preferences": "設定を確認中",
         "get_gift": "贈り物の記録を確認中",
         "get_pvp_stats_status": "戦術対抗戦レポートの状況を確認中",
-        "list_pvp_seasons": "戦術対抗戦のシーズンを確認中",
-        "get_pvp_season": "戦術対抗戦のシーズンを確認中",
+        "list_pvp_seasons": "戦術対抗戦のログを確認中",
+        "get_pvp_season": "戦術対抗戦のログを確認中",
         "get_pvp_match": "戦術対抗戦の対戦を確認中",
         "list_pvp_formation_presets": "編成プリセットを確認中",
         "get_pvp_formation_preset": "編成プリセットを確認中",
@@ -2493,7 +2574,7 @@
         "get_gift_inventory": "贈り物の所持データを確認中",
         "list_recruitment_accounts": "募集記録を確認中",
         "list_recruitment_sessions": "募集履歴を確認中",
-        "list_pvp_matches": "戦術対抗戦の記録を確認中",
+        "list_pvp_matches": "戦術対抗戦の対戦記録を確認中",
         "create_formation": "編成を保存中",
         "update_formation": "編成を修正中",
         "create_timeline": "タイムラインを保存中",
@@ -2505,8 +2586,8 @@
         "get_preferences": "設定を確認しました",
         "get_gift": "贈り物の記録を確認しました",
         "get_pvp_stats_status": "戦術対抗戦レポートの状況を確認しました",
-        "list_pvp_seasons": "戦術対抗戦のシーズンを確認しました",
-        "get_pvp_season": "戦術対抗戦のシーズンを確認しました",
+        "list_pvp_seasons": "戦術対抗戦のログを確認しました",
+        "get_pvp_season": "戦術対抗戦のログを確認しました",
         "get_pvp_match": "戦術対抗戦の対戦を確認しました",
         "list_pvp_formation_presets": "編成プリセットを確認しました",
         "get_pvp_formation_preset": "編成プリセットを確認しました",
@@ -2548,7 +2629,7 @@
         "get_gift_inventory": "贈り物の所持データを確認しました",
         "list_recruitment_accounts": "募集記録を確認しました",
         "list_recruitment_sessions": "募集履歴を確認しました",
-        "list_pvp_matches": "戦術対抗戦の記録を確認しました",
+        "list_pvp_matches": "戦術対抗戦の対戦記録を確認しました",
         "create_formation": "編成を保存しました",
         "update_formation": "編成を修正しました",
         "create_timeline": "タイムラインを保存しました",
@@ -2979,7 +3060,7 @@
       "addCategoryHere": "ここに{category}を追加",
       "edit": "編集",
       "duplicate": "複製",
-      "shift": "日数でずらす…",
+      "shift": "日数でずらす...",
       "makePermanent": "常設にする",
       "delete": "削除",
       "bannersReadOnly": "募集は募集管理ページで編集してください。",
