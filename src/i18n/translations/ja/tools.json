@@ -2058,6 +2058,9 @@
     "calendarTitle": "誕生日カレンダー",
     "today": {
       "title": "今日の誕生日",
+      "next": "次の誕生日",
+      "favoriteGifts": "好きな贈り物",
+      "moreGifts": "ほか{count}個の贈り物",
       "celebrating": "誕生日おめでとう！"
     },
     "upcoming": {
@@ -2068,34 +2071,21 @@
     },
     "search": {
       "title": "検索結果",
-      "matches": "{count}件一致",
       "noMatches": "検索条件に一致する生徒は見つかりませんでした。"
     },
     "filters": {
-      "searchPlaceholder": "生徒名で検索...",
-      "school": "学校",
-      "any": "すべての学校",
-      "myBirthday": "自分の誕生日",
-      "myBirthdayValue": "自分の誕生日: {value}",
-      "clearMyBirthday": "誕生日をクリア"
+      "searchPlaceholder": "生徒名で検索..."
+    },
+    "calendar": {
+      "previousMonth": "前の月",
+      "nextMonth": "次の月",
+      "count": "{count, plural, =0 {誕生日なし} other {誕生日 #人}}",
+      "showMonth": "{month}をすべて表示",
+      "passed": "過ぎました",
+      "empty": "ここには誕生日がないよ。別の月を選ぶか、検索をクリアしてね。"
     },
     "cell": {
-      "ariaLabel": "{month}月{day}日の誕生日: {count}人",
-      "popoverHeader": "{month}月{day}日の誕生日"
-    },
-    "months": {
-      "january": "1月",
-      "february": "2月",
-      "march": "3月",
-      "april": "4月",
-      "may": "5月",
-      "june": "6月",
-      "july": "7月",
-      "august": "8月",
-      "september": "9月",
-      "october": "10月",
-      "november": "11月",
-      "december": "12月"
+      "ariaLabel": "{month}月{day}日の誕生日: {count}人"
     }
   },
   "students": {

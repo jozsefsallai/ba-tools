@@ -2272,6 +2272,9 @@
     "calendarTitle": "Birthday Calendar",
     "today": {
       "title": "Today's Birthdays",
+      "next": "Next Birthday",
+      "favoriteGifts": "Favorite gifts",
+        "moreGifts": "{count, plural, one {# more gift} other {# more gifts}}",
       "celebrating": "Happy Birthday!"
     },
     "upcoming": {
@@ -2282,34 +2285,21 @@
     },
     "search": {
       "title": "Search Results",
-      "matches": "{count, plural, =0 {0 matches} one {# match} other {# matches}}",
       "noMatches": "No students found for that search."
     },
     "filters": {
-      "searchPlaceholder": "Search by student name...",
-      "school": "School",
-      "any": "Any school",
-      "myBirthday": "My Birthday",
-      "myBirthdayValue": "My Birthday: {value}",
-      "clearMyBirthday": "Clear my birthday"
+      "searchPlaceholder": "Search by student name..."
+    },
+    "calendar": {
+      "previousMonth": "Previous month",
+      "nextMonth": "Next month",
+      "count": "{count, plural, =0 {No birthdays} one {# birthday} other {# birthdays}}",
+      "showMonth": "All of {month}",
+      "passed": "Passed",
+      "empty": "No birthdays here. Try another month or clear the search."
     },
     "cell": {
-      "ariaLabel": "{count, plural, one {# birthday} other {# birthdays}} on {month}/{day}",
-      "popoverHeader": "{month}/{day} Celebrations"
-    },
-    "months": {
-      "january": "January",
-      "february": "February",
-      "march": "March",
-      "april": "April",
-      "may": "May",
-      "june": "June",
-      "july": "July",
-      "august": "August",
-      "september": "September",
-      "october": "October",
-      "november": "November",
-      "december": "December"
+      "ariaLabel": "{count, plural, one {# birthday} other {# birthdays}} on {month}/{day}"
     }
   },
   "students": {

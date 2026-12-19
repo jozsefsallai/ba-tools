@@ -1,32 +1,30 @@
 "use client";
 
-import { motion } from "motion/react";
 import { useTranslations } from "next-intl";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { BirthdayHero } from "@/app/[locale]/birthdays/_components/birthday-hero";
+import { BirthdayList } from "@/app/[locale]/birthdays/_components/birthday-list";
 import { FilterBar } from "@/app/[locale]/birthdays/_components/filter-bar";
-import { MonthCard } from "@/app/[locale]/birthdays/_components/month-card";
-import { TodaySpotlight } from "@/app/[locale]/birthdays/_components/today-spotlight";
-import { UpcomingStrip } from "@/app/[locale]/birthdays/_components/upcoming-strip";
-import { useStudents } from "@/hooks/use-students";
-import type { BirthdayStudent } from "@/lib/birthdays";
+import { MonthCalendar } from "@/app/[locale]/birthdays/_components/month-calendar";
+import { MonthTabs } from "@/app/[locale]/birthdays/_components/month-tabs";
+import { SearchResults } from "@/app/[locale]/birthdays/_components/search-results";
+import { UpcomingList } from "@/app/[locale]/birthdays/_components/upcoming-list";
 import {
-  birthdayKey,
-  daysUntilNextBirthday,
+  calendarYear,
+  groupByUpcomingDate,
+} from "@/app/[locale]/birthdays/_lib/birthday-dates";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useStudents } from "@/hooks/use-students";
+import {
+  type BirthdayStudent,
   extractBirthdayStudents,
   groupStudentsByDate,
-  MONTH_TRANSLATION_KEYS,
 } from "@/lib/birthdays";
-import { buildStudentIconUrlFromId } from "@/lib/url";
+import { orderStudentsByFuzzyNameQuery } from "@/lib/student-search-query";
 import type { Gift } from "~prisma";
 
-const EPOCH = new Date(0);
-
-const MONTH_NUMBERS = Array.from(
-  {
-    length: 12,
-  },
-  (_, index) => index + 1,
-);
+const UPCOMING_DATE_COUNT = 6;
+const SEARCH_RESULT_LIMIT = 24;
 
 export type BirthdayGiftPreference = Pick<
   Gift,
@@ -39,63 +37,55 @@ type BirthdaysViewProps = {
   favoriteGiftsByStudentId: Record<string, BirthdayGiftPreference[]>;
 };
 
-type SearchResultsProps = {
-  results: BirthdayStudent[];
-  today: Date;
+type Selection = {
+  month: number;
+  year: number;
+  day: number | null;
 };
 
-function SearchResults({ results, today }: SearchResultsProps) {
-  const t = useTranslations();
+function filterBirthdayStudents(rows: BirthdayStudent[], search: string) {
+  if (!search) {
+    return rows;
+  }
 
+  const rowsByStudentId = new Map(
+    rows.map((row) => [
+      row.student.id,
+      row,
+    ]),
+  );
+
+  return orderStudentsByFuzzyNameQuery(
+    rows.map((row) => row.student),
+    search,
+  ).ordered.flatMap((student) => rowsByStudentId.get(student.id) ?? []);
+}
+
+function countByMonth(rows: BirthdayStudent[]) {
+  const counts = Array.from(
+    {
+      length: 12,
+    },
+    () => 0,
+  );
+
+  for (const row of rows) {
+    counts[row.month - 1] += 1;
+  }
+
+  return counts;
+}
+
+function BirthdaysSkeleton() {
   return (
-    <section className="rounded-xl border bg-card p-4">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 className="font-semibold">{t("tools.birthdays.search.title")}</h2>
-
-        <div className="text-sm text-muted-foreground">
-          {t("tools.birthdays.search.matches", {
-            count: results.length,
-          })}
-        </div>
+    <div className="flex flex-col gap-6">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <Skeleton className="h-64 rounded-xl" />
+        <Skeleton className="h-64 rounded-xl" />
       </div>
 
-      {results.length > 0 ? (
-        <div className="flex flex-wrap gap-3">
-          {results.map((row) => (
-            <div
-              key={`search-${row.student.id}`}
-              className="w-full sm:w-44 rounded-lg border bg-background p-3"
-            >
-              <div className="mb-2 flex items-center gap-2">
-                <img
-                  src={buildStudentIconUrlFromId(row.student.id)}
-                  alt={row.student.name}
-                  className="size-9 rounded-full border object-cover"
-                />
-
-                <div className="text-sm font-medium leading-tight">
-                  {row.student.name}
-                </div>
-              </div>
-
-              <div className="text-sm text-muted-foreground">
-                {row.month}/{row.day}
-              </div>
-
-              <div className="text-xs text-pink-500">
-                {t("tools.birthdays.upcoming.inDays", {
-                  count: daysUntilNextBirthday(row.month, row.day, today),
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="text-sm text-muted-foreground">
-          {t("tools.birthdays.search.noMatches")}
-        </div>
-      )}
-    </section>
+      <Skeleton className="h-[36rem] rounded-xl" />
+    </div>
   );
 }
 
@@ -107,16 +97,12 @@ export function BirthdaysView({
   const { students } = useStudents();
 
   const [search, setSearch] = useState("");
+  const [selection, setSelection] = useState<Selection | null>(null);
 
-  const [clientToday, setClientToday] = useState<Date | null>(null);
+  // Only known on the client, so the server render doesn't pick a different day.
+  const [today, setToday] = useState<Date | null>(null);
 
-  useEffect(() => {
-    setClientToday(new Date());
-  }, []);
-
-  const today = clientToday ?? EPOCH;
-  const currentYear = today.getFullYear();
-  const normalizedSearch = search.trim().toLowerCase();
+  const calendarRef = useRef<HTMLElement>(null);
 
   const birthdayStudents = useMemo(
     () =>
@@ -128,104 +114,169 @@ export function BirthdaysView({
     ],
   );
 
-  const searchResults = useMemo(() => {
-    if (!normalizedSearch) {
-      return [];
-    }
+  const trimmedSearch = search.trim();
 
-    return birthdayStudents
-      .filter((row) =>
-        row.student.name.toLowerCase().includes(normalizedSearch),
-      )
-      .slice(0, 12);
-  }, [
-    birthdayStudents,
-    normalizedSearch,
-  ]);
-
-  const birthdaysByDate = useMemo(
-    () => groupStudentsByDate(birthdayStudents),
+  const filteredStudents = useMemo(
+    () => filterBirthdayStudents(birthdayStudents, trimmedSearch),
     [
       birthdayStudents,
+      trimmedSearch,
     ],
   );
 
-  const todayKey = birthdayKey(today.getMonth() + 1, today.getDate());
-  const todayBirthdays = birthdaysByDate.get(todayKey) ?? [];
+  const allDates = useMemo(
+    () => (today ? groupByUpcomingDate(birthdayStudents, today) : []),
+    [
+      birthdayStudents,
+      today,
+    ],
+  );
 
-  const upcomingBirthdays = useMemo(() => {
-    return birthdayStudents
-      .slice()
-      .sort((a, b) => {
-        const deltaA = daysUntilNextBirthday(a.month, a.day, today);
-        const deltaB = daysUntilNextBirthday(b.month, b.day, today);
+  const filteredDates = useMemo(
+    () => (today ? groupByUpcomingDate(filteredStudents, today) : []),
+    [
+      filteredStudents,
+      today,
+    ],
+  );
 
-        if (deltaA !== deltaB) {
-          return deltaA - deltaB;
-        }
+  const filteredByDate = useMemo(
+    () => groupStudentsByDate(filteredStudents),
+    [
+      filteredStudents,
+    ],
+  );
 
-        return a.student.name.localeCompare(b.student.name);
-      })
-      .slice(0, 10);
-  }, [
-    birthdayStudents,
-    today,
-  ]);
+  useEffect(() => {
+    setToday(new Date());
+  }, []);
 
-  if (students.length === 0 || !clientToday) {
-    return <div className="h-56 animate-pulse rounded-xl border bg-muted/30" />;
+  if (!today || allDates.length === 0) {
+    return <BirthdaysSkeleton />;
+  }
+
+  const now = today;
+  const currentMonth = now.getMonth() + 1;
+  const selectedMonth = selection?.month ?? currentMonth;
+  const selectedYear = selection?.year ?? now.getFullYear();
+  const selectedDay = selection?.day ?? null;
+  const [heroDate, ...laterDates] = allDates;
+
+  // Month tabs, search and upcoming dates show a month's next birthdays.
+  function showUpcoming(month: number, day: number | null) {
+    setSelection({
+      month,
+      year: calendarYear(month, now),
+      day,
+    });
+  }
+
+  function selectDay(day: number) {
+    setSelection({
+      month: selectedMonth,
+      year: selectedYear,
+      day: day === selectedDay ? null : day,
+    });
+  }
+
+  function showMonth() {
+    setSelection({
+      month: selectedMonth,
+      year: selectedYear,
+      day: null,
+    });
+  }
+
+  function changeSearch(value: string) {
+    setSearch(value);
+
+    const [bestMatch] = filterBirthdayStudents(birthdayStudents, value.trim());
+
+    if (bestMatch) {
+      showUpcoming(bestMatch.month, null);
+    }
+  }
+
+  function changeMonth(offset: number) {
+    const shown = new Date(selectedYear, selectedMonth - 1 + offset, 1);
+
+    setSelection({
+      month: shown.getMonth() + 1,
+      year: shown.getFullYear(),
+      day: null,
+    });
+  }
+
+  // Upcoming dates come from every student, so the search could hide them.
+  function jumpToDate(month: number, day: number) {
+    setSearch("");
+    showUpcoming(month, day);
+
+    calendarRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <FilterBar search={search} onSearchChange={setSearch} />
-
-      {normalizedSearch.length > 0 && (
-        <SearchResults results={searchResults} today={today} />
-      )}
-
-      {todayBirthdays.length > 0 && (
-        <TodaySpotlight
-          todayBirthdays={todayBirthdays}
+    <div className="flex flex-col gap-8">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <BirthdayHero
+          date={heroDate}
           favoriteGiftsByStudentId={favoriteGiftsByStudentId}
         />
-      )}
 
-      <UpcomingStrip students={upcomingBirthdays} />
+        <UpcomingList
+          dates={laterDates.slice(0, UPCOMING_DATE_COUNT)}
+          onSelectDate={jumpToDate}
+        />
+      </div>
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold">
-          {t("tools.birthdays.calendarTitle")}
-        </h2>
+      <section ref={calendarRef} className="flex scroll-mt-4 flex-col gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold">
+            {t("tools.birthdays.calendarTitle")}
+          </h2>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {MONTH_NUMBERS.map((month, index) => (
-            <motion.div
-              key={month}
-              initial={{
-                opacity: 0,
-                y: 8,
-              }}
-              animate={{
-                opacity: 1,
-                y: 0,
-              }}
-              transition={{
-                delay: index * 0.02,
-                duration: 0.25,
-              }}
-            >
-              <MonthCard
-                month={month}
-                monthName={t(MONTH_TRANSLATION_KEYS[month - 1])}
-                birthdaysByDate={birthdaysByDate}
-                todayKey={todayKey}
-                year={currentYear}
-                isCurrentMonth={month === today.getMonth() + 1}
-                favoriteGiftsByStudentId={favoriteGiftsByStudentId}
-              />
-            </motion.div>
-          ))}
+          <FilterBar search={search} onSearchChange={changeSearch} />
+        </div>
+
+        {trimmedSearch && (
+          <SearchResults
+            results={filteredStudents.slice(0, SEARCH_RESULT_LIMIT)}
+            onSelectDate={showUpcoming}
+          />
+        )}
+
+        <MonthTabs
+          selectedMonth={selectedMonth}
+          currentMonth={currentMonth}
+          countByMonth={countByMonth(filteredStudents)}
+          onSelectMonth={(month) => showUpcoming(month, null)}
+        />
+
+        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_26rem]">
+          <div className="rounded-xl border bg-card p-3 sm:p-4">
+            <MonthCalendar
+              month={selectedMonth}
+              year={selectedYear}
+              birthdaysByDate={filteredByDate}
+              today={today}
+              selectedDay={selectedDay}
+              onSelectDay={selectDay}
+              onChangeMonth={changeMonth}
+            />
+          </div>
+
+          <BirthdayList
+            month={selectedMonth}
+            year={selectedYear}
+            day={selectedDay}
+            today={today}
+            dates={filteredDates}
+            favoriteGiftsByStudentId={favoriteGiftsByStudentId}
+            onShowMonth={showMonth}
+          />
         </div>
       </section>
     </div>

@@ -17,36 +17,6 @@ export const MONTH_NAMES = [
   "December",
 ] as const;
 
-export const MONTH_TRANSLATION_KEYS = [
-  "tools.birthdays.months.january",
-  "tools.birthdays.months.february",
-  "tools.birthdays.months.march",
-  "tools.birthdays.months.april",
-  "tools.birthdays.months.may",
-  "tools.birthdays.months.june",
-  "tools.birthdays.months.july",
-  "tools.birthdays.months.august",
-  "tools.birthdays.months.september",
-  "tools.birthdays.months.october",
-  "tools.birthdays.months.november",
-  "tools.birthdays.months.december",
-] as const;
-
-export const MONTH_ACCENTS = [
-  "from-sky-200/60 to-cyan-200/50 dark:from-sky-900/30 dark:to-cyan-900/20",
-  "from-pink-200/60 to-rose-200/50 dark:from-pink-900/30 dark:to-rose-900/20",
-  "from-emerald-200/60 to-lime-200/50 dark:from-emerald-900/30 dark:to-lime-900/20",
-  "from-rose-200/60 to-fuchsia-200/45 dark:from-rose-900/30 dark:to-fuchsia-900/20",
-  "from-violet-200/60 to-purple-200/50 dark:from-violet-900/30 dark:to-purple-900/20",
-  "from-orange-200/55 to-amber-200/50 dark:from-orange-900/30 dark:to-amber-900/20",
-  "from-teal-200/55 to-cyan-200/50 dark:from-teal-900/30 dark:to-cyan-900/20",
-  "from-yellow-200/60 to-orange-200/45 dark:from-yellow-900/30 dark:to-orange-900/20",
-  "from-green-200/60 to-emerald-200/50 dark:from-green-900/30 dark:to-emerald-900/20",
-  "from-amber-200/60 to-red-200/45 dark:from-amber-900/30 dark:to-red-900/20",
-  "from-stone-200/70 to-orange-200/40 dark:from-stone-800/50 dark:to-orange-900/20",
-  "from-cyan-200/60 to-blue-200/50 dark:from-cyan-900/30 dark:to-blue-900/20",
-] as const;
-
 export type ParsedBirthday = {
   month: number;
   day: number;
