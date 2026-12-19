@@ -1,4 +1,3 @@
-import { BarChart3Icon, GiftIcon, IdCardIcon, SwordsIcon } from "lucide-react";
 import { getLocale, getTranslations } from "next-intl/server";
 import {
   GAME_SERVER_KEYS,
@@ -116,10 +115,7 @@ export async function StudentProfileSection({ student }: SectionProps) {
   ];
 
   return (
-    <DetailSection
-      title={t("tools.students.detail.sections.profile")}
-      icon={IdCardIcon}
-    >
+    <DetailSection section="profile">
       <div className="flex flex-col gap-2">
         {student.introduction && (
           <p
@@ -172,10 +168,7 @@ export async function StudentCombatSection({ student }: SectionProps) {
   const t = await getTranslations();
 
   return (
-    <DetailSection
-      title={t("tools.students.detail.sections.combat")}
-      icon={SwordsIcon}
-    >
+    <DetailSection section="combat">
       <div className="flex flex-col gap-5">
         <div className="flex flex-col gap-2">
           <h3 className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
@@ -322,10 +315,7 @@ export async function StudentStatsSection({ student }: SectionProps) {
   ] as const;
 
   return (
-    <DetailSection
-      title={t("tools.students.detail.sections.stats")}
-      icon={BarChart3Icon}
-    >
+    <DetailSection section="stats">
       <div className="flex flex-col gap-4">
         <StudentGrowthStats
           rarity={student.rarity}
@@ -390,10 +380,7 @@ export async function StudentGiftsSection({ student }: SectionProps) {
   })).filter((group) => group.gifts.length > 0);
 
   return (
-    <DetailSection
-      title={t("tools.students.detail.sections.gifts")}
-      icon={GiftIcon}
-    >
+    <DetailSection section="gifts">
       {groups.length === 0 ? (
         <p className="text-muted-foreground text-sm">
           {t("tools.students.detail.gifts.none")}

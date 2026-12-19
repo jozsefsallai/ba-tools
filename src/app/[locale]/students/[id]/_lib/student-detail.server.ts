@@ -68,3 +68,16 @@ export const getStudentDetail = cache(async (id: string) => {
     },
   });
 });
+
+export function getStudentRelatives(student: StudentDetail) {
+  const base = student.baseVariant;
+
+  if (!base) {
+    return student.variants;
+  }
+
+  return [
+    base,
+    ...base.variants.filter((variant) => variant.id !== student.id),
+  ];
+}

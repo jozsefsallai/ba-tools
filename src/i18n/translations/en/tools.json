@@ -2419,6 +2419,7 @@
     },
     "detail": {
       "availability": "Availability",
+      "sectionNav": "Sections",
       "sections": {
         "profile": "Profile",
         "combat": "Combat",

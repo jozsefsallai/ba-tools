@@ -1,4 +1,3 @@
-import { BookHeartIcon } from "lucide-react";
 import { getLocale, getTranslations } from "next-intl/server";
 import { DetailSection } from "@/app/[locale]/students/[id]/_components/detail-section";
 import type { StudentDetailBondStory } from "@/app/[locale]/students/[id]/_lib/student-detail.server";
@@ -24,10 +23,7 @@ export async function StudentBondStorySection({
   const locale = await getLocale();
 
   return (
-    <DetailSection
-      title={t("tools.students.detail.sections.bondStory")}
-      icon={BookHeartIcon}
-    >
+    <DetailSection section="bondStory">
       <ol className="divide-y rounded-lg border">
         {stories.map((story) => {
           const unlocks = story.unlocksMemorialLobby || story.unlocksBondGear;

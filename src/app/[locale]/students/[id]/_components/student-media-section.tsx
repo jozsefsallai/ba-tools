@@ -1,6 +1,6 @@
 "use client";
 
-import { ExternalLinkIcon, ImagesIcon } from "lucide-react";
+import { ExternalLinkIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { DetailSection } from "@/app/[locale]/students/[id]/_components/detail-section";
 import { FallbackImage } from "@/components/common/fallback-image";
@@ -106,10 +106,7 @@ export function StudentMediaSection({
   }));
 
   return (
-    <DetailSection
-      title={t("tools.students.detail.sections.media")}
-      icon={ImagesIcon}
-    >
+    <DetailSection section="media">
       <Tabs defaultValue="portraits">
         <TabsList className="mb-3">
           <TabsTrigger value="portraits">

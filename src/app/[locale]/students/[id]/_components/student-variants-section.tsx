@@ -1,8 +1,10 @@
-import { Layers2Icon } from "lucide-react";
 import { getLocale, getTranslations } from "next-intl/server";
 import { StudentGridCard } from "@/app/[locale]/students/_components/student-grid-card";
 import { DetailSection } from "@/app/[locale]/students/[id]/_components/detail-section";
-import type { StudentDetail } from "@/app/[locale]/students/[id]/_lib/student-detail.server";
+import {
+  getStudentRelatives,
+  type StudentDetail,
+} from "@/app/[locale]/students/[id]/_lib/student-detail.server";
 
 export async function StudentVariantsSection({
   student,
@@ -14,22 +16,14 @@ export async function StudentVariantsSection({
 
   const base = student.baseVariant;
 
-  const relatives = base
-    ? [
-        base,
-        ...base.variants.filter((v) => v.id !== student.id),
-      ]
-    : student.variants;
+  const relatives = getStudentRelatives(student);
 
   if (relatives.length === 0) {
     return null;
   }
 
   return (
-    <DetailSection
-      title={t("tools.students.detail.sections.variants")}
-      icon={Layers2Icon}
-    >
+    <DetailSection section="variants">
       <div className="grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-3">
         {relatives.map((variant) => (
           <StudentGridCard

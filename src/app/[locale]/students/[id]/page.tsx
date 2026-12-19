@@ -15,14 +15,18 @@ import {
   StudentProfileSection,
   StudentStatsSection,
 } from "@/app/[locale]/students/[id]/_components/student-info-sections";
+import { StudentSectionNav } from "@/app/[locale]/students/[id]/_components/student-section-nav";
 import { StudentSkillsSection } from "@/app/[locale]/students/[id]/_components/student-skills-section";
 import { StudentVariantsSection } from "@/app/[locale]/students/[id]/_components/student-variants-section";
 import { StudentVoiceLinesSection } from "@/app/[locale]/students/[id]/_components/student-voice-lines-section";
 import {
   getStudentDetail,
+  getStudentRelatives,
   resolveStudent,
 } from "@/app/[locale]/students/[id]/_lib/student-detail.server";
+import type { StudentSectionKey } from "@/app/[locale]/students/[id]/_lib/student-sections";
 import { permanentRedirect } from "@/i18n/navigation";
+import { getStudentSkills } from "@/lib/data/student-skills.server";
 import { db } from "@/lib/db";
 import { OG_DESIGN_VERSION } from "@/lib/og/registry";
 import { localizedPath, sharingMetadata } from "@/lib/og-metadata.server";
@@ -107,6 +111,32 @@ export default async function StudentPage({ params }: StudentPageProps) {
 
   const { name } = getLocalizedStudentNames(student, locale);
 
+  const { skills } = await getStudentSkills(student.id, locale);
+
+  const sections: StudentSectionKey[] = [
+    "profile",
+    "combat",
+    "gifts",
+    "stats",
+    ...(skills.length > 0
+      ? ([
+          "skills",
+        ] as const)
+      : []),
+    ...(student.bondStories.length > 0
+      ? ([
+          "bondStory",
+        ] as const)
+      : []),
+    "memorialLobby",
+    "voiceLines",
+    ...(getStudentRelatives(student).length > 0
+      ? ([
+          "variants",
+        ] as const)
+      : []),
+  ];
+
   return (
     <StudentBreadcrumbs name={name} iconUrl={buildStudentIconUrl(student)}>
       <div className="group/student grid grid-cols-1 gap-6 lg:grid-cols-3 lg:has-data-sprites-collapsed:grid-cols-[auto_minmax(0,1fr)]">
@@ -116,6 +146,7 @@ export default async function StudentPage({ params }: StudentPageProps) {
 
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-2 lg:group-has-data-sprites-collapsed/student:col-span-1">
           <StudentHeader student={student} />
+          <StudentSectionNav sections={sections} />
           <StudentProfileSection student={student} />
 
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">

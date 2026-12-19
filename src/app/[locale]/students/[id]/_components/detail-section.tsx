@@ -1,24 +1,35 @@
-import type { LucideIcon } from "lucide-react";
+import { useTranslations } from "next-intl";
 import type { PropsWithChildren } from "react";
+import {
+  STUDENT_SECTIONS,
+  type StudentSectionKey,
+} from "@/app/[locale]/students/[id]/_lib/student-sections";
 import { cn } from "@/lib/utils";
 
 type DetailSectionProps = PropsWithChildren<{
-  title: string;
-  icon: LucideIcon;
+  section: StudentSectionKey;
   className?: string;
 }>;
 
 export function DetailSection({
-  title,
-  icon: Icon,
+  section,
   className,
   children,
 }: DetailSectionProps) {
+  const t = useTranslations();
+
+  const { id, icon: Icon } = STUDENT_SECTIONS[section];
+
   return (
-    <section className={cn("bg-card rounded-xl border p-4", className)}>
+    <section
+      id={id}
+      className={cn("bg-card scroll-mt-28 rounded-xl border p-4", className)}
+    >
       <div className="mb-4 flex items-center gap-2">
         <Icon className="text-sky-500 size-4" />
-        <h2 className="font-semibold">{title}</h2>
+        <h2 className="font-semibold">
+          {t(`tools.students.detail.sections.${section}`)}
+        </h2>
       </div>
 
       {children}

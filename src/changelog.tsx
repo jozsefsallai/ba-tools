@@ -53,6 +53,10 @@ export const CHANGELOG: ChangelogItemData[] = [
         scope: CHANGELOG_SCOPES.students,
         description: "Add a button to toggle the student sprites.",
       },
+      {
+        scope: CHANGELOG_SCOPES.students,
+        description: "Added navigation tabs to student pages.",
+      },
     ],
     changes: [
       {

@@ -2205,6 +2205,7 @@
     },
     "detail": {
       "availability": "実装状況",
+      "sectionNav": "目次",
       "sections": {
         "profile": "プロフィール",
         "combat": "戦闘",

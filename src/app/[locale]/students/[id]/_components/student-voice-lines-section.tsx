@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  AudioLinesIcon,
   CheckIcon,
   LinkIcon,
   LoaderCircleIcon,
@@ -576,10 +575,7 @@ export function StudentVoiceLinesSection({ studentId }: { studentId: string }) {
   const state = useVoiceManifest(studentId);
 
   return (
-    <DetailSection
-      title={t("tools.students.detail.sections.voiceLines")}
-      icon={AudioLinesIcon}
-    >
+    <DetailSection section="voiceLines">
       {state.status === "loading" && (
         <div className="bg-muted h-64 w-full animate-pulse rounded-lg border" />
       )}
