@@ -9,7 +9,7 @@ import {
   getLocalizedStudentNames,
   isReleasedOn,
 } from "@/app/[locale]/students/_lib/student-display";
-import { StudentSpriteCarousel } from "@/app/[locale]/students/[id]/_components/student-sprite-carousel";
+import { StudentSpriteCollapsible } from "@/app/[locale]/students/[id]/_components/student-sprite-panel";
 import type { StudentDetail } from "@/app/[locale]/students/[id]/_lib/student-detail.server";
 import charBg from "@/assets/images/char-bg.png";
 import { FallbackImage } from "@/components/common/fallback-image";
@@ -69,7 +69,7 @@ export async function StudentSpritePanel({
   const { name } = getLocalizedStudentNames(student, locale);
 
   return (
-    <StudentSpriteCarousel
+    <StudentSpriteCollapsible
       studentId={student.id}
       name={name}
       fallbackSrc={buildStudentPortraitUrl(student)}

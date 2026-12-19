@@ -2692,7 +2692,9 @@
         "closeGallery": "Close sprite gallery",
         "others": "Others",
         "spoiler": "This sprite contains story spoilers",
-        "reveal": "Show anyway"
+        "reveal": "Show anyway",
+        "collapse": "Hide sprites",
+        "expand": "Show sprites"
       },
       "variants": {
         "original": "Original"

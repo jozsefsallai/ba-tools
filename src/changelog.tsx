@@ -49,6 +49,10 @@ export const CHANGELOG: ChangelogItemData[] = [
         description:
           "Added a Voice Lines section to student pages. You can switch between the JP and KR voices, and for Seia and Seia (Swimsuit), between the JP and Global versions.",
       },
+      {
+        scope: CHANGELOG_SCOPES.students,
+        description: "Add a button to toggle the student sprites.",
+      },
     ],
     changes: [
       {

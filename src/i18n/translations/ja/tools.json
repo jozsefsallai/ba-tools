@@ -2478,7 +2478,9 @@
         "closeGallery": "立ち絵ギャラリーを閉じる",
         "others": "その他",
         "spoiler": "この立ち絵にはストーリーのネタバレが含まれます",
-        "reveal": "表示する"
+        "reveal": "表示する",
+        "collapse": "立ち絵を隠す",
+        "expand": "立ち絵を表示"
       },
       "variants": {
         "original": "オリジナル"

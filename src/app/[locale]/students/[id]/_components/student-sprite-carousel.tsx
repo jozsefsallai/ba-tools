@@ -4,6 +4,8 @@ import {
   CheckIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  ChevronsLeftIcon,
+  ChevronsUpIcon,
   CopyIcon,
   ExternalLinkIcon,
   EyeOffIcon,
@@ -56,6 +58,7 @@ type StudentSpriteCarouselProps = {
   studentId: string;
   name: string;
   fallbackSrc: string;
+  onCollapse: () => void;
 };
 
 /** Where the face sits in the sprites, to frame wide ones around the head. */
@@ -345,6 +348,7 @@ export function StudentSpriteCarousel({
   studentId,
   name,
   fallbackSrc,
+  onCollapse,
 }: StudentSpriteCarouselProps) {
   const t = useTranslations();
 
@@ -698,6 +702,28 @@ export function StudentSpriteCarousel({
           isHidden={isHidden}
           onSelect={selectFromGallery}
         />
+      )}
+
+      {!isGalleryOpen && (
+        <Button
+          variant="outline"
+          size="icon-sm"
+          className={cn(
+            "absolute top-3 left-3 z-20",
+            OVERLAY_BUTTON_CLASS,
+            OVERLAY_CLASS,
+          )}
+          aria-expanded
+          onClick={onCollapse}
+          title={t("tools.students.detail.sprite.collapse")}
+        >
+          <ChevronsUpIcon className="lg:hidden" />
+          <ChevronsLeftIcon className="hidden lg:block" />
+
+          <span className="sr-only">
+            {t("tools.students.detail.sprite.collapse")}
+          </span>
+        </Button>
       )}
 
       <div

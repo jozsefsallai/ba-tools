@@ -109,12 +109,12 @@ export default async function StudentPage({ params }: StudentPageProps) {
 
   return (
     <StudentBreadcrumbs name={name} iconUrl={buildStudentIconUrl(student)}>
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+      <div className="group/student grid grid-cols-1 gap-6 lg:grid-cols-3 lg:has-data-sprites-collapsed:grid-cols-[auto_minmax(0,1fr)]">
         <aside className="lg:col-span-1">
           <StudentSpritePanel student={student} />
         </aside>
 
-        <div className="flex min-w-0 flex-col gap-4 lg:col-span-2">
+        <div className="flex min-w-0 flex-col gap-4 lg:col-span-2 lg:group-has-data-sprites-collapsed/student:col-span-1">
           <StudentHeader student={student} />
           <StudentProfileSection student={student} />
 
