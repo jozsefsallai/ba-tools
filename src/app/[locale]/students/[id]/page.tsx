@@ -17,6 +17,7 @@ import {
 } from "@/app/[locale]/students/[id]/_components/student-info-sections";
 import { StudentSkillsSection } from "@/app/[locale]/students/[id]/_components/student-skills-section";
 import { StudentVariantsSection } from "@/app/[locale]/students/[id]/_components/student-variants-section";
+import { StudentVoiceLinesSection } from "@/app/[locale]/students/[id]/_components/student-voice-lines-section";
 import {
   getStudentDetail,
   resolveStudent,
@@ -136,6 +137,8 @@ export default async function StudentPage({ params }: StudentPageProps) {
             posterUrl={buildStudentPortraitUrl(student)}
             memorobiLevel={student.memorobiLevel}
           />
+
+          <StudentVoiceLinesSection studentId={student.id} />
 
           <StudentVariantsSection student={student} />
         </div>

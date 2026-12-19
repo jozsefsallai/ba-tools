@@ -72,7 +72,7 @@ export function hasKoreanVoice({ lines }: StudentVoiceManifest) {
   );
 }
 
-function voiceFolder(
+export function voiceFolder(
   { audio }: StudentVoiceLine,
   voice: LobbyVoice,
   isGlobalLobby: boolean,

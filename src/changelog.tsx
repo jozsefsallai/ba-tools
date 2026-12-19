@@ -43,7 +43,13 @@ export const CHANGELOG_SCOPES = {
 export const CHANGELOG: ChangelogItemData[] = [
   {
     date: "December 19, 2026",
-    features: [],
+    features: [
+      {
+        scope: CHANGELOG_SCOPES.students,
+        description:
+          "Added a Voice Lines section to student pages. You can switch between the JP and KR voices, and for Seia and Seia (Swimsuit), between the JP and Global versions.",
+      },
+    ],
     changes: [
       {
         scope: CHANGELOG_SCOPES.birthdays,
