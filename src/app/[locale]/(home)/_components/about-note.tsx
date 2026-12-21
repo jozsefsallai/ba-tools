@@ -1,6 +1,4 @@
-import { CoffeeIcon } from "lucide-react";
 import { getTranslations } from "next-intl/server";
-import { DonationList } from "@/app/[locale]/(home)/_components/donation-list";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 
@@ -41,34 +39,15 @@ export async function AboutNote({ showPlanaLink }: { showPlanaLink: boolean }) {
             ),
           })}
         </p>
-
-        <p>{t("static.home.about.coffee")}</p>
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" asChild>
-          <a
-            href="https://buymeacoffee.com/joexyz"
-            target="_blank"
-            rel="noreferrer noopener"
-          >
-            <CoffeeIcon />
-            {t("static.home.donation.cta")}
-          </a>
-        </Button>
-
-        {showPlanaLink && (
+      {showPlanaLink && (
+        <div className="flex flex-wrap gap-2">
           <Button variant="outline" asChild>
             <Link href="/plana">{t("static.home.planaPat")}</Link>
           </Button>
-        )}
-      </div>
-
-      <DonationList
-        supportersTitle={t("static.home.donation.supportersTitle")}
-        anonymousLabel={t("static.home.donation.anonymous")}
-        thankYouText={t("static.home.donation.thankYou")}
-      />
+        </div>
+      )}
     </section>
   );
 }
