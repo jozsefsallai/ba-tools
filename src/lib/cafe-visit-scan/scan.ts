@@ -10,10 +10,20 @@ import { MAX_VISITORS } from "@/lib/cafe-visits/cafes";
 import { matchPortrait } from "@/lib/pvp/portrait-match";
 
 // The Visiting Student List shows up to five portraits in a row, each with a
-// pink outline. The outline's top and bottom edges are found as runs of pink
-// in a row of pixels, which needs no knowledge of the screenshot's size.
+// pink outline, or a grayish teal one when the student isn't owned. The
+// outline's top and bottom edges are found as runs of those colors in a row of
+// pixels, which needs no knowledge of the screenshot's size.
 // Sizes below are shares of a portrait's height, from the top edge to the
 // bottom edge of its outline (122 pixels on a 2000x1250 screenshot)
+
+// The outline of a student who isn't owned, and how far each channel can be off
+const UNOWNED_OUTLINE = [
+  127,
+  165,
+  176,
+];
+
+const UNOWNED_TOLERANCE = 16;
 
 // Gaps in an edge this long are bridged, for blur and the JPEG's noise
 const MAX_GAP = 2;
@@ -80,6 +90,17 @@ function isPink(pixels: PixelImage["pixels"], offset: number) {
   return red > 200 && blue > 150 && red - green > 60 && blue - green > 20;
 }
 
+function isUnownedOutline(pixels: PixelImage["pixels"], offset: number) {
+  return UNOWNED_OUTLINE.every(
+    (value, channel) =>
+      Math.abs(pixels[offset + channel] - value) <= UNOWNED_TOLERANCE,
+  );
+}
+
+function isOutline(pixels: PixelImage["pixels"], offset: number) {
+  return isPink(pixels, offset) || isUnownedOutline(pixels, offset);
+}
+
 function median(values: number[]) {
   const sorted = [
     ...values,
@@ -88,13 +109,17 @@ function median(values: number[]) {
   return sorted[Math.floor(sorted.length / 2)];
 }
 
-function pinkRuns({ width, pixels }: PixelImage, y: number, minLength: number) {
+function outlineRuns(
+  { width, pixels }: PixelImage,
+  y: number,
+  minLength: number,
+) {
   const runs: Span[] = [];
   let start = -1;
   let last = -1;
 
   for (let x = 0; x <= width; x++) {
-    if (x < width && isPink(pixels, (y * width + x) * 4)) {
+    if (x < width && isOutline(pixels, (y * width + x) * 4)) {
       start = start < 0 ? x : start;
       last = x;
       continue;
@@ -165,7 +190,7 @@ function bottomCoverage(
 
   for (const { start, end } of edges) {
     for (let x = Math.max(0, start - shift); x <= end - shift; x++) {
-      count += isPink(pixels, (y * width + x) * 4) ? 1 : 0;
+      count += isOutline(pixels, (y * width + x) * 4) ? 1 : 0;
     }
   }
 
@@ -200,7 +225,7 @@ function findCardRow(image: PixelImage): CardRow | null {
     y < Math.round(image.height * 0.85);
     y++
   ) {
-    const edges = longestChain(pinkRuns(image, y, minLength));
+    const edges = longestChain(outlineRuns(image, y, minLength));
 
     if (edges.length > 0) {
       rows.push({
@@ -296,6 +321,12 @@ export function scanCafeVisitScreenshot(
   const visitors = row.edges.map((edge) =>
     readVisitor(image, templates, row, edge),
   );
+
+  // Other screens can have edges like these too, but none of their portraits
+  // match a student
+  if (visitors.every(({ studentId }) => studentId === null)) {
+    return null;
+  }
 
   return {
     visitors,
