@@ -3,22 +3,9 @@ import { parseArgs } from "node:util";
 import {
   resolveAllImageStudents,
   resolveImageStudents,
-  resolveSpriteStudents,
 } from "@/lib/game-data/existing-students.server";
-import { SPRITE_VARIANT_OVERRIDES } from "@/lib/game-data/sprite-variants";
-import {
-  createPublishedReader,
-  uploadAssets,
-} from "@/lib/game-data/upload-assets.server";
-import { renderLobbyStills } from "./lib/lobby-stills";
-import {
-  cacheDir,
-  loadMxDataSync,
-  logger,
-  parseSqlcipherKey,
-} from "./lib/mx-data-sync";
-
-const root = new URL("../", import.meta.url).pathname;
+import { IMAGES_DIR, syncImageAssets } from "./lib/image-assets";
+import { parseSqlcipherKey } from "./lib/mx-data-sync";
 
 const { values } = parseArgs({
   options: {
@@ -77,7 +64,7 @@ const { values } = parseArgs({
     },
     out: {
       type: "string",
-      default: `${root}.cache/game-data/images`,
+      default: IMAGES_DIR,
     },
   },
 });
@@ -115,74 +102,24 @@ async function resolveStudents() {
   return resolveImageStudents(devNames);
 }
 
-const { extractImageAssets } = await loadMxDataSync();
-
-const spineSprites = !values["no-spine-sprites"];
-const memorialLobbies = !values["no-memorial-lobbies"];
-
-const result = await extractImageAssets({
-  sqlcipherKey,
+const { result, stills, uploaded } = await syncImageAssets({
   students: await resolveStudents(),
+  sqlcipherKey,
   outDir: values.out,
-  cacheDir,
-  logger,
-  spineSprites,
-  memorialLobbies,
-  reuseExisting: !values.fresh,
-  ...(spineSprites && {
-    spriteStudents: await resolveSpriteStudents(),
-    spriteVariantOverrides: SPRITE_VARIANT_OVERRIDES,
-    readPublished: createPublishedReader(),
-    refreshSpriteVariants: values["refresh-variants"],
-    allSpriteVariants: values["all-variants"],
-  }),
+  dryRun: values["dry-run"],
+  overwrite: !values["no-overwrite"],
+  fresh: values.fresh,
+  spineSprites: !values["no-spine-sprites"],
+  memorialLobbies: !values["no-memorial-lobbies"],
+  lobbyStills: !values["no-lobby-stills"],
+  allLobbyStills: values["all-lobby-stills"],
+  refreshVariants: values["refresh-variants"],
+  allVariants: values["all-variants"],
   renderThreads:
     values["render-threads"] === undefined
       ? undefined
       : Number(values["render-threads"]),
 });
-
-const stills =
-  memorialLobbies && !values["no-lobby-stills"]
-    ? await renderLobbyStills({
-        files: result.files,
-        outDir: values.out,
-        all: values["all-lobby-stills"],
-        logger,
-      })
-    : null;
-
-async function upload() {
-  const done = await uploadAssets(result.files, {
-    overwrite: !values["no-overwrite"],
-    logger,
-  });
-
-  if (!stills?.manifest) {
-    return done;
-  }
-
-  // A new still replaces the old one whatever `--no-overwrite` says, and the
-  // manifest goes last, so it never lists a still that isn't there yet.
-  for (const files of [
-    stills.files,
-    [
-      stills.manifest,
-    ],
-  ]) {
-    const stillsDone = await uploadAssets(files, {
-      overwrite: true,
-      logger,
-    });
-
-    done.uploaded.push(...stillsDone.uploaded);
-    done.unchanged.push(...stillsDone.unchanged);
-  }
-
-  return done;
-}
-
-const uploaded = values["dry-run"] ? null : await upload();
 
 console.log(
   JSON.stringify(

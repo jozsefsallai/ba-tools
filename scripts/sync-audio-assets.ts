@@ -4,18 +4,8 @@ import {
   resolveAllImageStudents,
   resolveImageStudents,
 } from "@/lib/game-data/existing-students.server";
-import {
-  createPublishedReader,
-  uploadAssets,
-} from "@/lib/game-data/upload-assets.server";
-import {
-  cacheDir,
-  loadMxDataSync,
-  logger,
-  parseSqlcipherKey,
-} from "./lib/mx-data-sync";
-
-const root = new URL("../", import.meta.url).pathname;
+import { AUDIO_DIR, syncAudioAssets } from "./lib/audio-assets";
+import { parseSqlcipherKey } from "./lib/mx-data-sync";
 
 const { values } = parseArgs({
   options: {
@@ -50,7 +40,7 @@ const { values } = parseArgs({
     },
     out: {
       type: "string",
-      default: `${root}.cache/game-data/audio`,
+      default: AUDIO_DIR,
     },
   },
 });
@@ -89,49 +79,15 @@ async function resolveStudents() {
   return resolveImageStudents(devNames);
 }
 
-const { extractAudioAssets } = await loadMxDataSync();
-
-const result = await extractAudioAssets({
+const { result, uploaded } = await syncAudioAssets({
+  students: await resolveStudents(),
   sqlcipherKey,
   globalSqlcipherKey,
-  students: await resolveStudents(),
   bgm: !values["no-bgm"],
   outDir: values.out,
-  cacheDir,
-  logger,
-  readPublished: createPublishedReader(),
+  dryRun: values["dry-run"],
   fresh: values.fresh,
 });
-
-async function upload() {
-  const files = await uploadAssets(result.files, {
-    overwrite: true,
-    logger,
-  });
-
-  // Last, so sources whose files didn't make it aren't marked as published
-  const sources = await uploadAssets(
-    [
-      result.sources,
-    ],
-    {
-      overwrite: true,
-    },
-  );
-
-  return {
-    uploaded: [
-      ...files.uploaded,
-      ...sources.uploaded,
-    ],
-    unchanged: [
-      ...files.unchanged,
-      ...sources.unchanged,
-    ],
-  };
-}
-
-const uploaded = values["dry-run"] ? null : await upload();
 
 console.log(
   JSON.stringify(

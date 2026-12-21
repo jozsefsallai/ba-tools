@@ -1,10 +1,30 @@
 import { db } from "../db";
-import type { ExtractBondStoriesResult } from "./contract";
+import type {
+  BondStoryEpisodeData,
+  ExtractBondStoriesResult,
+} from "./contract";
 
 export type SaveBondStoriesResult = {
   students: number;
   episodes: number;
 };
+
+export function toBondStoryRow(episode: BondStoryEpisodeData) {
+  return {
+    id: episode.id,
+    studentId: episode.studentId,
+    episode: episode.episode,
+    bondRank: episode.favorRank,
+    title: episode.titles.en ?? null,
+    titleJP: episode.titles.jp ?? null,
+    titleKR: episode.titles.kr ?? null,
+    titleTW: episode.titles.tw ?? null,
+    titleTH: episode.titles.th ?? null,
+    isReleasedGlobal: episode.isReleasedGlobal,
+    unlocksMemorialLobby: episode.unlocksMemoryLobby,
+    unlocksBondGear: episode.unlocksBondGear,
+  };
+}
 
 export async function saveBondStories(
   result: ExtractBondStoriesResult,
@@ -23,20 +43,7 @@ export async function saveBondStories(
     }),
 
     db.studentBondStory.createMany({
-      data: result.episodes.map((episode) => ({
-        id: episode.id,
-        studentId: episode.studentId,
-        episode: episode.episode,
-        bondRank: episode.favorRank,
-        title: episode.titles.en ?? null,
-        titleJP: episode.titles.jp ?? null,
-        titleKR: episode.titles.kr ?? null,
-        titleTW: episode.titles.tw ?? null,
-        titleTH: episode.titles.th ?? null,
-        isReleasedGlobal: episode.isReleasedGlobal,
-        unlocksMemorialLobby: episode.unlocksMemoryLobby,
-        unlocksBondGear: episode.unlocksBondGear,
-      })),
+      data: result.episodes.map(toBondStoryRow),
     }),
   ]);
 

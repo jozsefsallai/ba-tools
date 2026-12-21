@@ -27,7 +27,7 @@ type GameFilesOptions = {
   logger?: SyncLogger;
 };
 
-type GameVersions = {
+export type GameVersions = {
   jp: string;
   /** `null` when Global couldn't be loaded (see `warnings`). */
   global: string | null;
@@ -57,6 +57,48 @@ export type ListNewStudentsOptions = {
 export type ListNewStudentsResult = {
   gameVersion: string;
   students: NewStudent[];
+};
+
+export type ListStudentsOptions = GameFilesOptions;
+
+export type ListStudentsResult = {
+  gameVersion: {
+    jp: string;
+    global: string;
+  };
+  /**
+   * Every playable, released JP student by character id, shaped like
+   * `listNewStudents`' (`DefaultOrder` only counts them). Students who are out on
+   * Global (`IsReleased[1]`) have its names and English profile; the others have
+   * no `en`, `tw` or `th` in `__nameOverrides`.
+   */
+  students: NewStudent[];
+};
+
+export type ListGiftsOptions = GameFilesOptions;
+
+/** A gift (`ItemExcel` rows of `ItemCategory` Favor). */
+export type GiftData = {
+  /** `Gift.id` */
+  id: number;
+  names: Partial<Record<SkillLocale, string>>;
+  descriptions: Partial<Record<SkillLocale, string>>;
+  /** The icon texture (`Item_Icon_Favor_0`). */
+  iconName: string;
+  rarity: ItemRarity;
+  /** Bond EXP before the student's preference counts. */
+  expValue: number;
+  /** See `FavorItem.tags`. */
+  tags: string[];
+};
+
+export type ListGiftsResult = {
+  gameVersion: {
+    jp: string;
+    global: string;
+  };
+  /** JP's released gifts. */
+  gifts: GiftData[];
 };
 
 export type ListFavorItemsOptions = Pick<
@@ -145,6 +187,55 @@ export type ExtractImageAssetsOptions = {
    * run, or after adding overrides), without rendering the students.
    */
   allSpriteVariants?: boolean;
+  /**
+   * Work out the students' new `ImageSources` (returned as `sources`). Needs
+   * everything about them extracted (`spineSprites`, `memorialLobbies`,
+   * `spriteStudents`) and `readPublished`.
+   */
+  recordSources?: boolean;
+};
+
+/**
+ * `v2/images/sources.json`: what the published images were made from, so
+ * `checkImageAssets` can tell what changed.
+ */
+export type ImageSources = {
+  version: 1;
+  /**
+   * By `pathName`, a checksum of the game files behind the student's icons,
+   * sprites (and the non-playable variants', on a family's base student) and
+   * memorial lobbies.
+   */
+  students: Record<string, string>;
+  /** The icon bundles taken whole: emblems, skills, effects, items, furniture. */
+  shared: string | null;
+};
+
+export type CheckImageAssetsOptions = {
+  sqlcipherKey?: string;
+  students: SpriteStudent[];
+  spriteVariantOverrides?: Record<string, SpriteVariantOverride>;
+  readPublished: (key: string) => Promise<string | null>;
+  cacheDir: string;
+  logger?: SyncLogger;
+};
+
+export type CheckImageAssetsResult = {
+  gameVersion: {
+    jp: string;
+    global: string;
+  };
+  /** `pathName`s of the students whose images are new, changed or unrecorded. */
+  students: string[];
+  sharedIcons: boolean;
+  /**
+   * Which of them have no recorded sources to compare with, so nothing says
+   * whether their published images are outdated.
+   */
+  unrecorded: {
+    students: string[];
+    sharedIcons: boolean;
+  };
 };
 
 /**
@@ -770,6 +861,11 @@ export type ExtractedImage = {
 export type ExtractImageAssetsResult = {
   gameVersion: string;
   files: ExtractedImage[];
+  /**
+   * `v2/images/sources.json` (`ImageSources`), with `recordSources`. Upload it
+   * after `files`, so a failed upload doesn't mark its students as published.
+   */
+  sources: ExtractedImage | null;
   missing: string[];
   warnings: string[];
 };
@@ -812,6 +908,26 @@ export type ExtractAudioAssetsResult = {
   warnings: string[];
 };
 
+export type CheckAudioAssetsOptions = GameFilesOptions & {
+  students: ImageStudent[];
+  readPublished: (key: string) => Promise<string | null>;
+};
+
+export type CheckAudioAssetsResult = {
+  gameVersion: {
+    jp: string;
+    global: string;
+  };
+  /** The versions the published transcripts and BGM tracks come from. */
+  publishedVersion: BgmManifest["gameVersion"] | null;
+  /** Nothing has been published yet, so everything counts as changed. */
+  isFirstRun: boolean;
+  /** `pathName`s of the students with new or changed voice files. */
+  students: string[];
+  /** New or changed BGM files, by name. */
+  bgm: string[];
+};
+
 /**
  * `v2/audio/sources.json`: the game file each published audio file came from,
  * with its checksum, so later runs can skip the ones that haven't changed.
@@ -826,6 +942,15 @@ export type AudioSources = {
       checksum: string;
     }
   >;
+  /**
+   * The versions each student's published transcripts come from. They change
+   * without a new audio file, so the checksums don't tell. `base` is for students
+   * no run has gone through since this is recorded.
+   */
+  transcripts?: {
+    base: BgmManifest["gameVersion"] | null;
+    students: Record<string, BgmManifest["gameVersion"]>;
+  };
 };
 
 /**
@@ -1591,12 +1716,28 @@ export type DataSyncModule = {
     options: ListNewStudentsOptions,
   ): Promise<ListNewStudentsResult>;
 
+  /** Every student, with what both servers know about them. */
+  listStudents(options: ListStudentsOptions): Promise<ListStudentsResult>;
+
+  /** JP's released gifts, with their texts from both servers. */
+  listGifts(options: ListGiftsOptions): Promise<ListGiftsResult>;
+
   /** JP's released gifts and their tags. */
   listFavorItems(options: ListFavorItemsOptions): Promise<ListFavorItemsResult>;
 
   extractImageAssets(
     options: ExtractImageAssetsOptions,
   ): Promise<ExtractImageAssetsResult>;
+
+  /** Whose images changed since they were published, without extracting them. */
+  checkImageAssets(
+    options: CheckImageAssetsOptions,
+  ): Promise<CheckImageAssetsResult>;
+
+  /** Which audio changed since it was published, without downloading it. */
+  checkAudioAssets(
+    options: CheckAudioAssetsOptions,
+  ): Promise<CheckAudioAssetsResult>;
 
   /** Students' voice lines (JP and KR) with their transcripts, and the BGM. */
   extractAudioAssets(

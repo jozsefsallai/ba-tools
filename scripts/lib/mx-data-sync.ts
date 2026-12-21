@@ -8,11 +8,24 @@ const entry = `${root}vendor/mx-data-sync/src/index.ts`;
 
 export const cacheDir = `${root}.cache/game-data/downloads`;
 
-export const logger: SyncLogger = {
+const consoleLogger: SyncLogger = {
   info: (message) => console.error(message),
   warn: (message) => console.error(`warn: ${message}`),
   error: (message) => console.error(`error: ${message}`),
 };
+
+let currentLogger = consoleLogger;
+
+export const logger: SyncLogger = {
+  info: (message) => currentLogger.info(message),
+  warn: (message) => currentLogger.warn(message),
+  error: (message) => currentLogger.error(message),
+};
+
+/** Sends what the syncs log somewhere else than the console. */
+export function setLogger(next: SyncLogger) {
+  currentLogger = next;
+}
 
 export async function loadMxDataSync(): Promise<DataSyncModule> {
   if (!existsSync(entry)) {

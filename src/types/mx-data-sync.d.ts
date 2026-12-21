@@ -4,12 +4,28 @@ declare module "mx-data-sync:entry" {
     | import("@/lib/game-data/contract").DataSyncModule["listNewStudents"]
     | undefined;
 
+  export const listStudents:
+    | import("@/lib/game-data/contract").DataSyncModule["listStudents"]
+    | undefined;
+
+  export const listGifts:
+    | import("@/lib/game-data/contract").DataSyncModule["listGifts"]
+    | undefined;
+
   export const listFavorItems:
     | import("@/lib/game-data/contract").DataSyncModule["listFavorItems"]
     | undefined;
 
   export const extractImageAssets:
     | import("@/lib/game-data/contract").DataSyncModule["extractImageAssets"]
+    | undefined;
+
+  export const checkImageAssets:
+    | import("@/lib/game-data/contract").DataSyncModule["checkImageAssets"]
+    | undefined;
+
+  export const checkAudioAssets:
+    | import("@/lib/game-data/contract").DataSyncModule["checkAudioAssets"]
     | undefined;
 
   export const extractAudioAssets:

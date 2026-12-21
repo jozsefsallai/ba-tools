@@ -6,18 +6,17 @@ import axios from "axios";
 
 import { db } from "../lib/db";
 import type { ItemRarity } from "../lib/db/client";
+import {
+  type StudentFavorTags,
+  saveFavorGifts,
+  sortGiftsByPreference,
+} from "../lib/game-data/gifts.server";
 import { fetchStudentsData, type RawStudentData } from "./lib/common";
 import { retryOnLargerMachine } from "./lib/retry";
 import { type SeedGiftsPayload, seedGiftsPayload } from "./schemas";
 
 const ITEMS_TABLE = "https://schaledb.com/data/en/items.min.json";
 const ITEMS_TABLE_JP = "https://schaledb.com/data/jp/items.min.json";
-
-const COMMON_FAVOR_ITEM_TAGS = [
-  "BC",
-  "Bc",
-  "ew",
-];
 
 type RawItemData = {
   Category: string;
@@ -34,10 +33,7 @@ type RawGiftItemData = RawItemData & {
   Icon: string;
 };
 
-type StudentFavorTags = Pick<
-  RawStudentData,
-  "PathName" | "FavorItemTags" | "FavorItemUniqueTags"
->;
+type SeededStudentTags = StudentFavorTags & Pick<RawStudentData, "PathName">;
 
 async function fetchGifts(url: string) {
   const { data } = await axios.get<Record<string, RawItemData>>(url);
@@ -122,69 +118,13 @@ function applyGameGiftTags(
   }
 }
 
-function sortGiftsByPreference(
-  gifts: RawGiftItemData[],
-  student: StudentFavorTags,
-) {
-  const adored: number[] = [];
-  const loved: number[] = [];
-  const liked: number[] = [];
-
-  const allTags = [
-    ...student.FavorItemTags,
-    ...student.FavorItemUniqueTags,
-    ...COMMON_FAVOR_ITEM_TAGS,
-  ];
-
-  for (const gift of gifts) {
-    const commonTagCount = gift.Tags.filter((tag) =>
-      COMMON_FAVOR_ITEM_TAGS.includes(tag),
-    ).length;
-
-    const matchingTags = gift.Tags.filter((tag) => allTags.includes(tag));
-    const favorGrade = Math.min(matchingTags.length, 3);
-
-    if (favorGrade - commonTagCount <= 0) {
-      continue;
-    }
-
-    switch (favorGrade) {
-      case 1:
-        liked.push(gift.Id);
-        break;
-
-      case 2:
-        loved.push(gift.Id);
-        break;
-
-      case 3:
-        adored.push(gift.Id);
-        break;
-    }
-  }
-
-  return {
-    adored,
-    loved,
-    liked,
-  };
-}
-
-function connectGifts(ids: number[]) {
-  return {
-    set: ids.map((id) => ({
-      id,
-    })),
-  };
-}
-
 async function setFavorGifts(
   allGifts: RawGiftItemData[],
-  providedStudents: StudentFavorTags[] = [],
+  providedStudents: SeededStudentTags[] = [],
 ) {
   const studentsData = await fetchStudentsData();
 
-  const tagsByStudentId = new Map<string, StudentFavorTags>();
+  const tagsByStudentId = new Map<string, SeededStudentTags>();
 
   for (const item of Object.values(studentsData)) {
     tagsByStudentId.set(item.PathName, item);
@@ -201,7 +141,11 @@ async function setFavorGifts(
     },
   });
 
-  const sortedGifts = allGifts.sort((a, b) => b.ExpValue - a.ExpValue);
+  const taggedGifts = allGifts.map((gift) => ({
+    id: gift.Id,
+    tags: gift.Tags,
+  }));
+
   const giftTags = new Set(allGifts.flatMap((gift) => gift.Tags));
   const incompleteStudents: string[] = [];
 
@@ -228,18 +172,7 @@ async function setFavorGifts(
       );
     }
 
-    const { adored, loved, liked } = sortGiftsByPreference(sortedGifts, item);
-
-    await db.student.update({
-      where: {
-        id: student.id,
-      },
-      data: {
-        giftsAdored: connectGifts(adored),
-        giftsLoved: connectGifts(loved),
-        giftsLiked: connectGifts(liked),
-      },
-    });
+    await saveFavorGifts(student.id, sortGiftsByPreference(taggedGifts, item));
 
     logger.info(`Set favor gifts for student: ${student.name}`);
   }
@@ -248,7 +181,7 @@ async function setFavorGifts(
 }
 
 async function seedGifts(
-  providedStudents: StudentFavorTags[] | undefined,
+  providedStudents: SeededStudentTags[] | undefined,
   sqlcipherKey: string | undefined,
 ) {
   const gifts = await fetchGifts(ITEMS_TABLE);

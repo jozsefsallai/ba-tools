@@ -6,8 +6,12 @@ import type { DataSyncModule } from "../../lib/game-data/contract";
 export async function loadMxDataSync(): Promise<DataSyncModule> {
   const {
     listNewStudents,
+    listStudents,
+    listGifts,
     listFavorItems,
     extractImageAssets,
+    checkImageAssets,
+    checkAudioAssets,
     extractAudioAssets,
     extractStudentSkills,
     extractBondStories,
@@ -21,8 +25,12 @@ export async function loadMxDataSync(): Promise<DataSyncModule> {
 
   if (
     !listNewStudents ||
+    !listStudents ||
+    !listGifts ||
     !listFavorItems ||
     !extractImageAssets ||
+    !checkImageAssets ||
+    !checkAudioAssets ||
     !extractAudioAssets ||
     !extractStudentSkills ||
     !extractBondStories ||
@@ -40,8 +48,12 @@ export async function loadMxDataSync(): Promise<DataSyncModule> {
 
   return {
     listNewStudents,
+    listStudents,
+    listGifts,
     listFavorItems,
     extractImageAssets,
+    checkImageAssets,
+    checkAudioAssets,
     extractAudioAssets,
     extractStudentSkills,
     extractBondStories,

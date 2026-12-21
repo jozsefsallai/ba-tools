@@ -38,7 +38,9 @@ export type CachedUpcomingContent = {
   gameVersion: string | null;
 };
 
-function toRows(result: ExtractUpcomingContentResult): CacheRow[] {
+export function toUpcomingRows(
+  result: ExtractUpcomingContentResult,
+): CacheRow[] {
   const positions = new Map<string, number>();
 
   function next(kind: string) {
@@ -77,7 +79,7 @@ function toRows(result: ExtractUpcomingContentResult): CacheRow[] {
 export async function saveUpcomingContent(
   result: ExtractUpcomingContentResult,
 ): Promise<SaveUpcomingContentResult> {
-  const rows = toRows(result);
+  const rows = toUpcomingRows(result);
 
   const kinds = [
     ...new Set(rows.map((row) => row.kind)),

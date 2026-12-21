@@ -2,6 +2,21 @@ export {};
 
 const commands = new Map([
   [
+    "check",
+    {
+      description:
+        "List what JP and Global updates changed since the last sync",
+      run: () => import("./check-updates"),
+    },
+  ],
+  [
+    "update",
+    {
+      description: "Run every sync an update needs",
+      run: () => import("./update-all"),
+    },
+  ],
+  [
     "new-students",
     {
       description: "List the JP students the database doesn't have yet",

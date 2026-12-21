@@ -25,11 +25,33 @@ Trigger builds fetch it with a token in `scripts/trigger-prebuild.sh`. The shape
 
 **Memory.** mx-data-sync decodes only the table fields listed in `TABLES` (`fields`, `vendor/mx-data-sync/src/tables/tables.ts`), one row at a time, and reads the story scripts a group at a time. Reading a field that isn't listed throws, naming the list to add it to. The syncs that need more than Trigger's default small-1x (0.5 GB) set a `machine` (skills and stories 1 GB, missions 2 GB for the route solver, images 4 GB with one student rendered at a time per 2 GB), and the game data tasks retry a run that ran out of memory on a larger machine (`retryOnLargerMachine`, `src/trigger/lib/retry.ts`).
 
+## After a game update
+
+- `pnpm game-data check` lists what JP and Global changed since the last syncs, by step, and which steps need a full sync. It saves nothing.
+- `pnpm game-data update` runs every sync the changes need, in order: students, gifts, skills, bond stories, items, furniture, missions, upcoming content, stories, images, audio. `--dry-run` only lists them.
+
+Both take `--only` and `--skip` (step ids, comma separated), and exit with 1 when something needs attention.
+
+In a terminal they open a full screen view (Ink, `scripts/lib/updates/tui/`) and print the plain report when it closes. `--plain` prints line by line instead, which is also what happens without a terminal or in CI: the report goes to stdout and progress to stderr. `--quiet` is `--plain` without the progress, for automated runs. `--verbose` lists every change in the printed report. Changed rows come with their old and new values (`field-diff.ts` cuts them down to what differs and shows stray whitespace as `␣`); stories, images and audio are only compared by checksum, so they have none. When a check in the full screen view finds updates, `u` applies them all. It still asks about new students, names and full syncs, and checks everything again with the real ids if there are new students. `run.ts` holds the run itself and talks to either through `UpdateUi` (`types.ts`), so a new question or status needs both. While the full screen view is open, print through `logger`, never `console`.
+
+The code is in `scripts/lib/updates/`: each step's `plan()` compares the extracted rows with the database (or the CDN, or the story index) and returns the changes with an `apply()`, so a new sync needs a step in `steps.ts`.
+
+`update` asks everything before it changes anything, then runs unattended. A failed step doesn't stop the others, except for the students, which the rest refer to.
+
+- **New JP students**: it asks for the base variant, the names in every language and the student ID. JP's files have the Japanese and Korean names; the others are suggested from the base student and from other alts of the kind. Outside a terminal, new students are skipped. If the students step is skipped, so are the steps that would save something for a new student.
+- **Global releases**: the student gets Global's names, English profile and release flags. Names that differ from the ones entered at JP release are confirmed first; outside a terminal that takes `--yes`, and without it the student is left for another run, since a release is only noticed once. The limited, fest, welfare and archive flags are copied from JP's, since Global's files only keep recent banners.
+- **Existing students**: names, voice actor, height, `devName` and the limited flags are never overwritten otherwise, because some were corrected by hand and the files can't tell archive students apart.
+- **Full syncs**: when at least half of a step's rows changed (in steps with 20 or more), nothing was recorded yet, or missions or many story passages would be deleted, it asks first (`--yes` accepts all of them). Missions also save the items they drop, even when the items step is skipped. Images and audio, skills and bond stories can be synced for only the new students instead.
+
+A new school or club has to be added to the enums in `schema.prisma` first; students who need one are reported and left out.
+
+**How image changes are found.** The image sync publishes `v2/images/sources.json` (`ImageSources`): a checksum per student of the game files its images come from, and one for the shared icons. It's uploaded last and leaves out students with failures, so those show up again. What it has no checksum for is listed as "not recorded" rather than changed: the published images may well be current. Runs with `--no-lobby-stills`, `--no-spine-sprites`, `--no-memorial-lobbies` or `--no-overwrite` don't record it, nor does the Trigger task. After changing what's published for students, raise `FORMAT_VERSION` in `vendor/mx-data-sync/src/assets/image-sources.ts` so everyone counts as changed. A lobby whose prefab alone changes goes unnoticed.
+
 ## Tables
 
 `Student`, `Skill`, `StudentSkill`, `StudentSkillText`, `SkillEffect`, `SkillEffectText`, `Gift`, `Mission`, `Banner`, `GameBanner`, plus the synced tables below.
 
-- **`Skill`** is the legacy SchaleDB-seeded model, kept until AronaBot moves off it. `StudentSkill` (with its texts and effects) comes from the game data via `pnpm game-data skills` / `sync-student-skills`; its description markup is documented on `SkillTextData` in `contract.ts`. See [students.md](students.md) for what reads it.
+- **`Skill`** is the legacy SchaleDB-seeded model. AronaBot no longer uses it and `pnpm game-data update` doesn't fill it; only `seed-students` still does. `StudentSkill` (with its texts and effects) comes from the game data via `pnpm game-data skills` / `sync-student-skills`; its description markup is documented on `SkillTextData` in `contract.ts`. See [students.md](students.md) for what reads it.
 - **`Mission`** and **`Banner`** are AronaBot's own tables. `CampaignMission` is ours (see [missions.md](missions.md)).
 - **`StudentBondStory`** lists each student's relationship story episodes (titles in every language, the bond rank each opens at, and which one unlocks the memorial lobby or is the bond gear's), via `pnpm game-data bond-stories` / `sync-bond-stories`. JP decides the episodes and unlocks; EN/TW/TH titles are Global's. Shown on the student page and in `GET /api/v1/students/:id` / `get_student`.
 - **`GameItem`** holds every released item, equipment piece and currency on JP or Global, via `pnpm game-data items` / `sync-game-items`. JP's rows win; Global adds the items only it has and the EN/TW/TH names. Rows are keyed by the game's `ParcelType` and id; `ParcelType`, `ItemCategory` and `EquipmentCategory` mirror the game's enums (`ItemCategory` also has Global's `MonthlyBonus`), and rarity uses `ItemRarity`. Both this sync and the missions sync only add or update rows. Query it by the ids a page needs (`getGameItems`), never whole. Icons come from the image sync (`v2/images/item-icons/`).
@@ -37,6 +59,8 @@ Trigger builds fetch it with a token in `scripts/trigger-prebuild.sh`. The shape
 - **`UpcomingContent`** caches JP's raid seasons, events and story chapters, via `pnpm game-data upcoming` / `sync-upcoming-content` (weekly after JP maintenance; `TRIGGER_SECRET_KEY` lets the roadmap admin page start it, and a manual run cancels the pending maintenance checks). See Roadmap suggestions below.
 
 ## Gift preferences
+
+`pnpm game-data update` takes gifts, tags and preferences from the game files alone (`src/lib/game-data/gifts.server.ts`). `Gift.isLovedByEveryone` is only set when a gift is created.
 
 The `seed-gifts` Trigger task creates `Gift` rows from SchaleDB's items and sets each student's adored/loved/liked gifts by matching tags. Gift tags come from the JP game files (`listFavorItems` in mx-data-sync) when it can read them, otherwise from SchaleDB, which adds a new student's unique tags to its gifts late. Students not on SchaleDB yet are passed in the payload (`list-new-students` output). The run's `incompleteStudents` lists students whose unique tags no gift has, so their gifts need another run.
 

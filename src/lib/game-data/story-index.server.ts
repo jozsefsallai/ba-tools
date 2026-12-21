@@ -13,6 +13,12 @@ export type SyncStoryIndexResult = {
   unchanged: number;
 };
 
+export type StoryIndexDiff = {
+  changed: StoryRecord[];
+  /** Ids of records that no longer exist. */
+  stale: string[];
+};
+
 export type SyncStoryIndexOptions = {
   dryRun?: boolean;
   storyTypes?: StoryRecordMetadata["type"][];
@@ -53,30 +59,36 @@ async function readExistingHashes(index: ReturnType<typeof getStoryIndex>) {
   }
 }
 
+/** What syncing the records would change in the index. */
+export async function diffStoryIndex(
+  records: StoryRecord[],
+  storyTypes?: StoryRecordMetadata["type"][],
+): Promise<StoryIndexDiff> {
+  const existing = await readExistingHashes(getStoryIndex());
+  const ids = new Set(records.map((record) => record.id));
+
+  return {
+    changed: records.filter(
+      (record) => existing.get(record.id)?.hash !== record.metadata.hash,
+    ),
+    stale: [
+      ...existing,
+    ]
+      .filter(
+        ([id, metadata]) =>
+          !ids.has(id) && (!storyTypes || storyTypes.includes(metadata.type)),
+      )
+      .map(([id]) => id),
+  };
+}
+
 export async function syncStoryIndex(
   records: StoryRecord[],
   options: SyncStoryIndexOptions = {},
 ): Promise<SyncStoryIndexResult> {
   const { dryRun = false, storyTypes, onProgress } = options;
 
-  const index = getStoryIndex();
-
-  const existing = await readExistingHashes(index);
-
-  const changed = records.filter(
-    (record) => existing.get(record.id)?.hash !== record.metadata.hash,
-  );
-
-  const ids = new Set(records.map((record) => record.id));
-
-  const stale = [
-    ...existing,
-  ]
-    .filter(
-      ([id, metadata]) =>
-        !ids.has(id) && (!storyTypes || storyTypes.includes(metadata.type)),
-    )
-    .map(([id]) => id);
+  const { changed, stale } = await diffStoryIndex(records, storyTypes);
 
   const result = {
     total: records.length,
@@ -88,6 +100,8 @@ export async function syncStoryIndex(
   if (dryRun) {
     return result;
   }
+
+  const index = getStoryIndex();
 
   for (let i = 0; i < changed.length; i += UPSERT_BATCH_SIZE) {
     await index.upsert(

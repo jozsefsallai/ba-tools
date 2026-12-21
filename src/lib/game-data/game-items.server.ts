@@ -8,7 +8,7 @@ export type SaveGameItemsResult = {
   items: number;
 };
 
-function toRow(item: GameItemData) {
+export function toGameItemRow(item: GameItemData) {
   return {
     parcelType: item.parcelType,
     itemId: item.id,
@@ -30,7 +30,7 @@ export async function replaceGameItems(
   tx: Prisma.TransactionClient,
   items: GameItemData[],
 ) {
-  const rows = items.map(toRow);
+  const rows = items.map(toGameItemRow);
 
   await tx.gameItem.deleteMany({
     where: {

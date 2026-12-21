@@ -24,23 +24,10 @@ function toRow(piece: FurnitureData, studentIds: string[]) {
   };
 }
 
-export async function saveFurniture(
+export function toFurnitureRows(
   furniture: FurnitureData[],
-): Promise<SaveFurnitureResult> {
-  const students = await db.student.findMany({
-    select: {
-      id: true,
-      schaleDbId: true,
-    },
-  });
-
-  const studentIdByCharacterId = new Map(
-    students.map((student) => [
-      student.schaleDbId,
-      student.id,
-    ]),
-  );
-
+  studentIdByCharacterId: Map<number, string>,
+) {
   const unknownCharacterIds = new Set<number>();
   const skipped: number[] = [];
   const rows: ReturnType<typeof toRow>[] = [];
@@ -66,6 +53,35 @@ export async function saveFurniture(
     rows.push(toRow(piece, studentIds));
   }
 
+  return {
+    rows,
+    skipped,
+    unknownCharacterIds: [
+      ...unknownCharacterIds,
+    ].sort((a, b) => a - b),
+  };
+}
+
+export async function saveFurniture(
+  furniture: FurnitureData[],
+): Promise<SaveFurnitureResult> {
+  const students = await db.student.findMany({
+    select: {
+      id: true,
+      schaleDbId: true,
+    },
+  });
+
+  const { rows, skipped, unknownCharacterIds } = toFurnitureRows(
+    furniture,
+    new Map(
+      students.map((student) => [
+        student.schaleDbId,
+        student.id,
+      ]),
+    ),
+  );
+
   // One upsert per row is a round trip each, which a remote database can't
   // fit in the default 5 seconds.
   await db.$transaction(
@@ -89,8 +105,6 @@ export async function saveFurniture(
   return {
     furniture: rows.length,
     skipped,
-    unknownCharacterIds: [
-      ...unknownCharacterIds,
-    ].sort((a, b) => a - b),
+    unknownCharacterIds,
   };
 }

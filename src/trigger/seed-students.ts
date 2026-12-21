@@ -1,20 +1,24 @@
 import { logger, type Task, task } from "@trigger.dev/sdk";
 import { db } from "../lib/db";
-import type { SkillType, Student } from "../lib/db/client";
+import type { SkillType } from "../lib/db/client";
+import {
+  namesFromOverrides,
+  type StudentNames,
+  searchTagsFromOverrides,
+  studentFields,
+} from "../lib/game-data/students.server";
 import {
   fetchStudentsData,
   fetchStudentsDataJP,
   fetchStudentsDataKR,
   fetchStudentsDataTH,
   fetchStudentsDataTW,
-  type NameOverride,
   type RawEffect,
   type RawExSkill,
   type RawPassiveSkill,
   type RawStudentData,
   type RawStudentSkillsData,
   type SeedStudentInput,
-  StudentLimitedType,
   type StudentLocale,
 } from "./lib/common";
 import { type SeedStudentsPayload, seedStudentsPayload } from "./schemas";
@@ -25,12 +29,6 @@ const PARAMS_RE = /<\?(\d)+>/g;
 
 const BASE_VARIANT_OVERRIDES: Record<string, string> = {
   shunling_swimsuit: "shun",
-};
-
-const EMPTY_NAME: NameOverride = {
-  name: "",
-  firstName: "",
-  lastName: "",
 };
 
 // Names SchaleDB gets wrong or leaves ambiguous, by locale. The Thai client
@@ -71,25 +69,6 @@ const NAME_FIXES: Record<
 };
 
 type StudentNameSource = Pick<RawStudentData, "PathName" | "Name">;
-
-type StudentNames = Pick<
-  Student,
-  | "name"
-  | "firstName"
-  | "lastName"
-  | "nameJP"
-  | "firstNameJP"
-  | "lastNameJP"
-  | "nameKR"
-  | "firstNameKR"
-  | "lastNameKR"
-  | "nameTW"
-  | "firstNameTW"
-  | "lastNameTW"
-  | "nameTH"
-  | "firstNameTH"
-  | "lastNameTH"
->;
 
 type SchaleDbLocales = {
   jp: Record<string, RawStudentData>;
@@ -242,85 +221,6 @@ async function seedSkills(studentId: string, skillData: RawStudentSkillsData) {
   });
 }
 
-function isLimited(type: StudentLimitedType) {
-  return (
-    type === StudentLimitedType.Limited || type === StudentLimitedType.Fest
-  );
-}
-
-function studentFields(
-  data: SeedStudentInput,
-  names: StudentNames,
-  searchTags: string[],
-) {
-  return {
-    devName: data.DevName,
-    schaleDbId: data.Id,
-    defaultOrder: data.DefaultOrder,
-    ...names,
-    school: data.School,
-    club: data.Club,
-    age: data.CharacterAge,
-    birthday: data.Birthday,
-    introduction: data.ProfileIntroduction,
-    hobbies: data.Hobby,
-    voiceActor: data.CharacterVoice,
-    illustrator: data.Illustrator,
-    designer: data.Designer,
-    height: data.CharHeightMetric,
-    memorobiLevel: data.MemoryLobby.length > 0 ? data.MemoryLobby[0] : 0,
-    attackType: data.BulletType,
-    defenseType: data.ArmorType,
-    combatClass: data.SquadType,
-    combatRole: data.TacticRole,
-    combatPosition: data.Position,
-    streetBattleAdaptation: data.StreetBattleAdaptation,
-    outdoorBattleAdaptation: data.OutdoorBattleAdaptation,
-    indoorBattleAdaptation: data.IndoorBattleAdaptation,
-    usesCover: data.Cover,
-    weaponType: data.WeaponType,
-    rarity: data.StarGrade,
-    isReleasedJP: data.IsReleased[0],
-    isReleasedGlobal: data.IsReleased[1],
-    isReleasedCN: data.IsReleased[2],
-    isLimitedJP: isLimited(data.IsLimited[0]),
-    isLimitedGlobal: isLimited(data.IsLimited[1]),
-    isLimitedCN: isLimited(data.IsLimited[2]),
-    isWelfareJP: data.IsLimited[0] === StudentLimitedType.Welfare,
-    isWelfareGlobal: data.IsLimited[1] === StudentLimitedType.Welfare,
-    isWelfareCN: data.IsLimited[2] === StudentLimitedType.Welfare,
-    isFestJP: data.IsLimited[0] === StudentLimitedType.Fest,
-    isFestGlobal: data.IsLimited[1] === StudentLimitedType.Fest,
-    isFestCN: data.IsLimited[2] === StudentLimitedType.Fest,
-    isArchiveJP: data.IsLimited[0] === StudentLimitedType.Archive,
-    isArchiveGlobal: data.IsLimited[1] === StudentLimitedType.Archive,
-    isArchiveCN: data.IsLimited[2] === StudentLimitedType.Archive,
-    searchTags,
-    equipment: data.Equipment,
-    hasBondGearJP: data.Gear?.Released?.[0] ?? false,
-    hasBondGearGlobal: data.Gear?.Released?.[1] ?? false,
-    hasBondGearCN: data.Gear?.Released?.[2] ?? false,
-    stability: data.StabilityPoint ?? 0,
-    atkLevel1: data.AttackPower1 ?? 0,
-    atkLevel100: data.AttackPower100 ?? 0,
-    maxHPLevel1: data.MaxHP1 ?? 0,
-    maxHPLevel100: data.MaxHP100 ?? 0,
-    defLevel1: data.DefensePower1 ?? 0,
-    defLevel100: data.DefensePower100 ?? 0,
-    healLevel1: data.HealPower1 ?? 0,
-    healLevel100: data.HealPower100 ?? 0,
-    evasion: data.DodgePoint ?? 0,
-    accuracy: data.AccuracyPoint ?? 0,
-    crit: data.CriticalPoint ?? 0,
-    critDamagePercent: data.CriticalDamageRate ?? 0,
-    ammoCount: data.AmmoCount ?? 0,
-    ammoCost: data.AmmoCost ?? 0,
-    range: data.Range ?? 0,
-    sightRange: data.SightPoint ?? 0,
-    regenCost: data.RegenCost ?? 0,
-  };
-}
-
 function sortAltsLast(isAlt: (student: SeedStudentInput) => boolean) {
   return (a: SeedStudentInput, b: SeedStudentInput) =>
     Number(isAlt(a)) - Number(isAlt(b));
@@ -377,39 +277,6 @@ function getStudentName(
   }
 }
 
-function namesFromOverrides(data: SeedStudentInput): StudentNames {
-  const fallback: NameOverride = {
-    name: data.Name,
-    firstName: data.PersonalName,
-    lastName: data.FamilyName,
-  };
-
-  const overrides = data.__nameOverrides ?? {};
-  const en = overrides.en ?? fallback;
-  const jp = overrides.jp ?? fallback;
-  const kr = overrides.kr ?? EMPTY_NAME;
-  const tw = overrides.tw ?? EMPTY_NAME;
-  const th = overrides.th ?? EMPTY_NAME;
-
-  return {
-    name: en.name,
-    firstName: en.firstName,
-    lastName: en.lastName,
-    nameJP: jp.name,
-    firstNameJP: jp.firstName,
-    lastNameJP: jp.lastName,
-    nameKR: kr.name,
-    firstNameKR: kr.firstName,
-    lastNameKR: kr.lastName,
-    nameTW: tw.name,
-    firstNameTW: tw.firstName,
-    lastNameTW: tw.lastName,
-    nameTH: th.name,
-    firstNameTH: th.firstName,
-    lastNameTH: th.lastName,
-  };
-}
-
 function namesFromSchaleDb(
   data: SeedStudentInput,
   locales: SchaleDbLocales,
@@ -458,18 +325,6 @@ function searchTagsFromSchaleDb(
 
     for (const tag of localized.SearchTags) {
       tags.add(tag);
-    }
-  }
-
-  return Array.from(tags);
-}
-
-function searchTagsFromOverrides(data: SeedStudentInput): string[] {
-  const tags = new Set<string>(data.SearchTags);
-
-  for (const override of Object.values(data.__nameOverrides ?? {})) {
-    if (override.name) {
-      tags.add(override.name);
     }
   }
 

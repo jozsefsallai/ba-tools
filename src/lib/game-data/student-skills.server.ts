@@ -2,8 +2,10 @@ import type { SkillLocale as DbSkillLocale } from "~prisma";
 import { db } from "../db";
 import type {
   ExtractStudentSkillsResult,
+  SkillEffectData,
   SkillLocale,
   SkillStudent,
+  StudentSkillData,
 } from "./contract";
 import {
   resolveAllImageStudents,
@@ -31,6 +33,37 @@ function entries<T>(record: Partial<Record<SkillLocale, T>>) {
   ][];
 }
 
+export function toEffectRow(effect: SkillEffectData) {
+  return {
+    id: effect.id,
+    category: effect.category,
+    iconName: effect.iconName,
+    filterable: effect.filterable,
+  };
+}
+
+export function toSkillRow(skill: StudentSkillData) {
+  return {
+    id: skill.id,
+    studentId: skill.studentId,
+    groupId: skill.groupId,
+    type: skill.type,
+    source: skill.source,
+    sortOrder: skill.sortOrder,
+    formIndices: skill.formIndices,
+    requiredWeaponGrade: skill.requiredWeaponGrade,
+    requiredGearTier: skill.requiredGearTier,
+    upgradeOfId: skill.upgradeOfId,
+    parentId: skill.parentId,
+    iconName: skill.iconName,
+    cardTexture: skill.cardTexture,
+    maxLevel: skill.maxLevel,
+    levelCount: skill.levelCount,
+    costs: skill.costs,
+    stats: skill.stats,
+  };
+}
+
 export async function saveStudentSkills(
   result: ExtractStudentSkillsResult,
 ): Promise<SaveStudentSkillsResult> {
@@ -38,12 +71,7 @@ export async function saveStudentSkills(
     const hash = String(effect.hash);
 
     // An effect's id changes from its hash to its key once a description tags it
-    const fields = {
-      id: effect.id,
-      category: effect.category,
-      iconName: effect.iconName,
-      filterable: effect.filterable,
-    };
+    const fields = toEffectRow(effect);
 
     await db.skillEffect.upsert({
       where: {
@@ -92,25 +120,7 @@ export async function saveStudentSkills(
       });
 
       await tx.studentSkill.createMany({
-        data: result.skills.map((skill) => ({
-          id: skill.id,
-          studentId: skill.studentId,
-          groupId: skill.groupId,
-          type: skill.type,
-          source: skill.source,
-          sortOrder: skill.sortOrder,
-          formIndices: skill.formIndices,
-          requiredWeaponGrade: skill.requiredWeaponGrade,
-          requiredGearTier: skill.requiredGearTier,
-          upgradeOfId: skill.upgradeOfId,
-          parentId: skill.parentId,
-          iconName: skill.iconName,
-          cardTexture: skill.cardTexture,
-          maxLevel: skill.maxLevel,
-          levelCount: skill.levelCount,
-          costs: skill.costs,
-          stats: skill.stats,
-        })),
+        data: result.skills.map(toSkillRow),
       });
 
       await tx.studentSkillText.createMany({
