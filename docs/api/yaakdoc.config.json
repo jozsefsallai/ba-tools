@@ -48,6 +48,43 @@
         ]
       },
       {
+        "tab": "Models",
+        "icon": "braces",
+        "groups": [
+          {
+            "group": "Basics",
+            "pages": [
+              "conventions",
+              "enums"
+            ]
+          },
+          {
+            "group": "Game data",
+            "pages": [
+              "models/students",
+              "models/gifts",
+              "models/roadmap",
+              "models/missions",
+              "models/calculators",
+              "models/pvp-statistics"
+            ]
+          },
+          {
+            "group": "User data",
+            "pages": [
+              "models/formations",
+              "models/timelines",
+              "models/rosters",
+              "models/gift-planner",
+              "models/pvp-tracker",
+              "models/recruitment",
+              "models/cafe-visits",
+              "models/account"
+            ]
+          }
+        ]
+      },
+      {
         "tab": "API Reference",
         "icon": "square-terminal",
         "api": true

@@ -22,7 +22,13 @@ Errors return an HTTP status code and a JSON body with a machine-readable `code`
 }
 ```
 
-`details` is included when there is more to say, such as which parameters failed validation.
+| Field      | Type             | Description                                                                                           |
+| ---------- | ---------------- | ----------------------------------------------------------------------------------------------------- |
+| `code`     | string           | One of the codes below. Go by this in your code                                                       |
+| `message`  | string           | What went wrong, in English. The wording can change                                                   |
+| `details?` | array of objects | The parameters or fields that failed validation, each with its `path` and a `message`. Often left out |
+
+## Codes
 
 | Status | `code`            | Meaning                                                                                                                              |
 | ------ | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
@@ -35,3 +41,7 @@ Errors return an HTTP status code and a JSON body with a machine-readable `code`
 | 500    | `INTERNAL_ERROR`  | Something went wrong on our side. Try again later.                                                                                   |
 
 Request bodies are validated strictly: unknown fields are rejected with `400`, not ignored.
+
+A malformed id is a `404` when getting or deleting something, and a `400` when creating or updating.
+
+MCP tools use the same codes, but [return errors as text](./mcp.md#errors).

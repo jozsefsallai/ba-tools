@@ -27,11 +27,12 @@ export async function updatePreferences(
   userId: string,
   input: Record<string, unknown>,
 ) {
-  return toResource(
-    await userMutation(
-      userId,
-      api.userPreferences.update,
-      input as UserArgs<typeof api.userPreferences.update>,
-    ),
+  await userMutation(
+    userId,
+    api.userPreferences.update,
+    input as UserArgs<typeof api.userPreferences.update>,
   );
+
+  // The first save returns only the new document's id, so read them back.
+  return await getPreferences(userId);
 }

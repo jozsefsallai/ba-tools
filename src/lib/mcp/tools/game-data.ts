@@ -152,7 +152,7 @@ export function registerGameDataTools(server: McpServer) {
     {
       title: "List banners",
       description:
-        "The Global server's recruitment banners, past and upcoming, with their pickup students.",
+        "The Global server's current and upcoming recruitment banners, with their pickup students. Ones that have ended aren't included.",
       kind: "read",
     },
     () => listBanners(),

@@ -33,7 +33,7 @@ export function registerPvpStatsTools(server: McpServer) {
     {
       title: "Get PVP stats summary",
       description:
-        "Overview of a PVP season's community statistics: battle counts and the most used and most successful students.",
+        "How many matches of a PVP season are in the community statistics, and how many of them the attacker won (`clears`). For the best teams, use `list_pvp_teams`.",
       kind: "read",
       input: pvpStatsSummarySchema.shape,
     },

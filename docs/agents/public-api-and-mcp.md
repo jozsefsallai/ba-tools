@@ -13,6 +13,12 @@ Route handlers live in `src/app/api/v1/`. `/api/students` is the legacy endpoint
 - **Errors.** Throw `notFound`/`invalid`/`conflict`/`forbidden` from `convex/lib/errors.ts` (typed `ConvexError`s) in Convex functions, so the API can map them to HTTP statuses. Plain `Error` messages are hidden in production and become `500`.
 - **Preference defaults.** Creating a timeline, formation or PVP match fills in what the request leaves out from the user's preferences, like the editors do (`src/lib/public-api/preference-defaults.ts`). Keep this in the services so REST, MCP and Plana agree.
 - **Docs.** `docs/api/yaak.json` (a Yaak export; import it into Yaak, edit, re-export) plus Markdown pages in `docs/api/pages/`, served by `@yaakdoc/next` at `/developers` (built into the gitignored `public/developers`). Update the export whenever endpoints change.
+  - Every object is described field by field in `docs/api/pages/models/`, every fixed set of values in `enums.md`, and rules that hold everywhere (ids, dates, `null` or missing, updates) in `conventions.md`. Nothing generates them, so **changing what an endpoint returns or accepts means updating its model page**, which covers the MCP tools too.
+  - A request's description says what it does, its parameters, its body (required and optional fields), what it returns with a link to the model, and its MCP tool, followed by example responses. Don't explain fields there that the model page explains.
+  - Pages link to each other with relative `.md` paths. Descriptions in `yaak.json` can't, so they use full URLs (`https://ba.joexyz.online/developers/models/students/#student`).
+  - `mcp.md` has a table of every tool with its endpoint and returned model, and the fields that `enrich.server.ts` adds.
+  - Add every change that API or MCP users can notice to `changelog.md`, under a heading with the date it ships (newest first). Start each entry with a short bold name, and mark ones that can break existing code with **Heads up**.
+  - The model pages repeat the limits and formats in `src/lib/mcp/field-docs.ts`, so change both.
 
 ## MCP server
 

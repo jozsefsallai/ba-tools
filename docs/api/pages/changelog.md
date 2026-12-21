@@ -1,26 +1,101 @@
 ---
 
 title: Changelog
-description: Changes to the API.
+description: Changes to the API and the MCP server, newest first.
 icon: history
 ---
 
-## v1 (2026-11)
+Everything here is part of version 1. Changes that may need a change in your code are marked with **Heads up**. See [Versioning](./index.md#versioning) for what can change within a version.
 
-- The cafe visit tracker: `/api/v1/me/cafe/accounts` and its `visits`, `invites`, `furniture` and `statistics` (and the matching `..._cafe_...` MCP tools) record which students visit your two cafes each cycle, your invites, and the interactive furniture you placed. `GET /api/v1/furniture` (and `list_interactive_furniture`) lists the furniture students interact with. The visit and invite lists are paginated (`limit`, `cursor`), and statistics take `from` and `to` for whole game months. Invites and furniture are recorded per visit cycle, and `pinnedStudentIds` on an account holds the students to keep an eye on.
-- The docs and MCP tool descriptions now call the PVP tracker's seasons logs, since you can keep several logs (one per game account) in the same game season. Paths, fields and tool names are unchanged (`/api/v1/me/pvp/seasons`, `seasonId`, `list_pvp_seasons`).
-- Recording or updating a PVP match rejects ids of students that don't exist.
-- `GET /api/v1/students` (and `search_students`) can find students by what their skills do with `skillEffects`: buffs, debuffs, crowd control, healing and damage, on the skills and targets you pick. `GET /api/v1/skill-effects` (and `list_skill_effects`) lists the effects.
-- `GET /api/v1/calculators/raid-score` (and `calculate_raid_score`) works out Total Assault and Grand Assault scores and clear times. `GET /api/v1/calculators/student-exp` (and `calculate_student_exp`) works out how many students your Activity Reports can raise.
-- Gift targets accept `currentRank` and `currentRankExp` (the EXP within the rank) instead of the total `currentExp`, and updates accept `addExp` to add to the saved EXP.
-- `GET /api/v1/bond-ranks` (and `list_bond_ranks`) lists the EXP each bond rank needs.
-- `GET /api/v1/me/gift-inventories` (and `list_gift_inventories`) includes a summary of each inventory's `targets`.
-- Gift targets (`/api/v1/me/gift-inventories/:id` and its `targets`, and the matching MCP tools) include `progress`: the current bond rank and EXP, the EXP needed for the next rank and the target, and where the planned gifts get you. Single targets also list ways to gain the missing EXP.
-- `GET /api/v1/missions` (and `list_missions`) lists the campaign missions with their drops, and can find where an item drops. `GET /api/v1/missions/:label` (and `get_mission`) gets a campaign mission with its drops, enemies and the fewest-turn routes that clear it, turn by turn, plus a picture of its map (`mapImageUrl`).
-- `GET /api/v1/students/:id` (and `get_student`) lists the student's relationship story in `bondStories`: each episode's titles, the bond rank it unlocks at, and whether it unlocks the memorial lobby or the bond gear.
-- Story items in `GET /api/v1/roadmap` have a `label` (`Act 2, Volume 2, Chapter 1, Part 1`, or `null`); `name` is the chapter's title.
-- Creating a timeline, formation or PVP match now uses your preferences for the settings you leave out, and `includeInStatistics` is optional when recording a match.
-- `GET /api/v1/students` and raid `defenseTypes` accept attack and defense types by color (`red`, `yellow`, `blue`, `purple`, `green`).
-- `GET /api/v1/roadmap` can be filtered with `categories`, `from` and `to`.
-- First version of the public API: game data, shared content, PVP statistics, and full access to your own data with API keys.
-- [MCP server](./mcp.md) at `/mcp` with a tool for every API operation. It requires signing in with OAuth.
+## December 22, 2026
+
+- **New docs:** every [object](./models/students.md) and [enum](./enums.md) is now described, along with the [conventions](./conventions.md) they follow and what each [MCP tool](./mcp.md#tools) returns.
+- **Fixed:** the first `PATCH /api/v1/me/preferences` on an account returns the [preferences](./models/account.md#preferences). It used to return only an id.
+
+## December 21, 2026
+
+- **Cafe visit tracker:** the new endpoints under `/api/v1/me/cafe/accounts` record who visits your cafes, who you invited and the furniture you placed, and work out [statistics](./models/cafe-visits.md#cafestatistics) from them. The MCP server has matching `..._cafe_...` tools.
+- **Interactive furniture:** `GET /api/v1/furniture` (`list_interactive_furniture`) lists the [furniture](./models/gifts.md#interactivefurniture) that students interact with.
+
+## December 19, 2026
+
+- **PVP logs:** the docs and tool descriptions now call the PVP tracker's seasons logs, since you can have several in the same game season. Paths, fields and tool names are the same as before (`/api/v1/me/pvp/seasons`, `seasonId`, `list_pvp_seasons`).
+
+## December 17, 2026
+
+- **Wrapped notes:** [timelines](./models/timelines.md#timeline) have `wrapNotes`, which keeps long notes from pushing the next cards away. The [preferences](./models/account.md#timeline-preferences) have a default for it, `defaultWrapNotes`.
+- **Heads up:** recording or updating a PVP match with the id of a student that doesn't exist is now a `400`.
+
+## December 14, 2026
+
+- **Any special:** in `POST /api/v1/pvp/stats/search` (`search_pvp_stats`), a special [slot](./models/pvp-statistics.md#searchslot) can be `{ "any": true }` to match any student, or none.
+- **Corrected docs:** an empty slot (`{}`) in that search only matches a slot that's empty, as it always has. The docs used to say that it matches anyone.
+
+## December 10, 2026
+
+- **PVP statistics** are rebuilt every 12 hours instead of every 6.
+
+## December 9, 2026
+
+- **Search by skill effect:** the `skillEffects` filter of `GET /api/v1/students` (`search_students`) finds students by the buffs, debuffs, crowd control, healing and damage on their skills. `GET /api/v1/skill-effects` (`list_skill_effects`) lists the [effects](./models/students.md#skilleffect) it takes.
+- **Story search:** the new `search_story` [MCP tool](./mcp.md#story) searches the story scripts. It has no endpoint.
+
+## November 28, 2026
+
+- **Skill card art:** EX [skills](./models/students.md#skill) with card art of their own have a `cardVariantId`, to use as the `variantId` of a timeline item.
+
+## November 24, 2026
+
+- **Calculators:** `GET /api/v1/calculators/raid-score` (`calculate_raid_score`) works out raid scores and clear times, and `GET /api/v1/calculators/student-exp` (`calculate_student_exp`) how many students your Activity Reports can raise.
+- **Bond progress:** [gift targets](./models/gift-planner.md#gifttarget) have a `progress`, with the student's rank now, after the planned gifts, and what's missing for the target. The list of gift inventories has a [summary](./models/gift-planner.md#gifttargetsummary) of their targets.
+- **Bond EXP by rank:** gift targets accept `currentRank` and `currentRankExp` instead of `currentExp`, and updates accept `addExp`.
+- **Bond ranks:** `GET /api/v1/bond-ranks` (`list_bond_ranks`) lists the EXP that each [rank](./models/gifts.md#bondrank) needs.
+
+## November 21, 2026
+
+- **Missions:** `GET /api/v1/missions` (`list_missions`) lists the campaign missions and can find where an item drops. `GET /api/v1/missions/:label` (`get_mission`) gets a [mission](./models/missions.md#mission) with its enemies, map picture and the fastest routes.
+
+## November 20, 2026
+
+- **Relationship stories:** `GET /api/v1/students/:id` (`get_student`) has the student's [`bondStories`](./models/students.md#bondstory).
+- **Free pulls:** [recruitment sessions](./models/recruitment.md#recruitmentsession) have `freePulls`, and so do the statistics.
+
+## November 15, 2026
+
+- **Story labels:** [story items](./models/roadmap.md#story-items) in the roadmap have a `label`, like `Act 2, Volume 2, Chapter 1, Part 1`. Their `name` is the chapter's title.
+- **Heads up:** the `seasonNumber` of a PVP log can't be newer than the season its [game server](./enums.md#game-server) has reached.
+
+## November 14, 2026
+
+- **Archived accounts:** [recruitment accounts](./models/recruitment.md#recruitmentaccount) can be archived with `archived`. Archived ones are listed last.
+
+## November 11, 2026
+
+- **PVP season 12** is supported.
+
+## November 7, 2026
+
+- **Heads up:** recruitment accounts don't accept `CN` as their `gameServer` anymore.
+
+## November 6, 2026
+
+- **Preferences as defaults:** creating a timeline, a formation or a PVP match uses your [preferences](./conventions.md#defaults-from-your-preferences) for the settings you leave out. `includeInStatistics` is optional when recording a match.
+- **Colors:** `GET /api/v1/students` and the `defenseTypes` of raids accept attack and defense types by [color](./enums.md#attack-type).
+- **Roadmap filters:** `GET /api/v1/roadmap` (`get_roadmap`) takes `categories`, `from` and `to`.
+
+## November 5, 2026
+
+- **Raid details:** timelines and timeline groups can have a [`raid`](./models/timelines.md#raidinfo), and groups return the details their timelines share as `inferredRaid`. `autoName` says whether the site names them after their content.
+- **Highlighted cards:** student items on timelines have a `highlightColor`.
+
+## November 4, 2026
+
+- **Teams on timelines:** timelines can have a [`formation`](./models/timelines.md#timelineformation), and a `formationId` for the saved formation it's a copy of.
+
+## November 2, 2026
+
+- **MCP server:** a new version of the [MCP server](./mcp.md), with a tool for every endpoint and in-game names next to internal ones. You sign in with your account to use it.
+
+## November 1, 2026
+
+- **First version** of the API: game data, shared content, PVP statistics, and your own data with an [API key](./authentication.md).
