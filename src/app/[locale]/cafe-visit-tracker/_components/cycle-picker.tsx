@@ -171,7 +171,11 @@ export function CyclePicker({ value, timeLabel, onChange }: CyclePickerProps) {
 
       <Select
         value={String(value)}
-        onValueChange={(next) => onChange(Number(next))}
+        onValueChange={(next) => {
+          if (next) {
+            onChange(Number(next));
+          }
+        }}
       >
         <SelectTrigger className="w-full" aria-label={timeLabel}>
           <SelectValue />
