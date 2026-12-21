@@ -158,6 +158,18 @@ Screenshots and recordings are read in your browser and never uploaded. Only the
 | `railroad_puzzle_solved` | The solver runs: when you press Solve, each time it re-solves as you edit (with "solve instantly" on), or when you find the minimal rail configurations | `puzzle` (preset name); `mode` (`solve`/`min_configs`); `trigger` (`button`/`auto`); `solved`; `result_count`; `duration_ms` (how long the solver took); `straight_rails`, `slightly_curved_rails`, `very_curved_rails` (rails available to it) | Which puzzles and rail combinations make the solver slow, and whether it finds answers |
 | `railroad_aoba_started`  | You send Aoba down the track                                                                                                                            | `puzzle`                                                                                                                                                                                                                                        | Whether people enjoy it                                                                |
 
+### Cafe visit tracker
+
+| Event                   | When                                                       | Properties                                                              | Used for                                 |
+| ----------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------- | ---------------------------------------- |
+| `cafe_account_saved`    | You create or edit an account                              | `is_new`; `game_server`                                                 | Which servers are tracked                |
+| `cafe_account_deleted`  | You delete an account                                      | none                                                                    | Usage over time                          |
+| `cafe_account_archived` | You archive or unarchive an account                        | `archived`                                                              | Whether archiving is used                |
+| `cafe_visits_saved`     | You record a cycle's visitors, by hand or from screenshots | `source` (`manual`/`screenshot`); `cycles` (how many cycles were saved) | Whether the screenshot import is used    |
+| `cafe_student_pinned`   | You pin or unpin a student                                 | `pinned`; `count` (how many are pinned)                                 | Whether pinning is used                  |
+| `cafe_invite_saved`     | You record an invited student                              | `kind` (`normal`/`bonus`)                                               | Whether invites are tracked              |
+| `cafe_furniture_saved`  | You add or edit placed interactive furniture               | `is_new`; `count` (copies); `currently_placed`                          | Whether the furniture comparison is used |
+
 ### Recruitment tracker
 
 | Event                          | When                                     | Properties                                                                                                        | Used for                           |

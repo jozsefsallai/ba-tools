@@ -1,6 +1,8 @@
 import { v } from "convex/values";
 import { RECRUITMENT_GAME_SERVERS } from "@/lib/types";
 import {
+  cafeInviteKind,
+  cafeNumber,
   formationRow,
   formationStudentItem,
   formationType,
@@ -196,6 +198,34 @@ export const recruitmentSessionArgs = {
   threeStarCount: v.number(),
   rebateTicketsUsed: v.number(),
   freePulls: v.optional(v.number()),
+};
+
+export const cafeAccountArgs = {
+  name: v.string(),
+  gameServer: v.union(
+    ...RECRUITMENT_GAME_SERVERS.map((server) => v.literal(server)),
+  ),
+};
+
+export const cafeVisitArgs = {
+  cafe: cafeNumber,
+  cycleStart: v.number(),
+  studentIds: v.array(v.string()),
+};
+
+export const cafeInviteArgs = {
+  cafe: cafeNumber,
+  kind: cafeInviteKind,
+  cycleStart: v.number(),
+  studentId: v.string(),
+};
+
+export const cafeFurnitureArgs = {
+  cafe: cafeNumber,
+  furnitureId: v.number(),
+  count: v.number(),
+  placedOn: v.number(),
+  removedOn: v.optional(v.number()),
 };
 
 export const pvpSeasonArgs = {

@@ -5,6 +5,7 @@ import {
   Cake,
   Calculator,
   ClipboardMinus,
+  Coffee,
   Dices,
   Gamepad,
   Gem,
@@ -44,6 +45,7 @@ const ICONS: Record<OgIconName, LucideIcon> = {
   cake: Cake,
   gamepad: Gamepad,
   shield: Shield,
+  coffee: Coffee,
 };
 
 // Generate Lucide icons for Satori without loading React components at request

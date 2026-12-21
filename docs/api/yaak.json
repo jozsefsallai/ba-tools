@@ -858,6 +858,48 @@
           "enabled": false,
           "value": "auto"
         }
+      },
+      {
+        "model": "folder",
+        "id": "fl_OhbVrpoiVg",
+        "createdAt": "2026-12-20T00:00:00",
+        "updatedAt": "2026-12-20T00:00:00",
+        "workspaceId": "wk_z9Ek68UZue",
+        "folderId": "fl_DVUZFcYEkA",
+        "authentication": {},
+        "authenticationType": null,
+        "description": "The students who visit your cafes, per game account. Every account has two cafes\n(`cafe`: `1` or `2`).\n\nVisitors change at 04:00 and 16:00 JST (19:00 and 07:00 UTC) on every server, and\neach of those twelve-hour **cycles** is identified by `cycleStart`, the Unix\ntimestamp in milliseconds it began at. Invites and furniture are recorded\nwith the cycle they were used, placed or removed in. Times you send are moved to the\nstart of their cycle, so any time inside one works.\n\n- `gameServer`: `JP`, `KR`, `TW`, `NA`, `Asia` or `EU`. The China server isn't supported.",
+        "headers": [],
+        "name": "Cafe visit tracker",
+        "sortPriority": 8.0,
+        "settingSendCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingStoreCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingValidateCertificates": {
+          "enabled": false,
+          "value": true
+        },
+        "settingFollowRedirects": {
+          "enabled": false,
+          "value": true
+        },
+        "settingRequestTimeout": {
+          "enabled": false,
+          "value": 0
+        },
+        "settingRequestMessageSize": {
+          "enabled": false,
+          "value": 67108864
+        },
+        "settingHttpVersion": {
+          "enabled": false,
+          "value": "auto"
+        }
       }
     ],
     "httpRequests": [
@@ -5710,6 +5752,861 @@
             "id": "up_stude00005"
           }
         ],
+        "settingSendCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingStoreCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingValidateCertificates": {
+          "enabled": false,
+          "value": true
+        },
+        "settingFollowRedirects": {
+          "enabled": false,
+          "value": true
+        },
+        "settingRequestTimeout": {
+          "enabled": false,
+          "value": 0
+        },
+        "settingHttpVersion": {
+          "enabled": false,
+          "value": "auto"
+        }
+      },
+      {
+        "model": "http_request",
+        "id": "rq_RV5IfLBcbf",
+        "createdAt": "2026-12-20T00:00:00",
+        "updatedAt": "2026-12-20T00:00:00",
+        "workspaceId": "wk_z9Ek68UZue",
+        "folderId": "fl_OhbVrpoiVg",
+        "authentication": {},
+        "authenticationType": null,
+        "body": {},
+        "bodyType": null,
+        "description": "Lists your cafe accounts: active ones in your order, then archived ones (`archived: true`). Each has `trackedCycles`, `visitCount` and `lastCycleStart`.",
+        "headers": [
+          {
+            "enabled": true,
+            "name": "Content-Type",
+            "value": "application/json",
+            "id": "hd_d673645aa4"
+          }
+        ],
+        "method": "GET",
+        "name": "List accounts",
+        "sortPriority": 81.0,
+        "url": "${[ base_url ]}/api/v1/me/cafe/accounts",
+        "urlParameters": [],
+        "settingSendCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingStoreCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingValidateCertificates": {
+          "enabled": false,
+          "value": true
+        },
+        "settingFollowRedirects": {
+          "enabled": false,
+          "value": true
+        },
+        "settingRequestTimeout": {
+          "enabled": false,
+          "value": 0
+        },
+        "settingHttpVersion": {
+          "enabled": false,
+          "value": "auto"
+        }
+      },
+      {
+        "model": "http_request",
+        "id": "rq_noGMbJmTPS",
+        "createdAt": "2026-12-20T00:00:00",
+        "updatedAt": "2026-12-20T00:00:00",
+        "workspaceId": "wk_z9Ek68UZue",
+        "folderId": "fl_OhbVrpoiVg",
+        "authentication": {},
+        "authenticationType": null,
+        "body": {
+          "text": "{\n  \"name\": \"Main account\",\n  \"gameServer\": \"NA\"\n}"
+        },
+        "bodyType": "application/json",
+        "description": "Creates a cafe account.\n\n```response:201\n{\n  \"data\": {\n    \"id\": \"k173m2f0c9qz8e0x6v4b2n1r7s5w3y8d\",\n    \"createdAt\": \"2026-12-19T15:00:00.000Z\",\n    \"name\": \"Main account\",\n    \"gameServer\": \"NA\",\n    \"sortOrder\": 0,\n    \"currentCycleStart\": 1797706800000,\n    \"trackedCycles\": 2,\n    \"visitCount\": 10,\n    \"inviteCount\": 1,\n    \"placedFurniture\": 1,\n    \"lastCycleStart\": 1797706800000\n  }\n}\n```",
+        "headers": [
+          {
+            "enabled": true,
+            "name": "Content-Type",
+            "value": "application/json",
+            "id": "hd_d673645aa4"
+          }
+        ],
+        "method": "POST",
+        "name": "Create an account",
+        "sortPriority": 82.0,
+        "url": "${[ base_url ]}/api/v1/me/cafe/accounts",
+        "urlParameters": [],
+        "settingSendCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingStoreCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingValidateCertificates": {
+          "enabled": false,
+          "value": true
+        },
+        "settingFollowRedirects": {
+          "enabled": false,
+          "value": true
+        },
+        "settingRequestTimeout": {
+          "enabled": false,
+          "value": 0
+        },
+        "settingHttpVersion": {
+          "enabled": false,
+          "value": "auto"
+        }
+      },
+      {
+        "model": "http_request",
+        "id": "rq_IAoCLrZ3aW",
+        "createdAt": "2026-12-20T00:00:00",
+        "updatedAt": "2026-12-20T00:00:00",
+        "workspaceId": "wk_z9Ek68UZue",
+        "folderId": "fl_OhbVrpoiVg",
+        "authentication": {},
+        "authenticationType": null,
+        "body": {},
+        "bodyType": null,
+        "description": "An account with a summary of its records and `currentCycleStart`, the cycle running now.\n\n**Parameters**\n\n- `accountId` (path): The cafe account id.\n\n```response:200\n{\n  \"data\": {\n    \"id\": \"k173m2f0c9qz8e0x6v4b2n1r7s5w3y8d\",\n    \"createdAt\": \"2026-12-19T15:00:00.000Z\",\n    \"name\": \"Main account\",\n    \"gameServer\": \"NA\",\n    \"sortOrder\": 0,\n    \"currentCycleStart\": 1797706800000,\n    \"trackedCycles\": 2,\n    \"visitCount\": 10,\n    \"inviteCount\": 1,\n    \"placedFurniture\": 1,\n    \"lastCycleStart\": 1797706800000\n  }\n}\n```",
+        "headers": [
+          {
+            "enabled": true,
+            "name": "Content-Type",
+            "value": "application/json",
+            "id": "hd_d673645aa4"
+          }
+        ],
+        "method": "GET",
+        "name": "Get an account",
+        "sortPriority": 83.0,
+        "url": "${[ base_url ]}/api/v1/me/cafe/accounts/:accountId",
+        "urlParameters": [],
+        "settingSendCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingStoreCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingValidateCertificates": {
+          "enabled": false,
+          "value": true
+        },
+        "settingFollowRedirects": {
+          "enabled": false,
+          "value": true
+        },
+        "settingRequestTimeout": {
+          "enabled": false,
+          "value": 0
+        },
+        "settingHttpVersion": {
+          "enabled": false,
+          "value": "auto"
+        }
+      },
+      {
+        "model": "http_request",
+        "id": "rq_ZkSBvrjn9W",
+        "createdAt": "2026-12-20T00:00:00",
+        "updatedAt": "2026-12-20T00:00:00",
+        "workspaceId": "wk_z9Ek68UZue",
+        "folderId": "fl_OhbVrpoiVg",
+        "authentication": {},
+        "authenticationType": null,
+        "body": {
+          "text": "{\n  \"name\": \"Alt account\",\n  \"archived\": false\n}"
+        },
+        "bodyType": "application/json",
+        "description": "Changes `name` or `gameServer`, or archives the account with `archived`. Only the fields sent change.\n\n**Parameters**\n\n- `accountId` (path): The cafe account id.",
+        "headers": [
+          {
+            "enabled": true,
+            "name": "Content-Type",
+            "value": "application/json",
+            "id": "hd_d673645aa4"
+          }
+        ],
+        "method": "PATCH",
+        "name": "Update an account",
+        "sortPriority": 84.0,
+        "url": "${[ base_url ]}/api/v1/me/cafe/accounts/:accountId",
+        "urlParameters": [],
+        "settingSendCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingStoreCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingValidateCertificates": {
+          "enabled": false,
+          "value": true
+        },
+        "settingFollowRedirects": {
+          "enabled": false,
+          "value": true
+        },
+        "settingRequestTimeout": {
+          "enabled": false,
+          "value": 0
+        },
+        "settingHttpVersion": {
+          "enabled": false,
+          "value": "auto"
+        }
+      },
+      {
+        "model": "http_request",
+        "id": "rq_vgfygw2wMq",
+        "createdAt": "2026-12-20T00:00:00",
+        "updatedAt": "2026-12-20T00:00:00",
+        "workspaceId": "wk_z9Ek68UZue",
+        "folderId": "fl_OhbVrpoiVg",
+        "authentication": {},
+        "authenticationType": null,
+        "body": {},
+        "bodyType": null,
+        "description": "Permanently deletes the account with all of its visits, invites and furniture.\n\n**Parameters**\n\n- `accountId` (path): The cafe account id.",
+        "headers": [
+          {
+            "enabled": true,
+            "name": "Content-Type",
+            "value": "application/json",
+            "id": "hd_d673645aa4"
+          }
+        ],
+        "method": "DELETE",
+        "name": "Delete an account",
+        "sortPriority": 85.0,
+        "url": "${[ base_url ]}/api/v1/me/cafe/accounts/:accountId",
+        "urlParameters": [],
+        "settingSendCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingStoreCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingValidateCertificates": {
+          "enabled": false,
+          "value": true
+        },
+        "settingFollowRedirects": {
+          "enabled": false,
+          "value": true
+        },
+        "settingRequestTimeout": {
+          "enabled": false,
+          "value": 0
+        },
+        "settingHttpVersion": {
+          "enabled": false,
+          "value": "auto"
+        }
+      },
+      {
+        "model": "http_request",
+        "id": "rq_ZcUDIh7yfJ",
+        "createdAt": "2026-12-20T00:00:00",
+        "updatedAt": "2026-12-20T00:00:00",
+        "workspaceId": "wk_z9Ek68UZue",
+        "folderId": "fl_OhbVrpoiVg",
+        "authentication": {},
+        "authenticationType": null,
+        "body": {},
+        "bodyType": null,
+        "description": "The recorded visitors, newest cycle first: one entry per cafe and cycle. Results are paginated: follow `pagination.nextCursor` while `pagination.hasMore` is `true`.\n\n**Parameters**\n\n- `accountId` (path): The cafe account id.\n- `cafe`: Only this cafe, `1` or `2`.\n- `from`, `to`: Only cycles starting at or after `from` and before `to` (Unix ms).\n- `limit`: Page size, 1–100. Defaults to 50.\n- `cursor`: The `pagination.nextCursor` of the previous page.\n\n```response:200\n{\n  \"data\": [\n    {\n      \"id\": \"jd7c0p8x2v6n4b1m3k5q7r9s2t4w6y8z\",\n      \"createdAt\": \"2026-12-19T19:05:00.000Z\",\n      \"cafeAccountId\": \"k173m2f0c9qz8e0x6v4b2n1r7s5w3y8d\",\n      \"cafe\": 1,\n      \"cycleStart\": 1797706800000,\n      \"studentIds\": [\"kasumi\", \"tsukuyo\", \"aris\", \"chise\", \"ayumu\"]\n    }\n  ],\n  \"pagination\": { \"hasMore\": true, \"nextCursor\": \"...\" }\n}\n```",
+        "headers": [
+          {
+            "enabled": true,
+            "name": "Content-Type",
+            "value": "application/json",
+            "id": "hd_d673645aa4"
+          }
+        ],
+        "method": "GET",
+        "name": "List visits",
+        "sortPriority": 86.0,
+        "url": "${[ base_url ]}/api/v1/me/cafe/accounts/:accountId/visits",
+        "urlParameters": [],
+        "settingSendCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingStoreCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingValidateCertificates": {
+          "enabled": false,
+          "value": true
+        },
+        "settingFollowRedirects": {
+          "enabled": false,
+          "value": true
+        },
+        "settingRequestTimeout": {
+          "enabled": false,
+          "value": 0
+        },
+        "settingHttpVersion": {
+          "enabled": false,
+          "value": "auto"
+        }
+      },
+      {
+        "model": "http_request",
+        "id": "rq_s1ON43xKmT",
+        "createdAt": "2026-12-20T00:00:00",
+        "updatedAt": "2026-12-20T00:00:00",
+        "workspaceId": "wk_z9Ek68UZue",
+        "folderId": "fl_OhbVrpoiVg",
+        "authentication": {},
+        "authenticationType": null,
+        "body": {
+          "text": "{\n  \"visits\": [\n    {\n      \"cafe\": 1,\n      \"cycleStart\": 1797706800000,\n      \"studentIds\": [\"kasumi\", \"tsukuyo\", \"aris\", \"chise\", \"ayumu\"]\n    }\n  ]\n}"
+        },
+        "bodyType": "application/json",
+        "description": "Records the visitors of up to 100 cafe cycles, replacing what was recorded for the same cafe and cycle. Each entry has 1 to 5 `studentIds` (student ids from the students endpoint); a student can't be in both cafes in one cycle, and cycles that haven't started are refused. Returns the saved visits.\n\n**Parameters**\n\n- `accountId` (path): The cafe account id.",
+        "headers": [
+          {
+            "enabled": true,
+            "name": "Content-Type",
+            "value": "application/json",
+            "id": "hd_d673645aa4"
+          }
+        ],
+        "method": "PUT",
+        "name": "Record visits",
+        "sortPriority": 87.0,
+        "url": "${[ base_url ]}/api/v1/me/cafe/accounts/:accountId/visits",
+        "urlParameters": [],
+        "settingSendCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingStoreCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingValidateCertificates": {
+          "enabled": false,
+          "value": true
+        },
+        "settingFollowRedirects": {
+          "enabled": false,
+          "value": true
+        },
+        "settingRequestTimeout": {
+          "enabled": false,
+          "value": 0
+        },
+        "settingHttpVersion": {
+          "enabled": false,
+          "value": "auto"
+        }
+      },
+      {
+        "model": "http_request",
+        "id": "rq_ecQoXsf2o3",
+        "createdAt": "2026-12-20T00:00:00",
+        "updatedAt": "2026-12-20T00:00:00",
+        "workspaceId": "wk_z9Ek68UZue",
+        "folderId": "fl_OhbVrpoiVg",
+        "authentication": {},
+        "authenticationType": null,
+        "body": {},
+        "bodyType": null,
+        "description": "Deletes the recorded visitors of one cafe cycle.\n\n**Parameters**\n\n- `accountId` (path): The cafe account id.\n- `visitId` (path): The visit id.",
+        "headers": [
+          {
+            "enabled": true,
+            "name": "Content-Type",
+            "value": "application/json",
+            "id": "hd_d673645aa4"
+          }
+        ],
+        "method": "DELETE",
+        "name": "Delete a visit",
+        "sortPriority": 88.0,
+        "url": "${[ base_url ]}/api/v1/me/cafe/accounts/:accountId/visits/:visitId",
+        "urlParameters": [],
+        "settingSendCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingStoreCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingValidateCertificates": {
+          "enabled": false,
+          "value": true
+        },
+        "settingFollowRedirects": {
+          "enabled": false,
+          "value": true
+        },
+        "settingRequestTimeout": {
+          "enabled": false,
+          "value": 0
+        },
+        "settingHttpVersion": {
+          "enabled": false,
+          "value": "auto"
+        }
+      },
+      {
+        "model": "http_request",
+        "id": "rq_gyrDO1xkxw",
+        "createdAt": "2026-12-20T00:00:00",
+        "updatedAt": "2026-12-20T00:00:00",
+        "workspaceId": "wk_z9Ek68UZue",
+        "folderId": "fl_OhbVrpoiVg",
+        "authentication": {},
+        "authenticationType": null,
+        "body": {},
+        "bodyType": null,
+        "description": "The students you invited with invitation tickets, newest cycle first. Takes the same filters as \"List visits\". Results are paginated: follow `pagination.nextCursor` while `pagination.hasMore` is `true`.\n\n**Parameters**\n\n- `accountId` (path): The cafe account id.",
+        "headers": [
+          {
+            "enabled": true,
+            "name": "Content-Type",
+            "value": "application/json",
+            "id": "hd_d673645aa4"
+          }
+        ],
+        "method": "GET",
+        "name": "List invites",
+        "sortPriority": 89.0,
+        "url": "${[ base_url ]}/api/v1/me/cafe/accounts/:accountId/invites",
+        "urlParameters": [],
+        "settingSendCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingStoreCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingValidateCertificates": {
+          "enabled": false,
+          "value": true
+        },
+        "settingFollowRedirects": {
+          "enabled": false,
+          "value": true
+        },
+        "settingRequestTimeout": {
+          "enabled": false,
+          "value": 0
+        },
+        "settingHttpVersion": {
+          "enabled": false,
+          "value": "auto"
+        }
+      },
+      {
+        "model": "http_request",
+        "id": "rq_nQrS7RPeMO",
+        "createdAt": "2026-12-20T00:00:00",
+        "updatedAt": "2026-12-20T00:00:00",
+        "workspaceId": "wk_z9Ek68UZue",
+        "folderId": "fl_OhbVrpoiVg",
+        "authentication": {},
+        "authenticationType": null,
+        "body": {
+          "text": "{\n  \"cafe\": 2,\n  \"kind\": \"normal\",\n  \"cycleStart\": 1797706800000,\n  \"studentId\": \"hina\"\n}"
+        },
+        "bodyType": "application/json",
+        "description": "Records an invited student. `kind` is `normal` (the regular invitation ticket) or `bonus` (the purchased Bonus Invitation). Each cafe takes one of each per day, so this replaces an invite of the same kind on the same day and cafe. The same student can be invited several times a day, back and forth between the cafes.\n\n**Parameters**\n\n- `accountId` (path): The cafe account id.",
+        "headers": [
+          {
+            "enabled": true,
+            "name": "Content-Type",
+            "value": "application/json",
+            "id": "hd_d673645aa4"
+          }
+        ],
+        "method": "PUT",
+        "name": "Record an invite",
+        "sortPriority": 90.0,
+        "url": "${[ base_url ]}/api/v1/me/cafe/accounts/:accountId/invites",
+        "urlParameters": [],
+        "settingSendCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingStoreCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingValidateCertificates": {
+          "enabled": false,
+          "value": true
+        },
+        "settingFollowRedirects": {
+          "enabled": false,
+          "value": true
+        },
+        "settingRequestTimeout": {
+          "enabled": false,
+          "value": 0
+        },
+        "settingHttpVersion": {
+          "enabled": false,
+          "value": "auto"
+        }
+      },
+      {
+        "model": "http_request",
+        "id": "rq_kIUpkDyr7O",
+        "createdAt": "2026-12-20T00:00:00",
+        "updatedAt": "2026-12-20T00:00:00",
+        "workspaceId": "wk_z9Ek68UZue",
+        "folderId": "fl_OhbVrpoiVg",
+        "authentication": {},
+        "authenticationType": null,
+        "body": {},
+        "bodyType": null,
+        "description": "Deletes a recorded invite.\n\n**Parameters**\n\n- `accountId` (path): The cafe account id.\n- `inviteId` (path): The invite id.",
+        "headers": [
+          {
+            "enabled": true,
+            "name": "Content-Type",
+            "value": "application/json",
+            "id": "hd_d673645aa4"
+          }
+        ],
+        "method": "DELETE",
+        "name": "Delete an invite",
+        "sortPriority": 91.0,
+        "url": "${[ base_url ]}/api/v1/me/cafe/accounts/:accountId/invites/:inviteId",
+        "urlParameters": [],
+        "settingSendCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingStoreCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingValidateCertificates": {
+          "enabled": false,
+          "value": true
+        },
+        "settingFollowRedirects": {
+          "enabled": false,
+          "value": true
+        },
+        "settingRequestTimeout": {
+          "enabled": false,
+          "value": 0
+        },
+        "settingHttpVersion": {
+          "enabled": false,
+          "value": "auto"
+        }
+      },
+      {
+        "model": "http_request",
+        "id": "rq_SJoRu1XXdo",
+        "createdAt": "2026-12-20T00:00:00",
+        "updatedAt": "2026-12-20T00:00:00",
+        "workspaceId": "wk_z9Ek68UZue",
+        "folderId": "fl_OhbVrpoiVg",
+        "authentication": {},
+        "authenticationType": null,
+        "body": {},
+        "bodyType": null,
+        "description": "The interactive furniture you placed in the account's cafes, with `count` (copies) and the days it was placed and removed. `removedOn` is left out while it's still placed.\n\n**Parameters**\n\n- `accountId` (path): The cafe account id.",
+        "headers": [
+          {
+            "enabled": true,
+            "name": "Content-Type",
+            "value": "application/json",
+            "id": "hd_d673645aa4"
+          }
+        ],
+        "method": "GET",
+        "name": "List placed furniture",
+        "sortPriority": 92.0,
+        "url": "${[ base_url ]}/api/v1/me/cafe/accounts/:accountId/furniture",
+        "urlParameters": [],
+        "settingSendCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingStoreCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingValidateCertificates": {
+          "enabled": false,
+          "value": true
+        },
+        "settingFollowRedirects": {
+          "enabled": false,
+          "value": true
+        },
+        "settingRequestTimeout": {
+          "enabled": false,
+          "value": 0
+        },
+        "settingHttpVersion": {
+          "enabled": false,
+          "value": "auto"
+        }
+      },
+      {
+        "model": "http_request",
+        "id": "rq_0cZuzren68",
+        "createdAt": "2026-12-20T00:00:00",
+        "updatedAt": "2026-12-20T00:00:00",
+        "workspaceId": "wk_z9Ek68UZue",
+        "folderId": "fl_OhbVrpoiVg",
+        "authentication": {},
+        "authenticationType": null,
+        "body": {
+          "text": "{\n  \"cafe\": 1,\n  \"furnitureId\": 2301,\n  \"count\": 2,\n  \"placedOn\": 1797620400000\n}"
+        },
+        "bodyType": "application/json",
+        "description": "Records interactive furniture placed in a cafe. `furnitureId` comes from `GET /api/v1/furniture`; `count` is 1-99. `placedOn` and `removedOn` are the cycles it was placed and removed in: visitors are picked when a cycle starts, so it counts from the cycle after `placedOn` through `removedOn`.\n\n**Parameters**\n\n- `accountId` (path): The cafe account id.",
+        "headers": [
+          {
+            "enabled": true,
+            "name": "Content-Type",
+            "value": "application/json",
+            "id": "hd_d673645aa4"
+          }
+        ],
+        "method": "POST",
+        "name": "Add placed furniture",
+        "sortPriority": 93.0,
+        "url": "${[ base_url ]}/api/v1/me/cafe/accounts/:accountId/furniture",
+        "urlParameters": [],
+        "settingSendCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingStoreCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingValidateCertificates": {
+          "enabled": false,
+          "value": true
+        },
+        "settingFollowRedirects": {
+          "enabled": false,
+          "value": true
+        },
+        "settingRequestTimeout": {
+          "enabled": false,
+          "value": 0
+        },
+        "settingHttpVersion": {
+          "enabled": false,
+          "value": "auto"
+        }
+      },
+      {
+        "model": "http_request",
+        "id": "rq_K4TunPFz46",
+        "createdAt": "2026-12-20T00:00:00",
+        "updatedAt": "2026-12-20T00:00:00",
+        "workspaceId": "wk_z9Ek68UZue",
+        "folderId": "fl_OhbVrpoiVg",
+        "authentication": {},
+        "authenticationType": null,
+        "body": {
+          "text": "{\n  \"removedOn\": 1797793200000\n}"
+        },
+        "bodyType": "application/json",
+        "description": "Changes a placement. Only the fields sent change; send `\"removedOn\": null` to mark it placed again.\n\n**Parameters**\n\n- `accountId` (path): The cafe account id.\n- `placementId` (path): The placement id.",
+        "headers": [
+          {
+            "enabled": true,
+            "name": "Content-Type",
+            "value": "application/json",
+            "id": "hd_d673645aa4"
+          }
+        ],
+        "method": "PATCH",
+        "name": "Update placed furniture",
+        "sortPriority": 94.0,
+        "url": "${[ base_url ]}/api/v1/me/cafe/accounts/:accountId/furniture/:placementId",
+        "urlParameters": [],
+        "settingSendCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingStoreCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingValidateCertificates": {
+          "enabled": false,
+          "value": true
+        },
+        "settingFollowRedirects": {
+          "enabled": false,
+          "value": true
+        },
+        "settingRequestTimeout": {
+          "enabled": false,
+          "value": 0
+        },
+        "settingHttpVersion": {
+          "enabled": false,
+          "value": "auto"
+        }
+      },
+      {
+        "model": "http_request",
+        "id": "rq_PDjqipVJIq",
+        "createdAt": "2026-12-20T00:00:00",
+        "updatedAt": "2026-12-20T00:00:00",
+        "workspaceId": "wk_z9Ek68UZue",
+        "folderId": "fl_OhbVrpoiVg",
+        "authentication": {},
+        "authenticationType": null,
+        "body": {},
+        "bodyType": null,
+        "description": "Deletes a placement record.\n\n**Parameters**\n\n- `accountId` (path): The cafe account id.\n- `placementId` (path): The placement id.",
+        "headers": [
+          {
+            "enabled": true,
+            "name": "Content-Type",
+            "value": "application/json",
+            "id": "hd_d673645aa4"
+          }
+        ],
+        "method": "DELETE",
+        "name": "Delete placed furniture",
+        "sortPriority": 95.0,
+        "url": "${[ base_url ]}/api/v1/me/cafe/accounts/:accountId/furniture/:placementId",
+        "urlParameters": [],
+        "settingSendCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingStoreCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingValidateCertificates": {
+          "enabled": false,
+          "value": true
+        },
+        "settingFollowRedirects": {
+          "enabled": false,
+          "value": true
+        },
+        "settingRequestTimeout": {
+          "enabled": false,
+          "value": 0
+        },
+        "settingHttpVersion": {
+          "enabled": false,
+          "value": "auto"
+        }
+      },
+      {
+        "model": "http_request",
+        "id": "rq_VLB5LzxoiG",
+        "createdAt": "2026-12-20T00:00:00",
+        "updatedAt": "2026-12-20T00:00:00",
+        "workspaceId": "wk_z9Ek68UZue",
+        "folderId": "fl_OhbVrpoiVg",
+        "authentication": {},
+        "authenticationType": null,
+        "body": {},
+        "bodyType": null,
+        "description": "Which students visit most, over every recorded month or the whole game months (from 04:00 JST on the 1st) between `from` and `to`; `from` and `to` in the response are the months used (`null` for no limit). `trackedCycles` counts the cycles with visitors, a student's `rate` is the share of them they visited in, and `visitsPerDay` is the same per day (2 at most). Statistics catch up with a change within moments. Students who had interactive furniture placed in those months also have `furniture`: the cafe cycles, visits and rate at each number of copies placed in that cafe (`copies: 0` is without it).\n\n**Parameters**\n\n- `accountId` (path): The cafe account id.\n- `cafe`: Only this cafe, `1` or `2`.\n- `from`, `to`: Only the game months from the one `from` falls in, up to the one `to` falls in (Unix ms).\n\n```response:200\n{\n  \"data\": {\n    \"from\": null,\n    \"to\": null,\n    \"trackedCycles\": 60,\n    \"totalVisits\": 600,\n    \"firstCycle\": 1795028400000,\n    \"lastCycle\": 1797706800000,\n    \"students\": [\n      {\n        \"studentId\": \"momoi\",\n        \"visits\": 21,\n        \"rate\": 0.35,\n        \"visitsPerDay\": 0.7,\n        \"visitsByCafe\": { \"1\": 12, \"2\": 9 },\n        \"lastVisit\": 1797706800000,\n        \"invites\": { \"normal\": 1, \"bonus\": 0 },\n        \"furniture\": [\n          { \"copies\": 0, \"cycles\": 80, \"visits\": 10, \"rate\": 0.125 },\n          { \"copies\": 1, \"cycles\": 40, \"visits\": 11, \"rate\": 0.275 }\n        ]\n      }\n    ]\n  }\n}\n```",
+        "headers": [
+          {
+            "enabled": true,
+            "name": "Content-Type",
+            "value": "application/json",
+            "id": "hd_d673645aa4"
+          }
+        ],
+        "method": "GET",
+        "name": "Get statistics",
+        "sortPriority": 96.0,
+        "url": "${[ base_url ]}/api/v1/me/cafe/accounts/:accountId/statistics",
+        "urlParameters": [],
+        "settingSendCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingStoreCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingValidateCertificates": {
+          "enabled": false,
+          "value": true
+        },
+        "settingFollowRedirects": {
+          "enabled": false,
+          "value": true
+        },
+        "settingRequestTimeout": {
+          "enabled": false,
+          "value": 0
+        },
+        "settingHttpVersion": {
+          "enabled": false,
+          "value": "auto"
+        }
+      },
+      {
+        "model": "http_request",
+        "id": "rq_FfWd3hjOkY",
+        "createdAt": "2026-12-20T00:00:00",
+        "updatedAt": "2026-12-20T00:00:00",
+        "workspaceId": "wk_z9Ek68UZue",
+        "folderId": "fl_tB23aHmDLW",
+        "authentication": {},
+        "authenticationType": null,
+        "body": {},
+        "bodyType": null,
+        "description": "Lists the cafe furniture that students interact with. Placing a piece makes its\nstudents a little more likely to visit that cafe. Each piece has its names,\n`iconName`, `rarity`, `category`, the `studentIds` it attracts, and\n`isReleasedGlobal`.\n\n```response:200\n{\n  \"data\": [\n    {\n      \"id\": 2301,\n      \"name\": \"Air Hockey Game Machine\",\n      \"nameJP\": \"エアホッケーゲーム機\",\n      \"nameKR\": \"에어하키 게임기\",\n      \"nameTW\": \"桌上曲棍球遊戲機\",\n      \"nameTH\": \"โต๊ะเกมแอร์ฮอกกี้\",\n      \"iconName\": \"My_Gamecenter_01_P_Hockey\",\n      \"rarity\": \"SSR\",\n      \"category\": \"Decorations\",\n      \"studentIds\": [\"midori\", \"momoi\"],\n      \"isReleasedGlobal\": true\n    }\n  ]\n}\n```",
+        "headers": [],
+        "method": "GET",
+        "name": "List interactive furniture",
+        "sortPriority": 9.0,
+        "url": "${[ base_url ]}/api/v1/furniture",
+        "urlParameters": [],
         "settingSendCookies": {
           "enabled": false,
           "value": true

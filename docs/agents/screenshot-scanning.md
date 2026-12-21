@@ -1,6 +1,6 @@
 # Screenshot scanning
 
-Read this before working on the inventory scanner, the bond tool's "Scan gifts" dialog or the recruitment screenshot import. Both read screenshots in the browser, in Web Workers, and match against templates built from the game's assets, so **new items or students need a deployment** before they're recognized.
+Read this before working on the inventory scanner, the bond tool's "Scan gifts" dialog, the recruitment screenshot import or the cafe visit screenshot import. They all read screenshots in the browser, in Web Workers, and match against templates built from the game's assets, so **new items or students need a deployment** before they're recognized.
 
 ## Inventory scanner
 
@@ -31,3 +31,15 @@ A student recruited before shows by turns as the card, the Elephs and the Eligma
 **Regions.** The scan returns where the cards, the charge and the mileage are (`Region`, in shares of the image), which the dialog's lightbox (`screenshot-lightbox.tsx`) draws over the screenshot.
 
 **Tested on:** 16:10 and 16:9 screenshots in English (both banner types, and a single recruitment), Traditional Chinese and Japanese; one small Korean screenshot with Eligma cards (its charge text was too small to read); a faded one (with one card's stars to go by, the card spacing is fitted to the stars); and the card, Eligma and Elephs views of a lost 50/50 at charge 100 and of two pick-ups in one recruitment. Thai is untested.
+
+## Cafe visit screenshot import
+
+The Cafe Visit Tracker's "Import from screenshots" dialog (`cafe-visit-tracker/_components/screenshot-import-dialog.tsx`) reads screenshots of the cafe's Guide → Visiting Student List popup (`src/lib/cafe-visit-scan/`, worker in `src/workers/cafe-visit-scan.ts`).
+
+**Portraits (`scan.ts`).** The popup is found by its portraits' pink outlines alone: the row of pixels with the most pink runs of one length, evenly apart, is the outlines' top edge, and a matching bottom edge under it, leaning left, confirms it. Rows are tried from the top, since the bottom edges with the bond hearts on them can make a longer row. Everything else is measured in the outline's height, so the size and aspect ratio don't matter. Portraits are compared with the PVP icon catalog through `matchPortrait` (`src/lib/pvp/portrait-match.ts`, shared with the recruitment scan), leaving out the bottom right corner where the bond rank's heart is. Every portrait gets its closest student when one is near enough, marked uncertain when it's far or another student comes close, and the dialog highlights those.
+
+Scanned students that are a dual-form student's other mode are saved as the first mode (`getStudentModeAliases`).
+
+**Time (`time.ts`).** The screenshot's time comes from its name, as local time (Steam's `YYYYMMDDHHMMSS_N`, Android's `Screenshot_YYYYMMDD-HHMMSS` and `Screenshot_YYYY-MM-DD-HH-MM-SS`, `IMG_YYYYMMDD_HHMMSS`, Windows and macOS names), or else from `file.lastModified`, which the dialog warns about (iOS names have no time). Visit cycles start at 04:00 and 16:00 JST (`src/lib/cafe-visits/cycles.ts`); a screenshot whose time is off (another time zone, a file changed later) lands in the wrong cycle, which the user fixes with the cycle arrows. Screenshots of the same cafe and cycle are merged into one visit, and more than five students between them blocks the import.
+
+**Tested on:** four 2000x1250 (16:10) English Steam screenshots, two of each cafe in two cycles, also scaled to 1280, 1600 and 2560 wide and with bars added at the sides (as a wider screen or a safe area inset would): all 20 portraits matched (closest 11 to 26, runner-up 28 to 70). Untested: other languages, real 16:9, 4:3 and phone screenshots, and lists with fewer than five visitors.

@@ -13,6 +13,10 @@ import {
   RECRUITMENT_GAME_SERVERS,
 } from "@/lib/types";
 import type {
+  cafeAccountArgs,
+  cafeFurnitureArgs,
+  cafeInviteArgs,
+  cafeVisitArgs,
   formationArgs,
   giftInventoryArgs,
   giftTargetCreateArgs,
@@ -67,6 +71,9 @@ const FORMATION_OVERLINE =
 
 const FORMATION_NO_ROLE = "Hide the role icon on the student cards.";
 const FORMATION_VERTICAL = "Stack the groups in each row vertically.";
+
+const CAFE_NUMBER =
+  "Which of the account's two cafes: `1` (Cafe No. 1) or `2` (Cafe No. 2).";
 
 const PVP_MATCH_TEAM =
   "Exactly six slots in order (four strikers, then two specials), with at least one striker and no student twice.";
@@ -431,6 +438,39 @@ export const recruitmentSessionDocs: FieldDocs<typeof recruitmentSessionArgs> =
     freePulls:
       "Pulls from free recruitment campaigns (e.g. a \"Free 100 Recruitments\"), already counted in `permanentPulls`/`limitedPulls`. They count toward the charge and rebate milestones but aren't paid and can't be rebate pulls. Defaults to 0.",
   };
+
+export const cafeAccountDocs: FieldDocs<typeof cafeAccountArgs> = {
+  name: "Account name, not empty.",
+  gameServer: `Game server: ${RECRUITMENT_GAME_SERVERS.map(
+    (server) => `${server} = ${GAME_SERVER_NAMES[server]}`,
+  ).join(", ")}. The China server isn't supported.`,
+};
+
+export const cafeVisitDocs: FieldDocs<typeof cafeVisitArgs> = {
+  cafe: CAFE_NUMBER,
+  cycleStart:
+    "Unix timestamp in milliseconds of any time during the visit cycle; it's moved to the cycle's start. Visitors change twice a day, at 04:00 and 16:00 JST (19:00 and 07:00 UTC), on every server. Can't be a cycle that hasn't started.",
+  studentIds:
+    "The 1 to 5 students in the cafe's Visiting Student List, as student ids from `search_students`. A student can't be in both cafes in one cycle. Invited students don't belong here.",
+};
+
+export const cafeInviteDocs: FieldDocs<typeof cafeInviteArgs> = {
+  cafe: CAFE_NUMBER,
+  kind: "`normal` for the regular invitation ticket, `bonus` for the purchased Bonus Invitation. Each cafe takes one of each per day; recording another for the same day, cafe and kind replaces it. The same student can be invited several times a day, back and forth between the cafes.",
+  cycleStart:
+    "Unix timestamp in milliseconds of any time during the visit cycle the invite was used in; it's moved to the cycle's start (04:00 or 16:00 JST). Can't be a cycle that hasn't started.",
+  studentId: STUDENT_ID,
+};
+
+export const cafeFurnitureDocs: FieldDocs<typeof cafeFurnitureArgs> = {
+  cafe: CAFE_NUMBER,
+  furnitureId: "Interactive furniture id from `list_interactive_furniture`.",
+  count: "Copies of the furniture placed in the cafe, 1-99.",
+  placedOn:
+    "Unix timestamp in milliseconds of any time during the visit cycle it was placed in; it's moved to that cycle's start (04:00 or 16:00 JST). A cycle's visitors are picked when it starts, so the furniture counts from the cycle after this one. Can't be a cycle that hasn't started.",
+  removedOn:
+    "Unix timestamp in milliseconds of any time during the visit cycle it was taken out in (moved to that cycle's start), which is the last one it counts for. Has to be a later cycle than `placedOn`. Leave it out while it's still placed.",
+};
 
 export const pvpSeasonDocs: FieldDocs<typeof pvpSeasonArgs> = {
   name: "Log name, not empty.",

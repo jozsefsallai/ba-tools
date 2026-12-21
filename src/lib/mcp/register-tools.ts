@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { registerAccountTools } from "@/lib/mcp/tools/account";
+import { registerCafeVisitTools } from "@/lib/mcp/tools/cafe-visits";
 import { registerCalculatorTools } from "@/lib/mcp/tools/calculators";
 import { registerFormationTools } from "@/lib/mcp/tools/formations";
 import { registerGameDataTools } from "@/lib/mcp/tools/game-data";
@@ -27,4 +28,5 @@ export function registerMcpTools(server: McpServer) {
   registerGiftInventoryTools(server);
   registerPvpTools(server);
   registerRecruitmentTools(server);
+  registerCafeVisitTools(server);
 }

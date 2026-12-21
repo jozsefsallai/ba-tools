@@ -128,3 +128,7 @@ export function buildVoiceLineUrl(
     `v2/audio/voice/${folder}/${encodeURIComponent(studentId)}/${encodeURIComponent(name)}.ogg`,
   );
 }
+
+export function buildFurnitureIconUrl(iconName: string) {
+  return buildCDNUrl(`v2/images/furniture-icons/${iconName.toLowerCase()}.png`);
+}

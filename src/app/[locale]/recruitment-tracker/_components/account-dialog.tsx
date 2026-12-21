@@ -5,8 +5,8 @@ import { Trash2Icon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Field } from "@/app/[locale]/recruitment-tracker/_components/fields";
 import type { Account } from "@/app/[locale]/recruitment-tracker/_components/types";
+import { Field } from "@/components/common/form-fields";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,

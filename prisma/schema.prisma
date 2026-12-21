@@ -191,6 +191,12 @@ enum ItemRarity {
   SSR
 }
 
+enum FurnitureCategory {
+  Furnitures
+  Decorations
+  Interiors
+}
+
 enum ParcelType {
   None
   Character
@@ -678,6 +684,24 @@ model GameItem {
   tier              Int? // equipment tier
 
   @@id([parcelType, itemId])
+}
+
+model Furniture {
+  id Int @id // FurnitureExcel.Id
+
+  name   String?
+  nameJP String?
+  nameKR String?
+  nameTW String?
+  nameTH String?
+
+  iconName String // icon texture, e.g. My_Gamecenter_01_P_Hockey
+  rarity   ItemRarity
+  category FurnitureCategory
+
+  studentIds String[] @default([]) // Student.id of the students who interact with it
+
+  isReleasedGlobal Boolean @default(false)
 }
 
 model Banner {

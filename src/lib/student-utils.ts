@@ -101,6 +101,34 @@ export function getStudentModes<T extends Pick<LayoutStudent, "devName">>(
   return modes.length > 1 ? modes : [];
 }
 
+export function getStudentModeAliases(
+  students: Pick<LayoutStudent, "id" | "devName">[],
+) {
+  const firstModes = new Map<string, Pick<LayoutStudent, "id" | "devName">>();
+
+  for (const student of students) {
+    const character = student.devName.match(MODE_DEV_NAME_RE)?.[1];
+    const first = character && firstModes.get(character);
+
+    if (character && (!first || student.devName < first.devName)) {
+      firstModes.set(character, student);
+    }
+  }
+
+  const aliases = new Map<string, string>();
+
+  for (const student of students) {
+    const character = student.devName.match(MODE_DEV_NAME_RE)?.[1];
+    const first = character && firstModes.get(character);
+
+    if (first && first.id !== student.id) {
+      aliases.set(student.id, first.id);
+    }
+  }
+
+  return aliases;
+}
+
 export function getStudentModeLabels(
   modes: Pick<LayoutStudent, "name">[],
 ): string[] {

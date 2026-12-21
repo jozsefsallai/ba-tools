@@ -505,6 +505,17 @@ export const OG_CARDS = {
     variant: "formation",
   },
 
+  "user-cafe-visits": {
+    title: {
+      message: "tools.cafeVisitTracker.title",
+    },
+    description: {
+      message: "tools.cafeVisitTracker.description",
+    },
+    variant: "home",
+    icon: "coffee",
+  },
+
   "user-recruitment": {
     title: {
       message: "tools.recruitment.title",
@@ -601,7 +612,8 @@ export type OgIconName =
   | "gem"
   | "cake"
   | "gamepad"
-  | "shield";
+  | "shield"
+  | "coffee";
 
 type OgText = {
   message: MessagePath<Messages>;

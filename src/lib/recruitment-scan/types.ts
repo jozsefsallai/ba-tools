@@ -1,14 +1,11 @@
 import type { PixelImage } from "@/lib/inventory-scan/types";
+import type { PortraitTemplates } from "@/lib/pvp/portrait-match";
 import type { RecruitmentKind } from "@/lib/recruitment";
 
 /** How far right a card's top edge is from its bottom edge, per its height. */
 export const CARD_LEAN = 0.154;
 
-/** The students' icons, as the PVP icon catalog describes them. */
-export type StudentTemplates = {
-  ids: string[];
-  /** `PVP_ICON_TEMPLATE_BYTES` per student */
-  pixels: Uint8Array;
+export type StudentTemplates = PortraitTemplates & {
   /** Whether the student can be recruited as a 3★ student */
   threeStar: boolean[];
 };

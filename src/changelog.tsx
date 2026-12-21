@@ -38,9 +38,36 @@ export const CHANGELOG_SCOPES = {
   missions: "Missions",
   memorialLobby: "Recollection Lobby",
   api: "API",
+  cafeVisits: "Cafe Visit Tracker",
 } as const;
 
 export const CHANGELOG: ChangelogItemData[] = [
+  {
+    date: "December 21, 2026",
+    features: [
+      {
+        scope: CHANGELOG_SCOPES.cafeVisits,
+        description: (
+          <>
+            Added the <Link href="/cafe-visit-tracker">Cafe Visit Tracker</Link>
+            , where you can log which students visit your cafes, the invites you
+            use, and the interactive furniture you place. You can import visits
+            from screenshots, keep separate accounts, and see statistics such as
+            your most frequent visitors, how their visits change over time and
+            whether their furniture brings them in more often. You need to be
+            signed in to use it.
+          </>
+        ),
+      },
+      {
+        scope: CHANGELOG_SCOPES.api,
+        description:
+          "Added the Cafe Visit Tracker and the list of interactive furniture to the API and the MCP.",
+      },
+    ],
+    changes: [],
+    fixes: [],
+  },
   {
     date: "December 19, 2026",
     features: [

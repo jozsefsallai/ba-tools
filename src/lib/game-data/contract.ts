@@ -1,5 +1,6 @@
 import type {
   EquipmentCategory,
+  FurnitureCategory,
   ItemCategory,
   ItemRarity,
   MissionDifficulty,
@@ -1547,6 +1548,33 @@ export type ExtractGameItemsResult = {
   items: GameItemData[];
 };
 
+/** A cafe furniture piece (`FurnitureExcel`) that students interact with. */
+export type FurnitureData = {
+  id: number;
+  names: Partial<Record<SkillLocale, string>>;
+  /** The icon texture (`My_Gamecenter_01_P_Hockey`); see `furnitureIconKey`. */
+  iconName: string;
+  rarity: ItemRarity;
+  category: FurnitureCategory;
+  /**
+   * The playable students who interact with it, as character ids (`Student.schaleDbId`).
+   * Both forms of a dual-form student are listed.
+   */
+  characterIds: number[];
+  isReleasedGlobal: boolean;
+};
+
+export type ListFurnitureOptions = GameFilesOptions;
+
+export type ListFurnitureResult = {
+  gameVersion: {
+    jp: string;
+    global: string;
+  };
+  /** By id. */
+  furniture: FurnitureData[];
+};
+
 export type ExtractMissionsOptions = GameFilesOptions;
 
 export type ExtractMissionsResult = {
@@ -1599,6 +1627,9 @@ export type DataSyncModule = {
   extractGameItems(
     options: ExtractGameItemsOptions,
   ): Promise<ExtractGameItemsResult>;
+
+  /** The furniture students interact with in the cafe, and who interacts with it. */
+  listFurniture(options: ListFurnitureOptions): Promise<ListFurnitureResult>;
 
   /** The JP maintenance window the game announces, or `null` when there is none. */
   getJpMaintenance(

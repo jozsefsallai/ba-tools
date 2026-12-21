@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as cafeVisits from "../cafeVisits.js";
 import type * as crons from "../crons.js";
 import type * as donations from "../donations.js";
 import type * as formation from "../formation.js";
@@ -15,6 +16,7 @@ import type * as gifts from "../gifts.js";
 import type * as http from "../http.js";
 import type * as inventoryManagement from "../inventoryManagement.js";
 import type * as lib_auth from "../lib/auth.js";
+import type * as lib_cafeStats from "../lib/cafeStats.js";
 import type * as lib_errors from "../lib/errors.js";
 import type * as lib_ownership from "../lib/ownership.js";
 import type * as lib_pvpEnemies from "../lib/pvpEnemies.js";
@@ -43,6 +45,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  cafeVisits: typeof cafeVisits;
   crons: typeof crons;
   donations: typeof donations;
   formation: typeof formation;
@@ -50,6 +53,7 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   inventoryManagement: typeof inventoryManagement;
   "lib/auth": typeof lib_auth;
+  "lib/cafeStats": typeof lib_cafeStats;
   "lib/errors": typeof lib_errors;
   "lib/ownership": typeof lib_ownership;
   "lib/pvpEnemies": typeof lib_pvpEnemies;

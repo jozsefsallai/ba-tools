@@ -13,8 +13,6 @@ import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
-  DatePicker,
-  Field,
   FormSection,
   PoolFields,
 } from "@/app/[locale]/recruitment-tracker/_components/fields";
@@ -22,6 +20,7 @@ import { PickupRow } from "@/app/[locale]/recruitment-tracker/_components/pickup
 import { ScreenshotImportDialog } from "@/app/[locale]/recruitment-tracker/_components/screenshot-import-dialog";
 import { SessionSummary } from "@/app/[locale]/recruitment-tracker/_components/session-summary";
 import type { PickupDraft } from "@/app/[locale]/recruitment-tracker/_components/types";
+import { DatePicker, Field } from "@/components/common/form-fields";
 import { MessageBox } from "@/components/common/message-box";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";

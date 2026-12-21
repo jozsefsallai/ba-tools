@@ -16,6 +16,7 @@ import {
   CalendarRangeIcon,
   ChartNoAxesGanttIcon,
   ClipboardMinusIcon,
+  CoffeeIcon,
   CogIcon,
   DicesIcon,
   EllipsisIcon,
@@ -321,6 +322,11 @@ function getNavigationGroups(t: Translate, access: NavigationAccess) {
       href: "/recruitment-tracker",
       text: t("common.header.nav.misc.recruitment"),
       icon: SquareText,
+    },
+    {
+      href: "/cafe-visit-tracker",
+      text: t("common.header.nav.misc.cafeVisits"),
+      icon: CoffeeIcon,
     },
     {
       href: "/title-generator",

@@ -7,6 +7,7 @@ icon: history
 
 ## v1 (2026-11)
 
+- The cafe visit tracker: `/api/v1/me/cafe/accounts` and its `visits`, `invites`, `furniture` and `statistics` (and the matching `..._cafe_...` MCP tools) record which students visit your two cafes each cycle, your invites, and the interactive furniture you placed. `GET /api/v1/furniture` (and `list_interactive_furniture`) lists the furniture students interact with. The visit and invite lists are paginated (`limit`, `cursor`), and statistics take `from` and `to` for whole game months. Invites and furniture are recorded per visit cycle, and `pinnedStudentIds` on an account holds the students to keep an eye on.
 - The docs and MCP tool descriptions now call the PVP tracker's seasons logs, since you can keep several logs (one per game account) in the same game season. Paths, fields and tool names are unchanged (`/api/v1/me/pvp/seasons`, `seasonId`, `list_pvp_seasons`).
 - Recording or updating a PVP match rejects ids of students that don't exist.
 - `GET /api/v1/students` (and `search_students`) can find students by what their skills do with `skillEffects`: buffs, debuffs, crowd control, healing and damage, on the skills and targets you pick. `GET /api/v1/skill-effects` (and `list_skill_effects`) lists the effects.

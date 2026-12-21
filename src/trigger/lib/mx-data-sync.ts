@@ -15,6 +15,7 @@ export async function loadMxDataSync(): Promise<DataSyncModule> {
     extractUpcomingContent,
     extractMissions,
     extractGameItems,
+    listFurniture,
     getJpMaintenance,
   } = await import("mx-data-sync:entry");
 
@@ -29,6 +30,7 @@ export async function loadMxDataSync(): Promise<DataSyncModule> {
     !extractUpcomingContent ||
     !extractMissions ||
     !extractGameItems ||
+    !listFurniture ||
     !getJpMaintenance
   ) {
     throw new AbortTaskRunError(
@@ -47,6 +49,7 @@ export async function loadMxDataSync(): Promise<DataSyncModule> {
     extractUpcomingContent,
     extractMissions,
     extractGameItems,
+    listFurniture,
     getJpMaintenance,
   };
 }

@@ -24,6 +24,10 @@ declare module "mx-data-sync:entry" {
     | import("@/lib/game-data/contract").DataSyncModule["extractGameItems"]
     | undefined;
 
+  export const listFurniture:
+    | import("@/lib/game-data/contract").DataSyncModule["listFurniture"]
+    | undefined;
+
   export const extractMissions:
     | import("@/lib/game-data/contract").DataSyncModule["extractMissions"]
     | undefined;

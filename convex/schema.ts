@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { CAFES } from "@/lib/cafe-visits/cafes";
 import {
   ALL_RAID_INFO_BOSSES,
   DEFENSE_TYPES,
@@ -14,6 +15,7 @@ import {
   STAR_LEVELS,
   UE_LEVELS,
 } from "@/lib/types";
+import { cafeMonthStats, cafeMonthTotals } from "./lib/cafeStats";
 
 export const visibility = v.union(v.literal("private"), v.literal("public"));
 
@@ -34,6 +36,10 @@ export const pvpPresetMatchType = v.union(
 export const pvpMatchType = v.union(v.literal("attack"), v.literal("defense"));
 
 export const pvpMatchResult = v.union(v.literal("win"), v.literal("loss"));
+
+export const cafeNumber = v.union(...CAFES.map((cafe) => v.literal(cafe)));
+
+export const cafeInviteKind = v.union(v.literal("normal"), v.literal("bonus"));
 
 export const formationType = v.union(
   v.literal("normal"),
@@ -1087,6 +1093,92 @@ export default defineSchema({
       "recruitmentAccountId",
       "date",
     ]),
+
+  cafeAccount: defineTable({
+    userId: v.id("users"),
+    name: v.string(),
+    gameServer,
+    sortOrder: v.optional(v.number()),
+    archived: v.optional(v.boolean()),
+    pinnedStudentIds: v.optional(v.array(v.string())),
+  }).index("by_userId", [
+    "userId",
+  ]),
+
+  cafeVisit: defineTable({
+    userId: v.id("users"),
+    cafeAccountId: v.id("cafeAccount"),
+    cafe: cafeNumber,
+    cycleStart: v.number(),
+    studentIds: v.array(v.string()),
+  })
+    .index("by_userId", [
+      "userId",
+    ])
+    .index("by_cafeAccountId_cycleStart", [
+      "cafeAccountId",
+      "cycleStart",
+    ]),
+
+  // Each cafe takes one invite of each kind per day (two cycles).
+  cafeInvite: defineTable({
+    userId: v.id("users"),
+    cafeAccountId: v.id("cafeAccount"),
+    cafe: cafeNumber,
+    kind: cafeInviteKind,
+    cycleStart: v.number(),
+    studentId: v.string(),
+  })
+    .index("by_userId", [
+      "userId",
+    ])
+    .index("by_cafeAccountId_cycleStart", [
+      "cafeAccountId",
+      "cycleStart",
+    ]),
+
+  // `placedOn` and `removedOn` are cycle starts. Visitors are picked when a cycle
+  // starts, so a piece counts from the cycle after `placedOn` through `removedOn`.
+  cafeFurniture: defineTable({
+    userId: v.id("users"),
+    cafeAccountId: v.id("cafeAccount"),
+    cafe: cafeNumber,
+    furnitureId: v.number(),
+    count: v.number(),
+    placedOn: v.number(),
+    removedOn: v.optional(v.number()),
+    // The students the piece attracts, from the game data when it was placed,
+    // so statistics can be built without it
+    studentIds: v.array(v.string()),
+  })
+    .index("by_userId", [
+      "userId",
+    ])
+    .index("by_cafeAccountId", [
+      "cafeAccountId",
+    ]),
+
+  cafeStatsMonth: defineTable({
+    userId: v.id("users"),
+    cafeAccountId: v.id("cafeAccount"),
+    month: v.number(),
+    // Cycles with visits in any cafe
+    cycles: v.number(),
+    cafes: v.array(cafeMonthStats),
+  }).index("by_cafeAccountId_month", [
+    "cafeAccountId",
+    "month",
+  ]),
+
+  // The totals of each month in `cafeStatsMonth`, kept in one small record
+  // per account for the account list.
+  cafeStatsSummary: defineTable({
+    userId: v.id("users"),
+    cafeAccountId: v.id("cafeAccount"),
+    months: v.array(cafeMonthTotals),
+  }).index("by_cafeAccountId", [
+    "cafeAccountId",
+  ]),
 
   donation: defineTable({
     supporterName: v.optional(v.string()),

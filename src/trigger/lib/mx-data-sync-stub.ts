@@ -9,4 +9,5 @@ export const extractStories = undefined;
 export const extractUpcomingContent = undefined;
 export const extractMissions = undefined;
 export const extractGameItems = undefined;
+export const listFurniture = undefined;
 export const getJpMaintenance = undefined;

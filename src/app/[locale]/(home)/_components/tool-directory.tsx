@@ -5,6 +5,7 @@ import {
   CalculatorIcon,
   CalendarRangeIcon,
   ClipboardMinusIcon,
+  CoffeeIcon,
   DicesIcon,
   GamepadIcon,
   GemIcon,
@@ -201,6 +202,13 @@ export async function ToolDirectory() {
           iconClassName: "text-cyan-500",
           name: t("static.home.toollist.recruitment.title"),
           description: t("static.home.toollist.recruitment.description"),
+        },
+        {
+          path: "/cafe-visit-tracker",
+          icon: CoffeeIcon,
+          iconClassName: "text-amber-600",
+          name: t("static.home.toollist.cafeVisits.title"),
+          description: t("static.home.toollist.cafeVisits.description"),
         },
         {
           path: "/formation-display",

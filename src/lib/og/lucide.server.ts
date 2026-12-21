@@ -4,6 +4,7 @@ import bookOpenText from "@/assets/og-icons/book-open-text.svg?og-asset";
 import cake from "@/assets/og-icons/cake.svg?og-asset";
 import calculator from "@/assets/og-icons/calculator.svg?og-asset";
 import clipboardMinus from "@/assets/og-icons/clipboard-minus.svg?og-asset";
+import coffee from "@/assets/og-icons/coffee.svg?og-asset";
 import dices from "@/assets/og-icons/dices.svg?og-asset";
 import gamepad from "@/assets/og-icons/gamepad.svg?og-asset";
 import gem from "@/assets/og-icons/gem.svg?og-asset";
@@ -55,6 +56,7 @@ const icons: Record<OgIconName, string> = {
   cake,
   gamepad,
   shield,
+  coffee,
 };
 
 export function lucideOgIcon(name: OgIconName) {

@@ -30,6 +30,13 @@ const commands = new Map([
     },
   ],
   [
+    "furniture",
+    {
+      description: "Sync the cafe furniture students interact with",
+      run: () => import("./sync-furniture"),
+    },
+  ],
+  [
     "items",
     {
       description: "Sync all items, equipment and currencies",

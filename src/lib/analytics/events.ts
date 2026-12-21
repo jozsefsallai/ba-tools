@@ -386,6 +386,38 @@ export type AnalyticsEvents = {
     puzzle: string;
   };
 
+  // Cafe visit tracker
+  cafe_account_saved: {
+    is_new: boolean;
+    game_server: string;
+  };
+
+  cafe_account_deleted: undefined;
+
+  cafe_account_archived: {
+    archived: boolean;
+  };
+
+  cafe_visits_saved: {
+    source: "manual" | "screenshot";
+    cycles: number;
+  };
+
+  cafe_student_pinned: {
+    pinned: boolean;
+    count: number;
+  };
+
+  cafe_invite_saved: {
+    kind: "normal" | "bonus";
+  };
+
+  cafe_furniture_saved: {
+    is_new: boolean;
+    count: number;
+    currently_placed: boolean;
+  };
+
   // Recruitment tracker
   recruitment_account_saved: {
     is_new: boolean;

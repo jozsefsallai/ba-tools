@@ -35,6 +35,8 @@ export type SyncMissionsPayload = z.input<typeof syncMissionsPayload>;
 
 export type SyncGameItemsPayload = z.input<typeof syncGameItemsPayload>;
 
+export type SyncFurniturePayload = z.input<typeof syncFurniturePayload>;
+
 export type SyncUpcomingContentPayload = z.input<
   typeof syncUpcomingContentPayload
 >;
@@ -146,6 +148,12 @@ export const syncMissionsPayload = z.object({
 });
 
 export const syncGameItemsPayload = z.object({
+  sqlcipherKey,
+  globalSqlcipherKey: sqlcipherKey,
+  dryRun: z.boolean().default(false),
+});
+
+export const syncFurniturePayload = z.object({
   sqlcipherKey,
   globalSqlcipherKey: sqlcipherKey,
   dryRun: z.boolean().default(false),

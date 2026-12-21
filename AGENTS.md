@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Joe's Blue Archive Tools is a collection of tools and game data for Blue Archive players. It's a Next.js 16 (App Router) app with Convex for user data, a read-only Postgres database of game data (Prisma), Clerk for auth, Trigger.dev tasks that sync the game files, and Biome for linting and formatting. It's deployed to Railway (it used to be on Vercel, and the build still supports both).
+Joe's Blue Archive Tools is a collection of tools and game data for Blue Archive players. It's a Next.js 16 (App Router) app with Convex for user data, a Postgres database of game data that the site only reads (Prisma), Clerk for auth, Trigger.dev tasks that sync the game files, and Biome for linting and formatting. It's deployed to Railway (it used to be on Vercel, and the build still supports both).
 
 In user-facing text, the name is always "Joe's Blue Archive Tools", never "BA Tools" or "Blue Archive Tools". The only exceptions are the PWA's `short_name` and `appleWebApp.title`, which are "BA Tools" on purpose.
 
@@ -15,7 +15,7 @@ pnpm build                    # prisma generate, then next build
 pnpm lint                     # biome lint (lint:fix to apply fixes)
 pnpm format                   # biome format . --write
 pnpm run db:generate          # regenerate the Prisma client
-pnpm run db:pull              # re-introspect the live game data DB
+pnpm run db:push              # apply schema.prisma to the game data DB (see game-data.md)
 pnpm game-data                # list the game data syncs; run one with pnpm game-data <command>
 pnpm run translations:check   # validate locale files against English
 ```
@@ -48,7 +48,7 @@ Always use these, never the raw generated paths.
 ## Rules
 
 - **Don't edit generated code:** `convex/_generated/` (from `convex dev`/`convex deploy`) and `src/lib/db/generated/` (from `prisma generate`).
-- **The game data database is read-only.** No migrations and no writes from the site; only the syncs change it.
+- **The site never writes to the game data database**; only the syncs change its rows. Schema changes go through `prisma/schema.prisma` and `db:push` ([game-data.md](docs/agents/game-data.md)).
 - **Students come from `StudentsProvider`**, filled once by the root layout. Don't fetch them per page unless there's no other way.
 - **API, MCP and Plana share their logic.** Put it in `src/lib/public-api/resources/`, never in a route or a tool, and add the MCP tool alongside a new endpoint. Read [public-api-and-mcp.md](docs/agents/public-api-and-mcp.md) first.
 - **Convex functions throw typed errors** (`notFound`, `invalid`, `conflict`, `forbidden` from `convex/lib/errors.ts`). Plain `Error` messages become a hidden `500` in production.
@@ -87,6 +87,7 @@ Read the matching doc before working in one of these areas. They hold the constr
 | [memorial-lobbies.md](docs/agents/memorial-lobbies.md) | the lobby viewer and page, talks, videos, share stills, voice lines and BGM |
 | [screenshot-scanning.md](docs/agents/screenshot-scanning.md) | the inventory scanner, gift scanning, recruitment screenshot import |
 | [pvp.md](docs/agents/pvp.md) | PVP season statistics, opponent name recognition |
+| [cafe-visits.md](docs/agents/cafe-visits.md) | the cafe visit tracker: cycles, invites, interactive furniture statistics |
 | [public-api-and-mcp.md](docs/agents/public-api-and-mcp.md) | `/api/v1`, MCP tools, rate limits, the API docs |
 | [plana-ai.md](docs/agents/plana-ai.md) | the Plana AI chat |
 | [auth.md](docs/agents/auth.md) | Clerk, the user webhook, display names, roles |
