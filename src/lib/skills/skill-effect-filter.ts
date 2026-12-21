@@ -51,6 +51,7 @@ export type SkillEffectFilterOption = {
   iconUrl: string | null;
   name: string | null;
   fallbackName: string | null;
+  linkCode: string | null;
   students: Record<string, number>;
 };
 
@@ -201,26 +202,6 @@ export function createSkillEffectMatcher(
   const matchers = conditions.map((c) => createConditionMatcher(c, options));
 
   return (studentId) => matchers.every((meets) => meets(studentId));
-}
-
-export function formatSkillEffectConditions(
-  conditions: SkillEffectCondition[],
-): string {
-  return conditions
-    .map((condition) =>
-      condition
-        .map((a) =>
-          [
-            a.effects.join("~"),
-            a.slots.join("-"),
-            a.targets.join("-"),
-          ]
-            .join(".")
-            .replace(/\.+$/, ""),
-        )
-        .join("|"),
-    )
-    .join(",");
 }
 
 function expandEffectToken(

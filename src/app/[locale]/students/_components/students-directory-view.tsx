@@ -79,11 +79,14 @@ import { useDebounce } from "@/hooks/use-debounce";
 import { useStudents } from "@/hooks/use-students";
 import {
   createSkillEffectMatcher,
-  formatSkillEffectConditions,
   parseSkillEffectConditions,
   type SkillEffectCondition,
   type SkillEffectFilterOption,
 } from "@/lib/skills/skill-effect-filter";
+import {
+  formatSkillEffectLink,
+  parseSkillEffectLink,
+} from "@/lib/skills/skill-effect-link";
 import { orderStudentsByFuzzyNameQuery } from "@/lib/student-search-query";
 import {
   getTerrainGrade,
@@ -189,7 +192,9 @@ const EMPTY_FILTERS: Filters = {
   range: [],
 };
 
-const SKILL_EFFECT_PARAM = "fx";
+const SKILL_EFFECT_PARAM = "effects";
+
+const LEGACY_SKILL_EFFECT_PARAM = "fx";
 
 type YesNo = (typeof YES_NO)[number];
 
@@ -258,15 +263,25 @@ function parseFilters(searchParams: URLSearchParams): Filters {
   return filters;
 }
 
-/** The list state as URL parameters, leaving out what's at its default. */
-function buildListParams({
-  search,
-  filters,
-  skillEffects,
-  server,
-  sort,
-  sortDirection,
-}: ListState) {
+function parseSkillEffects(
+  searchParams: URLSearchParams,
+  options: Map<string, SkillEffectFilterOption>,
+): SkillEffectCondition[] {
+  const link = searchParams.get(SKILL_EFFECT_PARAM);
+
+  return link
+    ? parseSkillEffectLink(link, options)
+    : parseSkillEffectConditions(
+        searchParams.get(LEGACY_SKILL_EFFECT_PARAM),
+        options,
+      );
+}
+
+/** The list state as a query string, leaving out what's at its default. */
+function buildListQuery(
+  { search, filters, skillEffects, server, sort, sortDirection }: ListState,
+  skillEffectOptions: Map<string, SkillEffectFilterOption>,
+) {
   const params = new URLSearchParams();
 
   if (search.trim()) {
@@ -280,7 +295,10 @@ function buildListParams({
   }
 
   if (skillEffects.length > 0) {
-    params.set(SKILL_EFFECT_PARAM, formatSkillEffectConditions(skillEffects));
+    params.set(
+      SKILL_EFFECT_PARAM,
+      formatSkillEffectLink(skillEffects, skillEffectOptions),
+    );
   }
 
   if (server) {
@@ -295,7 +313,7 @@ function buildListParams({
     params.set("dir", sortDirection);
   }
 
-  return params;
+  return params.toString();
 }
 
 function matchesFilters(
@@ -617,10 +635,7 @@ export function StudentsDirectoryView({
   const [filters, setFilters] = useState(() => parseFilters(searchParams));
 
   const [skillEffects, setSkillEffects] = useState(() =>
-    parseSkillEffectConditions(
-      searchParams.get(SKILL_EFFECT_PARAM),
-      indexOptions(skillEffectOptions),
-    ),
+    parseSkillEffects(searchParams, indexOptions(skillEffectOptions)),
   );
 
   const [server, setServer] = useState(() =>
@@ -713,14 +728,17 @@ export function StudentsDirectoryView({
   // Mirror the state into the URL so filtered views can be shared, without
   // triggering a navigation.
   useEffect(() => {
-    const query = buildListParams({
-      search: debouncedSearch,
-      filters,
-      skillEffects,
-      server,
-      sort,
-      sortDirection,
-    }).toString();
+    const query = buildListQuery(
+      {
+        search: debouncedSearch,
+        filters,
+        skillEffects,
+        server,
+        sort,
+        sortDirection,
+      },
+      skillEffectOptionsById,
+    );
 
     const url = `${window.location.pathname}${query ? `?${query}` : ""}`;
 
@@ -730,6 +748,7 @@ export function StudentsDirectoryView({
     debouncedSearch,
     filters,
     skillEffects,
+    skillEffectOptionsById,
     server,
     sort,
     sortDirection,

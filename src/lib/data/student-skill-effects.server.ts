@@ -18,6 +18,7 @@ import {
   type SkillSlot,
   skillTargetBit,
 } from "@/lib/skills/skill-effect-filter";
+import { getSkillEffectLinkCode } from "@/lib/skills/skill-effect-link";
 import {
   analyzeSkillTargets,
   type SkillTarget,
@@ -66,6 +67,26 @@ function packStudents(students: SlotTargetsByStudent = {}) {
   );
 }
 
+function warnAboutSharedLinkCodes(options: SkillEffectFilterOption[]) {
+  const idsByCode = new Map<string, string>();
+
+  for (const { id, linkCode } of options) {
+    if (!linkCode) {
+      continue;
+    }
+
+    const other = idsByCode.get(linkCode);
+
+    if (other) {
+      console.warn(
+        `Skill effects ${other} and ${id} have the same link code (${linkCode}), so links to one of them open the other.`,
+      );
+    }
+
+    idsByCode.set(linkCode, id);
+  }
+}
+
 export const getSkillEffectFilterOptions = unstable_cache(
   async (locale: string): Promise<SkillEffectFilterOption[]> => {
     const textLocale = (TEXT_LOCALES[locale] ?? TEXT_LOCALES.en)[0];
@@ -75,6 +96,7 @@ export const getSkillEffectFilterOptions = unstable_cache(
         where: FILTER_EFFECTS,
         select: {
           id: true,
+          hash: true,
           category: true,
           iconName: true,
           texts: {
@@ -190,8 +212,11 @@ export const getSkillEffectFilterOptions = unstable_cache(
         iconUrl: effect.iconName ? buildEffectIconUrl(effect.iconName) : null,
         name: nameIn(effect.texts, textLocale),
         fallbackName: nameIn(effect.texts, "jp"),
+        linkCode: getSkillEffectLinkCode(effect.hash),
         students: packStudents(uses.get(effect.id)),
       }));
+
+    warnAboutSharedLinkCodes(options);
 
     const damage = uses.get(DAMAGE_EFFECT_ID);
 
@@ -203,6 +228,7 @@ export const getSkillEffectFilterOptions = unstable_cache(
         iconUrl: null,
         name: null,
         fallbackName: null,
+        linkCode: null,
         students: packStudents(damage),
       });
     }
@@ -214,7 +240,7 @@ export const getSkillEffectFilterOptions = unstable_cache(
     );
   },
   [
-    "student-skill-effect-conditions",
+    "student-skill-effect-options",
   ],
   {
     revalidate: LAYOUT_GAME_DATA_REVALIDATE,

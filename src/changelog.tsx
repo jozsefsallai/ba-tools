@@ -65,8 +65,20 @@ export const CHANGELOG: ChangelogItemData[] = [
           "Added the Cafe Visit Tracker and the list of interactive furniture to the API and the MCP.",
       },
     ],
-    changes: [],
-    fixes: [],
+    changes: [
+      {
+        scope: CHANGELOG_SCOPES.students,
+        description:
+          "Links to a filtered student list are now much shorter, especially with skill effect filters. Older links still work.",
+      },
+    ],
+    fixes: [
+      {
+        scope: CHANGELOG_SCOPES.students,
+        description:
+          "Fixed removing a skill effect from a filter sometimes leaving a target behind that the remaining effects can't have, which hid every student.",
+      },
+    ],
   },
   {
     date: "December 19, 2026",

@@ -10,7 +10,9 @@ The Students page filters by skill effect: the effects the game's own skill filt
 - Each alternative names the skill slots (Basic+ is the bond gear T2 skill, Enhanced+ the Exclusive Weapon ★2 one) and targets (self, single, area, Special or Striker students) it applies to.
 - A condition's "or" button sends the next picks into it as alternatives.
 
-**URL format:** `fx=effect~effect.slots.targets|...,...` (`-` between slots or targets; a category name stands for all its effects). The API and MCP take the same string as `skillEffects` on `GET /api/v1/students` / `search_students`, rejecting what the page would drop (`findSkillEffectConditionProblems`), and list the effect ids at `GET /api/v1/skill-effects` / `list_skill_effects`.
+**URL format:** `effects=` holds the conditions as 3-character codes, a bit set of whole categories, slots and targets followed by the effects (`src/lib/skills/skill-effect-link.ts`), to keep links short enough for chat apps. Reordering or adding to the categories, slots or targets breaks shared links.
+
+**Readable format:** `effect~effect.slots.targets|...,...` (`-` between slots or targets; a category name stands for all its effects). The page still reads it from `fx=` for older links, and the API and MCP take it as `skillEffects` on `GET /api/v1/students` / `search_students`, rejecting what the page would drop (`findSkillEffectConditionProblems`), and list the effect ids at `GET /api/v1/skill-effects` / `list_skill_effects`.
 
 **Storage:** each student's use of an effect is one number, a 6-bit target set per slot packed with arithmetic (`packSlotTargets`), because 36 bits don't fit JS bitwise operators (`getSkillEffectFilterOptions`, `src/lib/data/student-skill-effects.server.ts`).
 

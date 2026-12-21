@@ -384,9 +384,26 @@ export function SkillEffectFilter({
     }),
   );
 
+  function dropInapplicableTargets(
+    alternative: SkillEffectAlternative,
+  ): SkillEffectAlternative {
+    const applicable = getAlternativeTargets(
+      alternative.effects.map((id) => optionsById.get(id)),
+    );
+
+    return {
+      ...alternative,
+      targets: alternative.targets.filter((target) =>
+        applicable.includes(target),
+      ),
+    };
+  }
+
   function commit(next: SkillEffectCondition[]) {
     const cleaned = next.map((condition) =>
-      condition.filter((a) => a.effects.length > 0),
+      condition
+        .filter((a) => a.effects.length > 0)
+        .map(dropInapplicableTargets),
     );
 
     const kept = cleaned.map((condition) => condition.length > 0);
