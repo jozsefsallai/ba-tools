@@ -50,6 +50,7 @@ import {
 import type { CafeVisitRecord } from "@/lib/cafe-visits/statistics";
 import type { LayoutStudent } from "@/lib/data/layout-students";
 import { browserTimeZone } from "@/lib/date";
+import { clamp } from "@/lib/math";
 import { cn } from "@/lib/utils";
 
 const INPUT_TYPES = [
@@ -69,12 +70,16 @@ type Upload = Omit<LightboxScreenshot, "number"> & {
   status: "reading" | "done" | "failed";
   time: ScreenshotTime;
   cycleStart: number;
-  /** Null while it's the whole import's cafe */
+  /** Null until the user picks one: see `assignCafes` */
   cafe: CafeNumber | null;
   included: boolean;
 };
 
-type ReadableUpload = Upload & {
+type AssignedUpload = Upload & {
+  cafe: CafeNumber;
+};
+
+type ReadableUpload<T extends Upload = Upload> = T & {
   visitors: NonNullable<Upload["visitors"]>;
 };
 
@@ -100,8 +105,7 @@ type ScreenshotImportProps = Pick<
 
 type ScreenshotRowProps = {
   number: number;
-  upload: Upload;
-  cafe: CafeNumber;
+  upload: AssignedUpload;
   students: LayoutStudent[];
   mergedWith: number | null;
   onView: () => void;
@@ -109,16 +113,12 @@ type ScreenshotRowProps = {
   onRemove: () => void;
 };
 
-type UploadFieldsProps = Pick<
-  ScreenshotRowProps,
-  "cafe" | "students" | "onChange"
-> & {
-  upload: ReadableUpload;
+type UploadFieldsProps = Pick<ScreenshotRowProps, "students" | "onChange"> & {
+  upload: ReadableUpload<AssignedUpload>;
   fieldId: string;
 };
 
 type CafeToggleProps = {
-  id?: string;
   value: CafeNumber;
   onChange: (cafe: CafeNumber) => void;
 };
@@ -160,7 +160,7 @@ async function createScanClient() {
   return new CafeVisitScanClient();
 }
 
-function isReadable(upload: Upload): upload is ReadableUpload {
+function isReadable<T extends Upload>(upload: T): upload is ReadableUpload<T> {
   return upload.visitors !== null;
 }
 
@@ -221,7 +221,28 @@ function readUpload(
   };
 }
 
-function groupVisits(listed: Upload[], importCafe: CafeNumber) {
+function compareTimes(a: Upload, b: Upload) {
+  return a.time.time - b.time.time || a.name.localeCompare(b.name);
+}
+
+function assignCafes(uploads: Upload[]): AssignedUpload[] {
+  const counted = uploads
+    .filter((upload) => isReadable(upload) && upload.included)
+    .sort(compareTimes);
+
+  return uploads.map((upload) => {
+    const position = counted
+      .filter(({ cycleStart }) => cycleStart === upload.cycleStart)
+      .findIndex(({ id }) => id === upload.id);
+
+    return {
+      ...upload,
+      cafe: upload.cafe ?? CAFES[clamp(position, 0, CAFES.length - 1)],
+    };
+  });
+}
+
+function groupVisits(listed: AssignedUpload[]) {
   const groups = new Map<string, VisitGroup>();
   const mergedWith = new Map<string, number>();
 
@@ -230,8 +251,7 @@ function groupVisits(listed: Upload[], importCafe: CafeNumber) {
       continue;
     }
 
-    const cafe = upload.cafe ?? importCafe;
-    const key = `${cafe}:${upload.cycleStart}`;
+    const key = `${upload.cafe}:${upload.cycleStart}`;
     const group = groups.get(key);
 
     const studentIds = upload.studentIds.filter(
@@ -241,7 +261,7 @@ function groupVisits(listed: Upload[], importCafe: CafeNumber) {
     if (!group) {
       groups.set(key, {
         entry: {
-          cafe,
+          cafe: upload.cafe,
           cycleStart: upload.cycleStart,
           studentIds: [
             ...new Set(studentIds),
@@ -327,7 +347,6 @@ function ScreenshotImport({
 
   const aliases = useCafeStudentAliases();
 
-  const [cafe, setCafe] = useState<CafeNumber>(1);
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [dragging, setDragging] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -405,9 +424,7 @@ function ScreenshotImport({
       [
         ...current,
         ...added,
-      ].sort(
-        (a, b) => a.time.time - b.time.time || a.name.localeCompare(b.name),
-      ),
+      ].sort(compareTimes),
     );
 
     for (const [index, upload] of added.entries()) {
@@ -433,12 +450,12 @@ function ScreenshotImport({
     (upload) => upload.status === "done" && !upload.visitors,
   );
 
-  const listed = [
+  const listed = assignCafes([
     ...uploads.filter((upload) => !ignored.includes(upload)),
     ...(showIgnored ? ignored : []),
-  ];
+  ]);
 
-  const { groups, mergedWith } = groupVisits(listed, cafe);
+  const { groups, mergedWith } = groupVisits(listed);
 
   const busy = uploads.some((upload) => upload.status === "reading");
 
@@ -466,29 +483,9 @@ function ScreenshotImport({
   return (
     <>
       <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
-        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <Label htmlFor="cafe-import-cafe">
-            {t("tools.cafeVisitTracker.import.cafe")}
-          </Label>
-
-          <CafeToggle
-            id="cafe-import-cafe"
-            value={cafe}
-            onChange={(next) => {
-              setCafe(next);
-              setUploads((current) =>
-                current.map((upload) => ({
-                  ...upload,
-                  cafe: null,
-                })),
-              );
-            }}
-          />
-
-          <span className="text-muted-foreground text-sm">
-            {t("tools.cafeVisitTracker.import.cafeHint")}
-          </span>
-        </div>
+        <p className="text-muted-foreground shrink-0 text-sm">
+          {t("tools.cafeVisitTracker.import.cafeOrder")}
+        </p>
 
         <input
           ref={input}
@@ -552,7 +549,6 @@ function ScreenshotImport({
                 key={upload.id}
                 number={index + 1}
                 upload={upload}
-                cafe={upload.cafe ?? cafe}
                 students={students}
                 mergedWith={mergedWith.get(upload.id) ?? null}
                 onView={() => setViewing(upload.id)}
@@ -656,7 +652,6 @@ function ScreenshotImport({
 function ScreenshotRow({
   number,
   upload,
-  cafe,
   students,
   mergedWith,
   onView,
@@ -757,7 +752,6 @@ function ScreenshotRow({
         {isReadable(upload) && upload.included && (
           <UploadFields
             upload={upload}
-            cafe={cafe}
             students={students}
             fieldId={fieldId}
             onChange={onChange}
@@ -770,7 +764,6 @@ function ScreenshotRow({
 
 function UploadFields({
   upload,
-  cafe,
   students,
   fieldId,
   onChange,
@@ -803,7 +796,7 @@ function UploadFields({
           </Label>
 
           <CafeToggle
-            value={cafe}
+            value={upload.cafe}
             onChange={(next) =>
               onChange({
                 cafe: next,
@@ -892,12 +885,11 @@ function UploadFields({
   );
 }
 
-function CafeToggle({ id, value, onChange }: CafeToggleProps) {
+function CafeToggle({ value, onChange }: CafeToggleProps) {
   const t = useTranslations();
 
   return (
     <ToggleGroup
-      id={id}
       type="single"
       variant="outline"
       size="sm"

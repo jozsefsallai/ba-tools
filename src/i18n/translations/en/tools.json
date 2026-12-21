@@ -3154,7 +3154,7 @@
       "merged": "Same cafe and cycle as screenshot {number}, so their students are saved together",
       "cafe": "Cafe",
       "cafeNumber": "Cafe {number}",
-      "cafeHint": "You can change it for a single screenshot below.",
+      "cafeOrder": "The first screenshot of each cycle is set to cafe 1 and any later ones to cafe 2. You can change the cafe for each screenshot.",
       "cycle": "Visit cycle",
       "earlierCycle": "Earlier cycle",
       "laterCycle": "Later cycle",
