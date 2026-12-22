@@ -70,6 +70,7 @@ import {
 } from "@/lib/student-search-query";
 import { commandScore } from "@/lib/text-score";
 import { buildFurnitureIconUrl } from "@/lib/url";
+import { cn } from "@/lib/utils";
 import { api } from "~convex/api";
 import type { Doc, Id } from "~convex/dataModel";
 
@@ -90,6 +91,12 @@ type FurniturePickerProps = {
   furniture: InteractiveFurniture[];
   value: number | null;
   onChange: (furnitureId: number) => void;
+};
+
+type PlacementRowProps = {
+  placement: Doc<"cafeFurniture">;
+  piece: InteractiveFurniture | undefined;
+  onEdit: () => void;
 };
 
 type FurnitureLabelProps = {
@@ -118,8 +125,6 @@ export function CafeFurnitureView({
   furniture: gameFurniture,
 }: CafeFurnitureViewProps) {
   const t = useTranslations();
-
-  const format = useFormatter();
 
   const account = useCafeAccount(accountId);
   const placed = useCafeFurniturePlacements(accountId);
@@ -169,14 +174,6 @@ export function CafeFurnitureView({
     matchesCafeFilter(cafeFilter, placement.cafe),
   );
 
-  function formatCycleStart(cycleStart: number) {
-    return format.dateTime(cycleStart, {
-      dateStyle: "medium",
-      timeStyle: "short",
-      timeZone: browserTimeZone(),
-    });
-  }
-
   function openDialog(placement?: Doc<"cafeFurniture">) {
     setEditing(placement);
     setDialogOpen(true);
@@ -223,51 +220,12 @@ export function CafeFurnitureView({
             const piece = furnitureById.get(placement.furnitureId);
 
             return (
-              <div
+              <PlacementRow
                 key={placement._id}
-                className="grid items-center gap-x-6 gap-y-2 border-b py-3 md:grid-cols-[minmax(0,1fr)_auto_14rem_auto]"
-              >
-                {piece ? (
-                  <FurnitureLabel piece={piece} />
-                ) : (
-                  <span className="text-muted-foreground">
-                    {t("tools.cafeVisitTracker.furniture.unknown", {
-                      id: placement.furnitureId,
-                    })}
-                  </span>
-                )}
-
-                <VisitorIcons studentIds={piece?.studentIds ?? []} />
-
-                <div className="flex flex-col text-sm">
-                  <span>
-                    {t("tools.cafeVisitTracker.furniture.placement", {
-                      cafe: placement.cafe,
-                      count: placement.count,
-                    })}
-                  </span>
-
-                  <span className="text-muted-foreground">
-                    {placement.removedOn === undefined
-                      ? t("tools.cafeVisitTracker.furniture.placedSince", {
-                          date: formatCycleStart(placement.placedOn),
-                        })
-                      : t("tools.cafeVisitTracker.furniture.placedBetween", {
-                          from: formatCycleStart(placement.placedOn),
-                          to: formatCycleStart(placement.removedOn),
-                        })}
-                  </span>
-                </div>
-
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t("tools.cafeVisitTracker.furniture.edit")}
-                  onClick={() => openDialog(placement)}
-                >
-                  <PencilIcon />
-                </Button>
-              </div>
+                placement={placement}
+                piece={piece}
+                onEdit={() => openDialog(placement)}
+              />
             );
           })}
         </div>
@@ -280,6 +238,95 @@ export function CafeFurnitureView({
         furniture={furniture}
         placement={editing}
       />
+    </div>
+  );
+}
+
+function PlacementRow({ placement, piece, onEdit }: PlacementRowProps) {
+  const t = useTranslations();
+
+  const format = useFormatter();
+
+  const { studentMap } = useStudents();
+  const furnitureName = useFurnitureName();
+
+  const studentIds = piece?.studentIds ?? [];
+  const studentNames = studentIds.flatMap((id) => studentMap[id]?.name ?? []);
+
+  function formatCycleStart(cycleStart: number) {
+    return format.dateTime(cycleStart, {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: browserTimeZone(),
+    });
+  }
+
+  return (
+    <div className="flex items-start gap-4 border-b py-4 md:grid md:grid-cols-[auto_minmax(0,1fr)_auto_14rem_auto] md:items-center md:gap-x-6 md:py-3">
+      <div className="size-16 shrink-0 rounded-md bg-muted/50 p-1.5 md:size-14 md:p-1">
+        {piece && (
+          <img
+            src={buildFurnitureIconUrl(piece.iconName)}
+            alt=""
+            loading="lazy"
+            className="size-full object-contain"
+          />
+        )}
+      </div>
+
+      {/* On phones the name and details stack next to the icon */}
+      <div className="flex min-w-0 flex-1 flex-col gap-1 md:contents">
+        <span
+          className={cn(
+            "min-w-0 leading-5",
+            piece ? "font-medium" : "text-muted-foreground",
+          )}
+        >
+          {piece
+            ? furnitureName(piece)
+            : t("tools.cafeVisitTracker.furniture.unknown", {
+                id: placement.furnitureId,
+              })}
+        </span>
+
+        <div className="flex items-center gap-3 max-md:order-last max-md:mt-2 max-md:pl-1">
+          <VisitorIcons studentIds={studentIds} className="shrink-0" />
+
+          <span className="min-w-0 text-sm text-muted-foreground md:hidden">
+            {studentNames.join(", ")}
+          </span>
+        </div>
+
+        <div className="flex flex-col text-sm">
+          <span>
+            {t("tools.cafeVisitTracker.furniture.placement", {
+              cafe: placement.cafe,
+              count: placement.count,
+            })}
+          </span>
+
+          <span className="text-muted-foreground">
+            {placement.removedOn === undefined
+              ? t("tools.cafeVisitTracker.furniture.placedSince", {
+                  date: formatCycleStart(placement.placedOn),
+                })
+              : t("tools.cafeVisitTracker.furniture.placedBetween", {
+                  from: formatCycleStart(placement.placedOn),
+                  to: formatCycleStart(placement.removedOn),
+                })}
+          </span>
+        </div>
+      </div>
+
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className="max-md:-mt-1.5"
+        aria-label={t("tools.cafeVisitTracker.furniture.edit")}
+        onClick={onEdit}
+      >
+        <PencilIcon />
+      </Button>
     </div>
   );
 }

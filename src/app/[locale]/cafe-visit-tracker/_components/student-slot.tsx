@@ -43,7 +43,7 @@ export function StudentSlot({
   const lines = student ? nameLines(student.name) : null;
 
   return (
-    <div className="relative flex w-18 flex-col items-center gap-1">
+    <div className="relative flex w-full min-w-0 max-w-18 flex-col items-center gap-1">
       <StudentPicker
         students={students}
         onStudentSelected={(selected) => onSelect(selected.id)}
@@ -54,7 +54,7 @@ export function StudentSlot({
           disabled={disabled}
           aria-label={student ? student.name : label}
           className={cn(
-            "flex size-14 items-center justify-center rounded-sm transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+            "flex aspect-square w-11/12 max-w-14 items-center justify-center rounded-sm transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
             !student &&
               "skew-x-[-11deg] border border-dashed text-muted-foreground hover:bg-accent",
           )}
@@ -63,7 +63,7 @@ export function StudentSlot({
             <StudentIconTile
               student={student}
               alt={student.name}
-              className="size-14"
+              className="size-full"
             />
           ) : (
             <PlusIcon className="size-5 skew-x-[11deg]" />

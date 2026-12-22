@@ -101,6 +101,17 @@ type StudentNameProps = {
   studentId: string;
 };
 
+type StudentTileProps = {
+  studentId: string;
+  className: string;
+};
+
+type VisitsBarProps = {
+  visits: number;
+  maxVisits: number;
+  className?: string;
+};
+
 function emptyEntry(studentId: string): CafeStudentStatistics {
   return {
     studentId,
@@ -422,6 +433,31 @@ function FrequentVisitors({
   );
 }
 
+function StudentTile({ studentId, className }: StudentTileProps) {
+  const { studentMap } = useStudents();
+
+  const student = studentMap[studentId];
+
+  if (!student) {
+    return <div className={cn("shrink-0 rounded-sm bg-muted", className)} />;
+  }
+
+  return <StudentIconTile student={student} className={className} />;
+}
+
+function VisitsBar({ visits, maxVisits, className }: VisitsBarProps) {
+  return (
+    <div className={cn("h-2 overflow-hidden rounded-full bg-muted", className)}>
+      <div
+        className="h-full rounded-full bg-primary"
+        style={{
+          width: `${(visits / Math.max(maxVisits, 1)) * 100}%`,
+        }}
+      />
+    </div>
+  );
+}
+
 function StudentName({ studentId }: StudentNameProps) {
   const { studentMap } = useStudents();
 
@@ -429,11 +465,7 @@ function StudentName({ studentId }: StudentNameProps) {
 
   return (
     <div className="flex min-w-0 items-center gap-3">
-      {student ? (
-        <StudentIconTile student={student} alt="" className="size-10" />
-      ) : (
-        <div className="size-10 rounded-sm bg-muted" />
-      )}
+      <StudentTile studentId={studentId} className="size-10" />
 
       <span className="truncate font-medium">{student?.name ?? studentId}</span>
     </div>
@@ -455,7 +487,23 @@ function StudentRow({
 
   const { studentMap } = useStudents();
 
+  const student = studentMap[entry.studentId];
+  const name = student?.name ?? entry.studentId;
   const invites = entry.invites.normal + entry.invites.bonus;
+
+  const perDay = t("tools.cafeVisitTracker.statistics.perDay", {
+    visits: format.number(entry.visitsPerDay, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }),
+  });
+
+  const lastVisit =
+    entry.lastVisit > 0 &&
+    format.dateTime(entry.lastVisit, {
+      dateStyle: "medium",
+      timeZone: browserTimeZone(),
+    });
 
   const details = showCafes
     ? CAFES.map((cafe) =>
@@ -475,22 +523,43 @@ function StudentRow({
   }
 
   return (
-    <div className="grid grid-cols-[2rem_minmax(0,1fr)_auto_auto] items-center gap-x-4 gap-y-1 border-b py-2 md:grid-cols-[2rem_minmax(0,14rem)_minmax(0,1fr)_9rem_7rem_auto]">
+    <div className="grid grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-x-3 border-b py-4 md:grid-cols-[2rem_minmax(0,14rem)_minmax(0,1fr)_9rem_7rem_auto] md:gap-x-4 md:py-2">
       <span className="font-nexon-football-gothic text-muted-foreground">
         {rank ?? "—"}
       </span>
 
-      <StudentName studentId={entry.studentId} />
+      <div className="flex min-w-0 items-center gap-4 md:hidden">
+        <StudentTile studentId={entry.studentId} className="size-12" />
 
-      <div className="flex items-center gap-3 max-md:col-span-3 max-md:col-start-2 max-md:row-start-2">
-        <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
-          <div
-            className="h-full rounded-full bg-primary"
-            style={{
-              width: `${(entry.visits / Math.max(maxVisits, 1)) * 100}%`,
-            }}
-          />
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="min-w-0 leading-5 font-medium">{name}</span>
+
+            <span className="font-nexon-football-gothic">{entry.visits}</span>
+          </div>
+
+          <VisitsBar visits={entry.visits} maxVisits={maxVisits} />
+
+          <div className="flex flex-wrap justify-between gap-x-3 text-xs text-muted-foreground">
+            <span>
+              {formatPercent(entry.rate)} · {perDay}
+            </span>
+
+            <span>{lastVisit}</span>
+          </div>
         </div>
+      </div>
+
+      <div className="max-md:hidden">
+        <StudentName studentId={entry.studentId} />
+      </div>
+
+      <div className="flex items-center gap-3 max-md:hidden">
+        <VisitsBar
+          visits={entry.visits}
+          maxVisits={maxVisits}
+          className="flex-1"
+        />
 
         <span className="w-24 text-right text-sm">
           <span className="font-nexon-football-gothic text-base">
@@ -502,12 +571,7 @@ function StudentRow({
         </span>
 
         <span className="w-20 text-right text-sm whitespace-nowrap">
-          {t("tools.cafeVisitTracker.statistics.perDay", {
-            visits: format.number(entry.visitsPerDay, {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            }),
-          })}
+          {perDay}
         </span>
       </div>
 
@@ -515,22 +579,16 @@ function StudentRow({
         {details.join(" · ")}
       </span>
 
-      <span className="text-right text-sm text-muted-foreground max-md:row-start-1 max-md:col-start-3">
-        {entry.lastVisit > 0 &&
-          format.dateTime(entry.lastVisit, {
-            dateStyle: "medium",
-            timeZone: browserTimeZone(),
-          })}
+      <span className="text-right text-sm text-muted-foreground max-md:hidden">
+        {lastVisit}
       </span>
 
-      <div className="max-md:col-start-4 max-md:row-start-1">
-        <PinButton
-          pinned={pinned}
-          disabled={pinDisabled}
-          name={studentMap[entry.studentId]?.name ?? entry.studentId}
-          onToggle={onTogglePin}
-        />
-      </div>
+      <PinButton
+        pinned={pinned}
+        disabled={pinDisabled}
+        name={name}
+        onToggle={onTogglePin}
+      />
     </div>
   );
 }

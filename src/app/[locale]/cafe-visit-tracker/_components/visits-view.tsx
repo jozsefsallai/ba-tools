@@ -32,6 +32,10 @@ import type { Doc, Id } from "~convex/dataModel";
 
 const HISTORY_PAGE_SIZE = 30;
 
+// A column per visitor (MAX_VISITORS), so they stay on one line on phones
+const SLOT_GRID_CLASS =
+  "grid max-w-98 grid-cols-5 justify-items-center gap-x-1 gap-y-2 sm:gap-x-2";
+
 const INVITE_KINDS: Doc<"cafeInvite">["kind"][] = [
   "normal",
   "bonus",
@@ -382,7 +386,7 @@ function CafeVisitors({
         {t("tools.cafeVisitTracker.visitors")}
       </span>
 
-      <div className="flex flex-wrap gap-2">
+      <div className={SLOT_GRID_CLASS}>
         {Array.from(
           {
             length: MAX_VISITORS,
@@ -470,7 +474,7 @@ function CafeInvites({
         {t("tools.cafeVisitTracker.invites")}
       </span>
 
-      <div className="flex flex-wrap gap-2">
+      <div className={SLOT_GRID_CLASS}>
         {INVITE_KINDS.map((kind) => {
           const invite = invites.find((entry) => entry.kind === kind);
 
