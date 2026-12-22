@@ -22,6 +22,8 @@ The session editor's "Import from screenshots" dialog reads screenshots of the g
 
 **Cards (`scan.ts`).** Finds the grid of cards from the stars it can make out, then counts the stars at each place on it (a shine passing over a 3★ card washes its stars out). A pick-up is found by its "Pick Up!" label or by matching the banner's student, and 3★ students by comparing portraits with the PVP icon catalog. The banner type is the color of the charge bar in the corner, which is looked for row by row by its shape.
 
+The banner's student is read from the icon above the bar's 200 label, whose place is worked out from the bar, so an error in the 100 label's edges counts double. A few pixels off miss the icon, and then a new pick-up has no student, since the "New", "1st Time!" and "Pick Up!" labels cover too much of its card. How the bar's edges blur depends on the screenshot's width: check changes here at many widths from 1600 to 2400, not just one.
+
 A student recruited before shows by turns as the card, the Elephs and the Eligma the copy turns into. Those cards have a count ("x10") in place of the stars, which gives the rarity: 1 for 1★, 5 Elephs or 10 Eligma for 2★, 30 Elephs or 50 Eligma for 3★, 100 Elephs for the pick-up student (whose Eligma is 50 like any 3★). When no card shows stars, the grid is placed around the screen's middle at the charge bar's scale.
 
 **Numbers (`client.ts`).** Reads the charge and the Recruitment Mileage with the PVP reports' OCR engine, which only knows English: a number among Chinese, Japanese or Korean words is cut out first (`number.ts`). After a pick-up the charge is just the students recruited after it; the other way around, a charge lower than the recruitment's students marks the 3★ card it points back to as the pick-up, which is how a pick-up shown as 50 Eligma is told.
@@ -30,7 +32,7 @@ A student recruited before shows by turns as the card, the Elephs and the Eligma
 
 **Regions.** The scan returns where the cards, the charge and the mileage are (`Region`, in shares of the image), which the dialog's lightbox (`screenshot-lightbox.tsx`) draws over the screenshot.
 
-**Tested on:** 16:10 and 16:9 screenshots in English (both banner types, and a single recruitment), Traditional Chinese and Japanese; one small Korean screenshot with Eligma cards (its charge text was too small to read); a faded one (with one card's stars to go by, the card spacing is fitted to the stars); and the card, Eligma and Elephs views of a lost 50/50 at charge 100 and of two pick-ups in one recruitment. Thai is untested.
+**Tested on:** 16:10 and 16:9 screenshots in English (both banner types, and a single recruitment), a 2772x1280 Android one in English, Traditional Chinese and Japanese; one small Korean screenshot with Eligma cards (its charge text was too small to read); a faded one (with one card's stars to go by, the card spacing is fitted to the stars); and the card, Eligma and Elephs views of a lost 50/50 at charge 100 and of two pick-ups in one recruitment. Thai is untested.
 
 ## Cafe visit screenshot import
 

@@ -156,9 +156,9 @@ const MILEAGE_COLOR = [
 const MILEAGE_MIN_WIDTH = 90;
 
 // The pick-up student's icon above the bar's end, relative to the 200 label
-const BANNER_X = -5;
-const BANNER_Y = -87;
-const BANNER_WIDTH = 106;
+const BANNER_X = -2;
+const BANNER_Y = -84;
+const BANNER_WIDTH = 104;
 
 // How unlike a student's icon a portrait can be, as the difference per color
 // channel. Cards of 3★ students are tinted and reach 23; others are over 30
@@ -1142,8 +1142,13 @@ function findChargeBar({
 
   const y = bestY + Math.floor(best.length / 2);
 
-  const { labelStart, labelEnd, middle, end } =
-    best[Math.floor(best.length / 2)];
+  // In some rows the label's outline blends into the track, so its real edges
+  // are the widest. The banner's icon is found from here, and a few pixels off
+  // miss it
+  const labelStart = Math.min(...best.map((row) => row.labelStart));
+  const labelEnd = Math.max(...best.map((row) => row.labelEnd));
+  const middle = (labelStart + labelEnd) / 2;
+  const { end } = best[Math.floor(best.length / 2)];
 
   // The bar's ends are round
   const start = Math.min(...best.map((row) => row.start));

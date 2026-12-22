@@ -43,6 +43,18 @@ export const CHANGELOG_SCOPES = {
 
 export const CHANGELOG: ChangelogItemData[] = [
   {
+    date: "December 22, 2026",
+    features: [],
+    changes: [],
+    fixes: [
+      {
+        scope: CHANGELOG_SCOPES.recruitment,
+        description:
+          "Fixed pick-ups not being correctly identified in some cases.",
+      },
+    ],
+  },
+  {
     date: "December 21, 2026",
     features: [
       {
