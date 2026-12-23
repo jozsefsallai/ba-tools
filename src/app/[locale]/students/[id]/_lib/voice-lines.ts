@@ -9,6 +9,7 @@ export const VOICE_LINE_CATEGORIES = [
   "lobby",
   "seasonal",
   "memorialLobby",
+  "momoCall",
   "growth",
   "cafe",
   "battle",
@@ -280,6 +281,14 @@ const MEMORIAL_LOBBY_LINE_RE = /_memoriallobby_/;
 
 const INTRO_LINE_RE = /_memoriallobby_0(_|$)/;
 
+// A MomoCall is split into numbered files (`hoshino_voicemail_normal_1_01`).
+const MOMO_CALL_LINE_RE = /_voicemail_((normal|relationship)_\d+)_\d+$/;
+
+const MOMO_CALL_KINDS: VoiceLineKind[] = [
+  "momoCall",
+  "relationshipMomoCall",
+];
+
 const FORM_CHANGE_PREFIX_RE = /^Formchange[^_]*(_ShunSmall|_Shun)?_(?=.)/;
 
 const FORM_CHANGE_SUFFIX_RE = /_(ShunSmall|Shun)$/;
@@ -307,7 +316,9 @@ export type VoiceLineKind =
   | "christmas"
   | "halloween"
   | "intro"
-  | "talk";
+  | "talk"
+  | "momoCall"
+  | "relationshipMomoCall";
 
 type LineKindRule = {
   pattern?: RegExp;
@@ -465,13 +476,48 @@ function memorialLobbyEntries(
   ];
 }
 
+function momoCallEntries(callLines: StudentVoiceLine[]): SortableEntry[] {
+  const calls = new Map<string, StudentVoiceLine[]>();
+
+  for (const line of callLines) {
+    const call = MOMO_CALL_LINE_RE.exec(line.name)?.[1];
+
+    if (call) {
+      calls.set(call, [
+        ...(calls.get(call) ?? []),
+        line,
+      ]);
+    }
+  }
+
+  return [
+    ...calls,
+  ].map(([call, lines]) => {
+    const kind = call.startsWith("relationship")
+      ? "relationshipMomoCall"
+      : "momoCall";
+
+    const sorted = lines.toSorted((a, b) => compareNames(a.name, b.name));
+
+    return {
+      key: `momocall-${call}`,
+      kind,
+      lines: sorted,
+      captions: sorted.flatMap((line) => line.transcript ?? []),
+      category: "momoCall",
+      order: MOMO_CALL_KINDS.indexOf(kind),
+    };
+  });
+}
+
+function compareNames(a: string, b: string) {
+  return a.localeCompare(b, "en", {
+    numeric: true,
+  });
+}
+
 function compareEntries(a: SortableEntry, b: SortableEntry) {
-  return (
-    a.order - b.order ||
-    a.key.localeCompare(b.key, "en", {
-      numeric: true,
-    })
-  );
+  return a.order - b.order || compareNames(a.key, b.key);
 }
 
 function numberEntries(entries: SortableEntry[]): VoiceLineEntry[] {
@@ -511,9 +557,17 @@ export function groupVoiceLines(
 
   const memorialNames = new Set(memorialLines.map((line) => line.name));
 
+  const callLines = manifest.lines.filter((line) =>
+    MOMO_CALL_LINE_RE.test(line.name),
+  );
+
+  const callNames = new Set(callLines.map((line) => line.name));
+
   const entries: SortableEntry[] = [
     ...manifest.lines
-      .filter((line) => !memorialNames.has(line.name))
+      .filter(
+        (line) => !memorialNames.has(line.name) && !callNames.has(line.name),
+      )
       .map((line) => ({
         key: line.name,
         lines: [
@@ -527,6 +581,7 @@ export function groupVoiceLines(
         ...lineKind(line),
       })),
     ...memorialLobbyEntries(manifest, memorialLines),
+    ...momoCallEntries(callLines),
   ];
 
   return VOICE_LINE_CATEGORIES.map((category) => ({

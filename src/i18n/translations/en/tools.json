@@ -2603,6 +2603,8 @@
         "copyLinks": "Copy audio links",
         "linkCopyFailed": "Couldn't copy the link.",
         "noCaption": "No caption",
+        "momoCallSpoiler": "Listening to these may spoil the surprise of getting a MomoCall in the game",
+        "revealMomoCalls": "Show anyway",
         "numbered": "{label} {index}",
         "voiceLabel": "Voice",
         "voices": {
@@ -2622,6 +2624,7 @@
           "lobby": "Lobby",
           "seasonal": "Birthdays & Holidays",
           "memorialLobby": "Recollection Lobby",
+          "momoCall": "MomoCall",
           "growth": "Recruitment & Growth",
           "cafe": "Cafe",
           "battle": "Battle",
@@ -2672,7 +2675,9 @@
           "christmas": "Christmas",
           "halloween": "Halloween",
           "intro": "Intro",
-          "talk": "Talk"
+          "talk": "Talk",
+          "momoCall": "MomoCall",
+          "relationshipMomoCall": "Relationship MomoCall"
         }
       },
       "pills": {

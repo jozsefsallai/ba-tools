@@ -2389,6 +2389,8 @@
         "copyLinks": "音声のリンクをコピー",
         "linkCopyFailed": "リンクをコピーできませんでした。",
         "noCaption": "字幕なし",
+        "momoCallSpoiler": "ここで聞くと、ゲーム内でモモコールが届いたときの楽しみが減ってしまうかもしれません",
+        "revealMomoCalls": "表示する",
         "numbered": "{label} {index}",
         "voiceLabel": "ボイス",
         "voices": {
@@ -2408,6 +2410,7 @@
           "lobby": "ロビー",
           "seasonal": "誕生日・季節イベント",
           "memorialLobby": "メモリアルロビー",
+          "momoCall": "モモコール",
           "growth": "加入・成長",
           "cafe": "カフェ",
           "battle": "戦闘",
@@ -2458,7 +2461,9 @@
           "christmas": "クリスマス",
           "halloween": "ハロウィン",
           "intro": "導入",
-          "talk": "会話"
+          "talk": "会話",
+          "momoCall": "モモコール",
+          "relationshipMomoCall": "絆モモコール"
         }
       },
       "pills": {

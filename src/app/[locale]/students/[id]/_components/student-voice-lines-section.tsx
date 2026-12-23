@@ -22,6 +22,7 @@ import {
 } from "@/app/[locale]/students/[id]/_lib/voice-lines";
 import { waveformPath } from "@/app/[locale]/students/[id]/_lib/waveform";
 import { PanelTab, PanelTabList } from "@/components/common/panel-tabs";
+import { SpoilerNotice } from "@/components/common/spoiler-notice";
 import { VolumeControl } from "@/components/common/volume-control";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
@@ -416,6 +417,7 @@ function VoiceLineList({ studentId, manifest }: VoiceLineListProps) {
   const player = useVoiceLinePlayer();
 
   const [version, setVersion] = useState<GameVersion>("jp");
+  const [momoCallsRevealed, setMomoCallsRevealed] = useState(false);
 
   const groups = useMemo(
     () => groupVoiceLines(manifest),
@@ -535,36 +537,60 @@ function VoiceLineList({ studentId, manifest }: VoiceLineListProps) {
         ))}
       </PanelTabList>
 
-      {groups.map(({ category, entries }) => (
-        <TabsContent key={category} value={category}>
-          <ol className="max-h-[36rem] divide-y overflow-y-auto rounded-lg border">
-            {entries.map((entry) => {
-              const urls = entryUrls(entry);
+      {groups.map(({ category, entries }) => {
+        const hidden = category === "momoCall" && !momoCallsRevealed;
 
-              if (urls.length === 0 && entry.lines.length > 0) {
-                return null;
-              }
+        return (
+          <TabsContent
+            key={category}
+            value={category}
+            className="relative overflow-hidden rounded-lg border"
+          >
+            <ol
+              inert={hidden}
+              className={cn(
+                "max-h-[36rem] divide-y overflow-y-auto transition-[opacity,filter] duration-200",
+                hidden && "min-h-48 opacity-60 blur-md select-none",
+              )}
+            >
+              {entries.map((entry) => {
+                const urls = entryUrls(entry);
 
-              const playing = player.playingKey === entry.key;
+                if (urls.length === 0 && entry.lines.length > 0) {
+                  return null;
+                }
 
-              return (
-                <VoiceLineRow
-                  key={entry.key}
-                  entry={entry}
-                  urls={urls}
-                  textLanguage={textLanguage}
-                  waveform={player.waveforms[waveformKey(urls)] ?? null}
-                  playing={playing}
-                  loading={playing && player.loading}
-                  progress={player.progress}
-                  onPlay={() => play(entry)}
-                  onStop={player.stop}
-                />
-              );
-            })}
-          </ol>
-        </TabsContent>
-      ))}
+                const playing = player.playingKey === entry.key;
+
+                return (
+                  <VoiceLineRow
+                    key={entry.key}
+                    entry={entry}
+                    urls={urls}
+                    textLanguage={textLanguage}
+                    waveform={player.waveforms[waveformKey(urls)] ?? null}
+                    playing={playing}
+                    loading={playing && player.loading}
+                    progress={player.progress}
+                    onPlay={() => play(entry)}
+                    onStop={player.stop}
+                  />
+                );
+              })}
+            </ol>
+
+            {hidden && (
+              <SpoilerNotice
+                message={t("tools.students.detail.voiceLines.momoCallSpoiler")}
+                revealLabel={t(
+                  "tools.students.detail.voiceLines.revealMomoCalls",
+                )}
+                onReveal={() => setMomoCallsRevealed(true)}
+              />
+            )}
+          </TabsContent>
+        );
+      })}
     </Tabs>
   );
 }

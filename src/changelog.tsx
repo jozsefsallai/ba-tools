@@ -43,6 +43,18 @@ export const CHANGELOG_SCOPES = {
 
 export const CHANGELOG: ChangelogItemData[] = [
   {
+    date: "December 23, 2026",
+    features: [
+      {
+        scope: CHANGELOG_SCOPES.students,
+        description:
+          "Added a MomoCall category to the Voice Lines section of student pages, hidden behind a spoiler warning.",
+      },
+    ],
+    changes: [],
+    fixes: [],
+  },
+  {
     date: "December 22, 2026",
     features: [],
     changes: [],

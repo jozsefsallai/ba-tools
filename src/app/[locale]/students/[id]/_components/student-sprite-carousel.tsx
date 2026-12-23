@@ -26,6 +26,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { FallbackImage } from "@/components/common/fallback-image";
+import { SpoilerNotice } from "@/components/common/spoiler-notice";
 import { Button } from "@/components/ui/button";
 import { useStudents } from "@/hooks/use-students";
 import { track } from "@/lib/analytics/posthog.client";
@@ -662,25 +663,16 @@ export function StudentSpriteCarousel({
               />
 
               {hidden && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
-                  <EyeOffIcon className="text-muted-foreground size-6" />
-
-                  <p className="text-sm font-medium">
-                    {t("tools.students.detail.sprite.spoiler")}
-                  </p>
-
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="bg-background/80 backdrop-blur"
-                    tabIndex={idx === index && !isGalleryOpen ? 0 : -1}
+                <SpoilerNotice
+                  message={t("tools.students.detail.sprite.spoiler")}
+                  revealLabel={t("tools.students.detail.sprite.reveal")}
+                  onReveal={() => reveal(sprite.setId)}
+                  buttonProps={{
+                    tabIndex: idx === index && !isGalleryOpen ? 0 : -1,
                     // Keeps the carousel's mouse drag from taking the click
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={() => reveal(sprite.setId)}
-                  >
-                    {t("tools.students.detail.sprite.reveal")}
-                  </Button>
-                </div>
+                    onPointerDown: (event) => event.stopPropagation(),
+                  }}
+                />
               )}
             </div>
           );
