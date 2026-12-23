@@ -399,6 +399,10 @@ export const GROUP_EMBLEM_CLUBS: EmblemConfigItem<Club>[] = [
     id: "AssemblyOfArts",
     name: "Assembly of Arts",
   },
+  {
+    id: "GardeningClub",
+    name: "Gardening Club",
+  },
 ];
 
 export const GROUP_EMBLEM_VALID_COMBINATIONS: {
@@ -608,6 +612,10 @@ export const GROUP_EMBLEM_VALID_COMBINATIONS: {
   {
     club: "AssemblyOfArts",
     school: "WildHunt",
+  },
+  {
+    club: "GardeningClub",
+    school: "Trinity",
   },
 ];
 

@@ -79,6 +79,7 @@ enum Club {
   DivingClub
   Class183
   AssemblyOfArts
+  GardeningClub
   EmptyClub
 }
 

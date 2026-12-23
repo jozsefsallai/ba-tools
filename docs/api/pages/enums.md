@@ -91,6 +91,7 @@ The [MCP server](./mcp.md#labels) puts the in-game name next to most of these va
 | `DivingClub`                 | Diving Club                      |
 | `Class183`                   | Spec Ops No. 183                 |
 | `AssemblyOfArts`             | Assembly of Arts                 |
+| `GardeningClub`              | Gardening Club                   |
 | `EmptyClub`                  | None                             |
 
 ### Attack type
