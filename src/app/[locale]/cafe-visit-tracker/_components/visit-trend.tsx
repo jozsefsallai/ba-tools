@@ -5,6 +5,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
 import { useCafeStudentAliases } from "@/app/[locale]/cafe-visit-tracker/_components/shared";
+import { StaleContent } from "@/components/common/stale-content";
 import { StudentIconTile } from "@/components/common/student-icon-tile";
 import {
   type ChartConfig,
@@ -12,10 +13,12 @@ import {
   ChartTooltip,
   ChartTooltipContent,
 } from "@/components/ui/chart";
+import { useLastLoaded } from "@/hooks/use-last-loaded";
 import { useStudents } from "@/hooks/use-students";
 import { CAFES, type CafeNumber } from "@/lib/cafe-visits/cafes";
 import {
   CAFE_CYCLES_PER_DAY,
+  CAFE_DAY_MS,
   nextCafeMonthStart,
 } from "@/lib/cafe-visits/cycles";
 import {
@@ -23,7 +26,6 @@ import {
   monthlyTrend,
   withStudentModes,
 } from "@/lib/cafe-visits/trend";
-import { browserTimeZone } from "@/lib/date";
 import { api } from "~convex/api";
 import type { Id } from "~convex/dataModel";
 
@@ -80,18 +82,51 @@ type VisitTrendProps = {
   accountId: Id<"cafeAccount">;
   studentIds: string[];
   from: number | undefined;
+  to: number | undefined;
   cafe?: CafeNumber;
+  stale: boolean;
 };
+
+type Lines = (string | null)[];
 
 function lineColor(index: number) {
   return `var(--color-line${index})`;
+}
+
+function trendHint(byDay: boolean, customRange: boolean) {
+  if (!byDay) {
+    return "trendMonthlyHint";
+  }
+
+  return customRange ? "trendRangeHint" : "trendDailyHint";
+}
+
+function initialLines(studentIds: string[]): Lines {
+  return LINE_COLORS.map((_, index) => studentIds[index] ?? null);
+}
+
+/** Students who stay keep their color, and new ones get the free colors. */
+function updateLines(lines: Lines, previousIds: string[], nextIds: string[]) {
+  const next = lines.map((id) => (id && nextIds.includes(id) ? id : null));
+
+  for (const id of nextIds) {
+    const free = next.indexOf(null);
+
+    if (free !== -1 && !previousIds.includes(id)) {
+      next[free] = id;
+    }
+  }
+
+  return next.some((id) => id !== null) ? next : initialLines(nextIds);
 }
 
 export function VisitTrend({
   accountId,
   studentIds,
   from,
+  to,
   cafe,
+  stale,
 }: VisitTrendProps) {
   const t = useTranslations();
 
@@ -101,15 +136,36 @@ export function VisitTrend({
   const studentAliases = useCafeStudentAliases();
 
   // A student keeps their color while others are switched on and off
-  const [lines, setLines] = useState<(string | null)[]>(() =>
-    LINE_COLORS.map((_, index) => studentIds[index] ?? null),
-  );
+  const [lines, setLines] = useState(() => initialLines(studentIds));
+  const [lineIds, setLineIds] = useState(studentIds);
 
-  const months = useQuery(api.cafeVisits.getStudentMonths, {
-    accountId,
-    studentIds: withStudentModes(studentIds, studentAliases),
-    from,
-  });
+  if (lineIds.join() !== studentIds.join()) {
+    setLineIds(studentIds);
+    setLines(updateLines(lines, lineIds, studentIds));
+  }
+
+  // A short range would be a point or two by month, so it's drawn by day
+  const shortRange =
+    from !== undefined &&
+    to !== undefined &&
+    to - from <= MAX_DAYS_PER_MONTH * CAFE_DAY_MS
+      ? {
+          from,
+          to,
+        }
+      : undefined;
+
+  const months = useQuery(
+    api.cafeVisits.getStudentMonths,
+    shortRange
+      ? "skip"
+      : {
+          accountId,
+          studentIds: withStudentModes(studentIds, studentAliases),
+          from,
+          to,
+        },
+  );
 
   const recorded = useMemo(
     () =>
@@ -123,43 +179,62 @@ export function VisitTrend({
     ],
   );
 
-  // One month is a single point, so it's drawn by day instead
-  const onlyMonth = recorded.length === 1 ? recorded[0].month : undefined;
+  // A single recorded month is drawn by day too
+  const onlyMonth =
+    recorded.length === 1
+      ? {
+          from: Math.max(recorded[0].month, from ?? 0),
+          to: Math.min(
+            nextCafeMonthStart(recorded[0].month),
+            to ?? Number.MAX_SAFE_INTEGER,
+          ),
+        }
+      : undefined;
+
+  const dailyRange = shortRange ?? onlyMonth;
 
   const { results: visits, status } = usePaginatedQuery(
     api.cafeVisits.listVisits,
-    onlyMonth === undefined
-      ? "skip"
-      : {
+    dailyRange
+      ? {
           accountId,
-          from: onlyMonth,
-          to: nextCafeMonthStart(onlyMonth),
-        },
+          ...dailyRange,
+        }
+      : "skip",
     {
       initialNumItems: MAX_DAYS_PER_MONTH * CAFE_CYCLES_PER_DAY * CAFES.length,
     },
   );
 
-  const byDay = onlyMonth !== undefined;
+  const daily = dailyRange !== undefined;
+  const loading = daily ? status === "LoadingFirstPage" : !months;
 
-  const points = useMemo(() => {
-    if (byDay) {
-      return dailyTrend({
-        visits,
-        studentIds,
-        studentAliases,
-        cafe,
-      });
+  const loaded = useMemo(() => {
+    if (loading) {
+      return undefined;
     }
 
-    return monthlyTrend({
-      months: recorded,
+    const options = {
       studentIds,
       studentAliases,
       cafe,
-    });
+    };
+
+    return {
+      byDay: daily,
+      points: daily
+        ? dailyTrend({
+            ...options,
+            visits,
+          })
+        : monthlyTrend({
+            ...options,
+            months: recorded,
+          }),
+    };
   }, [
-    byDay,
+    loading,
+    daily,
     visits,
     recorded,
     studentIds,
@@ -167,11 +242,15 @@ export function VisitTrend({
     cafe,
   ]);
 
-  const loading = !months || (byDay && status === "LoadingFirstPage");
+  const trend = useLastLoaded(loaded);
 
-  if (!loading && points.length === 0) {
+  if (trend?.points.length === 0) {
     return null;
   }
+
+  const byDay = trend?.byDay ?? false;
+  const hint = trendHint(byDay, to !== undefined);
+  const points = trend?.points ?? [];
 
   const full = lines.every((id) => id !== null);
 
@@ -187,7 +266,7 @@ export function VisitTrend({
       return format.dateTime(time, {
         month: "short",
         day: "numeric",
-        timeZone: browserTimeZone(),
+        timeZone: "Asia/Tokyo",
       });
     }
 
@@ -213,9 +292,7 @@ export function VisitTrend({
         </h2>
 
         <p className="text-sm text-muted-foreground">
-          {byDay
-            ? t("tools.cafeVisitTracker.statistics.trendDailyHint")
-            : t("tools.cafeVisitTracker.statistics.trendMonthlyHint")}
+          {t(`tools.cafeVisitTracker.statistics.${hint}`)}
         </p>
       </div>
 
@@ -245,92 +322,97 @@ export function VisitTrend({
         })}
       </div>
 
-      <ChartContainer className="aspect-auto h-72 w-full" config={CHART_CONFIG}>
-        <LineChart
-          accessibilityLayer
-          data={points}
-          margin={{
-            top: 8,
-            right: 16,
-            left: 0,
-          }}
+      <StaleContent stale={stale || loading}>
+        <ChartContainer
+          className="aspect-auto h-72 w-full"
+          config={CHART_CONFIG}
         >
-          <CartesianGrid vertical={false} />
+          <LineChart
+            accessibilityLayer
+            data={points}
+            margin={{
+              top: 8,
+              right: 16,
+              left: 0,
+            }}
+          >
+            <CartesianGrid vertical={false} />
 
-          <XAxis
-            dataKey="time"
-            tickLine={false}
-            axisLine={false}
-            tickMargin={8}
-            minTickGap={40}
-            tickFormatter={formatTime}
-          />
+            <XAxis
+              dataKey="time"
+              tickLine={false}
+              axisLine={false}
+              tickMargin={8}
+              minTickGap={40}
+              tickFormatter={formatTime}
+            />
 
-          <YAxis
-            domain={[
-              0,
-              "auto",
-            ]}
-            tickLine={false}
-            axisLine={false}
-            width={44}
-            tickFormatter={(value: number) => format.number(value)}
-          />
+            <YAxis
+              domain={[
+                0,
+                "auto",
+              ]}
+              tickLine={false}
+              axisLine={false}
+              width={44}
+              tickFormatter={(value: number) => format.number(value)}
+            />
 
-          <ChartTooltip
-            content={({ active, label, payload }) => (
-              <ChartTooltipContent
-                active={active}
-                label={label}
-                payload={payload?.toSorted(
-                  (a, b) => Number(b.value) - Number(a.value),
-                )}
-                labelFormatter={(_label, payload) =>
-                  payload?.[0] ? formatTime(payload[0].payload.time) : null
-                }
-                formatter={(value, name) => (
-                  <div className="flex w-full items-center justify-between gap-4">
-                    <span className="flex items-center gap-2 text-muted-foreground">
-                      <TrendSwatch line={lines.indexOf(String(name))} />
-                      {studentMap[String(name)]?.name ?? name}
-                    </span>
+            <ChartTooltip
+              content={({ active, label, payload }) => (
+                <ChartTooltipContent
+                  active={active}
+                  label={label}
+                  payload={payload?.toSorted(
+                    (a, b) => Number(b.value) - Number(a.value),
+                  )}
+                  labelFormatter={(_label, payload) =>
+                    payload?.[0] ? formatTime(payload[0].payload.time) : null
+                  }
+                  formatter={(value, name) => (
+                    <div className="flex w-full items-center justify-between gap-4">
+                      <span className="flex items-center gap-2 text-muted-foreground">
+                        <TrendSwatch line={lines.indexOf(String(name))} />
+                        {studentMap[String(name)]?.name ?? name}
+                      </span>
 
-                    <span className="font-medium tabular-nums">
-                      {formatRate(Number(value))}
-                    </span>
-                  </div>
-                )}
-              />
-            )}
-          />
+                      <span className="font-medium tabular-nums">
+                        {formatRate(Number(value))}
+                      </span>
+                    </div>
+                  )}
+                />
+              )}
+            />
 
-          {lines.map((studentId, index) => {
-            if (!studentId) {
-              return null;
-            }
+            {lines.map((studentId, index) => {
+              if (!studentId) {
+                return null;
+              }
 
-            return (
-              <Line
-                key={studentId}
-                name={studentId}
-                dataKey={`rates.${studentId}`}
-                stroke={lineColor(index)}
-                strokeWidth={2}
-                connectNulls
-                isAnimationActive={false}
-                dot={
-                  points.length <= MAX_POINTS_WITH_DOTS
-                    ? {
-                        r: 3,
-                        fill: lineColor(index),
-                      }
-                    : false
-                }
-              />
-            );
-          })}
-        </LineChart>
-      </ChartContainer>
+              return (
+                <Line
+                  key={studentId}
+                  name={studentId}
+                  dataKey={`rates.${studentId}`}
+                  stroke={lineColor(index)}
+                  strokeWidth={2}
+                  connectNulls
+                  isAnimationActive={false}
+                  dot={
+                    points.length <= MAX_POINTS_WITH_DOTS
+                      ? {
+                          r: 3,
+                          fill: lineColor(index),
+                        }
+                      : false
+                  }
+                />
+              );
+            })}
+          </LineChart>
+        </ChartContainer>
+      </StaleContent>
     </section>
   );
 }

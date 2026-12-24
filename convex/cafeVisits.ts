@@ -16,6 +16,7 @@ import {
 } from "@/lib/cafe-visits/cycles";
 import {
   buildCafeMonth,
+  type CafeMonth,
   type CafeVisitRecord,
   cafeMonthTotalsOf,
   combineCafeMonths,
@@ -216,6 +217,100 @@ async function getDayInvites(
         .lt("cycleStart", dayStart + CAFE_DAY_MS),
     )
     .collect();
+}
+
+async function getRecords(
+  ctx: QueryCtx,
+  accountId: Id<"cafeAccount">,
+  from: number,
+  to: number,
+) {
+  const [visits, invites] = await Promise.all([
+    ctx.db
+      .query("cafeVisit")
+      .withIndex("by_cafeAccountId_cycleStart", (q) =>
+        q
+          .eq("cafeAccountId", accountId)
+          .gte("cycleStart", from)
+          .lt("cycleStart", to),
+      )
+      .collect(),
+    ctx.db
+      .query("cafeInvite")
+      .withIndex("by_cafeAccountId_cycleStart", (q) =>
+        q
+          .eq("cafeAccountId", accountId)
+          .gte("cycleStart", from)
+          .lt("cycleStart", to),
+      )
+      .collect(),
+  ]);
+
+  return {
+    visits,
+    invites,
+  };
+}
+
+async function getPeriodMonths(
+  ctx: QueryCtx,
+  accountId: Id<"cafeAccount">,
+  from = 0,
+  to = Number.MAX_SAFE_INTEGER,
+): Promise<CafeMonth[]> {
+  const stored = await ctx.db
+    .query("cafeStatsMonth")
+    .withIndex("by_cafeAccountId_month", (q) =>
+      q.eq("cafeAccountId", accountId).gte("month", from).lt("month", to),
+    )
+    .collect();
+
+  const whole = stored.filter(({ month }) => nextCafeMonthStart(month) <= to);
+
+  const partial = [
+    ...new Set(
+      [
+        from,
+        to,
+      ]
+        .filter((time) => time > 0 && time < Number.MAX_SAFE_INTEGER)
+        .map(cafeMonthStart),
+    ),
+  ].filter(
+    (month) => month < to && (month < from || nextCafeMonthStart(month) > to),
+  );
+
+  if (partial.length === 0) {
+    return whole;
+  }
+
+  const placements = await getAccountFurniture(ctx, accountId);
+
+  const counted = await Promise.all(
+    partial.map(async (month) => {
+      const { visits, invites } = await getRecords(
+        ctx,
+        accountId,
+        Math.max(from, month),
+        Math.min(to, nextCafeMonthStart(month)),
+      );
+
+      return {
+        month,
+        cycles: cafeMonthTotalsOf(month, visits, invites.length).cycles,
+        cafes: buildCafeMonth({
+          visits,
+          invites,
+          placements,
+        }),
+      };
+    }),
+  );
+
+  return [
+    ...whole,
+    ...counted,
+  ].sort((a, b) => a.month - b.month);
 }
 
 async function getSummary(ctx: QueryCtx, accountId: Id<"cafeAccount">) {
@@ -466,15 +561,7 @@ export const getStatistics = authenticatedQuery({
       return null;
     }
 
-    const months = await ctx.db
-      .query("cafeStatsMonth")
-      .withIndex("by_cafeAccountId_month", (q) =>
-        q
-          .eq("cafeAccountId", accountId)
-          .gte("month", from ?? 0)
-          .lt("month", to ?? Number.MAX_SAFE_INTEGER),
-      )
-      .collect();
+    const months = await getPeriodMonths(ctx, accountId, from, to);
 
     return combineCafeMonths(months);
   },
@@ -485,8 +572,9 @@ export const getStudentMonths = authenticatedQuery({
     accountId: v.id("cafeAccount"),
     studentIds: v.array(v.string()),
     from: v.optional(v.number()),
+    to: v.optional(v.number()),
   },
-  handler: async (ctx, { accountId, studentIds, from }) => {
+  handler: async (ctx, { accountId, studentIds, from, to }) => {
     const account = await findOwnAccount(ctx, accountId);
 
     if (!account) {
@@ -499,12 +587,7 @@ export const getStudentMonths = authenticatedQuery({
       );
     }
 
-    const months = await ctx.db
-      .query("cafeStatsMonth")
-      .withIndex("by_cafeAccountId_month", (q) =>
-        q.eq("cafeAccountId", accountId).gte("month", from ?? 0),
-      )
-      .collect();
+    const months = await getPeriodMonths(ctx, accountId, from, to);
 
     return months.map((month) => pickStudentMonth(month, studentIds));
   },
@@ -703,6 +786,31 @@ export const deleteVisit = authenticatedMutation({
   },
 });
 
+export const clearVisit = authenticatedMutation({
+  args: {
+    cafeAccountId: v.id("cafeAccount"),
+    cafe: cafeVisitArgs.cafe,
+    cycleStart: cafeVisitArgs.cycleStart,
+  },
+  handler: async (ctx, { cafeAccountId, cafe, cycleStart }) => {
+    await assertAccount(ctx, cafeAccountId);
+
+    const visit = (await getCycleVisits(ctx, cafeAccountId, cycleStart)).find(
+      (entry) => entry.cafe === cafe,
+    );
+
+    if (!visit) {
+      return;
+    }
+
+    await ctx.db.delete(visit._id);
+
+    await rebuildMonths(ctx, cafeAccountId, [
+      cycleStart,
+    ]);
+  },
+});
+
 export const saveInvite = authenticatedMutation({
   args: {
     cafeAccountId: v.id("cafeAccount"),
@@ -759,6 +867,35 @@ export const deleteInvite = authenticatedMutation({
 
     await rebuildMonths(ctx, invite.cafeAccountId, [
       invite.cycleStart,
+    ]);
+  },
+});
+
+export const clearInvite = authenticatedMutation({
+  args: {
+    cafeAccountId: v.id("cafeAccount"),
+    cafe: cafeInviteArgs.cafe,
+    kind: cafeInviteArgs.kind,
+    cycleStart: cafeInviteArgs.cycleStart,
+  },
+  handler: async (ctx, { cafeAccountId, cafe, kind, cycleStart }) => {
+    await assertAccount(ctx, cafeAccountId);
+
+    const invite = (await getDayInvites(ctx, cafeAccountId, cycleStart)).find(
+      (entry) =>
+        entry.cafe === cafe &&
+        entry.kind === kind &&
+        entry.cycleStart === cycleStart,
+    );
+
+    if (!invite) {
+      return;
+    }
+
+    await ctx.db.delete(invite._id);
+
+    await rebuildMonths(ctx, cafeAccountId, [
+      cycleStart,
     ]);
   },
 });
@@ -850,36 +987,18 @@ export const rebuildMonth = internalMutation({
       return;
     }
 
-    const next = nextCafeMonthStart(month);
-
-    const [visits, invites, placements, existing, summary] = await Promise.all([
-      ctx.db
-        .query("cafeVisit")
-        .withIndex("by_cafeAccountId_cycleStart", (q) =>
-          q
-            .eq("cafeAccountId", cafeAccountId)
-            .gte("cycleStart", month)
-            .lt("cycleStart", next),
-        )
-        .collect(),
-      ctx.db
-        .query("cafeInvite")
-        .withIndex("by_cafeAccountId_cycleStart", (q) =>
-          q
-            .eq("cafeAccountId", cafeAccountId)
-            .gte("cycleStart", month)
-            .lt("cycleStart", next),
-        )
-        .collect(),
-      getAccountFurniture(ctx, cafeAccountId),
-      ctx.db
-        .query("cafeStatsMonth")
-        .withIndex("by_cafeAccountId_month", (q) =>
-          q.eq("cafeAccountId", cafeAccountId).eq("month", month),
-        )
-        .unique(),
-      getSummary(ctx, cafeAccountId),
-    ]);
+    const [{ visits, invites }, placements, existing, summary] =
+      await Promise.all([
+        getRecords(ctx, cafeAccountId, month, nextCafeMonthStart(month)),
+        getAccountFurniture(ctx, cafeAccountId),
+        ctx.db
+          .query("cafeStatsMonth")
+          .withIndex("by_cafeAccountId_month", (q) =>
+            q.eq("cafeAccountId", cafeAccountId).eq("month", month),
+          )
+          .unique(),
+        getSummary(ctx, cafeAccountId),
+      ]);
 
     const empty = visits.length === 0 && invites.length === 0;
     const totals = cafeMonthTotalsOf(month, visits, invites.length);

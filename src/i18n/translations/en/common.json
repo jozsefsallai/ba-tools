@@ -110,6 +110,12 @@
     }
   },
 
+  "dateRangePicker": {
+    "label": "Date range",
+    "pickFirst": "Pick the first day, then the last.",
+    "pickLast": "Now pick the last day."
+  },
+
   "studentPicker": {
     "zds": "No such student."
   },

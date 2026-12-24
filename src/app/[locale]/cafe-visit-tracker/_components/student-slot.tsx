@@ -2,12 +2,18 @@
 
 import { PlusIcon, XIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { type KeyboardEvent, useRef } from "react";
 import { StudentIconTile } from "@/components/common/student-icon-tile";
 import { StudentPicker } from "@/components/common/student-picker";
 import { useStudents } from "@/hooks/use-students";
 import type { LayoutStudent } from "@/lib/data/layout-students";
 import { VARIANT_RE } from "@/lib/student-utils";
 import { cn } from "@/lib/utils";
+
+const CLEAR_KEYS = [
+  "Delete",
+  "Backspace",
+];
 
 type StudentSlotProps = {
   studentId: string | null;
@@ -39,8 +45,22 @@ export function StudentSlot({
 
   const { studentMap } = useStudents();
 
+  const slotRef = useRef<HTMLButtonElement>(null);
+
   const student = studentId ? studentMap[studentId] : undefined;
   const lines = student ? nameLines(student.name) : null;
+
+  function handleKeyDown(event: KeyboardEvent) {
+    if (student && CLEAR_KEYS.includes(event.key)) {
+      event.preventDefault();
+      onClear();
+    }
+  }
+
+  function handleClearClick() {
+    onClear();
+    slotRef.current?.focus();
+  }
 
   return (
     <div className="relative flex w-full min-w-0 max-w-18 flex-col items-center gap-1">
@@ -50,9 +70,12 @@ export function StudentSlot({
         placeholder={t("tools.cafeVisitTracker.searchStudent")}
       >
         <button
+          ref={slotRef}
           type="button"
           disabled={disabled}
           aria-label={student ? student.name : label}
+          aria-keyshortcuts={student ? CLEAR_KEYS.join(" ") : undefined}
+          onKeyDown={handleKeyDown}
           className={cn(
             "flex aspect-square w-11/12 max-w-14 items-center justify-center rounded-sm transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
             !student &&
@@ -93,7 +116,9 @@ export function StudentSlot({
       {student && !disabled && (
         <button
           type="button"
-          onClick={onClear}
+          // Tab goes from student to student, where Delete does the same
+          tabIndex={-1}
+          onClick={handleClearClick}
           aria-label={t("tools.cafeVisitTracker.removeStudent", {
             name: student.name,
           })}

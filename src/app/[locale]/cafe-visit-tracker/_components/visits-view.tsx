@@ -15,6 +15,7 @@ import {
   VisitorIcons,
 } from "@/app/[locale]/cafe-visit-tracker/_components/shared";
 import { StudentSlot } from "@/app/[locale]/cafe-visit-tracker/_components/student-slot";
+import { useCycleMutations } from "@/app/[locale]/cafe-visit-tracker/_lib/use-cycle-mutations";
 import { CountdownTimer } from "@/components/common/countdown-timer";
 import { EmptyState } from "@/components/common/empty-state";
 import { Button } from "@/components/ui/button";
@@ -319,10 +320,7 @@ function CafeVisitors({
 }: CafeVisitorsProps) {
   const t = useTranslations();
 
-  const saveVisits = useMutation(api.cafeVisits.saveVisits);
-  const deleteVisit = useMutation(api.cafeVisits.deleteVisit);
-
-  const [saving, setSaving] = useState(false);
+  const { saveVisits, clearVisit } = useCycleMutations();
 
   const studentIds = visit?.studentIds ?? [];
 
@@ -332,8 +330,6 @@ function CafeVisitors({
   );
 
   async function save(next: string[]) {
-    setSaving(true);
-
     try {
       if (next.length > 0) {
         await saveVisits({
@@ -354,15 +350,15 @@ function CafeVisitors({
           });
         }
       } else if (visit) {
-        await deleteVisit({
-          visitId: visit._id,
+        await clearVisit({
+          cafeAccountId: accountId,
+          cafe,
+          cycleStart,
         });
       }
     } catch (error) {
       console.error(error);
       toast.error(t("tools.cafeVisitTracker.toasts.visitSaveFailed"));
-    } finally {
-      setSaving(false);
     }
   }
 
@@ -397,7 +393,7 @@ function CafeVisitors({
               studentId={studentIds[index] ?? null}
               students={available}
               label={t("tools.cafeVisitTracker.emptySlot")}
-              disabled={loading || saving || index > studentIds.length}
+              disabled={loading || index > studentIds.length}
               onSelect={(studentId) => handleSelect(index, studentId)}
               onClear={() => handleClear(index)}
             />
@@ -418,10 +414,7 @@ function CafeInvites({
 }: CafeInvitesProps) {
   const t = useTranslations();
 
-  const saveInvite = useMutation(api.cafeVisits.saveInvite);
-  const deleteInvite = useMutation(api.cafeVisits.deleteInvite);
-
-  const [saving, setSaving] = useState(false);
+  const { saveInvite, clearInvite } = useCycleMutations();
 
   const usedInOtherCycle = invites.some(
     (invite) => invite.cycleStart !== cycleStart,
@@ -431,8 +424,6 @@ function CafeInvites({
     kind: Doc<"cafeInvite">["kind"],
     studentId: string,
   ) {
-    setSaving(true);
-
     try {
       await saveInvite({
         cafeAccountId: accountId,
@@ -448,23 +439,20 @@ function CafeInvites({
     } catch (error) {
       console.error(error);
       toast.error(t("tools.cafeVisitTracker.toasts.inviteSaveFailed"));
-    } finally {
-      setSaving(false);
     }
   }
 
-  async function handleClear(invite: Doc<"cafeInvite">) {
-    setSaving(true);
-
+  async function handleClear(kind: Doc<"cafeInvite">["kind"]) {
     try {
-      await deleteInvite({
-        inviteId: invite._id,
+      await clearInvite({
+        cafeAccountId: accountId,
+        cafe,
+        kind,
+        cycleStart,
       });
     } catch (error) {
       console.error(error);
       toast.error(t("tools.cafeVisitTracker.toasts.inviteSaveFailed"));
-    } finally {
-      setSaving(false);
     }
   }
 
@@ -486,11 +474,10 @@ function CafeInvites({
               label={t(`tools.cafeVisitTracker.inviteKinds.${kind}`)}
               disabled={
                 loading ||
-                saving ||
                 (invite !== undefined && invite.cycleStart !== cycleStart)
               }
               onSelect={(studentId) => handleSelect(kind, studentId)}
-              onClear={() => invite && handleClear(invite)}
+              onClear={() => handleClear(kind)}
             />
           );
         })}

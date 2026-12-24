@@ -23,7 +23,7 @@ type PinButtonProps = {
   pinned: boolean;
   disabled: boolean;
   name: string;
-  onToggle: () => void;
+  onToggle: (button: HTMLElement) => void;
 };
 
 type PinnedStudentsProps = {
@@ -106,7 +106,7 @@ export function PinButton({
         name,
       })}
       disabled={disabled}
-      onClick={onToggle}
+      onClick={(event) => onToggle(event.currentTarget)}
     >
       <PinIcon
         className={cn(pinned ? "fill-current" : "text-muted-foreground")}

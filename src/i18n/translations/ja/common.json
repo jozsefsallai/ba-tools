@@ -108,6 +108,11 @@
       "sourceCode": "ソースコード"
     }
   },
+  "dateRangePicker": {
+    "label": "期間の指定",
+    "pickFirst": "開始日、終了日の順に選んでください。",
+    "pickLast": "続けて終了日を選んでください。"
+  },
   "studentPicker": {
     "zds": "該当する生徒が存在していません。"
   },

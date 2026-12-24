@@ -2,7 +2,7 @@
 
 import { useQuery } from "convex/react";
 import { useFormatter, useTranslations } from "next-intl";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import {
   PinButton,
   PinnedStudents,
@@ -15,9 +15,14 @@ import {
   useCycleFormatter,
 } from "@/app/[locale]/cafe-visit-tracker/_components/shared";
 import { VisitTrend } from "@/app/[locale]/cafe-visit-tracker/_components/visit-trend";
+import {
+  type DateRange,
+  DateRangePicker,
+} from "@/components/common/date-range-picker";
 import { EmptyState } from "@/components/common/empty-state";
 import { SearchBar } from "@/components/common/list-controls";
 import { Readout } from "@/components/common/readout";
+import { StaleContent } from "@/components/common/stale-content";
 import { StudentIconTile } from "@/components/common/student-icon-tile";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,13 +32,22 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useLastLoaded } from "@/hooks/use-last-loaded";
+import { useScrollAnchor } from "@/hooks/use-scroll-anchor";
 import { useStudents } from "@/hooks/use-students";
 import {
   CAFES,
   type CafeNumber,
   emptyCafeCounts,
 } from "@/lib/cafe-visits/cafes";
-import { cafeMonthStart } from "@/lib/cafe-visits/cycles";
+import {
+  CAFE_DAY_MS,
+  cafeDayOfDate,
+  cafeDayStart,
+  cafeMonthStart,
+  dateOfCafeDay,
+  FIRST_CAFE_CYCLE,
+} from "@/lib/cafe-visits/cycles";
 import {
   type CafeStudentStatistics,
   type FurnitureCopiesBucket,
@@ -63,9 +77,18 @@ const PERIODS = [
   "3",
   "6",
   "12",
+  "custom",
 ] as const;
 
 type Period = (typeof PERIODS)[number];
+
+type PresetPeriod = Exclude<Period, "custom">;
+
+/** The starts of the first and the last game day, both included. */
+type CafeDayRange = {
+  first: number;
+  last: number;
+};
 
 type CafeStatisticsViewProps = {
   accountId: Id<"cafeAccount">;
@@ -85,7 +108,7 @@ type StudentRowProps = {
   showCafes: boolean;
   pinned: boolean;
   pinDisabled: boolean;
-  onTogglePin: () => void;
+  onTogglePin: (button: HTMLElement) => void;
 };
 
 type FurnitureBucketsProps = {
@@ -152,7 +175,7 @@ function formatPercent(rate: number) {
   return `${(rate * 100).toFixed(1)}%`;
 }
 
-function periodStart(period: Period) {
+function periodStart(period: PresetPeriod) {
   if (period === "all") {
     return undefined;
   }
@@ -173,16 +196,45 @@ export function CafeStatisticsView({ accountId }: CafeStatisticsViewProps) {
   const formatCycle = useCycleFormatter();
   const { pinnedIds, full, togglePin } = usePinnedStudents(accountId);
 
-  const [period, setPeriod] = useState<Period>("all");
+  const keepInPlace = useScrollAnchor(pinnedIds);
+
+  const [preset, setPreset] = useState<PresetPeriod>("all");
+  const [customRange, setCustomRange] = useState<CafeDayRange | null>(null);
   const [cafeFilter, setCafeFilter] = useState<CafeFilter>("all");
   const [shown, setShown] = useState(ROWS_PAGE_SIZE);
 
-  const from = periodStart(period);
+  const openingCalendar = useRef(false);
 
-  const months = useQuery(api.cafeVisits.getStatistics, {
+  const period: Period = customRange ? "custom" : preset;
+  const from = customRange ? customRange.first : periodStart(preset);
+  const to = customRange ? customRange.last + CAFE_DAY_MS : undefined;
+
+  const result = useQuery(api.cafeVisits.getStatistics, {
     accountId,
     from,
+    to,
   });
+
+  const loaded = useMemo(() => {
+    if (!result) {
+      return undefined;
+    }
+
+    return {
+      months: result,
+      from,
+      to,
+    };
+  }, [
+    result,
+    from,
+    to,
+  ]);
+
+  // The last period stays on the page, dimmed, until the picked one has loaded
+  const current = useLastLoaded(loaded);
+  const stale = !loaded;
+  const months = current?.months;
 
   const cafe =
     cafeFilter === "all" ? undefined : (Number(cafeFilter) as CafeNumber);
@@ -220,11 +272,11 @@ export function CafeStatisticsView({ accountId }: CafeStatisticsViewProps) {
     visitors,
   ]);
 
-  if (!statistics || !months) {
+  if (!statistics || !current) {
     return null;
   }
 
-  if (months.cycles === 0 && period === "all") {
+  if (!stale && current.months.cycles === 0 && period === "all") {
     return (
       <EmptyState
         title={t("tools.cafeVisitTracker.statistics.empty")}
@@ -242,6 +294,34 @@ export function CafeStatisticsView({ accountId }: CafeStatisticsViewProps) {
     ]),
   );
 
+  function handlePeriodChange(next: Period) {
+    setShown(ROWS_PAGE_SIZE);
+
+    if (next !== "custom") {
+      setPreset(next);
+      setCustomRange(null);
+      return;
+    }
+
+    const now = Date.now();
+
+    openingCalendar.current = true;
+
+    setCustomRange({
+      first: cafeDayStart(statistics?.firstCycle ?? periodStart(preset) ?? now),
+      last: cafeDayStart(now),
+    });
+  }
+
+  function handleRangeChange({ first, last }: DateRange) {
+    setShown(ROWS_PAGE_SIZE);
+
+    setCustomRange({
+      first: cafeDayOfDate(first),
+      last: cafeDayOfDate(last),
+    });
+  }
+
   function renderRow(studentId: string) {
     const rank = visitors.findIndex((entry) => entry.studentId === studentId);
     const pinned = pinnedIds.includes(studentId);
@@ -255,7 +335,10 @@ export function CafeStatisticsView({ accountId }: CafeStatisticsViewProps) {
         showCafes={!cafe}
         pinned={pinned}
         pinDisabled={!pinned && full}
-        onTogglePin={() => void togglePin(studentId)}
+        onTogglePin={(button) => {
+          keepInPlace(button);
+          void togglePin(studentId);
+        }}
       />
     );
   }
@@ -265,57 +348,83 @@ export function CafeStatisticsView({ accountId }: CafeStatisticsViewProps) {
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-wrap items-start justify-between gap-6">
-        <Readout
-          className="w-full max-w-md"
-          items={[
-            {
-              label: t("tools.cafeVisitTracker.trackedCycles"),
-              value: statistics.trackedCycles.toLocaleString(),
-            },
-            {
-              label: t("tools.cafeVisitTracker.totalVisits"),
-              value: statistics.totalVisits.toLocaleString(),
-            },
-            {
-              label: t("tools.cafeVisitTracker.statistics.uniqueVisitors"),
-              value: visitors.length,
-            },
-            {
-              label: t("tools.cafeVisitTracker.statistics.firstCycle"),
-              value:
-                statistics.firstCycle === null
-                  ? "—"
-                  : formatCycle(statistics.firstCycle),
-            },
-          ]}
-        />
+        <StaleContent stale={stale} className="w-full max-w-md">
+          <Readout
+            items={[
+              {
+                label: t("tools.cafeVisitTracker.trackedCycles"),
+                value: statistics.trackedCycles.toLocaleString(),
+              },
+              {
+                label: t("tools.cafeVisitTracker.totalVisits"),
+                value: statistics.totalVisits.toLocaleString(),
+              },
+              {
+                label: t("tools.cafeVisitTracker.statistics.uniqueVisitors"),
+                value: visitors.length,
+              },
+              {
+                label: t("tools.cafeVisitTracker.statistics.firstCycle"),
+                value:
+                  statistics.firstCycle === null
+                    ? "—"
+                    : formatCycle(statistics.firstCycle),
+              },
+            ]}
+          />
+        </StaleContent>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <Select
-            value={period}
-            onValueChange={(value) => {
-              setPeriod(value as Period);
-              setShown(ROWS_PAGE_SIZE);
-            }}
-          >
-            <SelectTrigger
-              className="w-40"
-              aria-label={t("tools.cafeVisitTracker.statistics.period")}
-              title={t("tools.cafeVisitTracker.statistics.periodHint")}
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <Select
+              value={period}
+              onValueChange={(value) => handlePeriodChange(value as Period)}
             >
-              <SelectValue />
-            </SelectTrigger>
+              <SelectTrigger
+                className="w-40"
+                aria-label={t("tools.cafeVisitTracker.statistics.period")}
+                title={
+                  customRange
+                    ? undefined
+                    : t("tools.cafeVisitTracker.statistics.periodHint")
+                }
+              >
+                <SelectValue />
+              </SelectTrigger>
 
-            <SelectContent>
-              {PERIODS.map((entry) => (
-                <SelectItem key={entry} value={entry}>
-                  {t(`tools.cafeVisitTracker.statistics.periods.${entry}`)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+              <SelectContent
+                onCloseAutoFocus={(event) => {
+                  // Taking the focus back would close the calendar right away
+                  if (openingCalendar.current) {
+                    event.preventDefault();
+                    openingCalendar.current = false;
+                  }
+                }}
+              >
+                {PERIODS.map((entry) => (
+                  <SelectItem key={entry} value={entry}>
+                    {t(`tools.cafeVisitTracker.statistics.periods.${entry}`)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
 
-          <CafeFilterToggle value={cafeFilter} onChange={setCafeFilter} />
+            <CafeFilterToggle value={cafeFilter} onChange={setCafeFilter} />
+          </div>
+
+          {customRange && (
+            <DateRangePicker
+              defaultOpen
+              value={{
+                first: dateOfCafeDay(customRange.first),
+                last: dateOfCafeDay(customRange.last),
+              }}
+              onChange={handleRangeChange}
+              min={dateOfCafeDay(FIRST_CAFE_CYCLE)}
+              max={dateOfCafeDay(cafeDayStart(Date.now()))}
+              hint={t("tools.cafeVisitTracker.statistics.rangeHint")}
+            />
+          )}
         </div>
       </div>
 
@@ -340,32 +449,39 @@ export function CafeStatisticsView({ accountId }: CafeStatisticsViewProps) {
           onPin={(studentId) => void togglePin(studentId)}
         >
           {pinnedIds.length > 0 && (
-            <div className="flex flex-col">{pinnedIds.map(renderRow)}</div>
+            <StaleContent stale={stale} className="flex flex-col">
+              {pinnedIds.map(renderRow)}
+            </StaleContent>
           )}
         </PinnedStudents>
       )}
 
       {trendIds.length > 0 && statistics.trackedCycles > 0 && (
         <VisitTrend
-          key={trendIds.join()}
           accountId={accountId}
           studentIds={trendIds}
-          from={from}
+          from={current.from}
+          to={current.to}
           cafe={cafe}
+          stale={stale}
         />
       )}
 
       {visitors.length > 0 && (
-        <FrequentVisitors
-          studentIds={visitors.map((entry) => entry.studentId)}
-          shown={shown}
-          onShowMore={() => setShown(shown + ROWS_PAGE_SIZE)}
-          renderRow={renderRow}
-        />
+        <StaleContent stale={stale}>
+          <FrequentVisitors
+            studentIds={visitors.map((entry) => entry.studentId)}
+            shown={shown}
+            onShowMore={() => setShown(shown + ROWS_PAGE_SIZE)}
+            renderRow={renderRow}
+          />
+        </StaleContent>
       )}
 
       {withFurniture.length > 0 && (
-        <FurnitureComparison entries={withFurniture} />
+        <StaleContent stale={stale}>
+          <FurnitureComparison entries={withFurniture} />
+        </StaleContent>
       )}
     </div>
   );

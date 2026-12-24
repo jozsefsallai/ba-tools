@@ -43,6 +43,35 @@ export const CHANGELOG_SCOPES = {
 
 export const CHANGELOG: ChangelogItemData[] = [
   {
+    date: "December 24, 2026",
+    features: [
+      {
+        scope: CHANGELOG_SCOPES.cafeVisits,
+        description:
+          "Added a custom date range to the periods in the statistics.",
+      },
+    ],
+    changes: [
+      {
+        scope: CHANGELOG_SCOPES.cafeVisits,
+        description:
+          "You can now record a cycle with just the keyboard: type to search for a student, press Enter to pick them, Tab to move to the next slot, and Delete to clear one.",
+      },
+      {
+        scope: CHANGELOG_SCOPES.cafeVisits,
+        description:
+          "The statistics stay on the page while another period is loading.",
+      },
+    ],
+    fixes: [
+      {
+        scope: CHANGELOG_SCOPES.cafeVisits,
+        description:
+          "Fixed the list of most frequent visitors jumping when you pin or unpin a student in it.",
+      },
+    ],
+  },
+  {
     date: "December 23, 2026",
     features: [
       {

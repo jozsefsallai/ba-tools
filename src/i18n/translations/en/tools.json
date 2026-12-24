@@ -3106,8 +3106,10 @@
         "1": "This month",
         "3": "Last 3 months",
         "6": "Last 6 months",
-        "12": "Last 12 months"
+        "12": "Last 12 months",
+        "custom": "Custom range"
       },
+      "rangeHint": "Days start at 04:00 JST.",
       "periodHint": "Periods are whole calendar months in Japan time, the current month included.",
       "bothCafes": "Both cafes",
       "uniqueVisitors": "Different visitors",
@@ -3118,6 +3120,7 @@
       "trendTitle": "Visits per day over time",
       "trendMonthlyHint": "How many times a day each student visited on average, by month. Pick up to 8 students to draw.",
       "trendDailyHint": "How many times a day each student visited on average, from the start of the month up to each day. The first days swing a lot. Pick up to 8 students to draw.",
+      "trendRangeHint": "How many times a day each student visited on average, from the start of the period up to each day. The first days swing a lot. Pick up to 8 students to draw.",
       "byCafe": "No. {cafe}: {visits}",
       "invites": "{count, plural, one {# invite} other {# invites}}",
       "furnitureTitle": "Interactive furniture",

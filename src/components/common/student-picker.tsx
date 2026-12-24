@@ -121,7 +121,7 @@ export const StudentPicker = React.memo(
 
     const openAndStartTyping = useCallback(
       (e: React.KeyboardEvent) => {
-        if (studentPopoverOpen) {
+        if (studentPopoverOpen || e.ctrlKey || e.metaKey || e.altKey) {
           return;
         }
 
@@ -170,7 +170,12 @@ export const StudentPicker = React.memo(
         </PopoverTrigger>
 
         <PopoverContent
-          className={cn("p-0 border rounded-md mt-1", className)}
+          // Focus only returns to the trigger once the closing animation is over,
+          // and until then Tab and anything typed would be lost
+          className={cn(
+            "p-0 border rounded-md mt-1 data-[state=closed]:animate-none!",
+            className,
+          )}
           onCloseAutoFocus={onCloseAutoFocus}
         >
           <Command shouldFilter={false}>
