@@ -90,6 +90,7 @@ function clerkFrontendApiOrigin() {
 const cdnOrigin = imageCdnUrl.origin;
 const convexOrigin = originOf(process.env.NEXT_PUBLIC_CONVEX_URL);
 const clerkOrigin = clerkFrontendApiOrigin();
+const kikoeOrigin = originOf(process.env.NEXT_PUBLIC_KIKOE_URL);
 
 const posthogOrigin = originOf(
   process.env.NEXT_PUBLIC_POSTHOG_HOST ?? "https://us.i.posthog.com",
@@ -179,6 +180,7 @@ const cspDirectives = {
     UNITY_GAME_ORIGIN,
     posthogOrigin,
     posthogAssetsOrigin,
+    kikoeOrigin,
     isDev && "ws:",
   ],
   "frame-src": [

@@ -45,6 +45,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef } from "react";
 import plana from "@/assets/plana-logo.png";
 import { UserPreferences } from "@/components/common/user-preferences";
+import { SidebarFeedbackButton } from "@/components/feedback/feedback-button";
 import { LocaleToggle } from "@/components/locale-toggle";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
@@ -556,12 +557,18 @@ export function AppSidebar() {
       </SidebarContent>
 
       <SidebarFooter className="gap-2">
+        <SidebarFeedbackButton />
+
         <div className="flex items-center justify-center gap-2 group-data-[collapsible=icon]:flex-col">
           <LocaleToggle />
           <ThemeToggle />
 
           <Authenticated>
-            <div ref={userButtonContainerRef} className="contents">
+            <div
+              ref={userButtonContainerRef}
+              className="contents"
+              data-kikoe-ignore
+            >
               <UNSAFE_PortalProvider
                 getContainer={getUserButtonPortalContainer}
               >

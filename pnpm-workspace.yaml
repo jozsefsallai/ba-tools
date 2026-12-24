@@ -1,3 +1,6 @@
 onlyBuiltDependencies:
   - "@clerk/shared"
   - "@posthog/cli"
+
+overrides:
+  "@kikoe/core": "file:vendor/kikoe/kikoe-core-096ccaf.tgz"

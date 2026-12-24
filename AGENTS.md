@@ -92,6 +92,7 @@ Read the matching doc before working in one of these areas. They hold the constr
 | [plana-ai.md](docs/agents/plana-ai.md) | the Plana AI chat |
 | [auth.md](docs/agents/auth.md) | Clerk, the user webhook, display names, roles |
 | [analytics.md](docs/agents/analytics.md) | PostHog events, consent, source maps |
+| [feedback.md](docs/agents/feedback.md) | the Feedback button, the vendored Kikoe SDK |
 | [translations.md](docs/agents/translations.md) | locale routing, the Crowdin workflow |
 | [deployment.md](docs/agents/deployment.md) | the build, Railway, env vars, the PWA, the Go/WASM module |
 

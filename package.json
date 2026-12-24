@@ -40,6 +40,7 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@esotericsoftware/spine-pixi-v7": "~4.2.120",
+    "@kikoe/react": "file:vendor/kikoe/kikoe-react-096ccaf.tgz",
     "@mdx-js/loader": "^3.1.1",
     "@mdx-js/react": "^3.1.1",
     "@modelcontextprotocol/sdk": "1.25.3",

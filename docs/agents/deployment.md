@@ -28,6 +28,7 @@ The site runs as a Railway Website service built by Railpack (`bash deploy.sh`, 
 - `TRIGGER_SECRET_KEY`: optional, lets the roadmap admin page start `sync-upcoming-content`.
 - `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`: optional, `/api/v1` rate limits; unset means no limits.
 - `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST`: optional analytics. `POSTHOG_PERSONAL_API_KEY`, `POSTHOG_PROJECT_ID`: optional, build-time source map upload.
+- `NEXT_PUBLIC_KIKOE_URL`, `NEXT_PUBLIC_KIKOE_PROJECT_KEY`: optional, the Feedback button ([feedback.md](feedback.md)). Both are read at build time.
 - `NEXT_PUBLIC_PLANA_AI_ENABLED`, `UPSTASH_VECTOR_REST_URL`, `UPSTASH_VECTOR_REST_TOKEN`: Plana AI ([plana-ai.md](plana-ai.md)). Chat provider keys come from Plana's BYOK settings UI.
 - `ARONABOT_*`: belong on the Trigger deployment ([game-data.md](game-data.md)).
 

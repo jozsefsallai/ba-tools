@@ -11,7 +11,7 @@ import terrainStreet from "@/assets/images/terrain_street.png";
 import { clamp } from "@/lib/math";
 import type { Terrain } from "~prisma";
 
-const TERRAIN_GRADES = [
+export const TERRAIN_GRADES_ASC = [
   "D",
   "C",
   "B",
@@ -21,7 +21,7 @@ const TERRAIN_GRADES = [
 ] as const;
 
 export const TERRAIN_GRADES_DESC = [
-  ...TERRAIN_GRADES,
+  ...TERRAIN_GRADES_ASC,
 ].reverse();
 
 export const TERRAIN_ICONS: Record<Terrain, StaticImageData> = {
@@ -39,8 +39,10 @@ export const TERRAIN_MOOD_ICONS: Record<TerrainGrade, StaticImageData> = {
   SS: moodSS,
 };
 
-export type TerrainGrade = (typeof TERRAIN_GRADES)[number];
+export type TerrainGrade = (typeof TERRAIN_GRADES_ASC)[number];
 
 export function getTerrainGrade(adaptation: number) {
-  return TERRAIN_GRADES[clamp(adaptation, 0, TERRAIN_GRADES.length - 1)];
+  return TERRAIN_GRADES_ASC[
+    clamp(adaptation, 0, TERRAIN_GRADES_ASC.length - 1)
+  ];
 }

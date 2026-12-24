@@ -4,6 +4,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+overrides:
+  '@kikoe/core': file:vendor/kikoe/kikoe-core-096ccaf.tgz
+
 importers:
 
   .:
@@ -41,6 +44,9 @@ importers:
       '@esotericsoftware/spine-pixi-v7':
         specifier: ~4.2.120
         version: 4.2.120(@pixi/assets@7.4.3(@pixi/core@7.4.3))(@pixi/core@7.4.3)(@pixi/display@7.4.3(@pixi/core@7.4.3))(@pixi/events@7.4.3(@pixi/core@7.4.3)(@pixi/display@7.4.3(@pixi/core@7.4.3)))(@pixi/graphics@7.4.3(@pixi/core@7.4.3)(@pixi/display@7.4.3(@pixi/core@7.4.3))(@pixi/sprite@7.4.3(@pixi/core@7.4.3)(@pixi/display@7.4.3(@pixi/core@7.4.3))))(@pixi/mesh@7.4.3(@pixi/core@7.4.3)(@pixi/display@7.4.3(@pixi/core@7.4.3)))(@pixi/text@7.4.3(@pixi/core@7.4.3)(@pixi/sprite@7.4.3(@pixi/core@7.4.3)(@pixi/display@7.4.3(@pixi/core@7.4.3))))
+      '@kikoe/react':
+        specifier: file:vendor/kikoe/kikoe-react-096ccaf.tgz
+        version: file:vendor/kikoe/kikoe-react-096ccaf.tgz(react@19.3.0)
       '@mdx-js/loader':
         specifier: ^3.1.1
         version: 3.1.1(webpack@5.101.2(esbuild@0.27.0))
@@ -1339,6 +1345,16 @@ packages:
 
   '@jsonhero/path@1.0.21':
     resolution: {integrity: sha512-gVUDj/92acpVoJwsVJ/RuWOaHyG4oFzn898WNGQItLCTQ+hOaVlEaImhwE1WqOTf+l3dGOUkbSiVKlb3q1hd1Q==}
+
+  '@kikoe/core@file:vendor/kikoe/kikoe-core-096ccaf.tgz':
+    resolution: {integrity: sha512-yY1tTEfilT5JkO651U/m+KlaqPaa7E2Cx2fJ+fM0FKiP1cBpXiHG+TCNC6TIdO9DK4YzzW7yQVCzwBQPWZcHSA==, tarball: file:vendor/kikoe/kikoe-core-096ccaf.tgz}
+    version: 0.0.0
+
+  '@kikoe/react@file:vendor/kikoe/kikoe-react-096ccaf.tgz':
+    resolution: {integrity: sha512-ZRCM83kRuXOBXC35mi2tdqKQhWhJCXkeK/0hpfTv0RNik5mMhLEN33RfE/Lc6QUjNlPvEDsSS6tORLvcTWcz8Q==, tarball: file:vendor/kikoe/kikoe-react-096ccaf.tgz}
+    version: 0.0.0
+    peerDependencies:
+      react: '>=18'
 
   '@mdx-js/loader@3.1.1':
     resolution: {integrity: sha512-0TTacJyZ9mDmY+VefuthVshaNIyCGZHJG2fMnGaDttCt8HmjUF7SizlHJpaCDoGnN635nK1wpzfpx/Xx5S4WnQ==}
@@ -4143,6 +4159,9 @@ packages:
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
+
+  '@zumer/snapdom@3.11.0':
+    resolution: {integrity: sha512-bB7eaG15KSAh5fanmUvwHIAedxJKIRol1AbnNzecoJpUKD1j9pZGqwBS3w4+BMGh7z4iv1kEFxLpWRwuVBFw1A==}
 
   accepts@2.0.0:
     resolution: {integrity: sha512-5cvg6CtKwfgdmVqY1WIiXKc3Q1bkRqGLi+2W/6ao+6Y7gu/RCwRuAhGEzh5B4KlszSuTLgZYuqFqo5bImjNKng==}
@@ -8601,6 +8620,15 @@ snapshots:
 
   '@jsonhero/path@1.0.21': {}
 
+  '@kikoe/core@file:vendor/kikoe/kikoe-core-096ccaf.tgz':
+    dependencies:
+      '@zumer/snapdom': 3.11.0
+
+  '@kikoe/react@file:vendor/kikoe/kikoe-react-096ccaf.tgz(react@19.3.0)':
+    dependencies:
+      '@kikoe/core': file:vendor/kikoe/kikoe-core-096ccaf.tgz
+      react: 19.3.0
+
   '@mdx-js/loader@3.1.1(webpack@5.101.2(esbuild@0.27.0))':
     dependencies:
       '@mdx-js/mdx': 3.1.1
@@ -11567,6 +11595,8 @@ snapshots:
       - '@types/react-dom'
       - magicast
       - vite
+
+  '@zumer/snapdom@3.11.0': {}
 
   accepts@2.0.0:
     dependencies:

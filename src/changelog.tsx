@@ -46,6 +46,11 @@ export const CHANGELOG: ChangelogItemData[] = [
     date: "December 24, 2026",
     features: [
       {
+        scope: CHANGELOG_SCOPES.website,
+        description:
+          "Added a Feedback button, which is accessible from every page. You can use it to report issues, suggest ideas, or just to say thanks.",
+      },
+      {
         scope: CHANGELOG_SCOPES.cafeVisits,
         description:
           "Added a custom date range to the periods in the statistics.",

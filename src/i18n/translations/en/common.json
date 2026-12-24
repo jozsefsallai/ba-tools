@@ -404,6 +404,72 @@
     "enableHint": "Pages viewed, features used and errors, with a random identifier stored on this device, which does not link to your account. Applies to this browser right away. <a>Privacy Policy</a>"
   },
 
+  "feedback": {
+    "button": "Feedback",
+    "title": "Send feedback",
+    "topic": "Topic",
+    "topics": {
+      "problem": {
+        "label": "Problem",
+        "placeholder": "What went wrong, and what did you expect to happen?"
+      },
+      "idea": {
+        "label": "Idea",
+        "placeholder": "What would you like to see?"
+      },
+      "thanks": {
+        "label": "Thanks",
+        "placeholder": "What do you like?"
+      }
+    },
+    "message": "Your feedback",
+    "options": "Additional options",
+    "attachments": {
+      "label": "Attachments",
+      "add": "Add files",
+      "remove": "Remove {name}"
+    },
+    "screenshot": {
+      "label": "Include page screenshot",
+      "taking": "Taking a screenshot...",
+      "preview": "The screenshot that will be sent",
+      "open": "Open the screenshot in a new tab"
+    },
+    "consoleErrors": "Include console errors",
+    "anonymous": {
+      "label": "Anonymous feedback",
+      "on": "Your name and account won't be attached.",
+      "off": "Your display name and account ID will be attached."
+    },
+    "rating": {
+      "label": "How do you feel about the site?",
+      "D": "Terrible",
+      "C": "Bad",
+      "B": "Okay",
+      "A": "Good",
+      "S": "Great",
+      "SS": "Amazing"
+    },
+    "note": "The page's address and basic browser details are always included.",
+    "send": "Send",
+    "sending": "Sending...",
+    "sendingAs": "Sending as {name}",
+    "sendingWithAccount": "Sending with your account ID",
+    "sent": "Thank you! Your feedback has been sent.",
+    "sentWithoutFiles": "Your feedback has been sent, but these files didn't make it: {files}",
+    "errors": {
+      "messageRequired": "Write a message first.",
+      "messageTooLong": "Your message can have {limit, number} characters at most.",
+      "network": "Couldn't send your feedback. Check your connection and try again.",
+      "rateLimited": "You've sent a lot of feedback. Wait a minute and try again.",
+      "captcha": "The spam check didn't work. Your message is still here, so try again.",
+      "screenshot": "The screenshot didn't work. You can send your feedback without one.",
+      "fileEmpty": "This file is empty.",
+      "fileTooLarge": "Files can be 10 MB each and 25 MB together.",
+      "tooManyFiles": "You can add 5 files at most, including the screenshot.",
+      "unknown": "Something went wrong. Your message is still here, so try again."
+    }
+  },
   "userPreferences": {
     "title": "User Preferences",
     "savePreferences": "Save Preferences",

@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { Fragment } from "react";
+import { HeaderFeedbackButton } from "@/components/feedback/feedback-button";
 import { useBreadcrumbs } from "@/components/providers/breadcrumbs-provider";
 import {
   Breadcrumb,
@@ -138,6 +139,8 @@ export function InsetHeader({ sticky = false }: InsetHeaderProps) {
           })}
         </BreadcrumbList>
       </Breadcrumb>
+
+      <HeaderFeedbackButton />
     </header>
   );
 }
