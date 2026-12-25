@@ -17,6 +17,7 @@ import { type PointerEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { VolumeControl } from "@/components/common/volume-control";
 import { MemorialLobbyBubble } from "@/components/memorial-lobby/memorial-lobby-bubble";
+import { MemorialLobbyPoster } from "@/components/memorial-lobby/memorial-lobby-poster";
 import { MemorialLobbyTips } from "@/components/memorial-lobby/memorial-lobby-tips";
 import { Button } from "@/components/ui/button";
 import {
@@ -108,7 +109,7 @@ type Press = MemorialLobbyPoint & {
 
 export type MemorialLobbyViewerProps = {
   lobbies: ResolvedMemorialLobby[];
-  posterUrl: string;
+  posterStudentId: string;
   studentId?: string;
   autoPlay?: boolean;
   compact?: boolean;
@@ -170,7 +171,7 @@ function playbackLengthIn(
 
 export function MemorialLobbyViewer({
   lobbies,
-  posterUrl,
+  posterStudentId,
   studentId,
   autoPlay = false,
   compact = false,
@@ -802,12 +803,7 @@ export function MemorialLobbyViewer({
             onClick={start}
             className="group absolute inset-0 flex items-center justify-center"
           >
-            <img
-              src={posterUrl}
-              alt=""
-              aria-hidden
-              className="absolute inset-0 h-full w-full scale-110 object-cover opacity-60 blur-md"
-            />
+            <MemorialLobbyPoster studentId={posterStudentId} />
 
             <span className="bg-background/90 relative flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold shadow-md transition group-hover:scale-105">
               <PlayIcon className="size-4" />

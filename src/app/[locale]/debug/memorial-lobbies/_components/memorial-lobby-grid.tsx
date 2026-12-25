@@ -283,7 +283,7 @@ export function MemorialLobbyGrid({
                 <MemorialLobbyViewer
                   key={`${student.id}-${state.version}`}
                   lobbies={student.lobbies}
-                  posterUrl={student.posterUrl}
+                  posterStudentId={student.id}
                   autoPlay={state.playing}
                   showZones={showZones}
                   compact

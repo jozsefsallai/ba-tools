@@ -7,13 +7,11 @@ import { MemorialLobbyLoader } from "@/components/memorial-lobby/memorial-lobby-
 
 type MemorialLobbySectionProps = {
   studentId: string;
-  posterUrl: string;
   memorobiLevel: number;
 };
 
 export function MemorialLobbySection({
   studentId,
-  posterUrl,
   memorobiLevel,
 }: MemorialLobbySectionProps) {
   const t = useTranslations();
@@ -31,7 +29,7 @@ export function MemorialLobbySection({
           </p>
         )}
 
-        <MemorialLobbyLoader studentId={studentId} posterUrl={posterUrl} />
+        <MemorialLobbyLoader studentId={studentId} />
       </div>
     </DetailSection>
   );

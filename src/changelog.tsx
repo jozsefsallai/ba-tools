@@ -51,6 +51,11 @@ export const CHANGELOG: ChangelogItemData[] = [
         description:
           "Improved the security of signing in to the MCP server. Your AI assistant may ask you to connect again once.",
       },
+      {
+        scope: CHANGELOG_SCOPES.memorialLobby,
+        description:
+          "Recollection lobbies now show a blurred preview of the lobby before they're loaded, instead of the student's portrait.",
+      },
     ],
     fixes: [],
   },

@@ -1,4 +1,5 @@
 import type { VoiceAudioFolder } from "@/lib/game-data/contract";
+import { lobbyStillKey } from "@/lib/memorial-lobby/still-manifest";
 import type { Student } from "@/lib/types";
 
 export function buildCDNUrl(key: string) {
@@ -103,6 +104,10 @@ export function buildMemorialLobbyFileUrl(studentId: string, file: string) {
 
 export function buildMemorialLobbyManifestUrl(studentId: string) {
   return buildMemorialLobbyFileUrl(studentId, "manifest.json");
+}
+
+export function buildLobbyStillUrl(studentId: string) {
+  return buildCDNUrl(lobbyStillKey(studentId));
 }
 
 export function buildBgmManifestUrl() {

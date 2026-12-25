@@ -14,7 +14,7 @@ Global's game files have their own versions of a few lobbies, marked by a suffix
 
 ## Share stills
 
-A student's link shares their lobby: a 1200x630 still of its idle loop (no intro, blinks or yawns; the frame widened beside the game's 4:3 camera as far as the art goes, `widenFrame`). Students without a still share the page's own card.
+A student's link shares their lobby: a 1200x630 still of its idle loop (no intro, blinks or yawns; the frame widened beside the game's 4:3 camera as far as the art goes, `widenFrame`). Students without a still share the page's own card. The viewer also shows the still, blurred, until its lobby is loaded, or the student's portrait when there's no still.
 
 - Rendered by the image sync (`pnpm game-data images`, CLI only; the Trigger task skips them) once it has extracted the lobbies. It bundles the site's renderer (`scripts/lib/lobby-still-page.ts`) with esbuild and draws in Playwright's headless Chromium, which reads the lobbies from the sync's output, so dry runs show what would be uploaded.
 - Stills go to `v2/images/students/memorial-lobby-stills/` with a manifest of the hashes they were rendered from (the lobby's files and `STILL_VERSION` in `scripts/lib/lobby-stills.ts`), so only new or changed lobbies are rendered. `--all-lobby-stills` renders every lobby in the run, `--no-lobby-stills` none.

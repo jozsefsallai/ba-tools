@@ -3,7 +3,6 @@ import { notFound } from "next/navigation";
 import { MemorialLobbyGrid } from "@/app/[locale]/debug/memorial-lobbies/_components/memorial-lobby-grid";
 import { db } from "@/lib/db";
 import { fetchMemorialLobby } from "@/lib/student-spine";
-import { buildStudentPortraitUrlFromId } from "@/lib/url";
 
 // Checking every student for a lobby means fetching every manifest, so keep
 // the result around for a while instead of redoing it on each visit.
@@ -13,7 +12,6 @@ const FETCH_BATCH_SIZE = 24;
 export type DebugLobbyStudent = {
   id: string;
   name: string;
-  posterUrl: string;
   lobbies: NonNullable<
     Awaited<ReturnType<typeof fetchMemorialLobby>>
   >["lobbies"];
@@ -59,7 +57,6 @@ async function loadStudentsWithLobbies() {
       if (lobbies.length > 0) {
         result.push({
           ...student,
-          posterUrl: buildStudentPortraitUrlFromId(student.id),
           lobbies,
         });
       }

@@ -236,7 +236,6 @@ function SelectedLobby({
       <MemorialLobbyLoader
         key={`${student.id}:${autoPlay}`}
         studentId={student.id}
-        posterUrl={buildStudentPortraitUrl(student)}
         autoPlay={autoPlay}
         hideTips
       />

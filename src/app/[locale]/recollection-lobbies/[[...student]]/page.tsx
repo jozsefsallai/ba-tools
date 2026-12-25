@@ -8,10 +8,9 @@ import { db } from "@/lib/db";
 import {
   LOBBY_STILL_MANIFEST_KEY,
   type LobbyStillManifest,
-  lobbyStillKey,
 } from "@/lib/memorial-lobby/still-manifest";
 import { getCardMetadata, sharingMetadata } from "@/lib/og-metadata.server";
-import { buildCDNUrl } from "@/lib/url";
+import { buildCDNUrl, buildLobbyStillUrl } from "@/lib/url";
 
 const STILL_MANIFEST_REVALIDATE_SECONDS = 3600;
 
@@ -108,7 +107,7 @@ export async function generateMetadata({
       appName: t("common.appName"),
     }),
     description: t("static.home.toollist.recollectionLobbies.description"),
-    image: `${buildCDNUrl(lobbyStillKey(student.id))}?v=${hash.slice(0, 8)}`,
+    image: `${buildLobbyStillUrl(student.id)}?v=${hash.slice(0, 8)}`,
     locale,
     alt: title,
   });

@@ -9,7 +9,7 @@ import { useMemorialLobby } from "@/hooks/use-memorial-lobby";
 
 type MemorialLobbyLoaderProps = Omit<
   MemorialLobbyViewerProps,
-  "lobbies" | "studentId"
+  "lobbies" | "posterStudentId" | "studentId"
 > & {
   studentId: string;
 };
@@ -33,5 +33,11 @@ export function MemorialLobbyLoader(props: MemorialLobbyLoaderProps) {
     );
   }
 
-  return <MemorialLobbyViewer lobbies={lobby.manifest.lobbies} {...props} />;
+  return (
+    <MemorialLobbyViewer
+      lobbies={lobby.manifest.lobbies}
+      posterStudentId={props.studentId}
+      {...props}
+    />
+  );
 }

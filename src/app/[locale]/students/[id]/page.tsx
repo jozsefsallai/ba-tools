@@ -30,7 +30,7 @@ import { getStudentSkills } from "@/lib/data/student-skills.server";
 import { db } from "@/lib/db";
 import { OG_DESIGN_VERSION } from "@/lib/og/registry";
 import { localizedPath, sharingMetadata } from "@/lib/og-metadata.server";
-import { buildStudentIconUrl, buildStudentPortraitUrl } from "@/lib/url";
+import { buildStudentIconUrl } from "@/lib/url";
 
 type PageParams = {
   id: string;
@@ -165,7 +165,6 @@ export default async function StudentPage({ params }: StudentPageProps) {
 
           <MemorialLobbySection
             studentId={student.id}
-            posterUrl={buildStudentPortraitUrl(student)}
             memorobiLevel={student.memorobiLevel}
           />
 
