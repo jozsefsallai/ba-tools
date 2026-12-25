@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { defineTool, idInput } from "@/lib/mcp/define-tool";
 import { GAME_SERVER_DOC } from "@/lib/mcp/field-docs";

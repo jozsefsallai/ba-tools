@@ -1,13 +1,11 @@
 import "server-only";
 
 import type {
-  McpServer,
-  ToolCallback,
-} from "@modelcontextprotocol/sdk/server/mcp.js";
-import type {
   CallToolResult,
+  McpServer,
+  ServerContext,
   ToolAnnotations,
-} from "@modelcontextprotocol/sdk/types.js";
+} from "@modelcontextprotocol/server";
 import type { PaginationOptions } from "convex/server";
 import { z } from "zod";
 import { mcpUserId } from "@/lib/mcp/auth.server";
@@ -99,9 +97,9 @@ export function defineTool<S extends z.ZodRawShape = z.ZodRawShape>(
 ) {
   async function callback(
     args: z.output<z.ZodObject<S>>,
-    extra: Parameters<ToolCallback>[0],
+    ctx: ServerContext,
   ): Promise<CallToolResult> {
-    const userId = mcpUserId(extra.authInfo);
+    const userId = mcpUserId(ctx.http?.authInfo);
 
     if (!userId) {
       return errorResult(new ApiError("UNAUTHORIZED", "Sign-in required."));
@@ -150,7 +148,7 @@ export function defineTool<S extends z.ZodRawShape = z.ZodRawShape>(
     {
       title,
       description,
-      inputSchema: input ?? ({} as S),
+      inputSchema: z.object(input ?? ({} as S)),
       annotations: {
         title,
         ...ANNOTATIONS[kind],
@@ -159,7 +157,7 @@ export function defineTool<S extends z.ZodRawShape = z.ZodRawShape>(
         }),
       },
     },
-    callback as unknown as ToolCallback<S>,
+    callback,
   );
 }
 

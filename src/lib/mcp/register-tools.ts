@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { registerAccountTools } from "@/lib/mcp/tools/account";
 import { registerCafeVisitTools } from "@/lib/mcp/tools/cafe-visits";
 import { registerCalculatorTools } from "@/lib/mcp/tools/calculators";

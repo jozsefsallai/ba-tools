@@ -1,15 +1,8 @@
 import {
-  metadataCorsOptionsRequestHandler,
-  protectedResourceHandler,
-} from "mcp-handler";
-import { clerkIssuer } from "@/lib/mcp/auth.server";
+  metadataCorsHandler,
+  protectedResourceMetadataHandler,
+} from "@clerk/mcp-tools/next";
+import { MCP_AUTH_OPTIONS } from "@/lib/mcp/auth.server";
 
-export const OPTIONS = metadataCorsOptionsRequestHandler();
-
-export function GET(req: Request) {
-  return protectedResourceHandler({
-    authServerUrls: [
-      clerkIssuer(),
-    ],
-  })(req);
-}
+export const GET = protectedResourceMetadataHandler(MCP_AUTH_OPTIONS);
+export const OPTIONS = metadataCorsHandler();

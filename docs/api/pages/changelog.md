@@ -7,6 +7,10 @@ icon: history
 
 Everything here is part of version 1. Changes that may need a change in your code are marked with **Heads up**. See [Versioning](./index.md#versioning) for what can change within a version.
 
+## December 25, 2026
+
+- **Heads up:** the MCP server only accepts sign-ins made for it, so your assistant may ask you to [connect again](./mcp.md#sign-in) once.
+
 ## December 22, 2026
 
 - **New docs:** every [object](./models/students.md) and [enum](./enums.md) is now described, along with the [conventions](./conventions.md) they follow and what each [MCP tool](./mcp.md#tools) returns.

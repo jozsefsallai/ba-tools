@@ -1,8 +1,9 @@
-import { createMcpHandler, withMcpAuth } from "mcp-handler";
 import {
-  MCP_RESOURCE_METADATA_PATH,
-  verifyMcpToken,
-} from "@/lib/mcp/auth.server";
+  clerkInstrumentHandler,
+  clerkInstrumentServer,
+} from "@clerk/mcp-tools/next";
+import { createMcpHandler } from "mcp-handler";
+import { MCP_AUTH_OPTIONS } from "@/lib/mcp/auth.server";
 import { registerMcpTools } from "@/lib/mcp/register-tools";
 
 export const runtime = "nodejs";
@@ -10,6 +11,10 @@ export const maxDuration = 60;
 
 const handler = createMcpHandler(
   (server) => {
+    clerkInstrumentServer(server, {
+      tools: false,
+    });
+
     registerMcpTools(server);
   },
   {
@@ -27,18 +32,10 @@ const handler = createMcpHandler(
       "To save a student's bond progress from a screenshot, read three things: the student, the bond rank (the number in the pink heart) and the EXP within the rank (like `950 / 6925`).",
       "When building timelines, follow the layout rules in `create_timeline`: put costs and timings in `trigger`, mark targets and copied skills with their own fields, break long rotations into rows with vertical separators, and keep notes short.",
     ].join("\n\n"),
-  },
-  {
-    basePath: "",
     verboseLogs: true,
-    maxDuration: 60,
-    disableSse: true,
   },
 );
 
-const authHandler = withMcpAuth(handler, verifyMcpToken, {
-  required: true,
-  resourceMetadataPath: MCP_RESOURCE_METADATA_PATH,
-});
+const authHandler = clerkInstrumentHandler(handler, MCP_AUTH_OPTIONS);
 
-export { authHandler as GET, authHandler as POST };
+export { authHandler as DELETE, authHandler as GET, authHandler as POST };

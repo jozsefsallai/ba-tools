@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { defineTool, idInput } from "@/lib/mcp/define-tool";
 import { describeEnumInput, type EnumSection } from "@/lib/mcp/enrich.server";
 import {

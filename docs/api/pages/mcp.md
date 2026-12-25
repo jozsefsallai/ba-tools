@@ -21,6 +21,8 @@ claude mcp add --transport http ba-tools https://ba.joexyz.online/mcp
 
 The MCP server always acts on your account, so you sign in when you connect. Your assistant opens a Joe's Blue Archive Tools sign-in page and keeps the access token it receives. You never paste an API key into the assistant. API keys don't work here; they're only for the HTTP API.
 
+If your assistant stops being able to connect, remove the server from it and add it again to get a new sign-in.
+
 ## Inputs
 
 Tools take the same input as their endpoint, with path, query and body fields together in one object:

@@ -43,6 +43,18 @@ export const CHANGELOG_SCOPES = {
 
 export const CHANGELOG: ChangelogItemData[] = [
   {
+    date: "December 25, 2026",
+    features: [],
+    changes: [
+      {
+        scope: CHANGELOG_SCOPES.mcp,
+        description:
+          "Improved the security of signing in to the MCP server. Your AI assistant may ask you to connect again once.",
+      },
+    ],
+    fixes: [],
+  },
+  {
     date: "December 24, 2026",
     features: [
       {

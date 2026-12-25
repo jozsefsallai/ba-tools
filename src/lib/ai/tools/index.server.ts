@@ -1,7 +1,6 @@
 import "server-only";
 
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import type { ToolSet } from "ai";
 import { tool } from "ai";
 import { z } from "zod";
@@ -83,7 +82,7 @@ type EditArea = (typeof EDIT_AREAS)[number];
 
 type McpToolConfig = {
   description?: string;
-  inputSchema?: z.ZodRawShape;
+  inputSchema: z.ZodObject;
   annotations?: {
     readOnlyHint?: boolean;
   };
@@ -91,10 +90,12 @@ type McpToolConfig = {
 
 type McpToolCallback = (
   args: unknown,
-  extra: {
-    authInfo: {
-      extra: {
-        userId: string;
+  ctx: {
+    http: {
+      authInfo: {
+        extra: {
+          userId: string;
+        };
       };
     };
   },
@@ -352,10 +353,12 @@ export function createPlanaTools({
     });
   }
 
-  const extra = {
-    authInfo: {
-      extra: {
-        userId,
+  const ctx = {
+    http: {
+      authInfo: {
+        extra: {
+          userId,
+        },
       },
     },
   };
@@ -367,9 +370,8 @@ export function createPlanaTools({
           name,
           tool({
             description: config.description,
-            inputSchema: z.object(config.inputSchema ?? {}),
-            execute: async (args) =>
-              parseMcpResult(await callback(args, extra)),
+            inputSchema: config.inputSchema,
+            execute: async (args) => parseMcpResult(await callback(args, ctx)),
           }),
         ];
       }
@@ -380,15 +382,12 @@ export function createPlanaTools({
           description: `${config.description} ${APPROVAL_NOTE}${
             name.startsWith("delete_") ? ` ${DELETE_NOTE}` : ""
           }`,
-          inputSchema: z.object({
-            ...config.inputSchema,
-            ...changeSummaryInput,
-          }),
+          inputSchema: config.inputSchema.extend(changeSummaryInput),
           needsApproval: true,
           execute: async (args) =>
             describeSaved(
               name,
-              parseMcpResult(await callback(withoutChangeSummary(args), extra)),
+              parseMcpResult(await callback(withoutChangeSummary(args), ctx)),
             ),
         }),
       ];

@@ -23,6 +23,7 @@ The site runs as a Railway Website service built by Railpack (`bash deploy.sh`, 
 - `NEXT_PUBLIC_IMAGE_CDN_URL`: required at startup and build (`next.config.ts` throws without it). Use `https://ba.cdn.nimblebun.works` locally.
 - `DATABASE_URL`: PlanetScale Postgres, used by Next.js and the Prisma config. Deployments use PgBouncer's port (see [game-data.md](game-data.md)).
 - `NEXT_PUBLIC_CONVEX_URL`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `CLERK_JWT_ISSUER_DOMAIN`: required.
+- `MCP_RESOURCE_URL`: optional, the MCP server's public URL when it isn't the default ([public-api-and-mcp.md](public-api-and-mcp.md)).
 - `API_BRIDGE_SECRET`: must match the same variable on the Convex deployment; `/api/v1/me/*` uses it to act for API key owners.
 - `ANTHROPIC_API_KEY`: optional, PVP opponent name recognition ([pvp.md](pvp.md)).
 - `TRIGGER_SECRET_KEY`: optional, lets the roadmap admin page start `sync-upcoming-content`.
