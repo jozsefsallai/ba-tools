@@ -398,6 +398,7 @@
     "attachments": {
       "label": "添付ファイル",
       "add": "ファイルを追加",
+      "pasteHint": "画像をここに貼り付けて添付することもできます。",
       "remove": "{name}を削除"
     },
     "screenshot": {

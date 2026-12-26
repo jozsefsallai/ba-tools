@@ -1,4 +1,4 @@
-import type { Attachment, AttachmentResult } from "@kikoe/react";
+import type { Attachment } from "@kikoe/react";
 import { FileIcon, PaperclipIcon, XIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type ChangeEvent, useEffect, useRef, useState } from "react";
@@ -7,9 +7,8 @@ import { Button } from "@/components/ui/button";
 type FeedbackAttachmentsProps = {
   files: Attachment[];
   disabled: boolean;
-  onAdd: (file: File) => AttachmentResult;
+  onAdd: (files: Iterable<File>) => void;
   onRemove: (id: string) => void;
-  onError: (result: AttachmentResult) => void;
 };
 
 type ScreenshotPreviewProps = {
@@ -21,7 +20,6 @@ export function FeedbackAttachments({
   disabled,
   onAdd,
   onRemove,
-  onError,
 }: FeedbackAttachmentsProps) {
   const t = useTranslations();
 
@@ -29,14 +27,7 @@ export function FeedbackAttachments({
   const buttonRef = useRef<HTMLButtonElement>(null);
 
   function handleChange(event: ChangeEvent<HTMLInputElement>) {
-    for (const file of event.target.files ?? []) {
-      const result = onAdd(file);
-
-      if (!result.ok) {
-        onError(result);
-        break;
-      }
-    }
+    onAdd(event.target.files ?? []);
 
     // Otherwise picking the same file again does nothing.
     event.target.value = "";

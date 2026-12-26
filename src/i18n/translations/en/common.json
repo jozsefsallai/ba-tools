@@ -427,6 +427,7 @@
     "attachments": {
       "label": "Attachments",
       "add": "Add files",
+      "pasteHint": "You can also paste images here to attach them.",
       "remove": "Remove {name}"
     },
     "screenshot": {

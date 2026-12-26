@@ -8,6 +8,7 @@ import {
 import { ChevronRightIcon, type LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
+  type ClipboardEvent,
   type ReactNode,
   type SubmitEvent,
   useEffect,
@@ -56,7 +57,7 @@ export type FeedbackFormProps<
   topics: FeedbackTopicOption<Topic>[];
   ratingLabel: string;
   note: string;
-  hasFilePicker?: boolean;
+  canAttachFiles?: boolean;
   children?: ReactNode;
   onSent: () => void;
 };
@@ -99,6 +100,18 @@ function describeError(t: Translate, code: ErrorCode) {
   }
 }
 
+function getPastedImages({ files, types }: DataTransfer) {
+  // Text copied from Office apps comes with a picture of itself. Images copied
+  // from websites have HTML too, but no plain text.
+  if (types.includes("text/plain") && types.includes("text/html")) {
+    return [];
+  }
+
+  return [
+    ...files,
+  ].filter(({ type }) => type.startsWith("image/"));
+}
+
 function OptionSwitch({
   label,
   hint,
@@ -139,7 +152,7 @@ export function FeedbackForm<
   topics,
   ratingLabel,
   note,
-  hasFilePicker = true,
+  canAttachFiles = true,
   children,
   onSent,
 }: FeedbackFormProps<Topic, Fields>) {
@@ -155,12 +168,14 @@ export function FeedbackForm<
   const userName = user?.name;
   const isAnonymous = !userId || userId !== namedUserId;
 
+  const [isOptionsOpen, setIsOptionsOpen] = useState(false);
   const [attachmentError, setAttachmentError] = useState<ErrorCode>();
   const [isLoadingImages, setIsLoadingImages] = useState(false);
 
   const messageRef = useRef<HTMLTextAreaElement>(null);
 
   const messageErrorId = useId();
+  const pasteHintId = useId();
 
   const { values, errors, attachments, error } = state;
   const topic = topics.find(({ value }) => value === values.topic) ?? topics[0];
@@ -203,10 +218,33 @@ export function FeedbackForm<
     }
   }
 
-  function handleAddFile(file: File) {
+  function handleAddFiles(added: Iterable<File>) {
     setAttachmentError(undefined);
 
-    return addFile(file);
+    for (const file of added) {
+      const result = addFile(file);
+
+      if (!result.ok) {
+        showAttachmentError(result);
+        break;
+      }
+    }
+  }
+
+  function handlePaste(event: ClipboardEvent) {
+    if (!canAttachFiles || isSending) {
+      return;
+    }
+
+    const images = getPastedImages(event.clipboardData);
+
+    if (images.length === 0) {
+      return;
+    }
+
+    event.preventDefault();
+    handleAddFiles(images);
+    setIsOptionsOpen(true);
   }
 
   async function handleSubmit(event: SubmitEvent) {
@@ -245,7 +283,12 @@ export function FeedbackForm<
   }
 
   return (
-    <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
+    <form
+      noValidate
+      onSubmit={handleSubmit}
+      onPaste={handlePaste}
+      className="flex flex-col gap-4"
+    >
       <Tabs
         value={topic.value}
         onValueChange={(next) =>
@@ -269,7 +312,11 @@ export function FeedbackForm<
             aria-label={t("common.feedback.message")}
             aria-required
             aria-invalid={Boolean(errors.message)}
-            aria-describedby={messageErrorId}
+            aria-describedby={
+              canAttachFiles
+                ? `${messageErrorId} ${pasteHintId}`
+                : messageErrorId
+            }
             placeholder={topic.placeholder}
             readOnly={isSending}
             value={values.message}
@@ -293,25 +340,30 @@ export function FeedbackForm<
                   })
                 : t("common.feedback.errors.messageRequired"))}
           </p>
+
+          {canAttachFiles && (
+            <p id={pasteHintId} className="mt-1 text-xs text-muted-foreground">
+              {t("common.feedback.attachments.pasteHint")}
+            </p>
+          )}
         </TabsContent>
       </Tabs>
 
       {children}
 
-      <Collapsible>
+      <Collapsible open={isOptionsOpen} onOpenChange={setIsOptionsOpen}>
         <CollapsibleTrigger className="group/options flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
           <ChevronRightIcon className="size-4 transition-transform group-data-[state=open]/options:rotate-90" />
           {t("common.feedback.options")}
         </CollapsibleTrigger>
 
         <CollapsibleContent className="flex flex-col gap-4 pt-3">
-          {hasFilePicker && (
+          {canAttachFiles && (
             <FeedbackAttachments
               files={files}
               disabled={isSending}
-              onAdd={handleAddFile}
+              onAdd={handleAddFiles}
               onRemove={removeAttachment}
-              onError={showAttachmentError}
             />
           )}
 

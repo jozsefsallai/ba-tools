@@ -8,6 +8,8 @@ The button (`src/components/feedback/`) sends reports to [Kikoe](https://app.kik
 
 A feature can have its own form with `kikoe.form(name, { topics, fields })`, shown with `FeedbackPopover`. It shares the user and recorded errors with the general form. Its own `beforeSend` has to call `applyFeedbackOptions`, or reports aren't anonymous, and its draft has to change with the options (`subscribeToFeedbackOptions`).
 
+Images can be pasted into the general form to attach them. `canAttachFiles={false}` turns off both pasting and the file picker, as the Roster Scanner's form does, because its files are added while sending.
+
 **An owner has to add the form on Kikoe first, under the same name.** Reports with an unknown name still arrive, but among the general ones, and only with the topics and fields that form accepts. The code's topics and fields decide what is asked, so keep Kikoe's lists the same.
 
 ### `roster-scanner`

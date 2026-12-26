@@ -297,7 +297,7 @@ function ScannerFeedbackPopover({
           ? t("tools.roster.scan.feedback.scans.note")
           : t("common.feedback.note")
       }
-      hasFilePicker={false}
+      canAttachFiles={false}
       onOpen={handleOpen}
       onSent={clearSelectedScans}
       trigger={
