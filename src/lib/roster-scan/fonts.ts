@@ -12,6 +12,16 @@ const DIGIT_FONTS = [
 
 const loads = new Map<FontFamily, Promise<void>>();
 
+async function downloadFont(family: FontFamily, src: string) {
+  const face = new FontFace(family, `url("${src}")`);
+
+  if (!navigator.locks) {
+    return face.load();
+  }
+
+  return navigator.locks.request(`roster-scan-font:${src}`, () => face.load());
+}
+
 function loadFont(family: FontFamily, src: string) {
   const known = loads.get(family);
 
@@ -19,7 +29,7 @@ function loadFont(family: FontFamily, src: string) {
     return known;
   }
 
-  const load = new FontFace(family, `url("${src}")`).load().then(
+  const load = downloadFont(family, src).then(
     (face) => {
       // The DOM types only know a window's fonts, but workers have them too
       (self as unknown as Pick<Document, "fonts">).fonts.add(face);

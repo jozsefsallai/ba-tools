@@ -117,7 +117,7 @@
     "zds": "該当する生徒が存在していません。"
   },
   "mdTips": {
-    "tip1": "リンクを &lt; と &gt; で囲むと、リンクが作成されます（例：<code>&lt;https://bluearchive.jp&gt;</code>）。",
+    "tip1": "リンクを '<' と '>' で囲むと、リンクが作成されます（例：<code>'<'https://bluearchive.jp'>'</code>）。",
     "tip2": "上記の形式で書かれた <strong>YouTube</strong> と <strong>BiliBili</strong> のリンクは自動的に動画が埋め込まれるよ。",
     "tip3": "他の書き方はこの <a>Markdownチートシート</a> を参考してください。すべての書式に対応しているわけじゃないから改めてご注意ください。"
   },

@@ -431,6 +431,9 @@
     },
     "input": {
       "add": "スクリーンショットや画面録画を選択、ドロップ、または貼り付け",
+      "addMore": "スクリーンショットや録画を追加",
+      "uploads": "アップロード（{count}）",
+      "drop": "スクリーンショットや録画をドロップして追加",
       "private": "読み取りはブラウザ内で行われ、アップロードはされません。",
       "remove": "スクリーンショットを削除",
       "clear": "すべて削除",
@@ -1786,16 +1789,24 @@
     },
     "editor": {
       "title": "ロスターを編集",
+      "tabs": {
+        "students": "生徒",
+        "profile": "プロフィール"
+      },
       "failedToLoad": "ロスターの読み込みに失敗したよ。",
       "addStudent": "生徒を追加",
-      "emptyState": "まだロスターに生徒がいないよ。生徒を追加して始めてね。",
-      "removeStudent": "生徒を削除",
-      "reorderStudent": "ドラッグして並べ替え",
-      "reorderHint": "グリップをドラッグして並べ替えられるよ。生徒が多いときは「クイック生徒並べ替え」が便利だよ。",
+      "scanStudents": "生徒をスキャン",
+      "empty": {
+        "title": "まだ生徒がいないよ",
+        "description": "ゲームのスクリーンショットや録画から生徒をスキャンするか、1人ずつ追加してね。"
+      },
+      "removeStudent": "削除",
+      "removed": "{name}を削除したよ。",
+      "undoRemove": "元に戻す",
+      "maxStudent": "すべて最大にする",
       "reorderStudents": {
-        "trigger": "クイック生徒並べ替え",
-        "title": "クイック生徒並べ替え",
-        "description": "ドラッグしてロスターでの表示順を変えられるよ。",
+        "trigger": "並べ替え",
+        "description": "生徒をドラッグして、ロスターでの表示順を変えられるよ。タッチ画面では、生徒を長押ししてからドラッグしてね。",
         "sortBy": "並び替え...",
         "sortOptions": {
           "name": "名前",
@@ -1809,15 +1820,27 @@
         "success": "ロスターを更新したよ！",
         "fail": "ロスターの更新に失敗したよ。もう一度試してみてね。",
         "shareLinkCopied": "共有リンクをクリップボードにコピーしたよ！",
-        "shareLinkCopyFailed": "共有リンクのコピーに失敗したよ。"
+        "shareLinkCopyFailed": "共有リンクのコピーに失敗したよ。",
+        "invalidFriendCode": "保存する前に、正しいフレンドコードを入力してね。"
       },
-      "openPublicPage": "公開ロスターページを開く",
-      "copyShareLink": "共有リンクをコピー",
+      "openPublicPage": "ロスターページを見る",
+      "copyShareLink": "リンクをコピー",
       "shareLinkCopied": "コピーしたよ！",
+      "clearRepresentative": "当番生徒を解除",
       "saveDialog": {
         "title": "ロスターを保存する？",
         "description": "保存されていない変更があるよ。ページを離れる前に保存しておく？"
       },
+      "changes": {
+        "students": "{count, plural, other {#人の生徒に保存されていない変更があるよ。}}",
+        "invalidFriendCode": "プロフィールのフレンドコードが正しくないよ。"
+      },
+      "discard": {
+        "button": "変更を破棄",
+        "title": "変更を破棄する？",
+        "description": "最後に保存したときの状態に戻るよ。"
+      },
+      "justinPlanner": "このロスターとJustin Plannerの間で生徒を移せるよ。",
       "importJustinPlanner": {
         "trigger": "Justin Plannerからインポート",
         "title": "Justin Plannerからロスターをインポート",
@@ -1840,45 +1863,36 @@
       "failedToLoad": "ロスターの読み込みに失敗したよ。",
       "copyShareLink": "リンクをコピー",
       "copyImageCard": "画像カードをコピー",
-      "imageCardCopied": "コピーしたよ！",
       "toasts": {
         "imageCardCopied": "画像カードをクリップボードにコピーしたよ！",
         "imageCardCopyFailed": "画像カードのコピーに失敗したよ。",
+        "friendCodeCopied": "フレンドコードをクリップボードにコピーしたよ！",
         "friendCodeCopyFailed": "フレンドコードのコピーに失敗したよ。"
       },
       "lastUpdated": "最終更新：",
+      "noStudents": "このロスターにはまだ生徒がいないよ。",
+      "allStudents": "すべての生徒",
+      "copyFriendCode": "フレンドコードをコピー",
+      "studentPage": "生徒ページ",
+      "results": "{total, plural, other {#人中}}{count}人",
+      "clearFilters": "フィルターをクリア",
       "filters": "フィルター",
       "sort": "並び替え",
-      "searchByName": "名前で検索...",
       "any": "すべて",
-      "minStarLevel": "最小★数：",
-      "minUELevel": "最小固有武器Lv：",
-      "minLevel": "最小Lv：",
-      "maxLevel": "最大Lv：",
-      "minRelationshipRank": "最小絆ランク：",
-      "minAttackTalent": "最小能力解放（攻撃力）：",
-      "minHPTalent": "最小能力解放（最大HP）：",
-      "minHealingTalent": "最小能力解放（治癒力）：",
-      "minGear1Tier": "最小装備1 Tier：",
-      "minGear2Tier": "最小装備2 Tier：",
-      "minGear3Tier": "最小装備3 Tier：",
-      "minBondGearTier": "最小愛用品 Tier：",
-      "skills": "スキル：",
-      "exSkill": "EXスキル",
-      "basicSkill": "ノーマルスキル",
-      "enhancedSkill": "パッシブスキル",
-      "subskill": "サブスキル",
-      "equipment": "装備：",
-      "equipmentSlot1": "装備スロット1",
-      "equipmentSlot2": "装備スロット2",
-      "equipmentSlot3": "装備スロット3",
-      "bondItem": "愛用品",
-      "talents": "能力解放：",
-      "attackTalentLevel": "能力解放（攻撃力）レベル",
-      "hpTalentLevel": "能力解放（最大HP）レベル",
-      "healTalentLevel": "能力解放（治癒力）レベル",
+      "minStarLevel": "最小★数",
+      "minUELevel": "最小固有武器Lv",
+      "minLevel": "最小Lv",
+      "maxLevel": "最大Lv",
+      "minRelationshipRank": "最小絆ランク",
+      "minAttackTalent": "最小能力解放（攻撃力）",
+      "minHPTalent": "最小能力解放（最大HP）",
+      "minHealingTalent": "最小能力解放（治癒力）",
+      "minGear1Tier": "最小装備1 Tier",
+      "minGear2Tier": "最小装備2 Tier",
+      "minGear3Tier": "最小装備3 Tier",
+      "minBondGearTier": "最小愛用品 Tier",
       "featuredBorrow": {
-        "title": "おすすめ助っ人",
+        "title": "助っ人に使える生徒",
         "modes": {
           "raid": "総力戦・大決戦・連合作戦",
           "jfd": "合同火力演習",
@@ -1902,36 +1916,134 @@
         "healTalentDesc": "能力解放：治癒力（高い順）"
       }
     },
+    "panel": {
+      "showBuilds": "育成状況を表示",
+      "search": "{count, plural, other {#人の生徒を検索...}}",
+      "position": "{position} / {total}",
+      "previous": "前の生徒",
+      "next": "次の生徒",
+      "close": "閉じる",
+      "before": "変更前：{value}"
+    },
+    "scan": {
+      "title": "ロスタースキャナー",
+      "description": "ゲームの生徒画面のスクリーンショットや録画から生徒を読み取って、結果を確認したらロスターに保存できるよ。",
+      "roster": "ロスター",
+      "share": {
+        "description": "または、ゲームのウィンドウを共有して生徒を順番に表示してね。画面を開いた生徒から読み取られるよ。",
+        "live": "ゲームで生徒を順番に表示してね。読み取った生徒からここに表示されるよ。前の生徒の表示が画面に残るときは、少しゆっくり進めてね。確認して保存するには、共有を停止してね。"
+      },
+      "instructions": {
+        "title": "生徒のスキャン方法",
+        "page": "ゲームで生徒の画面を開いて、「基本情報」タブを表示してね。画面の左右にある矢印で次の生徒に移れるよ。",
+        "recording": "一番早いのは、生徒を順番に表示しながら画面を録画するか共有する方法だよ。1人ずつ止まらなくてもいいけど、それぞれの画面が表示されるようにしてね。",
+        "loading": "生徒の画面は、初めて開くときに読み込みが入るよ。進むのが早すぎると、装備など前の生徒の表示が残ることがあるんだ。録画や共有を始める前に、一度すべての生徒を表示しておくと防げるよ。",
+        "screenshots": "生徒ごとにスクリーンショットを撮って、まとめて追加することもできるよ。順番は気にしなくて大丈夫。",
+        "quality": "画面全体が写るようにして、スクリーンショットや録画はファイルのままパソコンに送ってね。チャットアプリによっては縮小されて、読み取りにくくなるよ。",
+        "languages": "ゲームの言語は、日本語、英語、韓国語、繁体字中国語、タイ語に対応しているよ。",
+        "others": "スキャンしなかった生徒は、ロスターにそのまま残るよ。",
+        "sketch": "色のついた部分を読み取るから、何も重ならないようにしてね。"
+      },
+      "groups": {
+        "reading": "{count}人を読み取り済み",
+        "check": "要確認：{count}人",
+        "changed": "変更あり：{count}人",
+        "new": "新規：{count}人",
+        "unchanged": "変更なし：{count}人"
+      },
+      "position": {
+        "reading": "{position} / {total}",
+        "check": "要確認 {position} / {total}",
+        "changed": "変更あり {position} / {total}",
+        "new": "新規 {position} / {total}",
+        "unchanged": "変更なし {position} / {total}"
+      },
+      "missing": {
+        "title": "{count, plural, other {ロスターの生徒のうち#人が、このスキャンに含まれていないよ}}",
+        "description": "ロスターにはそのまま残るよ。うっかり飛ばした生徒がいたら、追加でスキャンしてね。"
+      },
+      "check": {
+        "description": "読み取りにくい値があったよ。色のついた値をスクリーンショットと見比べてね。",
+        "recording": "ゲームが読み込み中だった場合、この画像は前の生徒のものかもしれないよ。Tierの表示を見て判断してね。",
+        "weapon": "固有武器を読み取れなかったよ。正しい星の数を選んでね。",
+        "unknown": "不明な生徒",
+        "pickStudent": "生徒を選んでね",
+        "student": "名前",
+        "values": "{count, plural, other {#項目}}",
+        "selectStudent": "生徒を選択",
+        "changeStudent": "生徒を変更",
+        "confirm": "これで正しい",
+        "confirmNext": "正しいので次へ",
+        "confirmAll": "すべて正しい",
+        "confirmOthers": "残りの{count}人も正しい"
+      },
+      "results": {
+        "change": "{label} {before} → {value}",
+        "changes": "{count, plural, other {#件の変更}}",
+        "viewScreenshot": "スクリーンショットを見る",
+        "leaveOut": "除外する",
+        "hideUnchanged": "変更なしの生徒を隠す",
+        "replaces": "{screenshots}の代わりに使用",
+        "replaced": "この生徒はあとでもう一度スキャンされたから、使われていないよ。"
+      },
+      "warnings": {
+        "load": {
+          "title": "スキャナーを読み込めなかったよ",
+          "description": "接続を確認してから、すべて削除してもう一度追加してね。"
+        },
+        "unreadable": {
+          "title": "{count, plural, other {スクリーンショット{screenshots}を読み取れなかったよ}}",
+          "description": "生徒の「基本情報」タブを開いた状態で、画面全体が写っているか確認してね。"
+        },
+        "noStudent": "生徒の「基本情報」タブが見つからなかったよ。",
+        "server": {
+          "title": "別のサーバーの生徒がいるよ",
+          "description": "このロスターのサーバーは{server}だけど、{count, plural, other {一覧の{numbers}番は別のサーバーのものだよ}}。関係ないものを削除するか、ロスターのゲームサーバーを変更してね。"
+        }
+      },
+      "save": {
+        "summary": "{added, plural, =0 {新規なし} other {新規#人}}、{changed, plural, =0 {変更なし} other {変更あり#人}}。",
+        "toCheck": "{count, plural, other {要確認の#人は含まれていないよ。}}",
+        "button": "ロスターに保存",
+        "saved": "{count, plural, other {#人の生徒をロスターに保存したよ。}}",
+        "open": "ロスターを開く",
+        "reading": "すべて読み取り終わると保存できるよ。",
+        "checkFirst": "{count, plural, other {保存するには、#人の生徒を確認してね。}}",
+        "upToDate": "スキャンした内容はすべてロスターに反映済みだよ。"
+      },
+      "saveDialog": {
+        "title": "スキャンした生徒を保存する？",
+        "description": "まだロスターに保存していない生徒がいるよ。ページを離れる前に保存しておく？",
+        "toCheck": "まだロスターに保存していない生徒がいるよ。ページを離れる前に保存しておく？確認が終わっていない生徒は保存されないよ。"
+      },
+      "leaveDialog": {
+        "title": "保存せずに離れる？",
+        "reading": "スキャンがまだ終わっていないよ。今離れると、スキャンした生徒はロスターに保存されないよ。",
+        "toCheck": "まだ確認していない生徒がいるよ。今離れると、その生徒はロスターに保存されないよ。",
+        "leave": "離れる",
+        "stay": "とどまる"
+      }
+    },
     "rosterItemEditor": {
-      "max": "MAX",
-      "level": "Lv:",
-      "star": "★:",
-      "ue": "固有:",
-      "bond": "絆:",
-      "skills": "スキル:",
+      "level": "レベル",
+      "star": "星",
+      "bond": "絆ランク",
+      "skills": "スキル",
       "ex": "EX",
       "basic": "NS",
       "enhanced": "PS",
       "sub": "SS",
-      "equipment": "装備:",
-      "talent": "能力:",
+      "equipment": "装備",
+      "talent": "能力解放",
       "attack": "攻撃",
       "hp": "HP",
       "healing": "治癒",
-      "featuredBorrowSlot": "助っ人設定:",
-      "none": "(無し)",
+      "featuredBorrowSlot": "助っ人設定",
       "notFeatured": "未設定",
       "slot1": "枠1",
       "slot2": "枠2",
       "slot3": "枠3",
-      "bondItem": "愛用品",
-      "s1": "スロ1",
-      "s2": "スロ2",
-      "s3": "スロ3",
-      "bg": "愛用",
-      "enh": "パッシブ",
-      "atk": "攻撃",
-      "heal": "治癒"
+      "bondItem": "愛用品"
     },
     "unnamed": "名前なし",
     "studentCount": "<strong>名簿の生徒数：</strong>{count}"

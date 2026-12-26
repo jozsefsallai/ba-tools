@@ -30,9 +30,12 @@ export function useBuildLabels() {
   const t = useTranslations();
 
   return function labelOf(field: ScannedField, student: LayoutStudent) {
-    return (
-      student.equipment[EQUIPMENT_SLOTS.indexOf(field)] ??
-      t(`tools.roster.rosterItemEditor.${LABEL_KEYS[field]}`)
-    );
+    const equipment = student.equipment[EQUIPMENT_SLOTS.indexOf(field)];
+
+    if (equipment) {
+      return t(`common.equipment.${equipment}`);
+    }
+
+    return t(`tools.roster.rosterItemEditor.${LABEL_KEYS[field]}`);
   };
 }
