@@ -3,12 +3,12 @@
 import { ChevronsUpIcon, Trash2Icon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId } from "react";
-import { RosterBuildFields } from "@/app/[locale]/rosters/(own)/_components/roster-build-fields";
 import {
   maxedBuild,
   type RosterItem,
   studentShortName,
-} from "@/app/[locale]/rosters/(own)/_lib/roster-items";
+} from "@/app/[locale]/rosters/_lib/roster-items";
+import { RosterBuildFields } from "@/app/[locale]/rosters/(own)/_components/roster-build-fields";
 import { StudentIconTile } from "@/components/common/student-icon-tile";
 import { Button } from "@/components/ui/button";
 import {

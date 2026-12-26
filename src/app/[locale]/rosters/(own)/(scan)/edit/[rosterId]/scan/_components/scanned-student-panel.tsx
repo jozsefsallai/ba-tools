@@ -4,13 +4,13 @@ import { CheckIcon, ImageIcon, PencilIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import {
+  type RosterItem,
+  studentShortName,
+} from "@/app/[locale]/rosters/_lib/roster-items";
+import {
   type BuildSection,
   RosterBuildFields,
 } from "@/app/[locale]/rosters/(own)/_components/roster-build-fields";
-import {
-  type RosterItem,
-  studentShortName,
-} from "@/app/[locale]/rosters/(own)/_lib/roster-items";
 import type {
   RosterReading,
   ScannedStudent,

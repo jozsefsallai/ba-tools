@@ -19,7 +19,7 @@ import { memo, useState } from "react";
 import {
   type RosterItem,
   studentShortName,
-} from "@/app/[locale]/rosters/(own)/_lib/roster-items";
+} from "@/app/[locale]/rosters/_lib/roster-items";
 import { StudentIconTile } from "@/components/common/student-icon-tile";
 import { Button } from "@/components/ui/button";
 import {

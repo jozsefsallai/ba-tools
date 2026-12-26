@@ -1,29 +1,29 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 
 /** Goes by the element's width, as the sidebar takes a part of the window's. */
 export function useIsWide<T extends HTMLElement>(minWidth: number) {
-  const ref = useRef<T>(null);
-
   const [wide, setWide] = useState(false);
 
-  useLayoutEffect(() => {
-    const element = ref.current;
+  // Not an effect, as the element can appear later
+  const ref = useCallback(
+    (element: T | null) => {
+      if (!element) {
+        return;
+      }
 
-    if (!element) {
-      return;
-    }
+      const observer = new ResizeObserver(() =>
+        setWide(element.clientWidth >= minWidth),
+      );
 
-    const observer = new ResizeObserver(() =>
-      setWide(element.clientWidth >= minWidth),
-    );
+      observer.observe(element);
+      setWide(element.clientWidth >= minWidth);
 
-    observer.observe(element);
-    setWide(element.clientWidth >= minWidth);
-
-    return () => observer.disconnect();
-  }, [
-    minWidth,
-  ]);
+      return () => observer.disconnect();
+    },
+    [
+      minWidth,
+    ],
+  );
 
   return [
     ref,

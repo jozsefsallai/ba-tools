@@ -6,6 +6,11 @@ import { LoaderCircleIcon, SaveIcon, Undo2Icon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import {
+  type RosterItem,
+  toSavedRosterStudents,
+  unknownSavedStudents,
+} from "@/app/[locale]/rosters/_lib/roster-items";
 import { RosterBottomBar } from "@/app/[locale]/rosters/(own)/_components/roster-bottom-bar";
 import { RosterEditorHeader } from "@/app/[locale]/rosters/(own)/_components/roster-editor-header";
 import { RosterProfileForm } from "@/app/[locale]/rosters/(own)/_components/roster-profile-form";
@@ -18,11 +23,6 @@ import {
   type RosterProfile,
   toRosterDraft,
 } from "@/app/[locale]/rosters/(own)/_lib/roster-draft";
-import {
-  type RosterItem,
-  toSavedRosterStudents,
-  unknownSavedStudents,
-} from "@/app/[locale]/rosters/(own)/_lib/roster-items";
 import { MessageBox } from "@/components/common/message-box";
 import { PanelTab, PanelTabList } from "@/components/common/panel-tabs";
 import { ConfirmDialog } from "@/components/dialogs/confirm-dialog";

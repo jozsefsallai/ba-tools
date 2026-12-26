@@ -1,4 +1,4 @@
-import type { RosterItem } from "@/app/[locale]/rosters/(own)/_lib/roster-items";
+import type { RosterItem } from "@/app/[locale]/rosters/_lib/roster-items";
 import type { LayoutStudent } from "@/lib/data/layout-students";
 import {
   type StudentStorageItem,

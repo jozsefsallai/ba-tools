@@ -2,7 +2,7 @@ import {
   compareRosterItem,
   type RosterItem,
   savedRosterItems,
-} from "@/app/[locale]/rosters/(own)/_lib/roster-items";
+} from "@/app/[locale]/rosters/_lib/roster-items";
 import type { LayoutStudent } from "@/lib/data/layout-students";
 import type { Doc } from "~convex/dataModel";
 

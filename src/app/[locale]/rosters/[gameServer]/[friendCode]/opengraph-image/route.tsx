@@ -124,7 +124,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
 
   const png = await makeOgImage(
     <RosterOgImage
-      name={roster.name ?? roster.friendCode}
+      name={roster.name?.trim() || roster.friendCode}
       introduction={
         roster.introduction ? removeMd(roster.introduction) : undefined
       }

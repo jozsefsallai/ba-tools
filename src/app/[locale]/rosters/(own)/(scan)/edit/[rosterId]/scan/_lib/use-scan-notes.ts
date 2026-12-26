@@ -1,7 +1,7 @@
 import { useTranslations } from "next-intl";
-import type { RosterTileNote } from "@/app/[locale]/rosters/(own)/_components/roster-tile-grid";
-import { starsText } from "@/app/[locale]/rosters/(own)/_lib/roster-items";
-import { useBuildLabels } from "@/app/[locale]/rosters/(own)/_lib/use-build-labels";
+import type { RosterTileNote } from "@/app/[locale]/rosters/_components/roster-tile-grid";
+import { starsText } from "@/app/[locale]/rosters/_lib/roster-items";
+import { useBuildLabels } from "@/app/[locale]/rosters/_lib/use-build-labels";
 import {
   isKnown,
   type KnownStudent,

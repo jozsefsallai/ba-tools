@@ -48,17 +48,38 @@ export const CHANGELOG: ChangelogItemData[] = [
       {
         scope: CHANGELOG_SCOPES.roster,
         description:
-          "You can now fill in your roster from screenshots or a screen recording. Open the new Roster Scanner with the Scan Students button in the roster editor, then add screenshots of your students' pages in the game, add a recording of yourself going through them, or share the game's window and have them read as you go. It shows every student at a glance, what differs from your roster, and who in your roster wasn't scanned, before you save. It works with the game in English, Japanese, Korean, Traditional Chinese and Thai.",
+          "You can now fill in your roster from screenshots or a screen recording. Open the new Roster Scanner with the Scan Students button in the roster editor, then add screenshots of your students' pages in the game, add a recording of yourself going through them, or share the game's window and have them read as you go. Before saving, it shows every student at a glance, what differs from your roster, and who in your roster wasn't scanned. It should support every language of the game.",
       },
     ],
     changes: [
       {
         scope: CHANGELOG_SCOPES.roster,
         description:
-          "The roster editor has a new look. Your students are now a grid of portraits, and picking one opens everything about them in a panel next to it. Turn on Show builds to see everyone's skills and equipment at once. Reordering has its own mode with everyone as small icons, so moving a student far is a lot easier. Your profile has its own tab, and you can undo removing a student or discard your changes.",
+          "The roster editor has a new look. Your students are now a grid of portraits, and picking one opens everything about them in a panel on the right. Turn on Show builds to see everyone's skills and equipment at once. Reordering has its own mode with everyone as small icons, so moving a student far is a lot easier. Your profile has its own tab, and you can undo removing a student or discard your changes.",
+      },
+      {
+        scope: CHANGELOG_SCOPES.roster,
+        description:
+          "Public roster pages also have a new look. The students you can borrow are at the top, grouped by game mode, and the full roster is in a grid of portraits below. Anyone can now copy the link to a roster, not just its owner.",
       },
     ],
-    fixes: [],
+    fixes: [
+      {
+        scope: CHANGELOG_SCOPES.roster,
+        description:
+          "Fixed the filters on public roster pages: the star filter can be cleared again, and entering 0 no longer hides students. The page also tells you when no students match.",
+      },
+      {
+        scope: CHANGELOG_SCOPES.roster,
+        description:
+          'Searching a public roster now finds students like the rest of the site does, so "Nagisa Swimsuit" finds Nagisa (Swimsuit).',
+      },
+      {
+        scope: CHANGELOG_SCOPES.roster,
+        description:
+          "Rosters without a name now show their friend code instead of a blank title.",
+      },
+    ],
   },
   {
     date: "December 25, 2026",

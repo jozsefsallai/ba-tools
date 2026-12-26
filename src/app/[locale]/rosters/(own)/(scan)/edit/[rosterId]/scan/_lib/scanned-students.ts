@@ -2,7 +2,7 @@ import {
   compareRosterItem,
   createRosterItem,
   type RosterItem,
-} from "@/app/[locale]/rosters/(own)/_lib/roster-items";
+} from "@/app/[locale]/rosters/_lib/roster-items";
 import type { LayoutStudent } from "@/lib/data/layout-students";
 import type { RosterScreenshotScan } from "@/lib/roster-scan/types";
 import type { GameServer } from "@/lib/types";

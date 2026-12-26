@@ -1,4 +1,4 @@
-import type { RosterItem } from "@/app/[locale]/rosters/(own)/_lib/roster-items";
+import type { RosterItem } from "@/app/[locale]/rosters/_lib/roster-items";
 import type { ScannedStudent } from "@/app/[locale]/rosters/(own)/(scan)/edit/[rosterId]/scan/_lib/scanned-students";
 import { orderStudentsByFuzzyNameQuery } from "@/lib/student-search-query";
 

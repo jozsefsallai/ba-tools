@@ -5,11 +5,14 @@ import { useTranslations } from "next-intl";
 import { type ReactNode, useId } from "react";
 import {
   BUILD_LIMITS,
+  EQUIPMENT_FIELDS,
   hasBondGearOnServer,
   type RosterItem,
+  SKILL_FIELDS,
   starsText,
-} from "@/app/[locale]/rosters/(own)/_lib/roster-items";
-import { useBuildLabels } from "@/app/[locale]/rosters/(own)/_lib/use-build-labels";
+  TALENT_FIELDS,
+} from "@/app/[locale]/rosters/_lib/roster-items";
+import { useBuildLabels } from "@/app/[locale]/rosters/_lib/use-build-labels";
 import bondImage from "@/assets/images/bond.png";
 import { ClampedNumberInput } from "@/components/common/clamped-number-input";
 import { StarLevelInput } from "@/components/common/star-level-input";
@@ -18,25 +21,6 @@ import type { GameServer } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const NO_FIELDS: ScannedField[] = [];
-
-const SKILL_FIELDS: NumericField[] = [
-  "ex",
-  "basic",
-  "enhanced",
-  "sub",
-];
-
-const EQUIPMENT_FIELDS: NumericField[] = [
-  "equipmentSlot1",
-  "equipmentSlot2",
-  "equipmentSlot3",
-];
-
-const TALENT_FIELDS: NumericField[] = [
-  "hpLevel",
-  "attackLevel",
-  "healLevel",
-];
 
 export type BuildSection = "profile" | "skills" | "equipment" | "talents";
 

@@ -5,7 +5,10 @@ import { redirect } from "@/i18n/navigation";
 import { isValidFriendCode } from "@/lib/friend-code";
 import { OG_DESIGN_VERSION } from "@/lib/og/registry";
 import { localizedPath, sharingMetadata } from "@/lib/og-metadata.server";
-import { getCachedPublicRoster } from "@/lib/roster-cache.server";
+import {
+  fetchPublicRoster,
+  getCachedPublicRoster,
+} from "@/lib/roster-cache.server";
 import { truncateText } from "@/lib/text-utils";
 import { GAME_SERVERS, type GameServer } from "@/lib/types";
 
@@ -103,5 +106,15 @@ export default async function RosterPage({ params }: RosterPageProps) {
     });
   }
 
-  return <RosterView gameServer={gameServer} friendCode={friendCode} />;
+  const initialRoster = await fetchPublicRoster(gameServer, friendCode).catch(
+    () => undefined,
+  );
+
+  return (
+    <RosterView
+      gameServer={gameServer}
+      friendCode={friendCode}
+      initialRoster={initialRoster}
+    />
+  );
 }

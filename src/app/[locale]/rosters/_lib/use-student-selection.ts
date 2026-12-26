@@ -5,6 +5,12 @@ const MIN_WIDTH_WITH_PANEL = 720;
 
 export type StudentSelection = ReturnType<typeof useStudentSelection>;
 
+type StudentSelectionOptions = {
+  selectsFirst?: boolean;
+  /** Can be selected too, but aren't stepped through */
+  unlistedIds?: string[];
+};
+
 function scrollToTile(id: string) {
   document
     .querySelector(`[data-roster-tile="${CSS.escape(id)}"]`)
@@ -13,7 +19,10 @@ function scrollToTile(id: string) {
     });
 }
 
-export function useStudentSelection(ids: string[], selectsFirst = true) {
+export function useStudentSelection(
+  ids: string[],
+  { selectsFirst = true, unlistedIds = [] }: StudentSelectionOptions = {},
+) {
   const [containerRef, wide] = useIsWide<HTMLDivElement>(MIN_WIDTH_WITH_PANEL);
 
   const [selected, setSelected] = useState<string | null>(null);
@@ -22,7 +31,10 @@ export function useStudentSelection(ids: string[], selectsFirst = true) {
   const fallback = wide && selectsFirst ? (ids[0] ?? null) : null;
 
   const current =
-    selected !== null && ids.includes(selected) ? selected : fallback;
+    selected !== null &&
+    (ids.includes(selected) || unlistedIds.includes(selected))
+      ? selected
+      : fallback;
 
   const index = current === null ? -1 : ids.indexOf(current);
 
@@ -52,7 +64,7 @@ export function useStudentSelection(ids: string[], selectsFirst = true) {
     highlighted: wide || sheetOpen ? current : null,
     index,
     hasPrevious: index > 0,
-    hasNext: index >= 0 && index < ids.length - 1,
+    hasNext: current !== null && index < ids.length - 1,
     select,
     moveTo,
     step,

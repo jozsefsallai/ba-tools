@@ -3,14 +3,14 @@
 import { ChevronDownIcon, DownloadIcon, UploadIcon, XIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { ReactNode, Ref } from "react";
+import {
+  type RosterItem,
+  studentShortName,
+} from "@/app/[locale]/rosters/_lib/roster-items";
 import type {
   RosterDraft,
   RosterProfile,
 } from "@/app/[locale]/rosters/(own)/_lib/roster-draft";
-import {
-  type RosterItem,
-  studentShortName,
-} from "@/app/[locale]/rosters/(own)/_lib/roster-items";
 import { ClampedNumberInput } from "@/components/common/clamped-number-input";
 import { MarkdownTips } from "@/components/common/markdown-tips";
 import { StudentPicker } from "@/components/common/student-picker";

@@ -3,13 +3,13 @@
 import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useRef } from "react";
-import type { StudentSelection } from "@/app/[locale]/rosters/(own)/_lib/use-student-selection";
+import type { StudentSelection } from "@/app/[locale]/rosters/_lib/use-student-selection";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useFittingHeight } from "@/hooks/use-fitting-height";
 import { cn } from "@/lib/utils";
 
-// In px. The bottom bar covers the end of the page
+// Leaves room for the editor's and scanner's bottom bar
 const PANEL_FIT = {
   below: 80,
   minHeight: 360,

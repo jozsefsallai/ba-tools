@@ -1,15 +1,16 @@
 "use client";
 
 import { CircleHelpIcon } from "lucide-react";
-import Image from "next/image";
 import { useTranslations } from "next-intl";
 import { memo, type ReactNode } from "react";
+import { BondRank } from "@/app/[locale]/rosters/_components/bond-rank";
+import { RosterStudentCard } from "@/app/[locale]/rosters/_components/roster-student-card";
 import {
+  equipmentText,
   type RosterItem,
+  skillsText,
   studentShortName,
-} from "@/app/[locale]/rosters/(own)/_lib/roster-items";
-import bondImage from "@/assets/images/bond.png";
-import { StudentCard } from "@/components/common/student-card";
+} from "@/app/[locale]/rosters/_lib/roster-items";
 import { VirtualGrid } from "@/components/common/virtual-grid";
 import { cn } from "@/lib/utils";
 
@@ -55,35 +56,24 @@ type RosterTileGridProps = {
 
 function UnknownStudentCard() {
   return (
-    <span className="bg-muted text-muted-foreground flex h-[90px] w-[97px] skew-x-[-11deg] items-center justify-center rounded-[11%] border border-dashed">
+    <span
+      aria-hidden
+      className="bg-muted text-muted-foreground flex h-[90px] w-[97px] skew-x-[-11deg] items-center justify-center rounded-[11%] border border-dashed"
+    >
       <CircleHelpIcon className="size-7 skew-x-[11deg]" />
     </span>
   );
 }
 
 function BuildSummary({ item }: { item: RosterItem }) {
-  const skills = [
-    item.ex,
-    item.basic,
-    item.enhanced,
-    item.sub,
-  ];
-
-  const tiers = [
-    item.equipmentSlot1,
-    item.equipmentSlot2,
-    item.equipmentSlot3,
-  ];
-
   return (
     <span className="text-muted-foreground flex flex-col text-xs leading-4 tabular-nums">
-      <span>{skills.join(" / ")}</span>
-      <span>{tiers.map((tier) => `T${tier}`).join(" ")}</span>
+      <span>{skillsText(item)}</span>
+      <span>{equipmentText(item)}</span>
     </span>
   );
 }
 
-// The grid renders its tiles again with every change of a single student
 const RosterTile = memo(function RosterTile({
   id,
   item,
@@ -104,34 +94,12 @@ const RosterTile = memo(function RosterTile({
       </span>
     );
   } else if (item) {
-    detail = (
-      <span className="text-muted-foreground flex items-center gap-1 text-xs tabular-nums">
-        <Image
-          src={bondImage}
-          alt={t("tools.roster.rosterItemEditor.bond")}
-          className="size-3.5"
-        />
-
-        {item.relationshipRank}
-      </span>
-    );
+    detail = <BondRank rank={item.relationshipRank} />;
   }
 
   const content = (
     <>
-      <span aria-hidden>
-        {item ? (
-          <StudentCard
-            student={item.student}
-            level={item.level}
-            starLevel={item.starLevel}
-            ueLevel={item.ueLevel ?? undefined}
-            borrowed={Boolean(item.featuredBorrowSlot)}
-          />
-        ) : (
-          <UnknownStudentCard />
-        )}
-      </span>
+      {item ? <RosterStudentCard item={item} /> : <UnknownStudentCard />}
 
       <span className="line-clamp-2 w-full text-sm leading-tight font-medium text-balance wrap-anywhere">
         {item

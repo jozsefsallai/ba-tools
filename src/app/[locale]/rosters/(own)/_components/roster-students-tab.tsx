@@ -4,24 +4,24 @@ import { ArrowDownUpIcon, PlusIcon, ScanTextIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { RosterReorder } from "@/app/[locale]/rosters/(own)/_components/roster-reorder";
-import {
-  RosterStudentActions,
-  RosterStudentPanel,
-} from "@/app/[locale]/rosters/(own)/_components/roster-student-panel";
-import { RosterTileGrid } from "@/app/[locale]/rosters/(own)/_components/roster-tile-grid";
-import { RosterWorkspace } from "@/app/[locale]/rosters/(own)/_components/roster-workspace";
+import { RosterTileGrid } from "@/app/[locale]/rosters/_components/roster-tile-grid";
+import { RosterWorkspace } from "@/app/[locale]/rosters/_components/roster-workspace";
 import {
   ShowBuildsSwitch,
   useShowBuilds,
-} from "@/app/[locale]/rosters/(own)/_components/show-builds-switch";
+} from "@/app/[locale]/rosters/_components/show-builds-switch";
 import {
   createRosterItem,
   type RosterItem,
   searchRosterItems,
   studentShortName,
-} from "@/app/[locale]/rosters/(own)/_lib/roster-items";
-import { useStudentSelection } from "@/app/[locale]/rosters/(own)/_lib/use-student-selection";
+} from "@/app/[locale]/rosters/_lib/roster-items";
+import { useStudentSelection } from "@/app/[locale]/rosters/_lib/use-student-selection";
+import { RosterReorder } from "@/app/[locale]/rosters/(own)/_components/roster-reorder";
+import {
+  RosterStudentActions,
+  RosterStudentPanel,
+} from "@/app/[locale]/rosters/(own)/_components/roster-student-panel";
 import { EmptyNotice, EmptyState } from "@/components/common/empty-state";
 import { SearchBar } from "@/components/common/list-controls";
 import { StudentPicker } from "@/components/common/student-picker";

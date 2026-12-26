@@ -3,18 +3,18 @@
 import { CheckCheckIcon, ChevronDownIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { RosterTileGrid } from "@/app/[locale]/rosters/(own)/_components/roster-tile-grid";
-import { RosterWorkspace } from "@/app/[locale]/rosters/(own)/_components/roster-workspace";
+import { RosterTileGrid } from "@/app/[locale]/rosters/_components/roster-tile-grid";
+import { RosterWorkspace } from "@/app/[locale]/rosters/_components/roster-workspace";
 import {
   ShowBuildsSwitch,
   useShowBuilds,
-} from "@/app/[locale]/rosters/(own)/_components/show-builds-switch";
+} from "@/app/[locale]/rosters/_components/show-builds-switch";
 import {
   type RosterItem,
   searchRosterItems,
   studentShortName,
-} from "@/app/[locale]/rosters/(own)/_lib/roster-items";
-import { useStudentSelection } from "@/app/[locale]/rosters/(own)/_lib/use-student-selection";
+} from "@/app/[locale]/rosters/_lib/roster-items";
+import { useStudentSelection } from "@/app/[locale]/rosters/_lib/use-student-selection";
 import {
   ScannedStudentActions,
   ScannedStudentPanel,
@@ -272,7 +272,9 @@ export function ScanResults({
   const listed = openGroups.flatMap((group) => group.students);
 
   // New students keep coming in at the top while a video is read
-  const selection = useStudentSelection(listed.map(idOf), !readingVideo);
+  const selection = useStudentSelection(listed.map(idOf), {
+    selectsFirst: !readingVideo,
+  });
 
   const selected = listed[selection.index];
 

@@ -19,6 +19,14 @@ export function rosterPublicPath(gameServer: GameServer, friendCode: string) {
   return `/rosters/${gameServer}/${friendCode.trim()}`;
 }
 
+/** For showing the whole roster, as the cache can outlive its visibility. */
+export function fetchPublicRoster(gameServer: GameServer, friendCode: string) {
+  return fetchQuery(api.roster.getByGameServerAndFriendCode, {
+    gameServer,
+    friendCode,
+  });
+}
+
 export async function getCachedPublicRoster(
   gameServer: GameServer,
   friendCode: string,
@@ -30,11 +38,7 @@ export async function getCachedPublicRoster(
   }
 
   return unstable_cache(
-    async () =>
-      fetchQuery(api.roster.getByGameServerAndFriendCode, {
-        gameServer,
-        friendCode: code,
-      }),
+    async () => fetchPublicRoster(gameServer, code),
     [
       "public-roster",
       gameServer,

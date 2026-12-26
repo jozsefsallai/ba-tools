@@ -13,6 +13,25 @@ import type { Doc } from "~convex/dataModel";
 // Few students are above this, so maxing one shouldn't claim more
 const MAXED_RELATIONSHIP_RANK = 50;
 
+export const SKILL_FIELDS: NumericField[] = [
+  "ex",
+  "basic",
+  "enhanced",
+  "sub",
+];
+
+export const EQUIPMENT_FIELDS: NumericField[] = [
+  "equipmentSlot1",
+  "equipmentSlot2",
+  "equipmentSlot3",
+];
+
+export const TALENT_FIELDS: NumericField[] = [
+  "hpLevel",
+  "attackLevel",
+  "healLevel",
+];
+
 export const BUILD_LIMITS: Record<NumericField, BuildLimits> = {
   level: {
     min: 1,
@@ -88,6 +107,29 @@ export function studentShortName({ name }: Pick<LayoutStudent, "name">) {
 
 export function starsText({ starLevel, ueLevel }: RosterItem) {
   return ueLevel ? `UE ${ueLevel}` : `★${starLevel}`;
+}
+
+export function skillsText({ ex, basic, enhanced, sub }: RosterItem) {
+  return [
+    ex,
+    basic,
+    enhanced,
+    sub,
+  ].join(" / ");
+}
+
+export function equipmentText(item: RosterItem) {
+  const tiers = [
+    item.equipmentSlot1,
+    item.equipmentSlot2,
+    item.equipmentSlot3,
+  ];
+
+  if (item.equipmentSlot4 > 0) {
+    tiers.push(item.equipmentSlot4);
+  }
+
+  return tiers.map((tier) => `T${tier}`).join(" ");
 }
 
 export function hasBondGearOnServer(
@@ -227,17 +269,13 @@ export function searchRosterItems(items: RosterItem[], query: string) {
     return items;
   }
 
-  const byStudent = new Map(
-    items.map((item) => [
-      item.student.id,
-      item,
-    ]),
-  );
-
   return orderStudentsByFuzzyNameQuery(
-    items.map(({ student }) => student),
+    items.map((item) => ({
+      ...item.student,
+      item,
+    })),
     trimmed,
-  ).ordered.flatMap(({ id }) => byStudent.get(id) ?? []);
+  ).ordered.map(({ item }) => item);
 }
 
 /** Saved students the page can't show, so that saving doesn't drop them. */
