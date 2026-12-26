@@ -5,7 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  '@kikoe/core': file:vendor/kikoe/kikoe-core-096ccaf.tgz
+  '@kikoe/core': file:vendor/kikoe/kikoe-core-c56374f.tgz
 
 importers:
 
@@ -48,8 +48,8 @@ importers:
         specifier: ~4.2.120
         version: 4.2.120(@pixi/assets@7.4.3(@pixi/core@7.4.3))(@pixi/core@7.4.3)(@pixi/display@7.4.3(@pixi/core@7.4.3))(@pixi/events@7.4.3(@pixi/core@7.4.3)(@pixi/display@7.4.3(@pixi/core@7.4.3)))(@pixi/graphics@7.4.3(@pixi/core@7.4.3)(@pixi/display@7.4.3(@pixi/core@7.4.3))(@pixi/sprite@7.4.3(@pixi/core@7.4.3)(@pixi/display@7.4.3(@pixi/core@7.4.3))))(@pixi/mesh@7.4.3(@pixi/core@7.4.3)(@pixi/display@7.4.3(@pixi/core@7.4.3)))(@pixi/text@7.4.3(@pixi/core@7.4.3)(@pixi/sprite@7.4.3(@pixi/core@7.4.3)(@pixi/display@7.4.3(@pixi/core@7.4.3))))
       '@kikoe/react':
-        specifier: file:vendor/kikoe/kikoe-react-096ccaf.tgz
-        version: file:vendor/kikoe/kikoe-react-096ccaf.tgz(react@19.3.0)
+        specifier: file:vendor/kikoe/kikoe-react-c56374f.tgz
+        version: file:vendor/kikoe/kikoe-react-c56374f.tgz(react@19.3.0)
       '@mdx-js/loader':
         specifier: ^3.1.1
         version: 3.1.1(webpack@5.101.2(esbuild@0.27.0))
@@ -164,6 +164,9 @@ importers:
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
+      client-zip:
+        specifier: ^2.6.0
+        version: 2.6.0
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
@@ -1421,12 +1424,12 @@ packages:
   '@jsonhero/path@1.0.21':
     resolution: {integrity: sha512-gVUDj/92acpVoJwsVJ/RuWOaHyG4oFzn898WNGQItLCTQ+hOaVlEaImhwE1WqOTf+l3dGOUkbSiVKlb3q1hd1Q==}
 
-  '@kikoe/core@file:vendor/kikoe/kikoe-core-096ccaf.tgz':
-    resolution: {integrity: sha512-yY1tTEfilT5JkO651U/m+KlaqPaa7E2Cx2fJ+fM0FKiP1cBpXiHG+TCNC6TIdO9DK4YzzW7yQVCzwBQPWZcHSA==, tarball: file:vendor/kikoe/kikoe-core-096ccaf.tgz}
+  '@kikoe/core@file:vendor/kikoe/kikoe-core-c56374f.tgz':
+    resolution: {integrity: sha512-D8N8TIxw8l/5E0oxN6ymT/ATcqqoEiVpHwS0D1XX5+FxkQh2+M3v3OsfC0O1mDCM2Tl8BrsGrF+MHUjO2GuGlA==, tarball: file:vendor/kikoe/kikoe-core-c56374f.tgz}
     version: 0.0.0
 
-  '@kikoe/react@file:vendor/kikoe/kikoe-react-096ccaf.tgz':
-    resolution: {integrity: sha512-ZRCM83kRuXOBXC35mi2tdqKQhWhJCXkeK/0hpfTv0RNik5mMhLEN33RfE/Lc6QUjNlPvEDsSS6tORLvcTWcz8Q==, tarball: file:vendor/kikoe/kikoe-react-096ccaf.tgz}
+  '@kikoe/react@file:vendor/kikoe/kikoe-react-c56374f.tgz':
+    resolution: {integrity: sha512-xDNoli+8V/RfxiI0g76r3+mM/G/9cegESIX+hpUstZZ9pSkBCID9pQeBZnpdIyboqB8+vgC/stiXng9nwu52Cg==, tarball: file:vendor/kikoe/kikoe-react-c56374f.tgz}
     version: 0.0.0
     peerDependencies:
       react: '>=18'
@@ -4548,6 +4551,9 @@ packages:
 
   client-only@0.0.1:
     resolution: {integrity: sha512-IV3Ou0jSMzZrd3pZ48nLkT9DA7Ag1pnPzaiQhpW7c3RbcqqzvzzVu+L8gfqMp/8IM2MQtSiqaCxrrcfu8I8rMA==}
+
+  client-zip@2.6.0:
+    resolution: {integrity: sha512-+JDh9eDN24rK1Bk/5zR8jQsiHV7NODTBXgJlvZIdAHGQzZdx9YS3zQegT8i/0Enf0gYIoHABIoaq4FCZzf+/+g==}
 
   clsx@2.1.1:
     resolution: {integrity: sha512-eYm0QWBtUrBWZWG0d386OGAw16Z995PiOVo2B7bjWSbHedGl5e0ZWaq65kOGgUSNesEIDkB9ISbTg/JK9dhCZA==}
@@ -8711,13 +8717,13 @@ snapshots:
 
   '@jsonhero/path@1.0.21': {}
 
-  '@kikoe/core@file:vendor/kikoe/kikoe-core-096ccaf.tgz':
+  '@kikoe/core@file:vendor/kikoe/kikoe-core-c56374f.tgz':
     dependencies:
       '@zumer/snapdom': 3.11.0
 
-  '@kikoe/react@file:vendor/kikoe/kikoe-react-096ccaf.tgz(react@19.3.0)':
+  '@kikoe/react@file:vendor/kikoe/kikoe-react-c56374f.tgz(react@19.3.0)':
     dependencies:
-      '@kikoe/core': file:vendor/kikoe/kikoe-core-096ccaf.tgz
+      '@kikoe/core': file:vendor/kikoe/kikoe-core-c56374f.tgz
       react: 19.3.0
 
   '@mdx-js/loader@3.1.1(webpack@5.101.2(esbuild@0.27.0))':
@@ -12006,6 +12012,8 @@ snapshots:
       strip-ansi: 7.2.0
 
   client-only@0.0.1: {}
+
+  client-zip@2.6.0: {}
 
   clsx@2.1.1: {}
 

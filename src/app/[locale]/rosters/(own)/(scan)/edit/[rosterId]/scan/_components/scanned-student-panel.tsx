@@ -11,6 +11,7 @@ import {
   type BuildSection,
   RosterBuildFields,
 } from "@/app/[locale]/rosters/(own)/_components/roster-build-fields";
+import { AddScanButton } from "@/app/[locale]/rosters/(own)/(scan)/edit/[rosterId]/scan/_components/scanner-feedback";
 import type {
   RosterReading,
   ScannedStudent,
@@ -273,6 +274,8 @@ export function ScannedStudentPanel({
             </Button>
           </StudentPicker>
         </div>
+
+        <AddScanButton reading={reading} label={label(reading)} />
       </div>
 
       {item ? (

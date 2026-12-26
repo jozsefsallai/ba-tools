@@ -2227,6 +2227,51 @@
         "toCheck": "Some scanned students still have to be checked. If you leave now, they won't be saved to your roster.",
         "leave": "Leave",
         "stay": "Stay"
+      },
+
+      "feedback": {
+        "button": "Scanner Feedback",
+        "title": "Send feedback about the Roster Scanner",
+        "unsent": "Not sent yet",
+        "add": "Add this scan to your scanner feedback",
+        "remove": "Remove this scan from your scanner feedback",
+        "added": {
+          "title": "Added to your scanner feedback",
+          "description": "Open Scanner Feedback at the top of the page to say what's wrong, then send it."
+        },
+        "topics": {
+          "misread": {
+            "label": "Misread",
+            "placeholder": "Which students were misread, and what does the game show?"
+          },
+          "missed": {
+            "label": "Missed",
+            "placeholder": "What did the scanner not find?"
+          },
+          "other": {
+            "label": "Other",
+            "placeholder": "Another problem, an idea, or what you like about the scanner"
+          }
+        },
+        "scanType": {
+          "label": "Scan type",
+          "screenshots": "Screenshots",
+          "video": "Video",
+          "screen_share": "Screen Share"
+        },
+        "scans": {
+          "label": "Selected students",
+          "empty": "To add a student, use the button next to their name.",
+          "remove": "Remove {name}",
+          "addUnreadable": "{count, plural, one {Add the screenshot that couldn't be read} other {Add the # screenshots that couldn't be read}}",
+          "note": "Some of these scans may be sent for review, with what was read from them and your corrections. The page's address and basic browser details are always included."
+        },
+        "link": {
+          "screenshots": "Link to your screenshots (optional)",
+          "video": "Link to your video (optional)",
+          "hint": "For example, a shared Google Drive folder. Make sure anyone with the link can open it."
+        },
+        "rating": "How well does the scanner work for you?"
       }
     },
 

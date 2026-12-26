@@ -5,6 +5,7 @@ import {
 } from "@/app/[locale]/rosters/_lib/roster-items";
 import type { LayoutStudent } from "@/lib/data/layout-students";
 import type { RosterScreenshotScan } from "@/lib/roster-scan/types";
+import type { VideoState } from "@/lib/scan-video/video-state";
 import type { GameServer } from "@/lib/types";
 
 export type RosterReading = {
@@ -20,6 +21,7 @@ export type RosterReading = {
   order: number;
   video?: {
     upload: string;
+    source: VideoState["source"]["kind"];
     time: number;
     firstTime: number;
   };

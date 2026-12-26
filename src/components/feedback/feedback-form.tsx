@@ -1,13 +1,20 @@
-import { type AttachmentResult, type ErrorCode, useDraft } from "@kikoe/react";
 import {
-  BugIcon,
-  ChevronRightIcon,
-  HeartIcon,
-  LightbulbIcon,
-  type LucideIcon,
-} from "lucide-react";
+  type AttachmentResult,
+  type Draft,
+  type ErrorCode,
+  type FieldDefinitions,
+  useDraft,
+} from "@kikoe/react";
+import { ChevronRightIcon, type LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { type SubmitEvent, useEffect, useId, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type SubmitEvent,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 import {
   FeedbackAttachments,
@@ -27,24 +34,30 @@ import { Textarea } from "@/components/ui/textarea";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import type { Translate } from "@/i18n/types";
 import {
-  FEEDBACK_TOPICS,
-  type FeedbackDraft,
-  type FeedbackTopic,
   kikoe,
-  resetFeedback,
+  resetFeedbackOptions,
   setFeedbackOptions,
   useFeedbackOptions,
 } from "@/lib/feedback/kikoe.client";
 import { refreshCdnImagesForScreenshot } from "@/lib/screenshot";
 
-const TOPIC_ICONS: Record<FeedbackTopic, LucideIcon> = {
-  problem: BugIcon,
-  idea: LightbulbIcon,
-  thanks: HeartIcon,
+type FeedbackTopicOption<Topic extends string> = {
+  value: Topic;
+  label: string;
+  placeholder: string;
+  icon: LucideIcon;
 };
 
-type FeedbackFormProps = {
-  draft: FeedbackDraft;
+export type FeedbackFormProps<
+  Topic extends string,
+  Fields extends FieldDefinitions,
+> = {
+  draft: Draft<Topic, Fields>;
+  topics: FeedbackTopicOption<Topic>[];
+  ratingLabel: string;
+  note: string;
+  hasFilePicker?: boolean;
+  children?: ReactNode;
   onSent: () => void;
 };
 
@@ -118,7 +131,18 @@ function OptionSwitch({
   );
 }
 
-export function FeedbackForm({ draft, onSent }: FeedbackFormProps) {
+export function FeedbackForm<
+  Topic extends string,
+  Fields extends FieldDefinitions,
+>({
+  draft,
+  topics,
+  ratingLabel,
+  note,
+  hasFilePicker = true,
+  children,
+  onSent,
+}: FeedbackFormProps<Topic, Fields>) {
   const t = useTranslations();
 
   const { state, set, submit, addFile, removeAttachment, captureScreenshot } =
@@ -139,7 +163,7 @@ export function FeedbackForm({ draft, onSent }: FeedbackFormProps) {
   const messageErrorId = useId();
 
   const { values, errors, attachments, error } = state;
-  const topic = values.topic ?? "problem";
+  const topic = topics.find(({ value }) => value === values.topic) ?? topics[0];
   const isSending = state.status !== "editing" && state.status !== "failed";
   const isCapturing = isLoadingImages || state.isCapturing;
   const isBusy = isSending || isCapturing;
@@ -215,41 +239,38 @@ export function FeedbackForm({ draft, onSent }: FeedbackFormProps) {
       toast.success(t("common.feedback.sent"));
     }
 
-    resetFeedback();
+    draft.reset();
+    resetFeedbackOptions();
     onSent();
   }
 
   return (
     <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
       <Tabs
-        value={topic}
+        value={topic.value}
         onValueChange={(next) =>
           set({
-            topic: next as FeedbackTopic,
+            topic: next as Topic,
           })
         }
       >
         <TabsList aria-label={t("common.feedback.topic")} className="w-full">
-          {FEEDBACK_TOPICS.map((value) => {
-            const Icon = TOPIC_ICONS[value];
-
-            return (
-              <TabsTrigger key={value} value={value} disabled={isSending}>
-                <Icon />
-                {t(`common.feedback.topics.${value}.label`)}
-              </TabsTrigger>
-            );
-          })}
+          {topics.map(({ value, label, icon: Icon }) => (
+            <TabsTrigger key={value} value={value} disabled={isSending}>
+              <Icon />
+              {label}
+            </TabsTrigger>
+          ))}
         </TabsList>
 
-        <TabsContent value={topic} tabIndex={-1}>
+        <TabsContent value={topic.value} tabIndex={-1}>
           <Textarea
             ref={messageRef}
             aria-label={t("common.feedback.message")}
             aria-required
             aria-invalid={Boolean(errors.message)}
             aria-describedby={messageErrorId}
-            placeholder={t(`common.feedback.topics.${topic}.placeholder`)}
+            placeholder={topic.placeholder}
             readOnly={isSending}
             value={values.message}
             onChange={(event) =>
@@ -275,6 +296,8 @@ export function FeedbackForm({ draft, onSent }: FeedbackFormProps) {
         </TabsContent>
       </Tabs>
 
+      {children}
+
       <Collapsible>
         <CollapsibleTrigger className="group/options flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
           <ChevronRightIcon className="size-4 transition-transform group-data-[state=open]/options:rotate-90" />
@@ -282,13 +305,15 @@ export function FeedbackForm({ draft, onSent }: FeedbackFormProps) {
         </CollapsibleTrigger>
 
         <CollapsibleContent className="flex flex-col gap-4 pt-3">
-          <FeedbackAttachments
-            files={files}
-            disabled={isSending}
-            onAdd={handleAddFile}
-            onRemove={removeAttachment}
-            onError={showAttachmentError}
-          />
+          {hasFilePicker && (
+            <FeedbackAttachments
+              files={files}
+              disabled={isSending}
+              onAdd={handleAddFile}
+              onRemove={removeAttachment}
+              onError={showAttachmentError}
+            />
+          )}
 
           <OptionSwitch
             label={t("common.feedback.screenshot.label")}
@@ -354,6 +379,7 @@ export function FeedbackForm({ draft, onSent }: FeedbackFormProps) {
 
       <div className="flex items-center justify-between gap-2">
         <FeedbackRating
+          label={ratingLabel}
           value={values.rating}
           onChange={(rating) =>
             set({
@@ -373,9 +399,7 @@ export function FeedbackForm({ draft, onSent }: FeedbackFormProps) {
         </p>
       )}
 
-      <p className="text-xs text-muted-foreground">
-        {t("common.feedback.note")}
-      </p>
+      <p className="text-xs text-muted-foreground">{note}</p>
     </form>
   );
 }

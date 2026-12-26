@@ -14,6 +14,7 @@ import { RosterScanGuide } from "@/app/[locale]/rosters/(own)/(scan)/edit/[roste
 import { ScanResults } from "@/app/[locale]/rosters/(own)/(scan)/edit/[rosterId]/scan/_components/scan-results";
 import { ScanViewer } from "@/app/[locale]/rosters/(own)/(scan)/edit/[rosterId]/scan/_components/scan-viewer";
 import { ScanWarnings } from "@/app/[locale]/rosters/(own)/(scan)/edit/[rosterId]/scan/_components/scan-warnings";
+import { ScannerFeedback } from "@/app/[locale]/rosters/(own)/(scan)/edit/[rosterId]/scan/_components/scanner-feedback";
 import {
   isKnown,
   type KnownStudent,
@@ -47,6 +48,11 @@ import { GAME_SERVER_NAMES } from "@/lib/types";
 import { api } from "~convex/api";
 import type { Doc, Id } from "~convex/dataModel";
 
+type ScannerHeadingProps = {
+  feedback: ReactNode;
+  children: ReactNode;
+};
+
 type SaveBarProps = {
   rosterId: Id<"roster">;
   toSave: KnownStudent[];
@@ -62,12 +68,16 @@ function countStatus(scannedStudents: KnownStudent[], status: ScanStatus) {
   return scannedStudents.filter((scanned) => scanned.status === status).length;
 }
 
-function ScannerHeading({ children }: { children: ReactNode }) {
+function ScannerHeading({ feedback, children }: ScannerHeadingProps) {
   const t = useTranslations();
 
   return (
     <div className="flex flex-col gap-1">
-      <h1 className="text-xl font-bold">{t("tools.roster.scan.title")}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <h1 className="text-xl font-bold">{t("tools.roster.scan.title")}</h1>
+        {feedback}
+      </div>
+
       <p className="text-muted-foreground max-w-prose text-sm">{children}</p>
     </div>
   );
@@ -368,10 +378,16 @@ function RosterScan({ roster }: { roster: Doc<"roster"> }) {
     onClear: scan.clear,
   };
 
+  const feedback = (
+    <ScannerFeedback readings={readings} uploads={uploads} label={scan.label} />
+  );
+
   if (uploads.length === 0) {
     return (
       <div className="flex flex-col gap-8">
-        <ScannerHeading>{t("tools.roster.scan.description")}</ScannerHeading>
+        <ScannerHeading feedback={feedback}>
+          {t("tools.roster.scan.description")}
+        </ScannerHeading>
 
         <div className="grid gap-x-8 gap-y-8 lg:grid-cols-2">
           <ScanInput
@@ -387,7 +403,7 @@ function RosterScan({ roster }: { roster: Doc<"roster"> }) {
 
   return (
     <div className="flex flex-col gap-5">
-      <ScannerHeading>
+      <ScannerHeading feedback={feedback}>
         {roster.name || t("tools.roster.unnamed")} /{" "}
         {GAME_SERVER_NAMES[roster.gameServer]} / {roster.friendCode}
       </ScannerHeading>

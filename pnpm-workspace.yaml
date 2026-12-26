@@ -3,4 +3,4 @@ onlyBuiltDependencies:
   - "@posthog/cli"
 
 overrides:
-  "@kikoe/core": "file:vendor/kikoe/kikoe-core-096ccaf.tgz"
+  "@kikoe/core": "file:vendor/kikoe/kikoe-core-c56374f.tgz"

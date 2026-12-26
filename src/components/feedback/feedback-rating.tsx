@@ -5,30 +5,35 @@ import { TERRAIN_GRADES_ASC, TERRAIN_MOOD_ICONS } from "@/lib/terrain";
 import { cn } from "@/lib/utils";
 
 type FeedbackRatingProps = {
+  label: string;
   value: number | undefined;
   onChange: (value: number | undefined) => void;
 };
 
-export function FeedbackRating({ value, onChange }: FeedbackRatingProps) {
+export function FeedbackRating({
+  label,
+  value,
+  onChange,
+}: FeedbackRatingProps) {
   const t = useTranslations();
 
   return (
     <ToggleGroup
       type="single"
       value={value ? String(value) : ""}
-      aria-label={t("common.feedback.rating.label")}
+      aria-label={label}
       onValueChange={(next) => onChange(next ? Number(next) : undefined)}
       className="-ml-1"
     >
       {TERRAIN_GRADES_ASC.map((grade, index) => {
-        const label = t(`common.feedback.rating.${grade}`);
+        const gradeLabel = t(`common.feedback.rating.${grade}`);
 
         return (
           <ToggleGroupItem
             key={grade}
             value={String(index + 1)}
-            aria-label={label}
-            title={label}
+            aria-label={gradeLabel}
+            title={gradeLabel}
             className="group/mood size-9 min-w-0 rounded-full p-1 hover:bg-transparent data-[state=on]:bg-transparent"
           >
             <Image

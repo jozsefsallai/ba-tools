@@ -284,6 +284,7 @@ export function useRosterScan() {
       order: video.order,
       video: {
         upload: video.id,
+        source: video.source.kind,
         time,
         firstTime,
       },
@@ -566,12 +567,8 @@ export function useRosterScan() {
       });
     }
 
-    const isScreen =
-      videos.find((candidate) => candidate.id === uploadId)?.source.kind ===
-      "screen";
-
     return t(
-      isScreen
+      video.source === "screen"
         ? "tools.inventoryScanner.label.screenFrame"
         : "tools.inventoryScanner.label.frame",
       {

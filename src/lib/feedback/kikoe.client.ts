@@ -1,4 +1,9 @@
-import { createKikoe, type Draft, type Report } from "@kikoe/react";
+import {
+  createKikoe,
+  type Draft,
+  type FieldDefinitions,
+  type Report,
+} from "@kikoe/react";
 import { useSyncExternalStore } from "react";
 import { Storage } from "@/lib/storage";
 import { TERRAIN_GRADES_ASC } from "@/lib/terrain";
@@ -28,8 +33,6 @@ export type FeedbackOptions = {
   // person who signs in here.
   namedUserId: string | null;
 };
-
-type FeedbackReport = Report<FeedbackTopic, Record<never, never>>;
 
 const listeners = new Set<() => void>();
 
@@ -82,11 +85,14 @@ function startKikoe() {
     capture: {
       console: true,
     },
-    beforeSend: applyOptions,
+    beforeSend: applyFeedbackOptions,
   });
 }
 
-function applyOptions(report: FeedbackReport): FeedbackReport {
+export function applyFeedbackOptions<
+  Topic extends string,
+  Fields extends FieldDefinitions,
+>(report: Report<Topic, Fields>): Report<Topic, Fields> {
   return {
     ...report,
     console: options.includeConsoleErrors ? report.console : [],
@@ -102,7 +108,7 @@ function updateOptions(next: FeedbackOptions) {
   }
 }
 
-function subscribe(listener: () => void) {
+export function subscribeToFeedbackOptions(listener: () => void) {
   listeners.add(listener);
 
   return () => {
@@ -125,9 +131,7 @@ export function setFeedbackOptions(patch: Partial<FeedbackOptions>) {
   feedbackDraft?.set({});
 }
 
-export function resetFeedback() {
-  feedbackDraft?.reset();
-
+export function resetFeedbackOptions() {
   updateOptions({
     ...DEFAULT_OPTIONS,
     namedUserId: options.namedUserId,
@@ -136,7 +140,7 @@ export function resetFeedback() {
 
 export function useFeedbackOptions() {
   return useSyncExternalStore(
-    subscribe,
+    subscribeToFeedbackOptions,
     () => options,
     () => DEFAULT_OPTIONS,
   );

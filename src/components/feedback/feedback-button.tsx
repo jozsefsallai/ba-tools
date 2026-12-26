@@ -1,53 +1,61 @@
 "use client";
 
-import { MessageSquareTextIcon } from "lucide-react";
-import { useTranslations } from "next-intl";
-import { useState } from "react";
-import { FeedbackForm } from "@/components/feedback/feedback-form";
-import { Button } from "@/components/ui/button";
 import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
+  BugIcon,
+  HeartIcon,
+  LightbulbIcon,
+  type LucideIcon,
+  MessageSquareTextIcon,
+} from "lucide-react";
+import { useTranslations } from "next-intl";
+import type { ReactNode } from "react";
+import { FeedbackPopover } from "@/components/feedback/feedback-popover";
+import { Button } from "@/components/ui/button";
 import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { feedbackDraft } from "@/lib/feedback/kikoe.client";
+import {
+  FEEDBACK_TOPICS,
+  type FeedbackTopic,
+  feedbackDraft,
+} from "@/lib/feedback/kikoe.client";
 
-type FeedbackPopoverProps = {
-  side: "right" | "bottom";
-  children: React.ReactNode;
+const TOPIC_ICONS: Record<FeedbackTopic, LucideIcon> = {
+  problem: BugIcon,
+  idea: LightbulbIcon,
+  thanks: HeartIcon,
 };
 
-function FeedbackPopover({ side, children }: FeedbackPopoverProps) {
-  const t = useTranslations();
+type SiteFeedbackPopoverProps = {
+  side: "right" | "bottom";
+  children: ReactNode;
+};
 
-  const [open, setOpen] = useState(false);
+function SiteFeedbackPopover({ side, children }: SiteFeedbackPopoverProps) {
+  const t = useTranslations();
 
   if (!feedbackDraft) {
     return null;
   }
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>{children}</PopoverTrigger>
-
-      <PopoverContent
-        side={side}
-        align="end"
-        sideOffset={8}
-        collisionPadding={16}
-        aria-label={t("common.feedback.title")}
-        data-kikoe-ignore
-        className="max-h-(--radix-popover-content-available-height) w-96 max-w-[calc(100vw-2rem)] overflow-y-auto"
-      >
-        <FeedbackForm draft={feedbackDraft} onSent={() => setOpen(false)} />
-      </PopoverContent>
-    </Popover>
+    <FeedbackPopover
+      draft={feedbackDraft}
+      title={t("common.feedback.title")}
+      side={side}
+      topics={FEEDBACK_TOPICS.map((value) => ({
+        value,
+        label: t(`common.feedback.topics.${value}.label`),
+        placeholder: t(`common.feedback.topics.${value}.placeholder`),
+        icon: TOPIC_ICONS[value],
+      }))}
+      ratingLabel={t("common.feedback.rating.label")}
+      note={t("common.feedback.note")}
+      trigger={children}
+    />
   );
 }
 
@@ -64,12 +72,12 @@ export function SidebarFeedbackButton() {
   return (
     <SidebarMenu>
       <SidebarMenuItem>
-        <FeedbackPopover side="right">
+        <SiteFeedbackPopover side="right">
           <SidebarMenuButton>
             <MessageSquareTextIcon />
             <span>{t("common.feedback.button")}</span>
           </SidebarMenuButton>
-        </FeedbackPopover>
+        </SiteFeedbackPopover>
       </SidebarMenuItem>
     </SidebarMenu>
   );
@@ -85,7 +93,7 @@ export function HeaderFeedbackButton() {
   }
 
   return (
-    <FeedbackPopover side="bottom">
+    <SiteFeedbackPopover side="bottom">
       <Button
         variant="ghost"
         size="icon-sm"
@@ -94,6 +102,6 @@ export function HeaderFeedbackButton() {
       >
         <MessageSquareTextIcon />
       </Button>
-    </FeedbackPopover>
+    </SiteFeedbackPopover>
   );
 }
