@@ -88,10 +88,10 @@ export function formationStateToStoredData(
     : undefined;
 }
 
-export function getFormationStudents(state: TimelineFormationState | null) {
+function getRowStudents(rows: FormationEditorRow[]) {
   const students = new Map<string, Student>();
 
-  for (const row of state?.rows ?? []) {
+  for (const row of rows) {
     for (const item of [
       ...row.strikers,
       ...row.specials,
@@ -104,6 +104,24 @@ export function getFormationStudents(state: TimelineFormationState | null) {
   }
 
   return Array.from(students.values());
+}
+
+export function getFormationStudents(state: TimelineFormationState | null) {
+  return getRowStudents(state?.rows ?? []);
+}
+
+// Each row is a team, and a student can be in more than one.
+export function getTeammates(
+  state: TimelineFormationState | null,
+  studentId: string,
+) {
+  const teams = (state?.rows ?? []).filter((row) =>
+    getRowStudents([
+      row,
+    ]).some((student) => student.id === studentId),
+  );
+
+  return getRowStudents(teams);
 }
 
 export function compareFormationStates(

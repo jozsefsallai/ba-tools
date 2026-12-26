@@ -154,7 +154,7 @@ export type EditableConfig = {
   onWantsToInsertAfter: (itemId: string, kind: TimelineInsertKind) => void;
   onUndo: () => void;
   onRedo: () => void;
-  uniqueStudents: LayoutStudent[];
+  targetStudents: LayoutStudent[];
   onTriggerKeyDown?: (event: React.KeyboardEvent<HTMLInputElement>) => void;
   /** When set, student popover should focus the trigger field once then clear via callback */
   focusTriggerFieldItemId: string | null;
@@ -1434,7 +1434,7 @@ export function TimelinePreview({
           busy={busy}
           horizontalSeparatorSize={horizontalSeparatorSize}
           verticalSeparatorSize={verticalSeparatorSize}
-          uniqueStudents={isOpen ? editableConfig.uniqueStudents : NO_STUDENTS}
+          uniqueStudents={isOpen ? editableConfig.targetStudents : NO_STUDENTS}
           lastHighlightColor={isOpen ? getLastHighlightColor(items) : undefined}
           autoFocusTrigger={editableConfig.focusTriggerFieldItemId === item.id}
           autoFocusText={editableConfig.focusTextFieldItemId === item.id}

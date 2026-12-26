@@ -84,6 +84,7 @@ import {
   formationSourceToState,
   formationStateToStoredData,
   getFormationStudents,
+  getTeammates,
   hasFormationSlots,
   type TimelineFormationState,
 } from "@/lib/timeline-formation";
@@ -419,6 +420,23 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
     items,
   ]);
 
+  const targetStudents = useMemo(() => {
+    const selectedItem = items.find((item) => item.id === selectedItemId);
+
+    if (selectedItem?.type !== "student") {
+      return uniqueStudents;
+    }
+
+    const teammates = getTeammates(formation, selectedItem.student.id);
+
+    return teammates.length > 0 ? teammates : uniqueStudents;
+  }, [
+    formation,
+    items,
+    selectedItemId,
+    uniqueStudents,
+  ]);
+
   const clearFocusTriggerFieldRequest = useCallback(() => {
     setFocusTriggerFieldItemId(null);
   }, []);
@@ -571,7 +589,7 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
       onWantsToInsertAfter: insertItemAfter,
       onUndo: undo,
       onRedo: redo,
-      uniqueStudents,
+      targetStudents,
       onTriggerKeyDown: handleTriggerKeyDown,
       focusTriggerFieldItemId,
       onFocusTriggerFieldConsumed: clearFocusTriggerFieldRequest,
@@ -587,7 +605,7 @@ export function TimelineEditor({ roadmapRaids }: TimelineEditorProps) {
       insertItemAfter,
       undo,
       redo,
-      uniqueStudents,
+      targetStudents,
       handleTriggerKeyDown,
       focusTriggerFieldItemId,
       clearFocusTriggerFieldRequest,
