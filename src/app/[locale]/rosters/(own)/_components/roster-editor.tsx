@@ -15,6 +15,7 @@ import { RosterBottomBar } from "@/app/[locale]/rosters/(own)/_components/roster
 import { RosterEditorHeader } from "@/app/[locale]/rosters/(own)/_components/roster-editor-header";
 import { RosterProfileForm } from "@/app/[locale]/rosters/(own)/_components/roster-profile-form";
 import { RosterStudentsTab } from "@/app/[locale]/rosters/(own)/_components/roster-students-tab";
+import { RosterTransferTab } from "@/app/[locale]/rosters/(own)/_components/roster-transfer-tab";
 import {
   countChangedStudents,
   hasSameItems,
@@ -40,11 +41,24 @@ import type { Doc, Id } from "~convex/dataModel";
 const TABS = [
   "students",
   "profile",
+  "transfer",
 ] as const;
 
 type RosterTab = (typeof TABS)[number];
 
-export function RosterEditor({ rosterId }: { rosterId: Id<"roster"> }) {
+type RosterEditorProps = {
+  rosterId: Id<"roster">;
+  plannerStudentIds: Promise<number[] | null>;
+};
+
+type RosterEditorFormProps = Pick<RosterEditorProps, "plannerStudentIds"> & {
+  roster: Doc<"roster">;
+};
+
+export function RosterEditor({
+  rosterId,
+  plannerStudentIds,
+}: RosterEditorProps) {
   const t = useTranslations();
 
   const query = useQueryWithStatus(api.roster.getOwnById, {
@@ -63,10 +77,19 @@ export function RosterEditor({ rosterId }: { rosterId: Id<"roster"> }) {
     );
   }
 
-  return <RosterEditorForm key={rosterId} roster={query.data} />;
+  return (
+    <RosterEditorForm
+      key={rosterId}
+      roster={query.data}
+      plannerStudentIds={plannerStudentIds}
+    />
+  );
 }
 
-function RosterEditorForm({ roster }: { roster: Doc<"roster"> }) {
+function RosterEditorForm({
+  roster,
+  plannerStudentIds,
+}: RosterEditorFormProps) {
   const t = useTranslations();
 
   const { students, studentMap } = useStudents();
@@ -237,6 +260,13 @@ function RosterEditorForm({ roster }: { roster: Doc<"roster"> }) {
             draft={draft}
             friendCodeRef={friendCodeRef}
             onChange={updateProfile}
+          />
+        </TabsPrimitive.Content>
+
+        <TabsPrimitive.Content value="transfer" className="outline-none">
+          <RosterTransferTab
+            items={draft.items}
+            plannerStudentIds={plannerStudentIds}
             onImport={handleImport}
           />
         </TabsPrimitive.Content>

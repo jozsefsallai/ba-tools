@@ -1991,7 +1991,8 @@
       "title": "Edit Roster",
       "tabs": {
         "students": "Students",
-        "profile": "Profile"
+        "profile": "Profile",
+        "transfer": "Import/Export"
       },
       "failedToLoad": "Failed to load roster.",
       "addStudent": "Add Student",
@@ -2040,22 +2041,26 @@
         "title": "Discard changes?",
         "description": "Everything goes back to how it was when you last saved."
       },
-      "justinPlanner": "Move your students between this roster and Justin Planner.",
+      "transfer": {
+        "import": "Import",
+        "importDescription": "Fill this roster with your students from Justin Planner.",
+        "export": "Export",
+        "exportDescription": "Import the file in the planner's Transfer dialog. It only updates your students' current levels, skills and equipment, and keeps your targets, materials and the students who aren't in this roster. Targets lower than the current values are raised to match.",
+        "baseFileHint": "If your version of the planner can't do partial imports, export your data from it first and pick that file here. The download will be your file with these students updated. Otherwise you don't have to select a file here.",
+        "included": "{count} of {total, plural, one {# student} other {# students}} will be exported.",
+        "unavailable": "Not in the planner yet",
+        "unavailableHint": "These students are left out, because the planner refuses the whole file if it doesn't know one of them. Check the ones you want to export anyway, for example if your version of the planner has them."
+      },
       "importJustinPlanner": {
         "trigger": "Import from Justin Planner",
         "title": "Import roster from Justin Planner",
-        "description": "Paste the JSON you copied from Justin Planner. This will replace the students currently in this roster. You'll still need to press Save to persist the changes.",
+        "chooseFile": "Choose a File",
+        "description": "Choose the file you exported from Justin Planner, or paste its JSON. This will replace the students currently in this roster. You'll still need to press Save to persist the changes.",
         "toasts": {
           "success": "Roster imported. Don't forget to save.",
           "invalidData": "Invalid JSON.",
           "invalidJustinData": "Not a valid Justin Planner export."
         }
-      },
-      "exportJustinPlanner": {
-        "trigger": "Export to Justin Planner",
-        "title": "Export roster to Justin Planner",
-        "description": "Copy the JSON below and paste it into Justin Planner.",
-        "warning": "Importing this JSON into Justin Planner will fully replace your existing data there."
       }
     },
 

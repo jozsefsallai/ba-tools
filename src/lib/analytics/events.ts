@@ -138,7 +138,9 @@ export type AnalyticsEvents = {
 
   roster_exported: {
     format: "justin";
+    method: "download" | "copy";
     student_count: number;
+    updated_file: boolean;
   };
 
   // PVP

@@ -60,6 +60,11 @@ export const CHANGELOG: ChangelogItemData[] = [
       {
         scope: CHANGELOG_SCOPES.roster,
         description:
+          "Exporting a roster to Justin's Planner no longer replaces everything you have there. It only updates your students' current levels, skills and equipment, and keeps your targets, materials and other students. If your version of the planner doesn't support partial imports, you can update a file you exported from it instead. Importing and exporting also have their own tab in the roster editor.",
+      },
+      {
+        scope: CHANGELOG_SCOPES.roster,
+        description:
           "Public roster pages also have a new look. The students you can borrow are at the top, grouped by game mode, and the full roster is in a grid of portraits below. Anyone can now copy the link to a roster, not just its owner.",
       },
       {

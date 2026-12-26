@@ -1791,7 +1791,8 @@
       "title": "ロスターを編集",
       "tabs": {
         "students": "生徒",
-        "profile": "プロフィール"
+        "profile": "プロフィール",
+        "transfer": "インポート/エクスポート"
       },
       "failedToLoad": "ロスターの読み込みに失敗したよ。",
       "addStudent": "生徒を追加",
@@ -1840,22 +1841,26 @@
         "title": "変更を破棄する？",
         "description": "最後に保存したときの状態に戻るよ。"
       },
-      "justinPlanner": "このロスターとJustin Plannerの間で生徒を移せるよ。",
+      "transfer": {
+        "import": "インポート",
+        "importDescription": "Justin Plannerの生徒をこのロスターに取り込めるよ。",
+        "export": "エクスポート",
+        "exportDescription": "プランナーのTransferダイアログでファイルをインポートしてね。更新されるのは生徒の現在のレベル、スキル、装備などだけで、目標や素材、このロスターにいない生徒はそのまま残るよ。現在の値より低い目標は、現在の値まで引き上げられるよ。",
+        "baseFileHint": "使っているプランナーのバージョンが部分的なインポートに対応していない場合は、先にプランナーからデータをエクスポートして、そのファイルをここで選んでね。そのファイルの生徒をこの内容で更新したものがダウンロードされるよ。それ以外の場合は、ここでファイルを選ばなくて大丈夫だよ。",
+        "included": "{total, plural, other {生徒#人}}のうち{count}人をエクスポートするよ。",
+        "unavailable": "まだプランナーにいない生徒",
+        "unavailableHint": "プランナーは知らない生徒が1人でもいるとファイル全体を受け付けないから、この生徒たちは含まれないよ。使っているバージョンのプランナーにいる場合など、それでもエクスポートしたい生徒にはチェックを入れてね。"
+      },
       "importJustinPlanner": {
         "trigger": "Justin Plannerからインポート",
         "title": "Justin Plannerからロスターをインポート",
-        "description": "Justin PlannerからコピーしたJSONを貼り付けてね。現在のロスターの生徒が置き換わるよ。変更を保存するには、あとで保存ボタンを押してね。",
+        "chooseFile": "ファイルを選択",
+        "description": "Justin Plannerからエクスポートしたファイルを選ぶか、そのJSONを貼り付けてね。現在のロスターの生徒が置き換わるよ。変更を保存するには、あとで保存ボタンを押してね。",
         "toasts": {
           "success": "ロスターをインポートしたよ。保存を忘れないでね。",
           "invalidData": "無効なJSONだよ。",
           "invalidJustinData": "有効なJustin Plannerのエクスポートじゃないよ。"
         }
-      },
-      "exportJustinPlanner": {
-        "trigger": "Justin Plannerにエクスポート",
-        "title": "Justin Plannerにロスターをエクスポート",
-        "description": "下のJSONをコピーして、Justin Plannerに貼り付けてね。",
-        "warning": "このJSONをJustin Plannerにインポートすると、Justin Plannerの既存データがすべて置き換わるよ。"
       }
     },
     "view": {

@@ -1,5 +1,6 @@
 import type { RosterItem } from "@/app/[locale]/rosters/_lib/roster-items";
 import type { LayoutStudent } from "@/lib/data/layout-students";
+import { isRecord, parseJustinPlannerFile } from "@/lib/justin-planner";
 import {
   type StudentStorageItem,
   studentStorage,
@@ -38,6 +39,9 @@ export type JustinPlannerExportData = {
   exportVersion: 2;
   characters: JustinPlannerCharacterData[];
 };
+
+// Rosters don't have the unique weapon's level, so it's left as it is
+type JustinPlannerRosterStats = Omit<JustinPlannerCharacterStats, "ue_level">;
 
 export function justinToStudentStorageItems(
   students: LayoutStudent[],
@@ -138,12 +142,9 @@ function justinStatsToRosterFields(
   };
 }
 
-function rosterItemToJustinStats(
-  item: RosterItem,
-): JustinPlannerCharacterStats {
+function rosterItemToJustinStats(item: RosterItem): JustinPlannerRosterStats {
   return {
     level: String(item.level),
-    ue_level: "0",
     bond: String(item.relationshipRank),
     ex: String(item.ex),
     basic: String(item.basic),
@@ -188,20 +189,111 @@ export function justinToRosterItems(
   return items;
 }
 
-export function rosterItemsToJustinPlanner(
-  items: RosterItem[],
-): JustinPlannerExportData {
-  return {
-    exportVersion: 2,
-    characters: items.map((item) => {
-      const stats = rosterItemToJustinStats(item);
-
-      return {
+/**
+ * A partial import changes only the current values it lists. The planner keeps
+ * everything else, raises targets that are now below the current values, and
+ * adds the students it didn't have.
+ */
+export function rosterItemsToJustinPlanner(items: RosterItem[]) {
+  return JSON.stringify(
+    {
+      exportVersion: 2,
+      import_type: "partial",
+      characters: items.map((item) => ({
         id: String(item.student.schaleDbId),
         name: item.student.name,
-        current: stats,
-        target: stats,
-      };
-    }),
+        current: rosterItemToJustinStats(item),
+      })),
+    },
+    null,
+    2,
+  );
+}
+
+function newJustinCharacter(item: RosterItem): JustinPlannerCharacterData {
+  const stats = {
+    ...rosterItemToJustinStats(item),
+    ue_level: "0",
   };
+
+  return {
+    id: String(item.student.schaleDbId),
+    name: item.student.name,
+    current: stats,
+    target: stats,
+  };
+}
+
+function updateJustinCharacter(character: unknown, item: RosterItem) {
+  if (
+    !isRecord(character) ||
+    !isRecord(character.current) ||
+    !isRecord(character.target)
+  ) {
+    throw new Error("Not a character from Justin's Planner");
+  }
+
+  const stats = rosterItemToJustinStats(item);
+  const target = character.target;
+
+  const raised = Object.entries(stats).filter(
+    ([key, value]) => Number(target[key]) < Number(value),
+  );
+
+  return {
+    ...character,
+    current: {
+      ...character.current,
+      ...stats,
+    },
+    target: {
+      ...target,
+      ...Object.fromEntries(raised),
+    },
+  };
+}
+
+/** Does what a partial import would, for planners that don't support them. */
+export function updateJustinPlannerFile(base: string, items: RosterItem[]) {
+  const data = parseJustinPlannerFile(base);
+
+  if (data.exportVersion !== 2) {
+    throw new Error("Unsupported Justin's Planner export");
+  }
+
+  const added = new Map(
+    items.map((item) => [
+      String(item.student.schaleDbId),
+      item,
+    ]),
+  );
+
+  const updated = data.characters.map((character) => {
+    const id = isRecord(character) ? String(character.id) : "";
+    const item = added.get(id);
+
+    if (!item) {
+      return character;
+    }
+
+    added.delete(id);
+
+    return updateJustinCharacter(character, item);
+  });
+
+  const order = data.character_order;
+
+  return JSON.stringify({
+    ...data,
+    characters: [
+      ...updated,
+      ...Array.from(added.values(), newJustinCharacter),
+    ],
+    ...(Array.isArray(order) && {
+      character_order: [
+        ...order,
+        ...added.keys(),
+      ],
+    }),
+  });
 }

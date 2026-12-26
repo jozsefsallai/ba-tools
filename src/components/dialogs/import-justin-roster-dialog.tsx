@@ -1,5 +1,6 @@
 "use client";
 
+import { FileJsonIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type PropsWithChildren, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -38,6 +39,23 @@ export function ImportJustinRosterDialog({
   const [jsonImport, setJsonImport] = useState("");
 
   const closeRef = useRef<HTMLButtonElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  async function pickFile(file: File | undefined) {
+    if (!file) {
+      return;
+    }
+
+    try {
+      setJsonImport(await file.text());
+    } catch (err) {
+      console.error(err);
+
+      toast.error(
+        t("tools.roster.editor.importJustinPlanner.toasts.invalidData"),
+      );
+    }
+  }
 
   function handleImport() {
     try {
@@ -87,6 +105,27 @@ export function ImportJustinRosterDialog({
             {t("tools.roster.editor.importJustinPlanner.description")}
           </DialogDescription>
         </DialogHeader>
+
+        <Button
+          variant="outline"
+          size="sm"
+          className="self-start justify-self-start"
+          onClick={() => fileInput.current?.click()}
+        >
+          <FileJsonIcon />
+          {t("tools.roster.editor.importJustinPlanner.chooseFile")}
+        </Button>
+
+        <input
+          ref={fileInput}
+          type="file"
+          accept=".json,application/json"
+          className="hidden"
+          onChange={(event) => {
+            void pickFile(event.target.files?.[0]);
+            event.target.value = "";
+          }}
+        />
 
         <Textarea
           autoFocus

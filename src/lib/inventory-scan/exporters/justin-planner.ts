@@ -3,6 +3,7 @@ import type {
   InventoryExporter,
 } from "@/lib/inventory-scan/exporters/types";
 import type { ScopedItem } from "@/lib/inventory-scan/scope";
+import { JUSTIN_PLANNER, parseJustinPlannerFile } from "@/lib/justin-planner";
 
 const WEAPON_PARTS: Record<string, string> = {
   A: "Spring",
@@ -49,14 +50,9 @@ function toMaterials(entries: ExportEntry[]) {
   return materials;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 export const justinPlannerExporter: InventoryExporter = {
   id: "justin-planner",
-  name: "Justin's Planner",
-  url: "https://justin163.com/planner/",
+  ...JUSTIN_PLANNER,
   filename: "justin-planner-inventory.json",
   supports: (item) => materialKey(item) !== null,
   // A partial import changes only the materials it lists
@@ -72,15 +68,7 @@ export const justinPlannerExporter: InventoryExporter = {
       2,
     ),
   update: (base, entries) => {
-    const data: unknown = JSON.parse(base);
-
-    if (
-      !isRecord(data) ||
-      !Array.isArray(data.characters) ||
-      (data.owned_materials !== undefined && !isRecord(data.owned_materials))
-    ) {
-      throw new Error("Not a Justin's Planner export");
-    }
+    const data = parseJustinPlannerFile(base);
 
     return JSON.stringify({
       ...data,
