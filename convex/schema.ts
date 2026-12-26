@@ -451,9 +451,14 @@ export default defineSchema({
     gameServer,
     friendCode: v.optional(v.string()),
     studentRepId: v.optional(v.string()),
-  }).index("by_userId", [
-    "userId",
-  ]),
+  })
+    .index("by_userId", [
+      "userId",
+    ])
+    .index("by_gameServer_friendCode", [
+      "gameServer",
+      "friendCode",
+    ]),
 
   roster: defineTable({
     userId: v.id("users"),

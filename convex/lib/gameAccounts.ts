@@ -128,9 +128,35 @@ export async function getOwnRecord(
   } as GameAccountRecord;
 }
 
-function assertFriendCode(friendCode: string) {
+async function assertFriendCode(
+  ctx: AuthenticatedCtx,
+  gameServer: GameServer,
+  friendCode: string,
+) {
   if (!isValidFriendCode(friendCode)) {
     throw invalid("Friend code must be exactly 8 uppercase letters (A–Z).");
+  }
+
+  const roster = await findRosterByFriendCode(ctx, gameServer, friendCode);
+
+  const accounts = await ctx.db
+    .query("gameAccount")
+    .withIndex("by_gameServer_friendCode", (q) =>
+      q.eq("gameServer", gameServer).eq("friendCode", friendCode),
+    )
+    .collect();
+
+  const holders = roster
+    ? [
+        roster,
+        ...accounts,
+      ]
+    : accounts;
+
+  if (holders.some(({ userId }) => userId !== ctx.user._id)) {
+    throw conflict(
+      "Someone else already uses this friend code on this server.",
+    );
   }
 }
 
@@ -148,14 +174,14 @@ export async function findRosterByFriendCode(
 }
 
 // Public roster pages are found by server and friend code, so no two rosters
-// can share them. Game accounts without a roster don't claim theirs.
+// can share them, not even of the same user.
 export async function assertRosterAddress(
-  ctx: QueryCtx,
+  ctx: AuthenticatedCtx,
   gameServer: GameServer,
   friendCode: string,
   rosterId?: Id<"roster">,
 ) {
-  assertFriendCode(friendCode);
+  await assertFriendCode(ctx, gameServer, friendCode);
 
   const existing = await findRosterByFriendCode(ctx, gameServer, friendCode);
 
@@ -191,7 +217,7 @@ async function assertNewFriendCode(
   friendCode: string,
   accountId?: Id<"gameAccount">,
 ) {
-  assertFriendCode(friendCode);
+  await assertFriendCode(ctx, gameServer, friendCode);
 
   const existing = await findAccountByFriendCode(ctx, gameServer, friendCode);
 

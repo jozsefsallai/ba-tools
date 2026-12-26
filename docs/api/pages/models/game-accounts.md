@@ -14,19 +14,19 @@ They used to have accounts of their own, so data from before December 2026 has n
 
 Returned by the `/api/v1/me/game-accounts` endpoints and the `..._game_account` tools.
 
-| Field                  | Type                                   | Description                                                                                                         |
-| ---------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `id`                   | string                                 | **Read-only**                                                                                                       |
-| `createdAt`            | ISO date                               | **Read-only**                                                                                                       |
-| `name`                 | string                                 | Can't be empty. Usually your name in the game                                                                       |
-| `gameServer`           | [Game server](../enums.md#game-server) | Can't be `CN` while the account has a recruitment or cafe account                                                   |
-| `friendCode?`          | string                                 | 8 uppercase letters (A-Z). Only a roster needs it. In an update, `null` removes it, unless the account has a roster |
-| `studentRepId?`        | string                                 | Id of the student representing the account. In an update, `null` removes it                                         |
-| `rosterId`             | string or null                         | **Read-only.** Left out when listing accounts, like the other ids below                                             |
-| `recruitmentAccountId` | string or null                         | **Read-only**                                                                                                       |
-| `cafeAccountId`        | string or null                         | **Read-only**                                                                                                       |
-| `giftInventoryId`      | string or null                         | **Read-only**                                                                                                       |
-| `pvpSeasonIds`         | array of strings                       | **Read-only.** The ids of its PVP logs                                                                              |
+| Field                  | Type                                   | Description                                                                                                                                                               |
+| ---------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                   | string                                 | **Read-only**                                                                                                                                                             |
+| `createdAt`            | ISO date                               | **Read-only**                                                                                                                                                             |
+| `name`                 | string                                 | Can't be empty. Usually your name in the game                                                                                                                             |
+| `gameServer`           | [Game server](../enums.md#game-server) | Can't be `CN` while the account has a recruitment or cafe account                                                                                                         |
+| `friendCode?`          | string                                 | 8 uppercase letters (A-Z). One that someone else uses on that server is a `409`. Only a roster needs it. In an update, `null` removes it, unless the account has a roster |
+| `studentRepId?`        | string                                 | Id of the student representing the account. In an update, `null` removes it                                                                                               |
+| `rosterId`             | string or null                         | **Read-only.** Left out when listing accounts, like the other ids below                                                                                                   |
+| `recruitmentAccountId` | string or null                         | **Read-only**                                                                                                                                                             |
+| `cafeAccountId`        | string or null                         | **Read-only**                                                                                                                                                             |
+| `giftInventoryId`      | string or null                         | **Read-only**                                                                                                                                                             |
+| `pvpSeasonIds`         | array of strings                       | **Read-only.** The ids of its PVP logs                                                                                                                                    |
 
 **To create one**, send `name` and `gameServer`.
 

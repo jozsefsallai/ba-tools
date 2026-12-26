@@ -22,6 +22,7 @@ Name, server, friend code and representative are copied to each linked record (`
 - Linking overwrites the record's old name, and unlinking doesn't bring it back. The migration page says so.
 - A roster fills in the account's friend code and representative when the account has none. It needs a friend code, so an account with a roster can't lose its own.
 - **The friend code goes with the roster.** Linking a roster to an account without one takes it from the account that had it (`releaseFriendCode`). Otherwise a roster could never leave the account it was linked to by mistake, since no two of a user's accounts can share a code.
+- **A friend code belongs to one user per server.** `assertFriendCode` rejects one that's on another user's roster or game account. A user can have it on a legacy roster and a game account at once, which is how the two are matched. Nothing proves that a code is really theirs: whoever saves it first has it.
 - Public rosters leave out `gameAccountId`, like `userId`.
 - Changing a roster's server or friend code moves its public page. Callers clear the cache for the old and new address (`revalidateRosterPublicCache` on the site, `invalidatePublicRosters` in the API).
 
