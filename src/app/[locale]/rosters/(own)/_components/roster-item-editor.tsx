@@ -83,7 +83,10 @@ function rosterItemEditorPropsAreEqual(
   );
 }
 
-function hasBondGearOnServer(student: LayoutStudent, gameServer: GameServer) {
+export function hasBondGearOnServer(
+  student: LayoutStudent,
+  gameServer: GameServer,
+) {
   if (gameServer === "JP") {
     return student.hasBondGearJP;
   }

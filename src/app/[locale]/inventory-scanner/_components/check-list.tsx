@@ -4,12 +4,12 @@ import { CheckIcon } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { CountInput } from "@/app/[locale]/inventory-scanner/_components/count-input";
 import { ScanCrop } from "@/app/[locale]/inventory-scanner/_components/scan-crop";
-import type { ViewedScreenshot } from "@/app/[locale]/inventory-scanner/_components/screenshot-viewer";
 import type {
   InventoryEntry,
   ScreenshotState,
 } from "@/app/[locale]/inventory-scanner/_lib/entries";
 import { GameItemIcon } from "@/components/common/game-item-icon";
+import type { ViewedScreenshot } from "@/components/common/screenshot-viewer";
 import { Button } from "@/components/ui/button";
 import { itemName } from "@/lib/inventory-scan/scope";
 

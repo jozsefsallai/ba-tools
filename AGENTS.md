@@ -85,7 +85,7 @@ Read the matching doc before working in one of these areas. They hold the constr
 | [students.md](docs/agents/students.md) | skill effect filters, skill card variants, the sprite gallery |
 | [missions.md](docs/agents/missions.md) | `/missions`, the route solver, mission maps |
 | [memorial-lobbies.md](docs/agents/memorial-lobbies.md) | the lobby viewer and page, talks, videos, share stills, voice lines and BGM |
-| [screenshot-scanning.md](docs/agents/screenshot-scanning.md) | the inventory scanner, gift scanning, recruitment screenshot import |
+| [screenshot-scanning.md](docs/agents/screenshot-scanning.md) | the inventory scanner, gift scanning, recruitment screenshot import, roster scanning |
 | [pvp.md](docs/agents/pvp.md) | PVP season statistics, opponent name recognition |
 | [cafe-visits.md](docs/agents/cafe-visits.md) | the cafe visit tracker: cycles, invites, interactive furniture statistics |
 | [public-api-and-mcp.md](docs/agents/public-api-and-mcp.md) | `/api/v1`, MCP tools, rate limits, the API docs |

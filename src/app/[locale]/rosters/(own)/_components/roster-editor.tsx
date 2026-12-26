@@ -10,6 +10,7 @@ import {
   ExternalLinkIcon,
   ListOrderedIcon,
   SaveIcon,
+  ScanTextIcon,
   UploadIcon,
   XIcon,
 } from "lucide-react";
@@ -29,6 +30,12 @@ import type {
   RosterItemEditorProps,
 } from "@/app/[locale]/rosters/(own)/_components/roster-item-editor";
 import { RosterItemsGrid } from "@/app/[locale]/rosters/(own)/_components/roster-items-grid";
+import {
+  compareRosterItem,
+  createRosterItem,
+  savedRosterItems,
+  toSavedRosterStudents,
+} from "@/app/[locale]/rosters/(own)/_lib/roster-items";
 import { ClampedNumberInput } from "@/components/common/clamped-number-input";
 import { SearchBar } from "@/components/common/list-controls";
 import { MarkdownTips } from "@/components/common/markdown-tips";
@@ -56,6 +63,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useDirtyStateTracker } from "@/hooks/use-dirty-state-tracker";
 import { useNavigationGuard } from "@/hooks/use-navigation-guard";
 import { useStudents } from "@/hooks/use-students";
+import { Link } from "@/i18n/navigation";
 import { track } from "@/lib/analytics/posthog.client";
 import { revalidateRosterPublicCache } from "@/lib/cache";
 import { useQueryWithStatus } from "@/lib/convex";
@@ -67,12 +75,7 @@ import {
 } from "@/lib/friend-code";
 import { orderStudentsByFuzzyNameQuery } from "@/lib/student-search-query";
 import { ROSTER_EXCLUDED_DEV_NAME } from "@/lib/student-utils";
-import {
-  GAME_SERVER_NAMES,
-  GAME_SERVERS,
-  type GameServer,
-  type StarLevel,
-} from "@/lib/types";
+import { GAME_SERVER_NAMES, GAME_SERVERS, type GameServer } from "@/lib/types";
 import { api } from "~convex/api";
 import type { Doc, Id } from "~convex/dataModel";
 
@@ -81,8 +84,6 @@ export type RosterEditorProps = {
 };
 
 type RosterVisibility = Doc<"roster">["visibility"];
-
-type SavedRosterStudent = Doc<"roster">["students"][number];
 
 type RosterEditorDetailsProps = {
   name: string;
@@ -109,6 +110,7 @@ type RosterEditorDetailsProps = {
 };
 
 type RosterStudentsPanelProps = {
+  rosterId: Id<"roster">;
   rosterItems: RosterItem[];
   gameServer: GameServer;
   addableStudents: LayoutStudent[];
@@ -117,53 +119,6 @@ type RosterStudentsPanelProps = {
   removeStudent: RosterItemEditorProps["onRemove"];
   reorderRosterItems: (items: RosterItem[]) => void;
 };
-
-function createRosterItem(
-  student: LayoutStudent,
-  savedItem?: SavedRosterStudent,
-): RosterItem {
-  return {
-    student,
-    starLevel: savedItem?.starLevel ?? (student.rarity as StarLevel),
-    ueLevel: savedItem?.ueLevel ?? null,
-    level: savedItem?.level ?? 1,
-    relationshipRank: savedItem?.relationshipRank ?? 1,
-    ex: savedItem?.ex ?? 1,
-    basic: savedItem?.basic ?? 1,
-    enhanced: savedItem?.enhanced ?? 1,
-    sub: savedItem?.sub ?? 1,
-    equipmentSlot1: savedItem?.equipmentSlot1 ?? 0,
-    equipmentSlot2: savedItem?.equipmentSlot2 ?? 0,
-    equipmentSlot3: savedItem?.equipmentSlot3 ?? 0,
-    equipmentSlot4: savedItem?.equipmentSlot4 ?? 0,
-    attackLevel: savedItem?.attackLevel ?? 0,
-    hpLevel: savedItem?.hpLevel ?? 0,
-    healLevel: savedItem?.healLevel ?? 0,
-    featuredBorrowSlot: savedItem?.featuredBorrowSlot ?? null,
-  };
-}
-
-function compareRosterItem(a: RosterItem, b: RosterItem): boolean {
-  return (
-    a.student.id === b.student.id &&
-    a.starLevel === b.starLevel &&
-    (a.ueLevel ?? null) === (b.ueLevel ?? null) &&
-    a.level === b.level &&
-    a.relationshipRank === b.relationshipRank &&
-    a.ex === b.ex &&
-    a.basic === b.basic &&
-    a.enhanced === b.enhanced &&
-    a.sub === b.sub &&
-    a.equipmentSlot1 === b.equipmentSlot1 &&
-    a.equipmentSlot2 === b.equipmentSlot2 &&
-    a.equipmentSlot3 === b.equipmentSlot3 &&
-    a.equipmentSlot4 === b.equipmentSlot4 &&
-    a.attackLevel === b.attackLevel &&
-    a.hpLevel === b.hpLevel &&
-    a.healLevel === b.healLevel &&
-    (a.featuredBorrowSlot ?? null) === (b.featuredBorrowSlot ?? null)
-  );
-}
 
 function compareStudentRep(
   a: LayoutStudent | null,
@@ -184,45 +139,6 @@ function compareRosterItems(a: RosterItem[], b: RosterItem[]): boolean {
   }
 
   return true;
-}
-
-function savedRosterItems(
-  saved: SavedRosterStudent[],
-  students: LayoutStudent[],
-): RosterItem[] {
-  return saved.flatMap((item) => {
-    const student = students.find((s) => s.id === item.studentId);
-
-    if (!student || student.devName === ROSTER_EXCLUDED_DEV_NAME) {
-      return [];
-    }
-
-    return [
-      createRosterItem(student, item),
-    ];
-  });
-}
-
-function toSavedRosterStudents(items: RosterItem[]): SavedRosterStudent[] {
-  return items.map((item) => ({
-    studentId: item.student.id,
-    starLevel: item.starLevel,
-    ueLevel: item.ueLevel ?? undefined,
-    level: item.level,
-    relationshipRank: item.relationshipRank,
-    ex: item.ex,
-    basic: item.basic,
-    enhanced: item.enhanced,
-    sub: item.sub,
-    equipmentSlot1: item.equipmentSlot1,
-    equipmentSlot2: item.equipmentSlot2,
-    equipmentSlot3: item.equipmentSlot3,
-    equipmentSlot4: item.equipmentSlot4,
-    attackLevel: item.attackLevel,
-    hpLevel: item.hpLevel,
-    healLevel: item.healLevel,
-    featuredBorrowSlot: item.featuredBorrowSlot ?? undefined,
-  }));
 }
 
 function saveBarStyle(
@@ -436,6 +352,7 @@ const RosterEditorDetails = memo(function RosterEditorDetails({
 });
 
 const RosterStudentsPanel = memo(function RosterStudentsPanel({
+  rosterId,
   rosterItems,
   gameServer,
   addableStudents,
@@ -483,6 +400,13 @@ const RosterStudentsPanel = memo(function RosterStudentsPanel({
         <h2 className="text-lg font-bold">{t("tools.roster.title")}</h2>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" asChild>
+            <Link href={`/rosters/edit/${rosterId}/scan`}>
+              <ScanTextIcon />
+              {t("tools.roster.editor.scanStudents")}
+            </Link>
+          </Button>
+
           {rosterItems.length > 0 && (
             <ReorderRosterDialog
               rosterItems={rosterItems}
@@ -877,6 +801,7 @@ export function RosterEditor({ rosterId }: RosterEditorProps) {
       <Separator />
 
       <RosterStudentsPanel
+        rosterId={rosterId}
         rosterItems={rosterItems}
         gameServer={gameServer}
         addableStudents={addableStudents}

@@ -4,28 +4,27 @@ import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { v4 as uuid } from "uuid";
-import type { ViewedScreenshot } from "@/app/[locale]/inventory-scanner/_components/screenshot-viewer";
 import {
   buildEntries,
   type Edits,
-  formatVideoTime,
   type InventoryEntry,
-  isLive,
-  isVideoFile,
   type ScreenshotState,
   type Upload,
-  type VideoState,
 } from "@/app/[locale]/inventory-scanner/_lib/entries";
+import type { ViewedScreenshot } from "@/components/common/screenshot-viewer";
+import { useScanVideos, type VideoFrame } from "@/hooks/use-scan-videos";
 import { track } from "@/lib/analytics/posthog.client";
 import type { ItemIconCatalog } from "@/lib/inventory-scan/catalog-format";
 import { InventoryScanClient } from "@/lib/inventory-scan/client";
 import { mergeScreenshots } from "@/lib/inventory-scan/merge";
 import type { ScopedItem } from "@/lib/inventory-scan/scope";
-import { readScreenFrames, requestScreen } from "@/lib/inventory-scan/screen";
+import { isAbortError } from "@/lib/scan-video/video";
 import {
-  readVideoFrames,
-  UnsupportedVideoError,
-} from "@/lib/inventory-scan/video";
+  formatVideoTime,
+  isVideoFile,
+  videoProblem,
+} from "@/lib/scan-video/video-state";
+import { closeImage } from "@/lib/scan-worker-pool";
 
 const MAX_UPLOADS = 100;
 
@@ -34,17 +33,6 @@ const FRAME_BATCH_DELAY = 1000;
 
 export type InventoryScan = ReturnType<typeof useInventoryScan>;
 
-type VideoProblem = "unsupported" | "failed" | "noList";
-
-/** The object URL an upload holds, to release when it's removed. */
-function objectUrlOf(upload: ScreenshotState | VideoState) {
-  if ("url" in upload) {
-    return upload.url;
-  }
-
-  return upload.source.kind === "file" ? upload.source.url : null;
-}
-
 /** How much of an upload has been read, with videos counting by how far. */
 function uploadProgress(upload: Upload) {
   if (upload.kind === "video") {
@@ -52,26 +40,6 @@ function uploadProgress(upload: Upload) {
   }
 
   return upload.status === "queued" ? 0 : 1;
-}
-
-/** Why a video gave nothing to review, if it didn't. */
-function videoProblem(
-  video: VideoState,
-  screenshots: ScreenshotState[],
-): VideoProblem | null {
-  if (video.status === "unsupported" || video.status === "failed") {
-    return video.status;
-  }
-
-  const hasFrames = screenshots.some(
-    ({ video: frame }) => frame?.upload === video.id,
-  );
-
-  if (video.status === "done" && !hasFrames) {
-    return "noList";
-  }
-
-  return null;
 }
 
 /**
@@ -86,7 +54,6 @@ export function useInventoryScan(
   const t = useTranslations();
 
   const [screenshots, setScreenshots] = useState<ScreenshotState[]>([]);
-  const [videos, setVideos] = useState<VideoState[]>([]);
   const [catalog, setCatalog] = useState<ItemIconCatalog | null>(null);
   const [edits, setEdits] = useState<Edits>({});
   const [viewed, setViewed] = useState<ViewedScreenshot | null>(null);
@@ -94,10 +61,6 @@ export function useInventoryScan(
 
   const client = useRef<InventoryScanClient | null>(null);
   const urls = useRef(new Set<string>());
-  const readers = useRef(new Map<string, AbortController>());
-
-  // Ends the reading of a shared screen without discarding it
-  const stops = useRef(new Map<string, AbortController>());
   const nextOrder = useRef(0);
 
   // Frames are added in batches: rendering the page after each one slows the
@@ -107,15 +70,19 @@ export function useInventoryScan(
 
   const scanTrackedRef = useRef(false);
 
+  const videoScan = useScanVideos({
+    sampler: "list",
+    load: loadScanner,
+    onFrame: readFrame,
+    onEnd: flushFrames,
+  });
+
+  const { videos, live } = videoScan;
+
   useEffect(() => {
     const ownedUrls = urls.current;
-    const ownedReaders = readers.current;
 
     return () => {
-      for (const reader of ownedReaders.values()) {
-        reader.abort();
-      }
-
       client.current?.dispose();
       client.current = null;
 
@@ -140,17 +107,10 @@ export function useInventoryScan(
     );
   }
 
-  function updateVideo(id: string, changes: Partial<VideoState>) {
-    setVideos((current) =>
-      current.map((video) =>
-        video.id === id
-          ? {
-              ...video,
-              ...changes,
-            }
-          : video,
-      ),
-    );
+  async function loadScanner() {
+    client.current ??= new InventoryScanClient();
+
+    setCatalog(await client.current.load());
   }
 
   function flushFrames() {
@@ -176,151 +136,66 @@ export function useInventoryScan(
     frameFlush.current ??= setTimeout(flushFrames, FRAME_BATCH_DELAY);
   }
 
-  async function readVideo({ id, name, source, order }: VideoState) {
+  async function readFrame({
+    video,
+    image,
+    time,
+    signal,
+  }: VideoFrame): Promise<undefined> {
+    if (signal.aborted) {
+      closeImage(image);
+
+      return;
+    }
+
     client.current ??= new InventoryScanClient();
 
-    const scanner = client.current;
-    const reader = new AbortController();
-    const stop = new AbortController();
+    const result = await client.current.scan(image, {
+      keepImage: true,
+    });
 
-    readers.current.set(id, reader);
-    stops.current.set(id, stop);
-
-    async function onFrame(frame: ImageBitmap, time: number) {
-      const result = await scanner.scan(frame, {
-        keepImage: true,
-      });
-
-      if (!result.screenshot || !result.image || reader.signal.aborted) {
-        return;
-      }
-
-      const url = URL.createObjectURL(result.image);
-
-      urls.current.add(url);
-
-      queueFrame({
-        id: uuid(),
-        file: result.image,
-        name: t("tools.inventoryScanner.label.frameName", {
-          name,
-          time: formatVideoTime(time),
-        }),
-        url,
-        status: "done",
-        result,
-        order,
-        video: {
-          upload: id,
-          time,
-        },
-      });
+    if (!result.screenshot || !result.image || signal.aborted) {
+      return;
     }
 
-    try {
-      if (source.kind === "file") {
-        setCatalog(await scanner.load());
+    const url = URL.createObjectURL(result.image);
 
-        await readVideoFrames(source.file, {
-          signal: reader.signal,
-          onProgress: (progress) =>
-            updateVideo(id, {
-              progress,
-            }),
-          onFrame,
-        });
-      } else {
-        scanner.load().then(setCatalog, () => {});
+    urls.current.add(url);
 
-        await readScreenFrames(source.stream, {
-          signal: reader.signal,
-          stop: stop.signal,
-          onFrame,
-        });
-      }
+    queueFrame({
+      id: uuid(),
+      file: result.image,
+      name: t("tools.inventoryScanner.label.frameName", {
+        name: video.name,
+        time: formatVideoTime(time),
+      }),
+      url,
+      status: "done",
+      result,
+      order: video.order,
+      video: {
+        upload: video.id,
+        time,
+      },
+    });
+  }
 
-      flushFrames();
-
-      updateVideo(id, {
-        status: "done",
-        progress: 1,
-      });
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") {
-        return;
-      }
-
-      console.error(error);
-
-      updateVideo(id, {
-        status:
-          error instanceof UnsupportedVideoError ? "unsupported" : "failed",
-      });
-    } finally {
-      readers.current.delete(id);
-      stops.current.delete(id);
-
-      if (source.kind === "screen") {
-        for (const track of source.stream.getTracks()) {
-          track.stop();
-        }
-      }
-    }
+  function rejectMore() {
+    toast.error(
+      t("tools.inventoryScanner.input.tooMany", {
+        max: MAX_UPLOADS,
+      }),
+    );
   }
 
   async function shareScreen() {
     if (uploads.length >= MAX_UPLOADS) {
-      toast.error(
-        t("tools.inventoryScanner.input.tooMany", {
-          max: MAX_UPLOADS,
-        }),
-      );
+      rejectMore();
 
       return;
     }
 
-    let stream: MediaStream;
-
-    try {
-      stream = await requestScreen();
-    } catch (error) {
-      // Closing the picker is a NotAllowedError too
-      if (
-        !(error instanceof DOMException && error.name === "NotAllowedError")
-      ) {
-        console.error(error);
-        toast.error(t("tools.inventoryScanner.share.failed"));
-      }
-
-      return;
-    }
-
-    const video: VideoState = {
-      id: uuid(),
-      name: t("tools.inventoryScanner.share.name"),
-      source: {
-        kind: "screen",
-        stream,
-      },
-      order: nextOrder.current++,
-      status: "reading",
-      progress: 0,
-    };
-
-    setVideos((current) => [
-      ...current,
-      video,
-    ]);
-
-    void readVideo(video);
-  }
-
-  function stopSharing() {
-    for (const video of videos) {
-      if (isLive(video)) {
-        stops.current.get(video.id)?.abort();
-      }
-    }
+    await videoScan.share(() => nextOrder.current++);
   }
 
   async function scan({ id, file }: ScreenshotState) {
@@ -334,7 +209,7 @@ export function useInventoryScan(
         result: await client.current.scan(file),
       });
     } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") {
+      if (isAbortError(error)) {
         return;
       }
 
@@ -350,36 +225,29 @@ export function useInventoryScan(
     const accepted = files.slice(0, MAX_UPLOADS - uploads.length);
 
     if (accepted.length < files.length) {
-      toast.error(
-        t("tools.inventoryScanner.input.tooMany", {
-          max: MAX_UPLOADS,
-        }),
-      );
+      rejectMore();
     }
 
     const added: ScreenshotState[] = [];
-    const addedVideos: VideoState[] = [];
+
+    const addedVideos: {
+      file: File;
+      order: number;
+    }[] = [];
 
     for (const file of accepted) {
-      const url = URL.createObjectURL(file);
       const order = nextOrder.current++;
-
-      urls.current.add(url);
 
       if (isVideoFile(file)) {
         addedVideos.push({
-          id: uuid(),
-          name: file.name,
-          source: {
-            kind: "file",
-            file,
-            url,
-          },
+          file,
           order,
-          status: "reading",
-          progress: 0,
         });
       } else {
+        const url = URL.createObjectURL(file);
+
+        urls.current.add(url);
+
         added.push({
           id: uuid(),
           file,
@@ -397,28 +265,17 @@ export function useInventoryScan(
       ...added,
     ]);
 
-    setVideos((current) => [
-      ...current,
-      ...addedVideos,
-    ]);
-
     for (const screenshot of added) {
       void scan(screenshot);
     }
 
-    for (const video of addedVideos) {
-      void readVideo(video);
-    }
+    videoScan.add(addedVideos);
   }
 
-  function release(removed: (ScreenshotState | VideoState)[]) {
-    for (const upload of removed) {
-      const url = objectUrlOf(upload);
-
-      if (url) {
-        URL.revokeObjectURL(url);
-        urls.current.delete(url);
-      }
+  function release(removed: ScreenshotState[]) {
+    for (const { url } of removed) {
+      URL.revokeObjectURL(url);
+      urls.current.delete(url);
     }
   }
 
@@ -428,37 +285,30 @@ export function useInventoryScan(
       return screenshot.id === id || screenshot.video?.upload === id;
     }
 
-    readers.current.get(id)?.abort();
+    videoScan.remove(id);
 
-    queuedFrames.current = queuedFrames.current.filter(
-      (frame) => frame.video?.upload !== id,
+    release(
+      [
+        ...screenshots,
+        ...queuedFrames.current,
+      ].filter(isRemoved),
     );
 
-    release([
-      ...screenshots.filter(isRemoved),
-      ...videos.filter((video) => video.id === id),
-    ]);
+    queuedFrames.current = queuedFrames.current.filter(
+      (frame) => !isRemoved(frame),
+    );
 
     setScreenshots((current) =>
       current.filter((screenshot) => !isRemoved(screenshot)),
     );
-
-    setVideos((current) => current.filter((video) => video.id !== id));
   }
 
   function clear() {
-    for (const reader of readers.current.values()) {
-      reader.abort();
-    }
+    videoScan.clear();
 
+    release(screenshots);
+    release(queuedFrames.current);
     queuedFrames.current = [];
-
-    release([
-      ...screenshots,
-      ...videos,
-    ]);
-
-    setVideos([]);
 
     client.current?.dispose();
     client.current = null;
@@ -499,8 +349,6 @@ export function useInventoryScan(
       }),
     ),
   ].sort((a, b) => a.order - b.order);
-
-  const live = videos.some(isLive);
 
   const batch = uploads.filter(
     (upload) => upload.kind !== "video" || upload.source.kind === "file",
@@ -597,7 +445,10 @@ export function useInventoryScan(
   ).length;
 
   const failedVideos = videos.flatMap((video) => {
-    const problem = videoProblem(video, screenshots);
+    const problem = videoProblem(
+      video,
+      screenshots.some(({ video: frame }) => frame?.upload === video.id),
+    );
 
     return problem
       ? [
@@ -702,7 +553,7 @@ export function useInventoryScan(
     setViewed,
     add,
     shareScreen,
-    stopSharing,
+    stopSharing: videoScan.stopSharing,
     remove,
     clear,
     edit,

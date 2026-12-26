@@ -263,7 +263,7 @@ function shrink(
 }
 
 /** Correlation of the template's own pixels, so the card behind is ignored. */
-function similarity(
+export function similarity(
   query: Float32Array,
   template: Float32Array,
   mask: Uint16Array,

@@ -132,7 +132,7 @@ export type AnalyticsEvents = {
   roster_friend_code_copied: undefined;
 
   roster_imported: {
-    format: "justin";
+    format: "justin" | "scan";
     student_count: number;
   };
 

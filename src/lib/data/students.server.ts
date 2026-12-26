@@ -60,6 +60,34 @@ export type StudentSearchFilters = {
   limit: number;
 };
 
+export const getCachedScannableStudents = unstable_cache(
+  () =>
+    db.student.findMany({
+      select: {
+        id: true,
+        devName: true,
+        name: true,
+        nameJP: true,
+        nameKR: true,
+        nameTW: true,
+        nameTH: true,
+        equipment: true,
+      },
+      orderBy: {
+        defaultOrder: "asc",
+      },
+    }),
+  [
+    "scannable-students",
+  ],
+  {
+    revalidate: LAYOUT_GAME_DATA_REVALIDATE,
+    tags: [
+      STUDENTS_CACHE_TAG,
+    ],
+  },
+);
+
 export const getCachedStudents = unstable_cache(
   () =>
     db.student.findMany({

@@ -3,7 +3,6 @@
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import type { ScreenshotState } from "@/app/[locale]/inventory-scanner/_lib/entries";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -14,19 +13,25 @@ import {
 import type { Rect } from "@/lib/inventory-scan/types";
 import { cn } from "@/lib/utils";
 
+type ViewableScreenshot = {
+  id: string;
+  name: string;
+  url: string;
+  /** The size that `rect` is relative to */
+  result?: Pick<Rect, "width" | "height"> | null;
+};
+
 export type ViewedScreenshot = {
   id: string;
-  /** The item to point out */
   rect?: Rect;
 };
 
 type ScreenshotViewerProps = {
-  screenshots: ScreenshotState[];
+  screenshots: ViewableScreenshot[];
   viewed: ViewedScreenshot | null;
   onView: (viewed: ViewedScreenshot | null) => void;
 };
 
-/** Shows a screenshot in full, and lets the user step through all of them. */
 export function ScreenshotViewer({
   screenshots,
   viewed,

@@ -1,7 +1,12 @@
 import "server-only";
 
+import { unstable_cache } from "next/cache";
+import {
+  LAYOUT_GAME_DATA_REVALIDATE,
+  STUDENTS_CACHE_TAG,
+} from "@/lib/data/layout-cache";
 import { db } from "@/lib/db";
-import type { ParcelType, Prisma } from "~prisma";
+import { EquipmentKind, type ParcelType, type Prisma } from "~prisma";
 
 export type GameItemSummary = Prisma.GameItemGetPayload<{
   select: typeof summarySelect;
@@ -49,3 +54,34 @@ export async function getGameItems(
     select: summarySelect,
   });
 }
+
+export const getCachedWornEquipment = unstable_cache(
+  () =>
+    db.gameItem.findMany({
+      where: {
+        parcelType: "Equipment",
+        equipmentCategory: {
+          in: Object.values(EquipmentKind),
+        },
+        NOT: {
+          iconName: {
+            endsWith: "_Piece",
+          },
+        },
+      },
+      select: {
+        itemId: true,
+        equipmentCategory: true,
+        tier: true,
+      },
+    }),
+  [
+    "worn-equipment",
+  ],
+  {
+    revalidate: LAYOUT_GAME_DATA_REVALIDATE,
+    tags: [
+      STUDENTS_CACHE_TAG,
+    ],
+  },
+);

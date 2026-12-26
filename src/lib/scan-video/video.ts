@@ -1,7 +1,5 @@
 /**
- * Picks the frames of a screen recording or a shared screen worth scanning:
- * one whenever the list has come to rest somewhere new, and one every so often
- * while it keeps moving, so that each frame overlaps the one before.
+ * Reads the frames of a screen recording that a sampler picks.
  *
  * Recordings are played, which is much faster than seeking frame by frame. The
  * browser skips frames when it's busy, though, so stretches it skipped are
@@ -9,8 +7,10 @@
  * a frame passed over while the list moved is read once the list stops.
  */
 
-// How often frames are looked at, in seconds of the video
-export const SAMPLE_INTERVAL = 1 / 8;
+import type { RosterScreenshotScan } from "@/lib/roster-scan/types";
+
+// How often frames of a list are looked at, in seconds
+const SAMPLE_INTERVAL = 1 / 8;
 
 // Longest time between scanned frames while the list keeps moving. A fast
 // swipe on a phone moves the list by more than a screen in half a second
@@ -29,17 +29,81 @@ const MAX_WIDTH = 2400;
 // Frames waiting to be scanned before the video is paused
 export const MAX_PENDING = 8;
 
+const PACKED_QUALITY = 0.92;
+
 const PLAYBACK_RATE = 4;
+
+const MIN_PLAYBACK_RATE = 0.5;
+
+// Phones record frames unevenly, and without this, every second one would be skipped
+const EARLY_FRAME = 0.008;
+
+// Has to be less than the time between frames, which is 0.033 in most recordings
+const LATE_FRAME = 0.025;
+
+// In seconds of the video, times the misses so far
+const SPEED_UP_AFTER = 2;
+
+const MAX_REPLAYS = 3;
+
+// Seeking to the exact time of a frame can show the one before it
+const SEEK_MARGIN = 0.005;
 
 // How long a video may take to show its first frame before it's given up on
 const LOAD_TIMEOUT = 15_000;
 
 /** A small grey copy of a frame, which frames are compared by. */
-type Thumbnail = Uint8Array;
+export type Thumbnail = Uint8Array;
+
+/** A "repeat" would only confirm an earlier frame. A "moving" one may still change. */
+export type FrameDecision = "read" | "repeat" | "moving" | "unchanged";
+
+export type FoundPage = Pick<
+  RosterScreenshotScan,
+  "width" | "height" | "regions"
+>;
+
+export type PickedFrame = {
+  /** A file when many frames wait to be scanned */
+  image: ImageBitmap | Blob;
+  /** Seconds into the video */
+  time: number;
+  /** False when it can show two pages at once */
+  settled: boolean;
+};
+
+/** Takes over the frame. Resolves once it was scanned, with the page found in it. */
+export type FrameReader = (
+  frame: PickedFrame,
+) => Promise<FoundPage | undefined>;
+
+export type VideoSampler = {
+  /** In seconds of the video */
+  interval: number;
+  playbackRate: number;
+  thumbnail: (
+    source: CanvasImageSource,
+    width: number,
+    height: number,
+  ) => Thumbnail;
+  decide: (grey: Thumbnail, time: number) => FrameDecision;
+  /** Counts a frame as read. Returns whether it's settled */
+  accept: (grey: Thumbnail, time: number) => boolean;
+  follow?: (page: FoundPage) => void;
+  /** Asked about frames that came late. If so, the gap is played again, slower */
+  missedChange?: (grey: Thumbnail) => boolean;
+  /** Asked about "moving" frames once the page has settled, to still read them */
+  isPassedPage?: (grey: Thumbnail) => boolean;
+};
+
+type PassedFrame = {
+  grey: Thumbnail;
+  time: number;
+};
 
 type ReadVideoFramesOptions = {
-  /** Takes over the frame; scanning it is what the returned promise waits for */
-  onFrame: (frame: ImageBitmap, time: number) => Promise<void>;
+  sampler: VideoSampler;
+  onFrame: FrameReader;
   onProgress: (fraction: number) => void;
   signal: AbortSignal;
 };
@@ -52,7 +116,35 @@ export class UnsupportedVideoError extends Error {
   }
 }
 
-function difference(a: Thumbnail, b: Thumbnail) {
+export function thumbnailContext(width: number, height: number) {
+  const canvas = new OffscreenCanvas(width, height);
+
+  const context = canvas.getContext("2d", {
+    willReadFrequently: true,
+  });
+
+  if (!context) {
+    throw new Error("Canvas rendering unavailable");
+  }
+
+  return context;
+}
+
+export function readThumbnail(
+  context: OffscreenCanvasRenderingContext2D,
+): Thumbnail {
+  const { width, height } = context.canvas;
+  const { data } = context.getImageData(0, 0, width, height);
+  const grey = new Uint8Array(width * height);
+
+  for (let i = 0; i < grey.length; i++) {
+    grey[i] = (data[i * 4] + data[i * 4 + 1] + data[i * 4 + 2]) / 3;
+  }
+
+  return grey;
+}
+
+export function thumbnailDifference(a: Thumbnail, b: Thumbnail) {
   let total = 0;
 
   for (let i = 0; i < a.length; i++) {
@@ -63,53 +155,29 @@ function difference(a: Thumbnail, b: Thumbnail) {
 }
 
 /**
- * Decides which frames to read: a frame is read when it differs from the last
- * one read, and either the list has stopped moving or MAX_GAP has passed.
+ * Picks frames of a scrolling list: whenever it has come to rest somewhere new,
+ * and every MAX_GAP while it moves, so that each frame overlaps the one before.
  */
-export class FrameSampler {
-  private context: CanvasRenderingContext2D;
+export class FrameSampler implements VideoSampler {
+  readonly interval = SAMPLE_INTERVAL;
+  readonly playbackRate = PLAYBACK_RATE;
+
+  private context = thumbnailContext(THUMB_WIDTH, THUMB_HEIGHT);
   private previous: Thumbnail | null = null;
   private read: Thumbnail | null = null;
   private lastRead = Number.NEGATIVE_INFINITY;
 
-  constructor() {
-    const canvas = document.createElement("canvas");
-    canvas.width = THUMB_WIDTH;
-    canvas.height = THUMB_HEIGHT;
-
-    const context = canvas.getContext("2d", {
-      willReadFrequently: true,
-    });
-
-    if (!context) {
-      throw new Error("Canvas rendering unavailable");
-    }
-
-    this.context = context;
-  }
-
-  thumbnail(source: CanvasImageSource): Thumbnail {
+  thumbnail(source: CanvasImageSource) {
     this.context.drawImage(source, 0, 0, THUMB_WIDTH, THUMB_HEIGHT);
 
-    const { data } = this.context.getImageData(0, 0, THUMB_WIDTH, THUMB_HEIGHT);
-    const grey = new Uint8Array(THUMB_WIDTH * THUMB_HEIGHT);
-
-    for (let i = 0; i < grey.length; i++) {
-      grey[i] = (data[i * 4] + data[i * 4 + 1] + data[i * 4 + 2]) / 3;
-    }
-
-    return grey;
+    return readThumbnail(this.context);
   }
 
-  /**
-   * "read" when the frame should be read (call accept() once it is), "moving"
-   * when it's new but the list is still moving, "unchanged" otherwise.
-   */
-  decide(grey: Thumbnail, time: number) {
-    const motion = this.previous ? difference(grey, this.previous) : 0;
+  decide(grey: Thumbnail, time: number): FrameDecision {
+    const motion = this.previous ? thumbnailDifference(grey, this.previous) : 0;
 
     const change = this.read
-      ? difference(grey, this.read)
+      ? thumbnailDifference(grey, this.read)
       : Number.POSITIVE_INFINITY;
 
     this.previous = grey;
@@ -125,10 +193,11 @@ export class FrameSampler {
     return "read";
   }
 
-  /** Counts a frame as read. */
   accept(grey: Thumbnail, time: number) {
     this.lastRead = time;
     this.read = grey;
+
+    return true;
   }
 }
 
@@ -147,8 +216,31 @@ export function frameBitmap(
   });
 }
 
+/** Files take less memory than frames. Takes over the frame. */
+export async function packFrame(frame: ImageBitmap) {
+  const canvas = new OffscreenCanvas(frame.width, frame.height);
+  const context = canvas.getContext("bitmaprenderer");
+
+  if (!context) {
+    frame.close();
+
+    throw new Error("Canvas rendering unavailable");
+  }
+
+  context.transferFromImageBitmap(frame);
+
+  return canvas.convertToBlob({
+    type: "image/jpeg",
+    quality: PACKED_QUALITY,
+  });
+}
+
 export function abortError() {
   return new DOMException("Scan canceled", "AbortError");
+}
+
+export function isAbortError(error: unknown) {
+  return error instanceof DOMException && error.name === "AbortError";
 }
 
 /**
@@ -258,8 +350,10 @@ export function placeUnseen(video: HTMLVideoElement) {
 
 export async function readVideoFrames(
   file: Blob,
-  { onFrame, onProgress, signal }: ReadVideoFramesOptions,
+  { sampler, onFrame, onProgress, signal }: ReadVideoFramesOptions,
 ) {
+  signal.throwIfAborted();
+
   const video = document.createElement("video");
 
   if (!("requestVideoFrameCallback" in video)) {
@@ -272,7 +366,6 @@ export async function readVideoFrames(
   placeUnseen(video);
   video.src = url;
 
-  const sampler = new FrameSampler();
   const pending = new Set<Promise<void>>();
 
   // Stretches of the video that playback skipped
@@ -281,9 +374,18 @@ export async function readVideoFrames(
     number,
   ][] = [];
 
+  // Frames passed over since the page last settled, and the times of those that
+  // have to be read after all
+  let passed: PassedFrame[] = [];
+  const passedPages: number[] = [];
+
   let lastSample = Number.NEGATIVE_INFINITY;
   let failure: unknown = null;
   let reportedPercent = -1;
+
+  let misses = 0;
+  let missedAt = 0;
+  let replays = 0;
 
   // Set once playback is over and the video is sought through instead (to fill
   // in what playback skipped, or throughout when it may not play), so it
@@ -313,12 +415,46 @@ export async function readVideoFrames(
     }
   }
 
+  function replaySlower() {
+    replays = missedAt === lastSample ? replays + 1 : 1;
+    misses++;
+    missedAt = lastSample;
+    video.playbackRate = Math.max(MIN_PLAYBACK_RATE, video.playbackRate / 2);
+    video.currentTime = lastSample;
+  }
+
+  function speedUp(time: number) {
+    if (
+      video.playbackRate < sampler.playbackRate &&
+      time - missedAt > SPEED_UP_AFTER * misses
+    ) {
+      missedAt = time;
+      video.playbackRate *= 2;
+    }
+  }
+
   function consider(time: number) {
-    if (time - lastSample < SAMPLE_INTERVAL) {
+    if (time - lastSample < sampler.interval - EARLY_FRAME) {
       return;
     }
 
-    if (time - lastSample > MAX_GAP + SAMPLE_INTERVAL && lastSample >= 0) {
+    const gap = lastSample >= 0 ? time - lastSample : 0;
+    const grey = sampler.thumbnail(video, video.videoWidth, video.videoHeight);
+
+    const isMissing =
+      gap > sampler.interval + LATE_FRAME &&
+      !seeking &&
+      sampler.missedChange?.(grey);
+
+    if (isMissing && (missedAt !== lastSample || replays < MAX_REPLAYS)) {
+      replaySlower();
+
+      return;
+    }
+
+    speedUp(time);
+
+    if (isMissing || gap > MAX_GAP + SAMPLE_INTERVAL) {
       holes.push([
         lastSample,
         time,
@@ -336,17 +472,44 @@ export async function readVideoFrames(
       onProgress(percent / 100);
     }
 
-    const grey = sampler.thumbnail(video);
+    const decision = sampler.decide(grey, time);
 
-    if (sampler.decide(grey, time) === "read") {
-      sampler.accept(grey, time);
-      readFrame(time);
+    if (decision === "moving") {
+      passed.push({
+        grey,
+        time,
+      });
+
+      return;
+    }
+
+    keepPassedPages();
+
+    if (decision === "read" || decision === "repeat") {
+      readFrame(time, sampler.accept(grey, time));
     }
   }
 
-  function readFrame(time: number) {
+  function keepPassedPages() {
+    for (const { grey, time } of passed) {
+      if (sampler.isPassedPage?.(grey)) {
+        passedPages.push(time);
+      }
+    }
+
+    passed = [];
+  }
+
+  function readFrame(time: number, settled: boolean) {
     const job = frameBitmap(video, video.videoWidth, video.videoHeight)
-      .then((frame) => onFrame(frame, time))
+      .then((image) =>
+        onFrame({
+          image,
+          time,
+          settled,
+        }),
+      )
+      .then((page) => page && sampler.follow?.(page))
       .catch((error) => {
         failure ??= error;
       })
@@ -379,7 +542,7 @@ export async function readVideoFrames(
   // Steps through the video by seeking, for when it isn't allowed to play
   // (like in iOS Low Power Mode). Slower, but sees every sampled frame
   async function seekThrough() {
-    for (let time = 0; time < video.duration; time += SAMPLE_INTERVAL) {
+    for (let time = 0; time < video.duration; time += sampler.interval) {
       await seekTo(time);
       consider(time);
     }
@@ -389,7 +552,7 @@ export async function readVideoFrames(
     await loadMetadata(video, signal);
 
     document.addEventListener("visibilitychange", onVisibilityChange);
-    video.playbackRate = PLAYBACK_RATE;
+    video.playbackRate = sampler.playbackRate;
 
     const played = await new Promise<boolean>((resolve, reject) => {
       let started = false;
@@ -417,7 +580,11 @@ export async function readVideoFrames(
         }
 
         started = true;
-        consider(metadata.mediaTime);
+
+        if (!video.seeking) {
+          consider(metadata.mediaTime);
+        }
+
         video.requestVideoFrameCallback(onVideoFrame);
       }
 
@@ -463,12 +630,20 @@ export async function readVideoFrames(
       await seekThrough();
     }
 
-    // Fill in what playback skipped, a frame every MAX_GAP
+    const step = sampler.interval * 2;
+
     for (const [from, to] of holes) {
-      for (let time = from + MAX_GAP; time < to; time += MAX_GAP) {
+      for (let time = from + step; time < to; time += step) {
         await seekTo(time);
-        readFrame(time);
+        readFrame(time, false);
       }
+    }
+
+    keepPassedPages();
+
+    for (const time of passedPages) {
+      await seekTo(time + SEEK_MARGIN);
+      readFrame(time, false);
     }
 
     await Promise.all(pending);

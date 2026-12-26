@@ -79,7 +79,7 @@ These are sent when an action succeeds: after a save goes through, or when a dow
 | `roster_link_copied`                  | You copy a roster's link                                          | `source` (`editor`/`public_view`)                                                                                      | How often rosters are shared                   |
 | `roster_image_copied`                 | You copy a roster's card image                                    | none                                                                                                                   | Whether the card image is useful               |
 | `roster_friend_code_copied`           | You copy a friend code from a roster. The code itself isn't sent. | none                                                                                                                   | Whether public rosters help people add friends |
-| `roster_imported` / `roster_exported` | You import or export a roster in Justin Planner's format          | `format` (`justin`); `student_count`                                                                                   | How much people move data between planners     |
+| `roster_imported` / `roster_exported` | You add students from the scanner, or import or export a roster in Justin Planner's format | `format` (`justin`, or `scan` for imports); `student_count`                                                     | How much people move data between planners, and whether scanning is used |
 
 ### PVP
 

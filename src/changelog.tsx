@@ -43,6 +43,18 @@ export const CHANGELOG_SCOPES = {
 
 export const CHANGELOG: ChangelogItemData[] = [
   {
+    date: "December 26, 2026",
+    features: [
+      {
+        scope: CHANGELOG_SCOPES.roster,
+        description:
+          "You can now fill in your roster from screenshots or a screen recording. Open the new Roster Scanner with the Scan Students button in the roster editor, then add screenshots of your students' pages in the game, add a recording of yourself going through them, or share the game's window and have them read as you go. It shows every student at a glance, and what differs from your roster, before you save. It works with the game in English, Japanese, Korean, Traditional Chinese and Thai.",
+      },
+    ],
+    changes: [],
+    fixes: [],
+  },
+  {
     date: "December 25, 2026",
     features: [],
     changes: [

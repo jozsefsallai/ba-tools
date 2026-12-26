@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { missingText } from "@/app/[locale]/inventory-scanner/_components/inventory-section";
 import type { InventoryEntry } from "@/app/[locale]/inventory-scanner/_lib/entries";
 import type { InventoryScan } from "@/app/[locale]/inventory-scanner/_lib/use-inventory-scan";
+import { VideoWarnings } from "@/components/common/video-warnings";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import type { MissingSpot } from "@/lib/inventory-scan/merge";
@@ -152,29 +153,10 @@ export function ScanWarnings({
         </Alert>
       )}
 
-      {failedVideos.length > 0 && (
-        <Alert variant="destructive">
-          <TriangleAlertIcon />
-
-          <AlertTitle>
-            {t("tools.inventoryScanner.warnings.video.title", {
-              count: failedVideos.length,
-            })}
-          </AlertTitle>
-
-          <AlertDescription>
-            <ul className="flex flex-col gap-1">
-              {failedVideos.map(({ video, problem }) => (
-                <li key={video.id}>
-                  <span className="font-medium">{video.name}</span>
-                  {": "}
-                  {t(`tools.inventoryScanner.warnings.video.${problem}`)}
-                </li>
-              ))}
-            </ul>
-          </AlertDescription>
-        </Alert>
-      )}
+      <VideoWarnings
+        failed={failedVideos}
+        emptyText={t("tools.inventoryScanner.warnings.video.noList")}
+      />
 
       {!live && nothingSupported && (
         <Alert>

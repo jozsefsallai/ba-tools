@@ -1,5 +1,6 @@
 import type { ItemIconCatalog } from "@/lib/inventory-scan/catalog-format";
 import type { ScannedScreenshot } from "@/lib/inventory-scan/types";
+import type { ScanJobRequest, ScanJobResponse } from "@/lib/scan-worker-pool";
 
 export type InventoryScanRequest =
   | {
@@ -7,14 +8,7 @@ export type InventoryScanRequest =
       catalog: ItemIconCatalog;
       templates: Uint8Array;
     }
-  | {
-      kind: "scan";
-      id: number;
-      /** A screenshot, or a frame of a video */
-      file: Blob | ImageBitmap;
-      /** Send back the image, for showing frames of videos */
-      keepImage: boolean;
-    };
+  | ScanJobRequest;
 
 export type InventoryScanResult = {
   /** Size the screenshot was scanned at, which the cells' places refer to */
@@ -26,14 +20,4 @@ export type InventoryScanResult = {
   image?: Blob;
 };
 
-export type InventoryScanResponse =
-  | {
-      id: number;
-      result: InventoryScanResult;
-      error?: never;
-    }
-  | {
-      id: number;
-      error: string;
-      result?: never;
-    };
+export type InventoryScanResponse = ScanJobResponse<InventoryScanResult>;

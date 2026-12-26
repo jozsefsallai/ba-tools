@@ -7,12 +7,12 @@ import { ExportBar } from "@/app/[locale]/inventory-scanner/_components/export-b
 import { InventorySection } from "@/app/[locale]/inventory-scanner/_components/inventory-section";
 import { ScanWarnings } from "@/app/[locale]/inventory-scanner/_components/scan-warnings";
 import { ScreenshotInput } from "@/app/[locale]/inventory-scanner/_components/screenshot-input";
-import { ScreenshotViewer } from "@/app/[locale]/inventory-scanner/_components/screenshot-viewer";
 import {
   ScanInstructions,
   StartGuide,
 } from "@/app/[locale]/inventory-scanner/_components/start-guide";
 import { useInventoryScan } from "@/app/[locale]/inventory-scanner/_lib/use-inventory-scan";
+import { ScreenshotViewer } from "@/components/common/screenshot-viewer";
 import { Progress } from "@/components/ui/progress";
 import { SCAN_GROUPS, type ScopedItem } from "@/lib/inventory-scan/scope";
 

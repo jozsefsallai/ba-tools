@@ -1989,6 +1989,7 @@
       "failedToLoad": "Failed to load roster.",
       "addStudent": "Add Student",
       "emptyState": "No students in this roster yet. Add a student to get started.",
+      "scanStudents": "Scan Students",
       "removeStudent": "Remove student",
       "reorderStudent": "Drag to reorder",
       "reorderHint": "Drag students by the grip handle to reorder them, or use Quick Reorder Students for a compact list view.",
@@ -2104,6 +2105,91 @@
         "hpTalentDesc": "HP Talent (desc)",
         "healTalentAsc": "Healing Talent (asc)",
         "healTalentDesc": "Healing Talent (desc)"
+      }
+    },
+
+    "scan": {
+      "title": "Roster Scanner",
+      "description": "Read your students from screenshots or a recording of their pages in the game, check the results, then save them to your roster.",
+      "roster": "the roster",
+      "share": {
+        "description": "Or share the game's window and go through your students. They're read as you open their pages.",
+        "live": "Go through your students in the game. They show up here as they're read. If parts of the previous student stay on screen, slow down a little. Stop sharing to check and save them."
+      },
+      "instructions": {
+        "title": "How to scan your students",
+        "page": "Open a student's page in the game on its Basic Info tab. Use the arrows at the sides of the screen to go to the next student.",
+        "recording": "The quickest way is to record or share your screen while going through your students. You don't have to stop on each student, but their page has to show up.",
+        "loading": "The game loads a student's page when you first open it. If you're too fast for it, parts of the previous student can stay on screen, like their equipment. To avoid this, go through all your students once before you start recording or sharing.",
+        "screenshots": "You can also take a screenshot of each student, and add all of them at once, in any order.",
+        "quality": "Keep the whole screen in view, and send screenshots and recordings to your computer as files. Some chat apps shrink them, which makes them harder to read.",
+        "languages": "The game can be in English, Japanese, Korean, Traditional Chinese or Thai.",
+        "others": "Students you leave out stay as they are in your roster.",
+        "sketch": "The highlighted parts are read, so nothing should cover them."
+      },
+      "fields": {
+        "stars": "Stars",
+        "level": "Level",
+        "bond": "Relationship Rank",
+        "skills": "Skills",
+        "equipment": "Equipment",
+        "talents": "HP/ATK/Heal"
+      },
+      "status": {
+        "all": "All",
+        "new": "New",
+        "changed": "Changed",
+        "unchanged": "No changes"
+      },
+      "check": {
+        "title": "{count, plural, one {Check # student} other {Check # students}}",
+        "description": "The highlighted values were hard to read. Compare them with the screenshot.",
+        "recording": "Students who were only on screen for a moment are here too. If the game was still loading their page, the equipment pictures can be the previous student's. Go by the tier labels, or scan the student again.",
+        "weapons": "{count, plural, one {# student's unique weapon was} other {# students' unique weapons were}} not read. Pick the right stars.",
+        "selectStudent": "Select student",
+        "confirmAll": "All correct"
+      },
+      "results": {
+        "title": "Students",
+        "filter": "Show",
+        "legend": "Blue values differ from your roster. You can correct any value here before saving.",
+        "before": "{label} (was {value})",
+        "replaces": "Used instead of {screenshots}"
+      },
+      "warnings": {
+        "load": {
+          "title": "The scanner couldn't be loaded",
+          "description": "Check your connection, then remove everything and add it again."
+        },
+        "unreadable": {
+          "title": "{count, plural, one {Screenshot {screenshots} couldn't be read} other {Screenshots {screenshots} couldn't be read}}",
+          "description": "Make sure the whole screen is in the image, with the student's Basic Info tab open."
+        },
+        "noStudent": "No student's Basic Info tab was found in it.",
+        "server": {
+          "title": "Students from another server",
+          "description": "This roster is for {server}, but {count, plural, one {number {numbers} in your list isn't} other {numbers {numbers} in your list aren't}}. Remove what doesn't belong here or update the roster's game server."
+        }
+      },
+      "save": {
+        "summary": "{added, plural, =0 {No new students} one {# new student} other {# new students}}, {changed, plural, =0 {none changed} other {# changed}}.",
+        "toCheck": "{count, plural, one {# student still to check isn't included.} other {# students still to check aren't included.}}",
+        "button": "Save to Roster",
+        "saved": "{count, plural, one {# student saved to your roster.} other {# students saved to your roster.}}",
+        "open": "Open roster"
+      },
+      "saveDialog": {
+        "title": "Save the scanned students?",
+        "description": "Some scanned students haven't been saved to your roster. Would you like to save them before leaving the page?",
+        "toCheck": "Some scanned students haven't been saved to your roster. Would you like to save them before leaving the page? The ones you still have to check won't be saved."
+      },
+
+      "leaveDialog": {
+        "title": "Leave without saving?",
+        "reading": "The scan isn't finished yet. If you leave now, the scanned students won't be saved to your roster.",
+        "toCheck": "Some scanned students still have to be checked. If you leave now, they won't be saved to your roster.",
+        "leave": "Leave",
+        "stay": "Stay"
       }
     },
 
