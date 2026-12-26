@@ -385,6 +385,23 @@
     "home": "Go back home"
   },
 
+  "maintenance": {
+    "title": "Under maintenance",
+    "description": "Joe's Blue Archive Tools is closed while a bigger update is in the works. Please check back later.",
+    "adminSignIn": "Admin sign in",
+    "signOut": "Sign out",
+    "notAdmin": "Not an admin account",
+    "speaker": "Plana",
+    "affiliation": "Shittim Chest",
+    "next": "Next line",
+    "lines": {
+      "arrival": "Sensei, you have arrived during maintenance. The tools are closed for now.",
+      "noEstimate": "I have not been given a completion time. I will not make one up.",
+      "waiting": "I will remain here until the work is finished. You do not have to wait with me, Sensei.",
+      "headpats": "...If you do wait, headpats are permitted."
+    }
+  },
+
   "helpSheet": {
     "formationDisplay": "Formation Display",
     "inventoryManagement": "Inventory Management",

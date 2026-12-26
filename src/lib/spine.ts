@@ -15,22 +15,29 @@ export type SpineRendererOpts = {
   canvas: HTMLCanvasElement;
   width: number;
   height: number;
+  resolution?: number;
 };
 
 export class SpineRenderer {
   private pixi: PIXI.Application;
   private chara?: PixiSpine;
   private loop = true;
+  private destroyed = false;
 
-  constructor({ canvas, width, height }: SpineRendererOpts) {
-    canvas.width = width;
-    canvas.height = height;
+  private width: number;
+  private height: number;
+
+  constructor({ canvas, width, height, resolution = 1 }: SpineRendererOpts) {
+    this.width = width;
+    this.height = height;
 
     this.pixi = new PIXI.Application({
       view: canvas,
       width: width,
       height: height,
       backgroundAlpha: 0,
+      resolution,
+      autoDensity: true,
     });
   }
 
@@ -39,7 +46,12 @@ export class SpineRenderer {
   }
 
   destroy() {
-    this.clear();
+    this.destroyed = true;
+
+    this.pixi.destroy(false, {
+      children: true,
+    });
+
     PIXI.Assets.loader.reset();
   }
 
@@ -61,6 +73,10 @@ export class SpineRenderer {
 
       const data = await PIXI.Assets.load(skelPath);
 
+      if (this.destroyed) {
+        return null;
+      }
+
       const spine = new PixiSpine(data.spineData);
       spine.name = charaName;
       this.pixi.stage.addChild(spine);
@@ -80,8 +96,8 @@ export class SpineRenderer {
     const width = spine.spineData.width;
     const height = spine.spineData.height;
 
-    const widthScale = this.pixi.renderer.width / width;
-    const heightScale = this.pixi.renderer.height / height;
+    const widthScale = this.pixi.screen.width / width;
+    const heightScale = this.pixi.screen.height / height;
 
     const min = Math.min(widthScale, heightScale);
     const scale = Math.ceil(min * 10) / 10;
@@ -90,10 +106,9 @@ export class SpineRenderer {
   }
 
   private center(spine: PixiSpine) {
-    spine.x = this.pixi.renderer.width / 2;
+    spine.x = this.pixi.screen.width / 2;
 
-    spine.y =
-      this.pixi.renderer.height / 2 + (spine.height * spine.scale.y) / 2;
+    spine.y = this.pixi.screen.height / 2 + (spine.height * spine.scale.y) / 2;
   }
 
   get animationNames(): string[] {
@@ -140,6 +155,10 @@ export class SpineRenderer {
       charaName,
     });
 
+    if (this.destroyed) {
+      return;
+    }
+
     if (!chara) {
       console.error("Failed to load chara");
 
@@ -185,12 +204,27 @@ export class SpineRenderer {
   }
 
   resize(width: number, height: number) {
+    this.width = width;
+    this.height = height;
+
     this.pixi.renderer.resize(width, height);
 
     if (this.chara) {
       this.scaleToFit(this.chara);
       this.center(this.chara);
     }
+  }
+
+  setResolution(resolution: number) {
+    if (this.pixi.renderer.resolution === resolution) {
+      return;
+    }
+
+    this.pixi.renderer.resolution = resolution;
+
+    // Not `pixi.screen`, which is rounded to whole canvas pixels and would
+    // drift a little further with every change.
+    this.pixi.renderer.resize(this.width, this.height);
   }
 
   drawDebugRect(

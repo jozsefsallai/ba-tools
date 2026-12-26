@@ -1,13 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import type { PlanaExpression } from "@/lib/plana-expressions";
-
-type PlanaProps = {
-  centered?: boolean;
-  expression?: PlanaExpression;
-  inline?: boolean;
-};
+import type { PlanaCanvasProps } from "@/components/plana-canvas";
 
 const PlanaCanvas = dynamic(
   () => import("@/components/plana-canvas").then((m) => m.PlanaCanvas),
@@ -16,6 +10,6 @@ const PlanaCanvas = dynamic(
   },
 );
 
-export function Plana(props: PlanaProps) {
+export function Plana(props: PlanaCanvasProps) {
   return <PlanaCanvas {...props} />;
 }

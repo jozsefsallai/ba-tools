@@ -21,6 +21,7 @@ The site runs as a Railway Website service built by Railpack (`bash deploy.sh`, 
 `.env.example` lists them all. The ones with behavior worth knowing:
 
 - `NEXT_PUBLIC_IMAGE_CDN_URL`: required at startup and build (`next.config.ts` throws without it). Use `https://ba.cdn.nimblebun.works` locally.
+- `MAINTENANCE_MODE`: optional, `true` closes the site ([Maintenance mode](#maintenance-mode)).
 - `DATABASE_URL`: PlanetScale Postgres, used by Next.js and the Prisma config. Deployments use PgBouncer's port (see [game-data.md](game-data.md)).
 - `NEXT_PUBLIC_CONVEX_URL`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `CLERK_JWT_ISSUER_DOMAIN`: required.
 - `MCP_RESOURCE_URL`: optional, the MCP server's public URL when it isn't the default ([public-api-and-mcp.md](public-api-and-mcp.md)).
@@ -32,6 +33,14 @@ The site runs as a Railway Website service built by Railpack (`bash deploy.sh`, 
 - `NEXT_PUBLIC_KIKOE_URL`, `NEXT_PUBLIC_KIKOE_PROJECT_KEY`: optional, the Feedback button ([feedback.md](feedback.md)). Both are read at build time.
 - `NEXT_PUBLIC_PLANA_AI_ENABLED`, `UPSTASH_VECTOR_REST_URL`, `UPSTASH_VECTOR_REST_TOKEN`: Plana AI ([plana-ai.md](plana-ai.md)). Chat provider keys come from Plana's BYOK settings UI.
 - `ARONABOT_*`: belong on the Trigger deployment ([game-data.md](game-data.md)).
+
+## Maintenance mode
+
+With `MAINTENANCE_MODE=true`, `src/proxy.ts` answers every page with `src/app/maintenance/[locale]` and a 503, at the URL that was asked for. It's read at runtime: on Railway the redeploy that a variable change triggers is enough, without a new build.
+
+- **Super users and maintainers get the normal site** after signing in from that page. Roles aren't in the session token, so the proxy asks Clerk for the user and keeps the answer for a minute (`src/lib/auth/staff-access.server.ts`). So a new or removed role can take a minute to count, and if Clerk can't be reached, only staff checked within that minute get in.
+- **Only pages are closed**, including their `.rsc` data and paths with a dot in a param. A new locale has to be added to the proxy's `matcher` too, which can't be computed. `/api`, `/mcp`, `/developers` and static files keep working, and so does Convex for tabs that were already open. Don't rely on it to stop writes during a data migration.
+- **The page has its own root layout**, without the game data database or Convex, so it works while those are down. Keep it that way.
 
 ## PWA
 

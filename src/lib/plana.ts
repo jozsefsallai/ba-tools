@@ -10,6 +10,7 @@ type SpineBone = {
 
 export type PlanaOpts = {
   expression?: PlanaExpression;
+  resolution?: number;
 };
 
 export class Plana {
@@ -17,6 +18,7 @@ export class Plana {
   private canvas: HTMLCanvasElement;
 
   private isPatting = false;
+  private destroyed = false;
 
   private touchPoint: SpineBone | null = null;
 
@@ -53,7 +55,7 @@ export class Plana {
   static HEART_HALO_TIMEOUT = 6000;
   static EMBARRASSED_FACE_TIMEOUT = 10000;
 
-  private initialExpression: PlanaExpression = "idle";
+  private requestedExpression: PlanaExpression = "idle";
   private expression: PlanaExpression = "idle";
 
   static EXPRESSION_ANIM_MAP: Record<PlanaExpression, string> = {
@@ -88,13 +90,14 @@ export class Plana {
 
     if (opts.expression) {
       this.expression = opts.expression;
-      this.initialExpression = opts.expression;
+      this.requestedExpression = opts.expression;
     }
 
     this.renderer = new SpineRenderer({
       canvas: this.canvas,
       width: this.width,
       height: this.height,
+      resolution: opts.resolution,
     });
   }
 
@@ -116,6 +119,10 @@ export class Plana {
       charaName: "Plana",
       startAnim: Plana.EXPRESSION_ANIM_MAP.idle,
     });
+
+    if (this.destroyed) {
+      return;
+    }
 
     this.touchPoint = this.renderer.findBone("Touch_Point") as SpineBone | null;
 
@@ -180,6 +187,7 @@ export class Plana {
   }
 
   deinit() {
+    this.destroyed = true;
     this.renderer.destroy();
 
     this.listeners?.abort();
@@ -213,18 +221,31 @@ export class Plana {
     this.renderer.playAnimation(1, this.expressionAnim, true);
   }
 
-  async setExpression(expression: PlanaExpression, shouldUnpat = true) {
+  setExpression(expression: PlanaExpression) {
+    if (this.requestedExpression === expression) {
+      return;
+    }
+
+    this.requestedExpression = expression;
+
+    if (this.isPatting) {
+      this.unpat();
+    }
+
+    this.showExpression(expression);
+  }
+
+  private showExpression(expression: PlanaExpression) {
     if (this.expression === expression) {
       return;
     }
 
     this.expression = expression;
+    this.refreshExpression();
+  }
 
-    if (this.isPatting && shouldUnpat) {
-      this.unpat();
-    }
-
-    await this.refreshExpression();
+  setResolution(resolution: number) {
+    this.renderer.setResolution(resolution);
   }
 
   private get width() {
@@ -273,8 +294,8 @@ export class Plana {
     const touch = touchEvent.touches[0];
 
     return {
-      x: (touch.clientX - rect.left) / (rect.width / this.canvas.width),
-      y: (touch.clientY - rect.top) / (rect.height / this.canvas.height),
+      x: (touch.clientX - rect.left) / (rect.width / this.width),
+      y: (touch.clientY - rect.top) / (rect.height / this.height),
     };
   }
 
@@ -309,20 +330,25 @@ export class Plana {
   }
 
   private handleResize() {
+    const previousWidth = this.width;
+
     this.updateScaleModifier();
 
-    if (this.canvas.width === this.width) {
+    if (this.width === previousWidth) {
       return;
     }
-
-    this.canvas.width = this.width;
-    this.canvas.height = this.height;
 
     this.renderer.resize(this.width, this.height);
   }
 
   private pat() {
+    if (this.isPatting) {
+      return;
+    }
+
     this.isPatting = true;
+
+    this.showExpression("idle");
 
     this.renderer.playAnimation(2, "Pat_01_M", false);
     this.renderer.playAnimation(3, "Pat_01_A", false);
@@ -334,7 +360,7 @@ export class Plana {
     }, Plana.HEART_HALO_TIMEOUT);
 
     this.embarrassedFaceTimeoutId = setTimeout(() => {
-      this.setExpression("embarrassed", false);
+      this.showExpression("embarrassed");
       this.renderer.stopAnimation(3);
 
       this.canvas.classList.add("embarrassed-shake");
@@ -389,7 +415,7 @@ export class Plana {
 
     if (this.embarrassedFaceTimeoutId) {
       clearTimeout(this.embarrassedFaceTimeoutId);
-      this.setExpression(this.initialExpression);
+      this.showExpression(this.requestedExpression);
       this.canvas.classList.remove("embarrassed-shake");
     }
 

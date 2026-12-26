@@ -248,3 +248,39 @@ html[lang="ja"] {
 .embarrassed-shake {
   animation: embarrassed-shake 200ms ease-in-out;
 }
+
+.story-scene {
+  --spacing: max(0.36px, min(100vw / 900, 100svh / 1600));
+
+  font-family:
+    var(--font-noto-sans), var(--font-noto-sans-jp), system-ui, sans-serif;
+}
+
+@media (orientation: landscape) {
+  .story-scene {
+    --spacing: max(0.36px, min(100vw / 1920, 100svh / 1080));
+  }
+}
+
+.story-text {
+  paint-order: stroke fill;
+  -webkit-text-stroke: calc(var(--spacing) * 4) #2b435b;
+}
+
+@keyframes story-arrow {
+  0%,
+  50%,
+  100% {
+    transform: translateY(0);
+  }
+
+  75% {
+    transform: translateY(calc(var(--spacing) * 10));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .story-arrow {
+    animation: story-arrow 1.6s ease-in-out infinite;
+  }
+}
