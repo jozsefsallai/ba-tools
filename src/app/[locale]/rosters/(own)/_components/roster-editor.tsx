@@ -11,6 +11,7 @@ import {
   toSavedRosterStudents,
   unknownSavedStudents,
 } from "@/app/[locale]/rosters/_lib/roster-items";
+import { RosterAssistantsTab } from "@/app/[locale]/rosters/(own)/_components/roster-assistants-tab";
 import { RosterBottomBar } from "@/app/[locale]/rosters/(own)/_components/roster-bottom-bar";
 import { RosterEditorHeader } from "@/app/[locale]/rosters/(own)/_components/roster-editor-header";
 import { RosterProfileForm } from "@/app/[locale]/rosters/(own)/_components/roster-profile-form";
@@ -40,6 +41,7 @@ import type { Doc, Id } from "~convex/dataModel";
 
 const TABS = [
   "students",
+  "assistants",
   "profile",
   "transfer",
 ] as const;
@@ -252,6 +254,14 @@ function RosterEditorForm({
             items={draft.items}
             gameServer={draft.gameServer}
             onUpdate={updateItems}
+          />
+        </TabsPrimitive.Content>
+
+        <TabsPrimitive.Content value="assistants" className="outline-none">
+          <RosterAssistantsTab
+            items={draft.items}
+            onUpdate={updateItems}
+            onShowStudents={() => setTab("students")}
           />
         </TabsPrimitive.Content>
 

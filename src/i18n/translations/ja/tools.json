@@ -1791,8 +1791,22 @@
       "title": "ロスターを編集",
       "tabs": {
         "students": "生徒",
+        "assistants": "助っ人",
         "profile": "プロフィール",
         "transfer": "インポート/エクスポート"
+      },
+      "assistants": {
+        "assign": "設定",
+        "assignStudent": "{mode}の助っ人を設定",
+        "change": "変更",
+        "changeStudent": "{name}を変更",
+        "removeStudent": "{name}を助っ人から外す",
+        "emptySlot": "空き枠",
+        "notInRoster": "ロスターにそんな生徒はいないよ。",
+        "moved": "{name}を「{mode}」からここに移したよ。",
+        "tooMany": "ゲームでは、各コンテンツに{count}枠しかないよ。",
+        "noStudents": "先にロスターに生徒を追加してから、助っ人を選んでね。",
+        "goToStudents": "生徒タブへ"
       },
       "failedToLoad": "ロスターの読み込みに失敗したよ。",
       "addStudent": "生徒を追加",
@@ -2088,7 +2102,7 @@
       "attack": "攻撃",
       "hp": "HP",
       "healing": "治癒",
-      "featuredBorrowSlot": "助っ人設定",
+      "featuredBorrowSlot": "助っ人枠",
       "notFeatured": "未設定",
       "slot1": "枠1",
       "slot2": "枠2",

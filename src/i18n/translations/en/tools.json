@@ -1991,8 +1991,22 @@
       "title": "Edit Roster",
       "tabs": {
         "students": "Students",
+        "assistants": "Assistants",
         "profile": "Profile",
         "transfer": "Import/Export"
+      },
+      "assistants": {
+        "assign": "Assign",
+        "assignStudent": "Assign a student to {mode}",
+        "change": "Change",
+        "changeStudent": "Change {name}",
+        "removeStudent": "Remove {name} from assistants",
+        "emptySlot": "Empty slot",
+        "notInRoster": "No such student in your roster.",
+        "moved": "{name} moved here from {mode}.",
+        "tooMany": "The game only has {count} slots for each mode.",
+        "noStudents": "Add students to your roster first, then pick your assistants from them.",
+        "goToStudents": "Go to Students"
       },
       "failedToLoad": "Failed to load roster.",
       "addStudent": "Add Student",
@@ -2294,8 +2308,8 @@
       "attack": "Attack",
       "hp": "HP",
       "healing": "Healing",
-      "featuredBorrowSlot": "Featured Borrow Slot",
-      "notFeatured": "Not Featured",
+      "featuredBorrowSlot": "Assistant Slot",
+      "notFeatured": "None",
       "slot1": "Slot 1",
       "slot2": "Slot 2",
       "slot3": "Slot 3",

@@ -50,6 +50,11 @@ export const CHANGELOG: ChangelogItemData[] = [
         description:
           "You can now fill in your roster from screenshots or a screen recording. Open the new Roster Scanner with the Scan Students button in the roster editor, then add screenshots of your students' pages in the game, add a recording of yourself going through them, or share the game's window and have them read as you go. Before saving, it shows every student at a glance, what differs from your roster, and who in your roster wasn't scanned. It should support every language of the game.",
       },
+      {
+        scope: CHANGELOG_SCOPES.roster,
+        description:
+          "The roster editor has a new Assistants tab. It shows your assistants for every game mode in one place, so you can assign, change or remove them without looking for each student in your roster.",
+      },
     ],
     changes: [
       {
