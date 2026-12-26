@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { type PropsWithChildren, useRef, useState } from "react";
 import { toast } from "sonner";
-import type { RosterItem } from "@/app/[locale]/rosters/(own)/_components/roster-item-editor";
+import type { RosterItem } from "@/app/[locale]/rosters/(own)/_lib/roster-items";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,

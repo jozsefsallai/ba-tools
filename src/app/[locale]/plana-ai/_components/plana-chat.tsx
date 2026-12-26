@@ -39,7 +39,6 @@ import { PlanaMobileChatSidebar } from "@/app/[locale]/plana-ai/_components/plan
 import { PlanaSettingsDialog } from "@/app/[locale]/plana-ai/_components/plana-settings-dialog";
 import { usePlanaBranches } from "@/app/[locale]/plana-ai/_hooks/use-plana-branches";
 import { usePlanaChatPersistence } from "@/app/[locale]/plana-ai/_hooks/use-plana-chat-persistence";
-import { useStoredToggle } from "@/app/[locale]/plana-ai/_hooks/use-stored-toggle";
 import {
   findParentUserMessageId,
   getLatestUserMessageId,
@@ -55,6 +54,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useStoredToggle } from "@/hooks/use-stored-toggle";
 import {
   type PlanaErrorCode,
   type PlanaStatusKey,

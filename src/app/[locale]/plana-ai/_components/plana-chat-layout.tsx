@@ -10,7 +10,7 @@ import {
 import { PlanaChat } from "@/app/[locale]/plana-ai/_components/plana-chat";
 import { PlanaChatSidebar } from "@/app/[locale]/plana-ai/_components/plana-chat-sidebar";
 import { usePlanaChatUrl } from "@/app/[locale]/plana-ai/_hooks/use-plana-chat-url";
-import { useStoredToggle } from "@/app/[locale]/plana-ai/_hooks/use-stored-toggle";
+import { useStoredToggle } from "@/hooks/use-stored-toggle";
 import { cn } from "@/lib/utils";
 import type { Id } from "~convex/dataModel";
 

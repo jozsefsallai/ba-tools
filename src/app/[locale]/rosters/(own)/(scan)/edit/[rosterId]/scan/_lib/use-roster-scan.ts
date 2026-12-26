@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { startTransition, useEffect, useRef, useState } from "react";
 import { v4 as uuid } from "uuid";
 import type { RosterReading } from "@/app/[locale]/rosters/(own)/(scan)/edit/[rosterId]/scan/_lib/scanned-students";
-import type { ScanInputUpload } from "@/components/common/scan-input";
+import type { ScanUpload } from "@/components/common/scan-uploads";
 import { useScanVideos, type VideoFrame } from "@/hooks/use-scan-videos";
 import type { RosterScanClient } from "@/lib/roster-scan/client";
 import {
@@ -504,7 +504,7 @@ export function useRosterScan() {
         problem: isUnreadable(reading)
           ? t("tools.inventoryScanner.input.failed")
           : null,
-      } satisfies ScanInputUpload,
+      } satisfies ScanUpload,
     })),
     ...videos.map((video) => {
       const problem = videoProblem(video, true);
@@ -522,7 +522,7 @@ export function useRosterScan() {
           lastFrame:
             readings.findLast(({ video: frame }) => frame?.upload === video.id)
               ?.url ?? null,
-        } satisfies ScanInputUpload,
+        } satisfies ScanUpload,
       };
     }),
   ].sort((a, b) => a.order - b.order);

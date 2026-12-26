@@ -1,10 +1,136 @@
-import type { RosterItem } from "@/app/[locale]/rosters/(own)/_components/roster-item-editor";
 import type { LayoutStudent } from "@/lib/data/layout-students";
+import type { NumericField } from "@/lib/roster-scan/types";
+import { orderStudentsByFuzzyNameQuery } from "@/lib/student-search-query";
 import { ROSTER_EXCLUDED_DEV_NAME } from "@/lib/student-utils";
-import type { StarLevel } from "@/lib/types";
+import type {
+  BorrowSlotGameMode,
+  GameServer,
+  StarLevel,
+  UELevel,
+} from "@/lib/types";
 import type { Doc } from "~convex/dataModel";
 
+// Few students are above this, so maxing one shouldn't claim more
+const MAXED_RELATIONSHIP_RANK = 50;
+
+export const BUILD_LIMITS: Record<NumericField, BuildLimits> = {
+  level: {
+    min: 1,
+    max: 90,
+  },
+  relationshipRank: {
+    min: 1,
+    max: 100,
+  },
+  ex: {
+    min: 1,
+    max: 5,
+  },
+  basic: {
+    min: 1,
+    max: 10,
+  },
+  enhanced: {
+    min: 1,
+    max: 10,
+  },
+  sub: {
+    min: 1,
+    max: 10,
+  },
+  equipmentSlot1: {
+    min: 0,
+    max: 10,
+  },
+  equipmentSlot2: {
+    min: 0,
+    max: 10,
+  },
+  equipmentSlot3: {
+    min: 0,
+    max: 10,
+  },
+  equipmentSlot4: {
+    min: 0,
+    max: 2,
+  },
+  attackLevel: {
+    min: 0,
+    max: 25,
+  },
+  hpLevel: {
+    min: 0,
+    max: 25,
+  },
+  healLevel: {
+    min: 0,
+    max: 25,
+  },
+};
+
 type SavedRosterStudent = Doc<"roster">["students"][number];
+
+type BuildLimits = {
+  min: number;
+  max: number;
+};
+
+export type RosterItem = Record<NumericField, number> & {
+  student: LayoutStudent;
+  starLevel: StarLevel;
+  ueLevel: UELevel | null;
+  featuredBorrowSlot: BorrowSlotGameMode | null;
+};
+
+export function studentShortName({ name }: Pick<LayoutStudent, "name">) {
+  return name.split(" / ")[0];
+}
+
+export function starsText({ starLevel, ueLevel }: RosterItem) {
+  return ueLevel ? `UE ${ueLevel}` : `★${starLevel}`;
+}
+
+export function hasBondGearOnServer(
+  student: LayoutStudent,
+  gameServer: GameServer,
+) {
+  if (gameServer === "JP") {
+    return student.hasBondGearJP;
+  }
+
+  if (gameServer === "CN") {
+    return student.hasBondGearCN;
+  }
+
+  return student.hasBondGearGlobal;
+}
+
+export function maxedBuild(
+  item: RosterItem,
+  gameServer: GameServer,
+): Partial<RosterItem> {
+  const hasBondGear = hasBondGearOnServer(item.student, gameServer);
+
+  return {
+    starLevel: 5,
+    ueLevel: 4,
+    level: BUILD_LIMITS.level.max,
+    relationshipRank: Math.max(item.relationshipRank, MAXED_RELATIONSHIP_RANK),
+    ex: BUILD_LIMITS.ex.max,
+    basic: BUILD_LIMITS.basic.max,
+    enhanced: BUILD_LIMITS.enhanced.max,
+    sub: BUILD_LIMITS.sub.max,
+    equipmentSlot1: BUILD_LIMITS.equipmentSlot1.max,
+    equipmentSlot2: BUILD_LIMITS.equipmentSlot2.max,
+    equipmentSlot3: BUILD_LIMITS.equipmentSlot3.max,
+    equipmentSlot4: hasBondGear
+      ? BUILD_LIMITS.equipmentSlot4.max
+      : item.equipmentSlot4,
+    attackLevel: BUILD_LIMITS.attackLevel.max,
+    hpLevel: BUILD_LIMITS.hpLevel.max,
+    healLevel: BUILD_LIMITS.healLevel.max,
+  };
+}
 
 export function createRosterItem(
   student: LayoutStudent,
@@ -92,6 +218,34 @@ export function compareRosterItem(a: RosterItem, b: RosterItem): boolean {
     a.healLevel === b.healLevel &&
     (a.featuredBorrowSlot ?? null) === (b.featuredBorrowSlot ?? null)
   );
+}
+
+export function searchRosterItems(items: RosterItem[], query: string) {
+  const trimmed = query.trim();
+
+  if (!trimmed) {
+    return items;
+  }
+
+  const byStudent = new Map(
+    items.map((item) => [
+      item.student.id,
+      item,
+    ]),
+  );
+
+  return orderStudentsByFuzzyNameQuery(
+    items.map(({ student }) => student),
+    trimmed,
+  ).ordered.flatMap(({ id }) => byStudent.get(id) ?? []);
+}
+
+/** Saved students the page can't show, so that saving doesn't drop them. */
+export function unknownSavedStudents(
+  saved: SavedRosterStudent[],
+  studentMap: Record<string, LayoutStudent>,
+) {
+  return saved.filter(({ studentId }) => !studentMap[studentId]);
 }
 
 /** Leaves the other students as they are, even ones the page doesn't know. */

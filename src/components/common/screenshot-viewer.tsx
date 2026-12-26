@@ -2,7 +2,7 @@
 
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -30,12 +30,14 @@ type ScreenshotViewerProps = {
   screenshots: ViewableScreenshot[];
   viewed: ViewedScreenshot | null;
   onView: (viewed: ViewedScreenshot | null) => void;
+  aside?: ReactNode;
 };
 
 export function ScreenshotViewer({
   screenshots,
   viewed,
   onView,
+  aside,
 }: ScreenshotViewerProps) {
   const t = useTranslations();
 
@@ -70,6 +72,11 @@ export function ScreenshotViewer({
         <DialogContent
           className="flex w-fit max-w-[calc(100%-1rem)] flex-col gap-3 p-3 sm:max-w-[calc(100%-3rem)]"
           onKeyDown={(event) => {
+            // The arrow keys move the cursor there
+            if (event.target instanceof HTMLInputElement) {
+              return;
+            }
+
             if (event.key === "ArrowLeft") {
               step(-1);
             } else if (event.key === "ArrowRight") {
@@ -110,45 +117,67 @@ export function ScreenshotViewer({
             </DialogTitle>
           </div>
 
-          <div className="max-h-[calc(100svh-7rem)] overflow-auto rounded-md">
-            <button
-              type="button"
-              aria-label={t(
-                actualSize
-                  ? "tools.inventoryScanner.viewer.fit"
-                  : "tools.inventoryScanner.viewer.actualSize",
-              )}
-              onClick={() => setActualSize((current) => !current)}
+          <div
+            className={cn(
+              "flex max-h-[calc(100svh-7rem)] flex-col gap-3",
+              aside && "md:landscape:flex-row md:landscape:gap-4",
+            )}
+          >
+            <div
               className={cn(
-                "relative block w-fit overflow-hidden",
-                actualSize ? "cursor-zoom-out" : "cursor-zoom-in",
+                "min-w-0 overflow-auto rounded-md",
+                aside &&
+                  "max-h-[45svh] shrink-0 md:landscape:max-h-full md:landscape:shrink",
               )}
             >
-              <img
-                src={screenshot.url}
-                alt={screenshot.name}
-                className={cn(
-                  "block",
+              <button
+                type="button"
+                aria-label={t(
                   actualSize
-                    ? "max-w-none"
-                    : "max-h-[calc(100svh-7rem)] max-w-[calc(100vw-5rem)]",
+                    ? "tools.inventoryScanner.viewer.fit"
+                    : "tools.inventoryScanner.viewer.actualSize",
                 )}
-              />
-
-              {rect && size && (
-                <span
-                  aria-hidden
-                  className="absolute rounded-md outline-3 outline-amber-400"
-                  style={{
-                    left: `${(rect.x / size.width) * 100}%`,
-                    top: `${(rect.y / size.height) * 100}%`,
-                    width: `${(rect.width / size.width) * 100}%`,
-                    height: `${(rect.height / size.height) * 100}%`,
-                    boxShadow: "0 0 0 9999px rgb(0 0 0 / 0.5)",
-                  }}
+                onClick={() => setActualSize((current) => !current)}
+                className={cn(
+                  "relative block w-fit overflow-hidden",
+                  actualSize ? "cursor-zoom-out" : "cursor-zoom-in",
+                )}
+              >
+                <img
+                  src={screenshot.url}
+                  alt={screenshot.name}
+                  className={cn(
+                    "block",
+                    actualSize
+                      ? "max-w-none"
+                      : "max-h-[calc(100svh-7rem)] max-w-[calc(100vw-5rem)]",
+                    !actualSize &&
+                      aside &&
+                      "max-h-[45svh] md:landscape:max-h-[calc(100svh-7rem)] md:landscape:max-w-[calc(100vw-26rem)]",
+                  )}
                 />
-              )}
-            </button>
+
+                {rect && size && (
+                  <span
+                    aria-hidden
+                    className="absolute rounded-md outline-3 outline-amber-400"
+                    style={{
+                      left: `${(rect.x / size.width) * 100}%`,
+                      top: `${(rect.y / size.height) * 100}%`,
+                      width: `${(rect.width / size.width) * 100}%`,
+                      height: `${(rect.height / size.height) * 100}%`,
+                      boxShadow: "0 0 0 9999px rgb(0 0 0 / 0.5)",
+                    }}
+                  />
+                )}
+              </button>
+            </div>
+
+            {aside && (
+              <div className="mx-auto flex min-h-0 w-full max-w-md flex-col gap-2 md:landscape:mx-0 md:landscape:w-80 md:landscape:shrink-0">
+                {aside}
+              </div>
+            )}
           </div>
         </DialogContent>
       )}

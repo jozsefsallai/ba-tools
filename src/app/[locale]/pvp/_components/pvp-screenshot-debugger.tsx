@@ -350,7 +350,9 @@ export function PvpScreenshotDebugger() {
           />
 
           {loading && (
-            <p className="text-sm text-muted-foreground">Extracting regions...</p>
+            <p className="text-sm text-muted-foreground">
+              Extracting regions...
+            </p>
           )}
 
           {dimensions && (

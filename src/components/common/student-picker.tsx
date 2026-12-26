@@ -40,6 +40,8 @@ export type StudentPickerProps = PropsWithChildren<{
   className?: string;
   placeholder?: string;
   noStudentText?: string;
+  /** Needed inside dialogs and sheets, which keep anything outside from scrolling */
+  modal?: boolean;
   ref?: React.Ref<StudentPickerHandle>;
   onCloseAutoFocus?: React.ComponentProps<
     typeof PopoverContent
@@ -81,6 +83,7 @@ export const StudentPicker = React.memo(
     className,
     placeholder,
     noStudentText,
+    modal,
     children,
     ref,
     onCloseAutoFocus,
@@ -164,7 +167,11 @@ export const StudentPicker = React.memo(
     ]);
 
     return (
-      <Popover open={studentPopoverOpen} onOpenChange={setStudentPopoverOpen}>
+      <Popover
+        open={studentPopoverOpen}
+        onOpenChange={setStudentPopoverOpen}
+        modal={modal}
+      >
         <PopoverTrigger asChild onKeyDown={openAndStartTyping}>
           {children}
         </PopoverTrigger>

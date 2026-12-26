@@ -1,7 +1,7 @@
-import type { RosterItem } from "@/app/[locale]/rosters/(own)/_components/roster-item-editor";
 import {
   compareRosterItem,
   createRosterItem,
+  type RosterItem,
 } from "@/app/[locale]/rosters/(own)/_lib/roster-items";
 import type { LayoutStudent } from "@/lib/data/layout-students";
 import type { RosterScreenshotScan } from "@/lib/roster-scan/types";

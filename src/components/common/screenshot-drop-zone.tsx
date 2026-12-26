@@ -1,17 +1,14 @@
 "use client";
 
 import { ImagePlusIcon } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useState } from "react";
+import { useFileInput } from "@/hooks/use-file-input";
 import { cn } from "@/lib/utils";
 
-type ScreenshotDropZoneProps = {
+type ScreenshotDropZoneProps = Parameters<typeof useFileInput>[0] & {
   label: string;
   hint: string;
-  types: readonly string[];
-  /** For files without a MIME type */
-  accepts?: (file: File) => boolean;
   compact: boolean;
-  onAdd: (files: File[]) => void;
 };
 
 /** Also takes files that are pasted anywhere on the page. */
@@ -25,49 +22,19 @@ export function ScreenshotDropZone({
 }: ScreenshotDropZoneProps) {
   const [dragging, setDragging] = useState(false);
 
-  const input = useRef<HTMLInputElement>(null);
-
-  function add(files: Iterable<File> | null | undefined) {
-    const accepted = [
-      ...(files ?? []),
-    ].filter((file) => types.includes(file.type) || accepts?.(file));
-
-    if (accepted.length > 0) {
-      onAdd(accepted);
-    }
-  }
-
-  const onPaste = useEffectEvent((event: ClipboardEvent) => {
-    add(event.clipboardData?.files);
+  const { add, open, inputProps } = useFileInput({
+    types,
+    accepts,
+    onAdd,
   });
-
-  useEffect(() => {
-    function listener(event: ClipboardEvent) {
-      onPaste(event);
-    }
-
-    document.addEventListener("paste", listener);
-
-    return () => document.removeEventListener("paste", listener);
-  }, []);
 
   return (
     <>
-      <input
-        ref={input}
-        type="file"
-        multiple
-        accept={types.join(",")}
-        className="hidden"
-        onChange={(event) => {
-          add(event.target.files);
-          event.target.value = "";
-        }}
-      />
+      <input {...inputProps} />
 
       <button
         type="button"
-        onClick={() => input.current?.click()}
+        onClick={open}
         onDragOver={(event) => {
           event.preventDefault();
           setDragging(true);

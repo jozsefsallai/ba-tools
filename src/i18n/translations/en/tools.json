@@ -498,6 +498,9 @@
     },
     "input": {
       "add": "Choose, drop or paste screenshots or screen recordings",
+      "addMore": "Add Screenshots or Recordings",
+      "uploads": "Uploads ({count})",
+      "drop": "Drop screenshots or recordings to add them",
       "private": "They're read in your browser and aren't uploaded.",
       "remove": "Remove screenshot",
       "clear": "Remove all",
@@ -1986,17 +1989,24 @@
 
     "editor": {
       "title": "Edit Roster",
+      "tabs": {
+        "students": "Students",
+        "profile": "Profile"
+      },
       "failedToLoad": "Failed to load roster.",
       "addStudent": "Add Student",
-      "emptyState": "No students in this roster yet. Add a student to get started.",
       "scanStudents": "Scan Students",
-      "removeStudent": "Remove student",
-      "reorderStudent": "Drag to reorder",
-      "reorderHint": "Drag students by the grip handle to reorder them, or use Quick Reorder Students for a compact list view.",
+      "empty": {
+        "title": "No students yet",
+        "description": "Scan your students from screenshots or a recording of the game, or add them one by one."
+      },
+      "removeStudent": "Remove",
+      "removed": "{name} removed.",
+      "undoRemove": "Undo",
+      "maxStudent": "Max Everything",
       "reorderStudents": {
-        "trigger": "Quick Reorder Students",
-        "title": "Quick Reorder Students",
-        "description": "Drag students to change their display order on your roster.",
+        "trigger": "Reorder",
+        "description": "Drag students to where you want them on your roster. On a touch screen, hold a student first.",
         "sortBy": "Sort by...",
         "sortOptions": {
           "name": "Name",
@@ -2010,15 +2020,27 @@
         "success": "Roster updated successfully!",
         "fail": "Failed to update roster. Please try again.",
         "shareLinkCopied": "Share link copied to clipboard!",
-        "shareLinkCopyFailed": "Failed to copy share link."
+        "shareLinkCopyFailed": "Failed to copy share link.",
+        "invalidFriendCode": "Enter a valid friend code before saving."
       },
-      "openPublicPage": "Open public roster page",
-      "copyShareLink": "Copy share link",
+      "openPublicPage": "View Roster Page",
+      "copyShareLink": "Copy Link",
       "shareLinkCopied": "Copied!",
+      "clearRepresentative": "Clear student representative",
       "saveDialog": {
         "title": "Save roster?",
         "description": "You have unsaved changes in your roster. Would you like to save them before leaving the page?"
       },
+      "changes": {
+        "students": "Unsaved changes to {count, plural, one {# student} other {# students}}.",
+        "invalidFriendCode": "The friend code in the profile isn't valid."
+      },
+      "discard": {
+        "button": "Discard",
+        "title": "Discard changes?",
+        "description": "Everything goes back to how it was when you last saved."
+      },
+      "justinPlanner": "Move your students between this roster and Justin Planner.",
       "importJustinPlanner": {
         "trigger": "Import from Justin Planner",
         "title": "Import roster from Justin Planner",
@@ -2107,6 +2129,15 @@
         "healTalentDesc": "Healing Talent (desc)"
       }
     },
+    "panel": {
+      "showBuilds": "Show builds",
+      "search": "{count, plural, one {Search # student...} other {Search # students...}}",
+      "position": "{position} of {total}",
+      "previous": "Previous student",
+      "next": "Next student",
+      "close": "Close",
+      "before": "was {value}"
+    },
 
     "scan": {
       "title": "Roster Scanner",
@@ -2127,34 +2158,47 @@
         "others": "Students you leave out stay as they are in your roster.",
         "sketch": "The highlighted parts are read, so nothing should cover them."
       },
-      "fields": {
-        "stars": "Stars",
-        "level": "Level",
-        "bond": "Relationship Rank",
-        "skills": "Skills",
-        "equipment": "Equipment",
-        "talents": "HP/ATK/Heal"
+      "groups": {
+        "reading": "{count} read so far",
+        "check": "{count} to check",
+        "changed": "{count} changed",
+        "new": "{count} new",
+        "unchanged": "{count} without changes"
       },
-      "status": {
-        "all": "All",
-        "new": "New",
-        "changed": "Changed",
-        "unchanged": "No changes"
+      "position": {
+        "reading": "{position} of {total}",
+        "check": "{position} of {total} to check",
+        "changed": "{position} of {total} changed",
+        "new": "{position} of {total} new",
+        "unchanged": "{position} of {total} without changes"
+      },
+      "missing": {
+        "title": "{count, plural, one {# student in your roster isn't in this scan} other {# students in your roster aren't in this scan}}",
+        "description": "They stay as they are in your roster. If you skipped any by accident, scan them too."
       },
       "check": {
-        "title": "{count, plural, one {Check # student} other {Check # students}}",
-        "description": "The highlighted values were hard to read. Compare them with the screenshot.",
-        "recording": "Students who were only on screen for a moment are here too. If the game was still loading their page, the equipment pictures can be the previous student's. Go by the tier labels, or scan the student again.",
-        "weapons": "{count, plural, one {# student's unique weapon was} other {# students' unique weapons were}} not read. Pick the right stars.",
-        "selectStudent": "Select student",
-        "confirmAll": "All correct"
+        "description": "Some values were hard to read. Compare the highlighted ones with the screenshot.",
+        "recording": "If the game was still loading, these pictures can be the previous student's. Go by the tier labels.",
+        "weapon": "The unique weapon wasn't read. Pick the right stars.",
+        "unknown": "Unknown student",
+        "pickStudent": "Pick the student",
+        "student": "Name",
+        "values": "{count, plural, one {# value} other {# values}}",
+        "selectStudent": "Select Student",
+        "changeStudent": "Change student",
+        "confirm": "Looks Right",
+        "confirmNext": "Looks Right, Next",
+        "confirmAll": "All Correct",
+        "confirmOthers": "The Other {count} Are Correct"
       },
       "results": {
-        "title": "Students",
-        "filter": "Show",
-        "legend": "Blue values differ from your roster. You can correct any value here before saving.",
-        "before": "{label} (was {value})",
-        "replaces": "Used instead of {screenshots}"
+        "change": "{label} {before} to {value}",
+        "changes": "{count, plural, one {# change} other {# changes}}",
+        "viewScreenshot": "View Screenshot",
+        "leaveOut": "Leave Out",
+        "hideUnchanged": "Hide students without changes",
+        "replaces": "Used instead of {screenshots}",
+        "replaced": "Not used, as this student was scanned again later."
       },
       "warnings": {
         "load": {
@@ -2176,7 +2220,10 @@
         "toCheck": "{count, plural, one {# student still to check isn't included.} other {# students still to check aren't included.}}",
         "button": "Save to Roster",
         "saved": "{count, plural, one {# student saved to your roster.} other {# students saved to your roster.}}",
-        "open": "Open roster"
+        "open": "Open Roster",
+        "reading": "You can save once everything is read.",
+        "checkFirst": "{count, plural, one {Check # student to save them.} other {Check # students to save them.}}",
+        "upToDate": "Your roster has everything that was scanned."
       },
       "saveDialog": {
         "title": "Save the scanned students?",
@@ -2194,35 +2241,25 @@
     },
 
     "rosterItemEditor": {
-      "max": "MAX",
-      "level": "Level:",
-      "star": "Star:",
-      "ue": "UE:",
-      "bond": "Bond:",
-      "skills": "Skills:",
+      "level": "Level",
+      "star": "Stars",
+      "bond": "Bond Rank",
+      "skills": "Skills",
       "ex": "EX",
       "basic": "Basic",
       "enhanced": "Enhanced",
       "sub": "Sub",
-      "equipment": "Equipment:",
-      "talent": "Talent:",
+      "equipment": "Equipment",
+      "talent": "Talents",
       "attack": "Attack",
       "hp": "HP",
       "healing": "Healing",
-      "featuredBorrowSlot": "Featured Borrow Slot:",
-      "none": "(None)",
+      "featuredBorrowSlot": "Featured Borrow Slot",
       "notFeatured": "Not Featured",
       "slot1": "Slot 1",
       "slot2": "Slot 2",
       "slot3": "Slot 3",
-      "bondItem": "Bond Item",
-      "s1": "S1",
-      "s2": "S2",
-      "s3": "S3",
-      "bg": "BG",
-      "enh": "Enh.",
-      "atk": "ATK",
-      "heal": "HEAL"
+      "bondItem": "Bond Item"
     },
     "unnamed": "Unnamed",
     "studentCount": "<strong>Students in roster:</strong> {count}"

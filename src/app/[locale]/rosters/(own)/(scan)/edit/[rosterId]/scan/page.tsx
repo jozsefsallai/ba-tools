@@ -30,17 +30,7 @@ export default async function RosterScanPage({
         </Button>
       </div>
 
-      <div className="flex flex-col gap-8">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-xl font-bold">{t("tools.roster.scan.title")}</h1>
-
-          <p className="text-muted-foreground max-w-prose text-sm">
-            {t("tools.roster.scan.description")}
-          </p>
-        </div>
-
-        <RosterScanner rosterId={rosterId} />
-      </div>
+      <RosterScanner rosterId={rosterId} />
     </div>
   );
 }

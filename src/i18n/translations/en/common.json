@@ -121,7 +121,7 @@
   },
 
   "mdTips": {
-    "tip1": "Wrapping links between &lt; and &gt; will create a link (e.g.: <code>'<'https://bluearchive.nexon.com'>'</code>).",
+    "tip1": "Wrapping links between '<' and '>' will create a link (e.g.: <code>'<'https://bluearchive.nexon.com'>'</code>).",
     "tip2": "<strong>YouTube</strong> and <strong>BiliBili</strong> links written using the format above will automatically be embedded",
     "tip3": "See this <a>Markdown Cheat Sheet</a> for more formatting tips. Please note that not all formatting may be supported."
   },

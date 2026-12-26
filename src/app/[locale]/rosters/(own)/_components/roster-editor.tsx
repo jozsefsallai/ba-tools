@@ -1,764 +1,55 @@
 "use client";
 
+import * as TabsPrimitive from "@radix-ui/react-tabs";
 import { useMutation } from "convex/react";
-import {
-  CheckIcon,
-  ChevronDownIcon,
-  ChevronsUpDownIcon,
-  CopyIcon,
-  DownloadIcon,
-  ExternalLinkIcon,
-  ListOrderedIcon,
-  SaveIcon,
-  ScanTextIcon,
-  UploadIcon,
-  XIcon,
-} from "lucide-react";
+import { LoaderCircleIcon, SaveIcon, Undo2Icon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import {
-  type CSSProperties,
-  memo,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import type {
-  RosterItem,
-  RosterItemEditorProps,
-} from "@/app/[locale]/rosters/(own)/_components/roster-item-editor";
-import { RosterItemsGrid } from "@/app/[locale]/rosters/(own)/_components/roster-items-grid";
+import { RosterBottomBar } from "@/app/[locale]/rosters/(own)/_components/roster-bottom-bar";
+import { RosterEditorHeader } from "@/app/[locale]/rosters/(own)/_components/roster-editor-header";
+import { RosterProfileForm } from "@/app/[locale]/rosters/(own)/_components/roster-profile-form";
+import { RosterStudentsTab } from "@/app/[locale]/rosters/(own)/_components/roster-students-tab";
 import {
-  compareRosterItem,
-  createRosterItem,
-  savedRosterItems,
+  countChangedStudents,
+  hasSameItems,
+  hasSameProfile,
+  type RosterDraft,
+  type RosterProfile,
+  toRosterDraft,
+} from "@/app/[locale]/rosters/(own)/_lib/roster-draft";
+import {
+  type RosterItem,
   toSavedRosterStudents,
+  unknownSavedStudents,
 } from "@/app/[locale]/rosters/(own)/_lib/roster-items";
-import { ClampedNumberInput } from "@/components/common/clamped-number-input";
-import { SearchBar } from "@/components/common/list-controls";
-import { MarkdownTips } from "@/components/common/markdown-tips";
 import { MessageBox } from "@/components/common/message-box";
-import { SaveStatus } from "@/components/common/save-status";
-import { StudentPicker } from "@/components/common/student-picker";
-import { VisibilityField } from "@/components/common/visibility-fields";
-import { ExportJustinRosterDialog } from "@/components/dialogs/export-justin-roster-dialog";
-import { ImportJustinRosterDialog } from "@/components/dialogs/import-justin-roster-dialog";
-import { ReorderRosterDialog } from "@/components/dialogs/reorder-roster-dialog";
+import { PanelTab, PanelTabList } from "@/components/common/panel-tabs";
+import { ConfirmDialog } from "@/components/dialogs/confirm-dialog";
 import { SaveDialog } from "@/components/dialogs/save-dialog";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
-import { useSidebar } from "@/components/ui/sidebar";
-import { Textarea } from "@/components/ui/textarea";
-import { useDirtyStateTracker } from "@/hooks/use-dirty-state-tracker";
 import { useNavigationGuard } from "@/hooks/use-navigation-guard";
 import { useStudents } from "@/hooks/use-students";
-import { Link } from "@/i18n/navigation";
 import { track } from "@/lib/analytics/posthog.client";
 import { revalidateRosterPublicCache } from "@/lib/cache";
 import { useQueryWithStatus } from "@/lib/convex";
-import type { LayoutStudent } from "@/lib/data/layout-students";
-import {
-  FRIEND_CODE_LENGTH,
-  isValidFriendCode,
-  sanitizeFriendCodeInput,
-} from "@/lib/friend-code";
-import { orderStudentsByFuzzyNameQuery } from "@/lib/student-search-query";
-import { ROSTER_EXCLUDED_DEV_NAME } from "@/lib/student-utils";
-import { GAME_SERVER_NAMES, GAME_SERVERS, type GameServer } from "@/lib/types";
+import { isValidFriendCode } from "@/lib/friend-code";
 import { api } from "~convex/api";
 import type { Doc, Id } from "~convex/dataModel";
 
-export type RosterEditorProps = {
-  rosterId: Id<"roster">;
-};
+const TABS = [
+  "students",
+  "profile",
+] as const;
 
-type RosterVisibility = Doc<"roster">["visibility"];
+type RosterTab = (typeof TABS)[number];
 
-type RosterEditorDetailsProps = {
-  name: string;
-  setName: (value: string) => void;
-  introduction: string;
-  setIntroduction: (value: string) => void;
-  visibility: RosterVisibility;
-  setVisibility: (value: RosterVisibility) => void;
-  accountLevel: number;
-  setAccountLevel: (value: number) => void;
-  studentRep: LayoutStudent | null;
-  setStudentRep: (value: LayoutStudent | null) => void;
-  gameServer: GameServer;
-  setGameServer: (value: GameServer) => void;
-  friendCode: string;
-  setFriendCode: (value: string) => void;
-  publicRosterPath: string | null;
-  canCopyShareLink: boolean;
-  copiedShareLink: boolean;
-  onCopyShareLink: () => void;
-  students: LayoutStudent[];
-  rosterItems: RosterItem[];
-  onImportFromJustin: (items: RosterItem[]) => void;
-};
-
-type RosterStudentsPanelProps = {
-  rosterId: Id<"roster">;
-  rosterItems: RosterItem[];
-  gameServer: GameServer;
-  addableStudents: LayoutStudent[];
-  addStudent: (student: LayoutStudent) => void;
-  updateRosterItem: RosterItemEditorProps["updateRosterItem"];
-  removeStudent: RosterItemEditorProps["onRemove"];
-  reorderRosterItems: (items: RosterItem[]) => void;
-};
-
-function compareStudentRep(
-  a: LayoutStudent | null,
-  b: LayoutStudent | null,
-): boolean {
-  return (a?.id ?? null) === (b?.id ?? null);
-}
-
-function compareRosterItems(a: RosterItem[], b: RosterItem[]): boolean {
-  if (a.length !== b.length) {
-    return false;
-  }
-
-  for (let i = 0; i < a.length; i++) {
-    if (!compareRosterItem(a[i], b[i])) {
-      return false;
-    }
-  }
-
-  return true;
-}
-
-function saveBarStyle(
-  isMobile: boolean,
-  sidebarState: ReturnType<typeof useSidebar>["state"],
-): CSSProperties | undefined {
-  if (isMobile) {
-    return undefined;
-  }
-
-  return {
-    left:
-      sidebarState === "collapsed"
-        ? "var(--sidebar-width-icon)"
-        : "var(--sidebar-width)",
-  };
-}
-
-const RosterEditorDetails = memo(function RosterEditorDetails({
-  name,
-  setName,
-  introduction,
-  setIntroduction,
-  visibility,
-  setVisibility,
-  accountLevel,
-  setAccountLevel,
-  studentRep,
-  setStudentRep,
-  gameServer,
-  setGameServer,
-  friendCode,
-  setFriendCode,
-  publicRosterPath,
-  canCopyShareLink,
-  copiedShareLink,
-  onCopyShareLink,
-  students,
-  rosterItems,
-  onImportFromJustin,
-}: RosterEditorDetailsProps) {
+export function RosterEditor({ rosterId }: { rosterId: Id<"roster"> }) {
   const t = useTranslations();
-
-  return (
-    <div className="flex flex-col gap-4">
-      <h2 className="text-lg font-bold">{t("tools.roster.editor.title")}</h2>
-
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="name">
-          {t("common.inGameNickname")}{" "}
-          <small className="text-muted-foreground text-xs">
-            {t("common.optional")}
-          </small>
-        </Label>
-
-        <Input
-          id="name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Joe"
-        />
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="introduction">
-          {t("common.introduction")}
-
-          <small className="text-muted-foreground text-xs">
-            {t("common.optionalSupportsMarkdown")}
-          </small>
-        </Label>
-
-        <Textarea
-          id="introduction"
-          value={introduction}
-          onChange={(e) => setIntroduction(e.target.value)}
-          placeholder="Hello."
-          className="resize-none min-h-24"
-        />
-
-        <MarkdownTips />
-      </div>
-
-      <VisibilityField value={visibility} onChange={setVisibility} />
-
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="accountLevel">{t("common.accountLevel")}</Label>
-
-        <ClampedNumberInput
-          id="accountLevel"
-          min={1}
-          max={90}
-          value={accountLevel}
-          onValueChange={setAccountLevel}
-          placeholder="1"
-        />
-      </div>
-
-      <div className="flex gap-2">
-        <Label className="shrink-0" htmlFor="studentRep">
-          {t("common.studentRep")}
-        </Label>
-
-        <div>
-          <StudentPicker
-            onStudentSelected={setStudentRep}
-            className="w-[200px] md:w-[350px]"
-          >
-            <Button variant="outline">
-              {studentRep ? studentRep.name : t("common.selectStudent")}
-              <ChevronDownIcon />
-            </Button>
-          </StudentPicker>
-        </div>
-
-        {studentRep && (
-          <Button variant="outline" onClick={() => setStudentRep(null)}>
-            <XIcon />
-          </Button>
-        )}
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="gameServer">{t("common.gameServer")}</Label>
-
-        <Select
-          value={gameServer}
-          onValueChange={(val) => setGameServer(val as GameServer)}
-        >
-          <SelectTrigger>
-            <SelectValue />
-          </SelectTrigger>
-
-          <SelectContent>
-            {GAME_SERVERS.map((server) => (
-              <SelectItem key={server} value={server}>
-                {GAME_SERVER_NAMES[server]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="friendCode">{t("common.friendCode")}</Label>
-
-        <Input
-          id="friendCode"
-          value={friendCode}
-          onChange={(e) =>
-            setFriendCode(sanitizeFriendCodeInput(e.target.value))
-          }
-          placeholder="ABCDEFGH"
-          maxLength={FRIEND_CODE_LENGTH}
-          autoCapitalize="characters"
-          autoCorrect="off"
-          spellCheck={false}
-          inputMode="text"
-        />
-
-        <p className="text-muted-foreground text-xs">
-          {t("tools.roster.friendCodeRequirements")}
-        </p>
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        <Button
-          variant="outline"
-          disabled={!publicRosterPath}
-          onClick={() => {
-            if (publicRosterPath) {
-              window.open(publicRosterPath, "_blank", "noopener,noreferrer");
-            }
-          }}
-        >
-          <ExternalLinkIcon />
-          {t("tools.roster.editor.openPublicPage")}
-        </Button>
-
-        <Button
-          variant="outline"
-          disabled={!canCopyShareLink}
-          onClick={onCopyShareLink}
-        >
-          {copiedShareLink ? <CheckIcon /> : <CopyIcon />}
-
-          {copiedShareLink
-            ? t("tools.roster.editor.shareLinkCopied")
-            : t("tools.roster.editor.copyShareLink")}
-        </Button>
-
-        <ImportJustinRosterDialog
-          students={students}
-          onImport={onImportFromJustin}
-        >
-          <Button variant="outline">
-            <UploadIcon />
-            {t("tools.roster.editor.importJustinPlanner.trigger")}
-          </Button>
-        </ImportJustinRosterDialog>
-
-        <ExportJustinRosterDialog rosterItems={rosterItems}>
-          <Button variant="outline">
-            <DownloadIcon />
-            {t("tools.roster.editor.exportJustinPlanner.trigger")}
-          </Button>
-        </ExportJustinRosterDialog>
-      </div>
-    </div>
-  );
-});
-
-const RosterStudentsPanel = memo(function RosterStudentsPanel({
-  rosterId,
-  rosterItems,
-  gameServer,
-  addableStudents,
-  addStudent,
-  updateRosterItem,
-  removeStudent,
-  reorderRosterItems,
-}: RosterStudentsPanelProps) {
-  const t = useTranslations();
-
-  const [searchQuery, setSearchQuery] = useState("");
-
-  const isSearching = searchQuery.trim().length > 0;
-
-  const filteredRosterItems = useMemo(() => {
-    const trimmed = searchQuery.trim();
-
-    if (!trimmed) {
-      return rosterItems;
-    }
-
-    const { ordered } = orderStudentsByFuzzyNameQuery(
-      rosterItems.map((item) => item.student),
-      trimmed,
-    );
-
-    const itemByStudentId = new Map(
-      rosterItems.map((item) => [
-        item.student.id,
-        item,
-      ]),
-    );
-
-    return ordered
-      .map((student) => itemByStudentId.get(student.id))
-      .filter((item): item is RosterItem => item !== undefined);
-  }, [
-    rosterItems,
-    searchQuery,
-  ]);
-
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h2 className="text-lg font-bold">{t("tools.roster.title")}</h2>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" asChild>
-            <Link href={`/rosters/edit/${rosterId}/scan`}>
-              <ScanTextIcon />
-              {t("tools.roster.editor.scanStudents")}
-            </Link>
-          </Button>
-
-          {rosterItems.length > 0 && (
-            <ReorderRosterDialog
-              rosterItems={rosterItems}
-              onReorder={reorderRosterItems}
-            >
-              <Button variant="outline">
-                <ListOrderedIcon />
-                {t("tools.roster.editor.reorderStudents.trigger")}
-              </Button>
-            </ReorderRosterDialog>
-          )}
-
-          <StudentPicker
-            students={addableStudents}
-            onStudentSelected={addStudent}
-            className="w-[200px] md:w-[250px]"
-          >
-            <Button
-              variant="outline"
-              className="w-[200px] md:w-[250px] justify-between"
-            >
-              {t("tools.roster.editor.addStudent")}
-              <ChevronsUpDownIcon />
-            </Button>
-          </StudentPicker>
-        </div>
-      </div>
-
-      {rosterItems.length === 0 ? (
-        <MessageBox>{t("tools.roster.editor.emptyState")}</MessageBox>
-      ) : (
-        <>
-          <SearchBar
-            value={searchQuery}
-            onChange={setSearchQuery}
-            placeholder={t("tools.roster.view.searchByName")}
-          />
-
-          {!isSearching && (
-            <p className="text-sm text-muted-foreground">
-              {t("tools.roster.editor.reorderHint")}
-            </p>
-          )}
-
-          {filteredRosterItems.length === 0 ? (
-            <MessageBox>{t("common.noResults")}</MessageBox>
-          ) : (
-            <RosterItemsGrid
-              items={filteredRosterItems}
-              gameServer={gameServer}
-              updateRosterItem={updateRosterItem}
-              onRemove={removeStudent}
-              onReorder={reorderRosterItems}
-              reorderEnabled={!isSearching}
-            />
-          )}
-        </>
-      )}
-    </div>
-  );
-});
-
-export function RosterEditor({ rosterId }: RosterEditorProps) {
-  const t = useTranslations();
-
-  const { students } = useStudents();
-
-  const { state: sidebarState, isMobile } = useSidebar();
-
-  const { hasUnsavedChanges, useSaveableState, markAsSaved } =
-    useDirtyStateTracker();
 
   const query = useQueryWithStatus(api.roster.getOwnById, {
     id: rosterId,
   });
-
-  const updateMutation = useMutation(api.roster.update);
-
-  const [isSaving, setIsSaving] = useState(false);
-
-  const navigationGuard = useNavigationGuard({
-    enabled: hasUnsavedChanges && !isSaving,
-  });
-
-  const [name, setName, setNameUnchecked] = useSaveableState("");
-
-  const [introduction, setIntroduction, setIntroductionUnchecked] =
-    useSaveableState("");
-
-  const [visibility, setVisibility, setVisibilityUnchecked] =
-    useSaveableState<RosterVisibility>("private");
-
-  const [accountLevel, setAccountLevel, setAccountLevelUnchecked] =
-    useSaveableState<number>(1);
-
-  const [studentRep, setStudentRep, setStudentRepUnchecked] =
-    useSaveableState<LayoutStudent | null>(null, compareStudentRep);
-
-  const [gameServer, setGameServer, setGameServerUnchecked] =
-    useSaveableState<GameServer>("JP");
-
-  const [friendCode, setFriendCode, setFriendCodeUnchecked] =
-    useSaveableState("");
-
-  const [rosterItems, setRosterItems, setRosterItemsUnchecked] =
-    useSaveableState<RosterItem[]>([], compareRosterItems);
-
-  const [copiedShareLink, setCopiedShareLink] = useState(false);
-
-  const hydratedRosterIdRef = useRef<Id<"roster"> | null>(null);
-
-  const friendCodeValid = isValidFriendCode(friendCode);
-
-  const publicRosterPath = useMemo(() => {
-    if (!friendCodeValid) {
-      return null;
-    }
-
-    return `/rosters/${gameServer}/${friendCode}`;
-  }, [
-    gameServer,
-    friendCode,
-    friendCodeValid,
-  ]);
-
-  const canCopyShareLink = publicRosterPath !== null && visibility === "public";
-
-  const updateRosterItem = useCallback(
-    (studentId: string, updatedItem: Partial<RosterItem>) => {
-      setRosterItems((items) =>
-        items.map((item) =>
-          item.student.id === studentId
-            ? {
-                ...item,
-                ...updatedItem,
-              }
-            : item,
-        ),
-      );
-    },
-    [
-      setRosterItems,
-    ],
-  );
-
-  const addStudent = useCallback(
-    (student: LayoutStudent) => {
-      setRosterItems((items) => {
-        if (items.some((item) => item.student.id === student.id)) {
-          return items;
-        }
-
-        return [
-          ...items,
-          createRosterItem(student),
-        ];
-      });
-    },
-    [
-      setRosterItems,
-    ],
-  );
-
-  const removeStudent = useCallback(
-    (studentId: string) => {
-      setRosterItems((items) =>
-        items.filter((item) => item.student.id !== studentId),
-      );
-    },
-    [
-      setRosterItems,
-    ],
-  );
-
-  const replaceRosterItems = useCallback(
-    (items: RosterItem[]) => {
-      setRosterItems(items);
-    },
-    [
-      setRosterItems,
-    ],
-  );
-
-  const addableStudents = useMemo(() => {
-    const rosterStudentIds = new Set(
-      rosterItems.map((item) => item.student.id),
-    );
-
-    return students.filter(
-      (student) =>
-        student.devName !== ROSTER_EXCLUDED_DEV_NAME &&
-        !rosterStudentIds.has(student.id),
-    );
-  }, [
-    students,
-    rosterItems,
-  ]);
-
-  useEffect(() => {
-    if (query.status !== "success" || !query.data) {
-      return;
-    }
-
-    if (query.data._id !== rosterId) {
-      return;
-    }
-
-    if (hydratedRosterIdRef.current === rosterId) {
-      return;
-    }
-
-    setNameUnchecked(query.data.name ?? "");
-    setIntroductionUnchecked(query.data.introduction ?? "");
-    setVisibilityUnchecked(query.data.visibility);
-    setAccountLevelUnchecked(query.data.accountLevel);
-    setGameServerUnchecked(query.data.gameServer);
-    setFriendCodeUnchecked(query.data.friendCode);
-
-    const { studentRepId } = query.data;
-
-    setStudentRepUnchecked(
-      studentRepId
-        ? (students.find((s) => s.id === studentRepId) ?? null)
-        : null,
-    );
-
-    setRosterItemsUnchecked(savedRosterItems(query.data.students, students));
-
-    hydratedRosterIdRef.current = rosterId;
-  }, [
-    rosterId,
-    query.status,
-  ]);
-
-  const syncSavedBaseline = useCallback(() => {
-    setNameUnchecked(name);
-    setIntroductionUnchecked(introduction);
-    setVisibilityUnchecked(visibility);
-    setAccountLevelUnchecked(accountLevel);
-    setStudentRepUnchecked(studentRep);
-    setGameServerUnchecked(gameServer);
-    setFriendCodeUnchecked(friendCode);
-    setRosterItemsUnchecked(rosterItems);
-  }, [
-    name,
-    introduction,
-    visibility,
-    accountLevel,
-    studentRep,
-    gameServer,
-    friendCode,
-    rosterItems,
-    setNameUnchecked,
-    setIntroductionUnchecked,
-    setVisibilityUnchecked,
-    setAccountLevelUnchecked,
-    setStudentRepUnchecked,
-    setGameServerUnchecked,
-    setFriendCodeUnchecked,
-    setRosterItemsUnchecked,
-  ]);
-
-  const handleCopyShareLink = useCallback(async () => {
-    if (!canCopyShareLink || !publicRosterPath || copiedShareLink) {
-      return;
-    }
-
-    try {
-      const url = new URL(publicRosterPath, window.location.origin).toString();
-
-      await navigator.clipboard.writeText(url);
-
-      setCopiedShareLink(true);
-
-      track("roster_link_copied", {
-        source: "editor",
-      });
-
-      toast.success(t("tools.roster.editor.toasts.shareLinkCopied"));
-
-      setTimeout(() => {
-        setCopiedShareLink(false);
-      }, 3000);
-    } catch (err) {
-      console.error(err);
-      toast.error(t("tools.roster.editor.toasts.shareLinkCopyFailed"));
-    }
-  }, [
-    canCopyShareLink,
-    publicRosterPath,
-    copiedShareLink,
-    t,
-  ]);
-
-  async function handleWantsToUpdate() {
-    if (isSaving || !friendCodeValid) {
-      return;
-    }
-
-    setIsSaving(true);
-
-    const studentRepId = studentRep?.id;
-    const studentsToSave = toSavedRosterStudents(rosterItems);
-
-    try {
-      const previousRoster = query.data
-        ? {
-            gameServer: query.data.gameServer,
-            friendCode: query.data.friendCode,
-          }
-        : undefined;
-
-      await updateMutation({
-        id: rosterId,
-        name,
-        introduction,
-        visibility,
-        accountLevel,
-        studentRepId,
-        gameServer,
-        friendCode,
-        students: studentsToSave,
-      });
-
-      await revalidateRosterPublicCache(gameServer, friendCode, previousRoster);
-
-      syncSavedBaseline();
-      markAsSaved();
-
-      if (navigationGuard.active) {
-        navigationGuard.accept();
-      }
-
-      track("roster_saved", {
-        is_new: false,
-        visibility,
-        game_server: gameServer,
-        student_count: studentsToSave.length,
-        featured_count: studentsToSave.filter(
-          (student) => student.featuredBorrowSlot !== undefined,
-        ).length,
-        has_representative: !!studentRepId,
-      });
-
-      toast.success(t("tools.roster.editor.toasts.success"));
-    } catch (err) {
-      console.error("Failed to update roster", err);
-      toast.error(t("tools.roster.editor.toasts.fail"));
-    } finally {
-      setIsSaving(false);
-    }
-  }
 
   if (query.status === "pending") {
     return <MessageBox>{t("common.loading")}</MessageBox>;
@@ -772,71 +63,227 @@ export function RosterEditor({ rosterId }: RosterEditorProps) {
     );
   }
 
+  return <RosterEditorForm key={rosterId} roster={query.data} />;
+}
+
+function RosterEditorForm({ roster }: { roster: Doc<"roster"> }) {
+  const t = useTranslations();
+
+  const { students, studentMap } = useStudents();
+
+  const updateRoster = useMutation(api.roster.update);
+
+  const [saved, setSaved] = useState(() => toRosterDraft(roster, students));
+  const [draft, setDraft] = useState(saved);
+  const [saving, setSaving] = useState(false);
+  const [tab, setTab] = useState<RosterTab>("students");
+
+  const friendCodeRef = useRef<HTMLInputElement>(null);
+
+  const changedStudents = useMemo(
+    () => countChangedStudents(draft.items, saved.items),
+    [
+      draft.items,
+      saved.items,
+    ],
+  );
+
+  const profileChanged = !hasSameProfile(draft, saved);
+
+  const hasChanges = profileChanged || !hasSameItems(draft.items, saved.items);
+
+  const friendCodeValid = isValidFriendCode(draft.friendCode);
+
+  const navigationGuard = useNavigationGuard({
+    enabled: hasChanges && !saving,
+  });
+
+  const updateItems = useCallback(
+    (update: (items: RosterItem[]) => RosterItem[]) =>
+      setDraft((current) => ({
+        ...current,
+        items: update(current.items),
+      })),
+    [],
+  );
+
+  function updateProfile(changes: Partial<RosterProfile>) {
+    setDraft((current) => ({
+      ...current,
+      ...changes,
+    }));
+  }
+
+  function handleImport(items: RosterItem[]) {
+    updateItems(() => items);
+    setTab("students");
+  }
+
+  function showInvalidFriendCode() {
+    navigationGuard.reject();
+    setTab("profile");
+    toast.error(t("tools.roster.editor.toasts.invalidFriendCode"));
+
+    // The profile may only be shown after this
+    setTimeout(() => friendCodeRef.current?.focus(), 0);
+  }
+
+  async function save(saving: RosterDraft) {
+    const { items, studentRep, ...profile } = saving;
+
+    const studentsToSave = [
+      ...toSavedRosterStudents(items),
+      ...unknownSavedStudents(roster.students, studentMap),
+    ];
+
+    await updateRoster({
+      ...profile,
+      id: roster._id,
+      studentRepId: studentRep?.id,
+      students: studentsToSave,
+    });
+
+    await revalidateRosterPublicCache(profile.gameServer, profile.friendCode, {
+      gameServer: roster.gameServer,
+      friendCode: roster.friendCode,
+    });
+
+    // Edits made in the meantime stay unsaved
+    setSaved(saving);
+
+    track("roster_saved", {
+      is_new: false,
+      visibility: profile.visibility,
+      game_server: profile.gameServer,
+      student_count: studentsToSave.length,
+      featured_count: studentsToSave.filter(
+        (student) => student.featuredBorrowSlot !== undefined,
+      ).length,
+      has_representative: Boolean(studentRep),
+    });
+  }
+
+  async function handleSave() {
+    if (saving) {
+      return;
+    }
+
+    if (!friendCodeValid) {
+      showInvalidFriendCode();
+
+      return;
+    }
+
+    setSaving(true);
+
+    try {
+      await save(draft);
+
+      if (navigationGuard.active) {
+        navigationGuard.accept();
+      }
+
+      toast.success(t("tools.roster.editor.toasts.success"));
+    } catch (error) {
+      console.error("Failed to update roster", error);
+      toast.error(t("tools.roster.editor.toasts.fail"));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function changesText() {
+    if (!friendCodeValid) {
+      return t("tools.roster.editor.changes.invalidFriendCode");
+    }
+
+    if (profileChanged || changedStudents === 0) {
+      return t("common.saveStatus.dirty");
+    }
+
+    return t("tools.roster.editor.changes.students", {
+      count: changedStudents,
+    });
+  }
+
   return (
-    <div className="flex flex-col gap-12">
-      <RosterEditorDetails
-        name={name}
-        setName={setName}
-        introduction={introduction}
-        setIntroduction={setIntroduction}
-        visibility={visibility}
-        setVisibility={setVisibility}
-        accountLevel={accountLevel}
-        setAccountLevel={setAccountLevel}
-        studentRep={studentRep}
-        setStudentRep={setStudentRep}
-        gameServer={gameServer}
-        setGameServer={setGameServer}
-        friendCode={friendCode}
-        setFriendCode={setFriendCode}
-        publicRosterPath={publicRosterPath}
-        canCopyShareLink={canCopyShareLink}
-        copiedShareLink={copiedShareLink}
-        onCopyShareLink={handleCopyShareLink}
-        students={students}
-        rosterItems={rosterItems}
-        onImportFromJustin={replaceRosterItems}
-      />
-
-      <Separator />
-
-      <RosterStudentsPanel
-        rosterId={rosterId}
-        rosterItems={rosterItems}
-        gameServer={gameServer}
-        addableStudents={addableStudents}
-        addStudent={addStudent}
-        updateRosterItem={updateRosterItem}
-        removeStudent={removeStudent}
-        reorderRosterItems={replaceRosterItems}
-      />
-
-      <div
-        className="pointer-events-none fixed bottom-0 left-0 right-0 z-50 flex justify-center bg-gradient-to-t from-black/70 to-transparent p-4 pt-8 transition-[left] duration-200 ease-linear"
-        style={saveBarStyle(isMobile, sidebarState)}
+    <>
+      <TabsPrimitive.Root
+        value={tab}
+        onValueChange={(value) => setTab(value as RosterTab)}
+        className="flex flex-col gap-5"
       >
-        <div className="pointer-events-auto flex flex-col items-center gap-2">
-          <SaveStatus isDirty={hasUnsavedChanges} isSaving={isSaving} />
+        <RosterEditorHeader draft={draft} saved={saved} />
 
-          <Button
-            onClick={handleWantsToUpdate}
-            disabled={isSaving || !friendCodeValid}
-          >
-            <SaveIcon />
-            {isSaving ? t("common.saving") : t("common.saveChanges")}
-          </Button>
-        </div>
-      </div>
+        <PanelTabList label={t("tools.roster.editor.title")}>
+          {TABS.map((value) => (
+            <PanelTab key={value} value={value}>
+              {t(`tools.roster.editor.tabs.${value}`)}
+            </PanelTab>
+          ))}
+        </PanelTabList>
+
+        <TabsPrimitive.Content value="students" className="outline-none">
+          <RosterStudentsTab
+            rosterId={roster._id}
+            items={draft.items}
+            gameServer={draft.gameServer}
+            onUpdate={updateItems}
+          />
+        </TabsPrimitive.Content>
+
+        <TabsPrimitive.Content value="profile" className="outline-none">
+          <RosterProfileForm
+            draft={draft}
+            friendCodeRef={friendCodeRef}
+            onChange={updateProfile}
+            onImport={handleImport}
+          />
+        </TabsPrimitive.Content>
+      </TabsPrimitive.Root>
+
+      {(hasChanges || saving) && (
+        <RosterBottomBar
+          actions={
+            <>
+              <ConfirmDialog
+                title={t("tools.roster.editor.discard.title")}
+                description={t("tools.roster.editor.discard.description")}
+                confirmText={t("tools.roster.editor.discard.button")}
+                confirmVariant="destructive"
+                onConfirm={() => setDraft(saved)}
+              >
+                <Button variant="ghost" disabled={saving}>
+                  <Undo2Icon />
+                  {t("tools.roster.editor.discard.button")}
+                </Button>
+              </ConfirmDialog>
+
+              <Button disabled={saving} onClick={handleSave}>
+                {saving ? (
+                  <LoaderCircleIcon className="animate-spin" />
+                ) : (
+                  <SaveIcon />
+                )}
+
+                {saving ? t("common.saving") : t("common.saveChanges")}
+              </Button>
+            </>
+          }
+        >
+          {changesText()}
+        </RosterBottomBar>
+      )}
 
       <SaveDialog
         open={navigationGuard.active}
         closeOnSave={false}
         title={t("tools.roster.editor.saveDialog.title")}
         description={t("tools.roster.editor.saveDialog.description")}
-        onYes={handleWantsToUpdate}
+        onYes={handleSave}
         onNo={navigationGuard.accept}
         onCancel={navigationGuard.reject}
       />
-    </div>
+    </>
   );
 }

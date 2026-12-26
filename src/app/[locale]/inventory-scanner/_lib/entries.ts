@@ -1,4 +1,4 @@
-import type { VideoUpload } from "@/components/common/scan-input";
+import type { VideoUpload } from "@/components/common/scan-uploads";
 import type {
   MergedInventory,
   MissingSpot,
