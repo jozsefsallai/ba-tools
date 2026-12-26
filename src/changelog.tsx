@@ -62,6 +62,11 @@ export const CHANGELOG: ChangelogItemData[] = [
         description:
           "Public roster pages also have a new look. The students you can borrow are at the top, grouped by game mode, and the full roster is in a grid of portraits below. Anyone can now copy the link to a roster, not just its owner.",
       },
+      {
+        scope: CHANGELOG_SCOPES.timelineVisualizer,
+        description:
+          "The tool will only suggest students from the same formation as targets.",
+      },
     ],
     fixes: [
       {
