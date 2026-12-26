@@ -10,13 +10,6 @@ import { toResource } from "@/lib/public-api/serialize";
 import { api } from "~convex/api";
 import type { Id } from "~convex/dataModel";
 
-const ACCOUNT_UPDATE_KEYS = [
-  "name",
-  "gameServer",
-  "permanentCharge",
-  "limitedCharge",
-] as const;
-
 const SESSION_UPDATE_KEYS = [
   "name",
   "date",
@@ -90,23 +83,12 @@ export async function createRecruitmentAccount(
 export async function updateRecruitmentAccount(
   userId: string,
   accountId: string,
-  { archived, ...patch }: Record<string, unknown>,
+  patch: Record<string, unknown>,
 ) {
-  const { account: current } = await findAccount(userId, accountId);
-
-  if (Object.keys(patch).length > 0) {
-    await userMutation(userId, api.recruitment.updateAccount, {
-      ...mergeForUpdate(current, ACCOUNT_UPDATE_KEYS, patch),
-      accountId: current._id,
-    } as UserArgs<typeof api.recruitment.updateAccount>);
-  }
-
-  if (archived !== undefined) {
-    await userMutation(userId, api.recruitment.setAccountArchived, {
-      accountId: current._id,
-      archived: archived as boolean,
-    });
-  }
+  await userMutation(userId, api.recruitment.updateAccount, {
+    ...patch,
+    accountId: accountId as Id<"recruitmentAccount">,
+  } as UserArgs<typeof api.recruitment.updateAccount>);
 
   return await getRecruitmentAccount(userId, accountId);
 }

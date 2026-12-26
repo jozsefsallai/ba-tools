@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import type { RecordTable } from "@/lib/game-accounts/records";
 import { RECRUITMENT_GAME_SERVERS } from "@/lib/types";
 import {
   cafeInviteKind,
@@ -94,21 +95,58 @@ export const timelineGroupUpdateArgs = {
   autoName: v.optional(v.boolean()),
 };
 
+export const gameAccountArgs = {
+  name: v.string(),
+  gameServer,
+  friendCode: v.optional(v.string()),
+  studentRepId: v.optional(v.string()),
+};
+
+export const gameAccountUpdateArgs = {
+  name: v.optional(v.string()),
+  gameServer: v.optional(gameServer),
+  friendCode: v.optional(v.union(v.string(), v.null())),
+  studentRepId: v.optional(v.union(v.string(), v.null())),
+};
+
+const gameAccountId = v.optional(v.id("gameAccount"));
+
+// `null` takes the record out of its game account
+export const gameAccountChange = v.optional(
+  v.union(v.id("gameAccount"), v.null()),
+);
+
+function recordRef<Table extends RecordTable>(table: Table) {
+  return v.object({
+    table: v.literal(table),
+    id: v.id(table),
+  });
+}
+
+export const gameAccountRecord = v.union(
+  recordRef("roster"),
+  recordRef("recruitmentAccount"),
+  recordRef("cafeAccount"),
+  recordRef("pvpSeason"),
+  recordRef("giftInventory"),
+);
+
 export const rosterCreateArgs = {
+  gameAccountId,
   name: v.optional(v.string()),
   introduction: v.optional(v.string()),
   accountLevel: v.number(),
   studentRepId: v.optional(v.string()),
   visibility,
-  gameServer,
-  friendCode: v.string(),
+  gameServer: v.optional(gameServer),
+  friendCode: v.optional(v.string()),
 };
 
 export const rosterUpdateArgs = {
   name: v.optional(v.string()),
   introduction: v.optional(v.string()),
   accountLevel: v.optional(v.number()),
-  studentRepId: v.optional(v.string()),
+  studentRepId: v.optional(v.union(v.string(), v.null())),
   visibility: v.optional(visibility),
   gameServer: v.optional(gameServer),
   friendCode: v.optional(v.string()),
@@ -119,6 +157,11 @@ export const giftInventoryArgs = {
   name: v.optional(v.string()),
   gifts: v.optional(v.array(giftCount)),
   giftBoxes: v.optional(v.number()),
+};
+
+export const giftInventoryCreateArgs = {
+  gameAccountId,
+  ...giftInventoryArgs,
 };
 
 export const giftTargetCreateArgs = {
@@ -177,11 +220,14 @@ export const userPreferencesArgs = {
   ),
 };
 
+const recruitmentGameServer = v.union(
+  ...RECRUITMENT_GAME_SERVERS.map((server) => v.literal(server)),
+);
+
 export const recruitmentAccountArgs = {
-  name: v.string(),
-  gameServer: v.union(
-    ...RECRUITMENT_GAME_SERVERS.map((server) => v.literal(server)),
-  ),
+  gameAccountId,
+  name: v.optional(v.string()),
+  gameServer: v.optional(recruitmentGameServer),
   permanentCharge: v.number(),
   limitedCharge: v.number(),
 };
@@ -201,10 +247,9 @@ export const recruitmentSessionArgs = {
 };
 
 export const cafeAccountArgs = {
-  name: v.string(),
-  gameServer: v.union(
-    ...RECRUITMENT_GAME_SERVERS.map((server) => v.literal(server)),
-  ),
+  gameAccountId,
+  name: v.optional(v.string()),
+  gameServer: v.optional(recruitmentGameServer),
 };
 
 export const cafeVisitArgs = {
@@ -229,8 +274,9 @@ export const cafeFurnitureArgs = {
 };
 
 export const pvpSeasonArgs = {
+  gameAccountId,
   name: v.string(),
-  gameServer,
+  gameServer: v.optional(gameServer),
   seasonNumber: pvpSeasonNumber,
 };
 

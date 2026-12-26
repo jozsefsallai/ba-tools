@@ -1,11 +1,13 @@
 "use client";
 
-import { useMutation } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { Trash2Icon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/common/form-fields";
+import { GameAccountPicker } from "@/components/game-accounts/game-account-picker";
+import { LinkedAccountField } from "@/components/game-accounts/linked-account-field";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -23,6 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useNewRecordAccount } from "@/hooks/use-game-accounts";
 import { useRouter } from "@/i18n/navigation";
 import { track } from "@/lib/analytics/posthog.client";
 import {
@@ -31,7 +34,7 @@ import {
   type RecruitmentGameServer,
 } from "@/lib/types";
 import { api } from "~convex/api";
-import type { Doc } from "~convex/dataModel";
+import type { Doc, Id } from "~convex/dataModel";
 
 type AccountDialogProps = {
   open: boolean;
@@ -48,12 +51,18 @@ export function AccountDialog({
 
   const router = useRouter();
 
+  const accounts = useQuery(
+    api.cafeVisits.getOwnAccounts,
+    open && !account ? {} : "skip",
+  );
+
   const createAccount = useMutation(api.cafeVisits.createAccount);
   const updateAccount = useMutation(api.cafeVisits.updateAccount);
   const deleteAccount = useMutation(api.cafeVisits.deleteAccount);
 
   const [name, setName] = useState("");
   const [gameServer, setGameServer] = useState<RecruitmentGameServer>("JP");
+  const [picked, setPicked] = useState<Id<"gameAccount"> | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
@@ -65,12 +74,29 @@ export function AccountDialog({
 
     setName(account?.name ?? "");
     setGameServer((account?.gameServer as RecruitmentGameServer) ?? "JP");
+    setPicked(null);
     setConfirmingDelete(false);
   }, [
     open,
   ]);
 
-  const valid = name.trim() !== "";
+  const gameAccount = useNewRecordAccount({
+    table: "cafeAccount",
+    records: accounts,
+    picked,
+  });
+
+  const hasOwnIdentity = account !== undefined && !account.gameAccountId;
+
+  function isValid() {
+    if (!account) {
+      return accounts !== undefined && gameAccount !== undefined;
+    }
+
+    return !hasOwnIdentity || name.trim() !== "";
+  }
+
+  const valid = isValid();
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -79,18 +105,14 @@ export function AccountDialog({
       return;
     }
 
-    const fields = {
-      name: name.trim(),
-      gameServer,
-    };
-
     setSaving(true);
 
     try {
       if (account) {
         await updateAccount({
           accountId: account._id,
-          ...fields,
+          name: name.trim(),
+          gameServer,
         });
 
         toast.success(t("tools.cafeVisitTracker.toasts.accountUpdated"));
@@ -101,14 +123,16 @@ export function AccountDialog({
         });
 
         onOpenChange(false);
-      } else {
-        const accountId = await createAccount(fields);
+      } else if (gameAccount) {
+        const accountId = await createAccount({
+          gameAccountId: gameAccount._id,
+        });
 
         toast.success(t("tools.cafeVisitTracker.toasts.accountCreated"));
 
         track("cafe_account_saved", {
           is_new: true,
-          game_server: gameServer,
+          game_server: gameAccount.gameServer,
         });
 
         onOpenChange(false);
@@ -166,38 +190,54 @@ export function AccountDialog({
           </DialogHeader>
 
           <div className="grid gap-4">
-            <Field
-              label={t("tools.cafeVisitTracker.accountName")}
-              htmlFor="cafe-account-name"
-            >
-              <Input
-                id="cafe-account-name"
-                autoFocus={!account}
-                value={name}
-                onChange={(event) => setName(event.target.value)}
+            {!account && (
+              <GameAccountPicker
+                table="cafeAccount"
+                records={accounts}
+                value={gameAccount?._id}
+                onChange={setPicked}
               />
-            </Field>
+            )}
 
-            <Field label={t("common.gameServer")}>
-              <Select
-                value={gameServer}
-                onValueChange={(value) =>
-                  setGameServer(value as RecruitmentGameServer)
-                }
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
+            {account?.gameAccountId && (
+              <LinkedAccountField gameAccountId={account.gameAccountId} />
+            )}
 
-                <SelectContent>
-                  {RECRUITMENT_GAME_SERVERS.map((server) => (
-                    <SelectItem key={server} value={server}>
-                      {GAME_SERVER_NAMES[server]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
+            {hasOwnIdentity && (
+              <>
+                <Field
+                  label={t("tools.cafeVisitTracker.accountName")}
+                  htmlFor="cafe-account-name"
+                >
+                  <Input
+                    id="cafe-account-name"
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                  />
+                </Field>
+
+                <Field label={t("common.gameServer")}>
+                  <Select
+                    value={gameServer}
+                    onValueChange={(value) =>
+                      setGameServer(value as RecruitmentGameServer)
+                    }
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+
+                    <SelectContent>
+                      {RECRUITMENT_GAME_SERVERS.map((server) => (
+                        <SelectItem key={server} value={server}>
+                          {GAME_SERVER_NAMES[server]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              </>
+            )}
           </div>
 
           <DialogFooter className="sm:justify-between">
@@ -226,12 +266,16 @@ export function AccountDialog({
                 variant="outline"
                 onClick={() => onOpenChange(false)}
               >
-                {t("common.cancel")}
+                {account?.gameAccountId
+                  ? t("common.close")
+                  : t("common.cancel")}
               </Button>
 
-              <Button type="submit" disabled={!valid || saving}>
-                {account ? t("common.saveChanges") : t("common.create")}
-              </Button>
+              {!account?.gameAccountId && (
+                <Button type="submit" disabled={!valid || saving}>
+                  {account ? t("common.saveChanges") : t("common.create")}
+                </Button>
+              )}
             </div>
           </DialogFooter>
 

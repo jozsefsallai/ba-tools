@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { convexToZodShape } from "@/lib/mcp/convex-to-zod";
-import { defineTool, idInput } from "@/lib/mcp/define-tool";
+import { defineTool, gameAccountInput, idInput } from "@/lib/mcp/define-tool";
 import {
   recruitmentAccountDocs,
   recruitmentSessionDocs,
@@ -69,7 +69,7 @@ export function registerRecruitmentTools(server: McpServer) {
     {
       title: "Create recruitment account",
       description:
-        "Start tracking recruitment for a game account. The charges are the current permanent and limited pity counts.",
+        "Start tracking recruitment for a game account. Send `gameAccountId`, or `name` and `gameServer` without one. The charges are the current permanent and limited pity counts.",
       kind: "create",
       input: accountFields,
     },
@@ -87,6 +87,7 @@ export function registerRecruitmentTools(server: McpServer) {
       input: {
         accountId,
         ...z.object(accountFields).partial().shape,
+        ...gameAccountInput,
         archived: z
           .boolean()
           .optional()

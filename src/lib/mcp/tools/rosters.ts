@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { convexToZodShape } from "@/lib/mcp/convex-to-zod";
-import { defineTool, idInput } from "@/lib/mcp/define-tool";
+import { defineTool, gameAccountInput, idInput } from "@/lib/mcp/define-tool";
 import { rosterCreateDocs, rosterUpdateDocs } from "@/lib/mcp/field-docs";
 import {
   createRoster,
@@ -46,7 +46,7 @@ export function registerRosterTools(server: McpServer) {
     {
       title: "Create roster",
       description:
-        "Create a roster for a game account. `friendCode` is the account's 8-letter friend code (A-Z) and must be unique per game server. Add students with `update_roster`.",
+        "Create a roster for a game account. Send `gameAccountId`, which fills in the name, server, friend code and representative student. Without one, `gameServer` and `friendCode` are required. The friend code must be unique per game server. Add students with `update_roster`.",
       kind: "create",
       input: convexToZodShape(rosterCreateArgs, rosterCreateDocs),
     },
@@ -64,6 +64,7 @@ export function registerRosterTools(server: McpServer) {
       input: {
         rosterId,
         ...convexToZodShape(rosterUpdateArgs, rosterUpdateDocs),
+        ...gameAccountInput,
       },
     },
     ({ rosterId, ...patch }, userId) => updateRoster(userId, rosterId, patch),

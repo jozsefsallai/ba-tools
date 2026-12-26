@@ -14,23 +14,26 @@ Some students have two modes with an id each, like the tank and dealer versions 
 
 Returned by the `/api/v1/me/cafe/accounts` endpoints and the `..._cafe_account` tools. Every account has two cafes.
 
-| Field                | Type                                   | Description                                                                                  |
-| -------------------- | -------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `id`                 | string                                 | **Read-only**                                                                                |
-| `createdAt`          | ISO date                               | **Read-only**                                                                                |
-| `name`               | string                                 | Can't be empty                                                                               |
-| `gameServer`         | [Game server](../enums.md#game-server) | Any but `CN`                                                                                 |
-| `archived?`          | boolean                                | Whether the account is archived. Can only be sent when updating                              |
-| `pinnedStudentIds?`  | array of strings                       | Up to 12 students to keep an eye on, highlighted on the site. Can only be sent when updating |
-| `sortOrder?`         | number                                 | **Read-only.** Position in your list, lowest first                                           |
-| `trackedCycles`      | number                                 | **Read-only.** Cycles with recorded visitors                                                 |
-| `visitCount`         | number                                 | **Read-only.** Visits recorded, counting each student                                        |
-| `lastCycleStart`     | Unix ms or null                        | **Read-only.** The latest cycle with recorded visitors                                       |
-| `inviteCount?`       | number                                 | **Read-only.** Invites recorded. Left out when listing accounts                              |
-| `placedFurniture?`   | number                                 | **Read-only.** Furniture records that are still placed. Left out when listing accounts       |
-| `currentCycleStart?` | Unix ms                                | **Read-only.** The cycle running now. Left out when listing accounts                         |
+| Field                | Type                                   | Description                                                                                            |
+| -------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `id`                 | string                                 | **Read-only**                                                                                          |
+| `createdAt`          | ISO date                               | **Read-only**                                                                                          |
+| `gameAccountId?`     | string                                 | The [game account](./game-accounts.md) it belongs to. In an update, `null` takes it out of its account |
+| `name`               | string                                 | Can't be empty                                                                                         |
+| `gameServer`         | [Game server](../enums.md#game-server) | Any but `CN`                                                                                           |
+| `archived?`          | boolean                                | Whether the account is archived. Can only be sent when updating                                        |
+| `pinnedStudentIds?`  | array of strings                       | Up to 12 students to keep an eye on, highlighted on the site. Can only be sent when updating           |
+| `sortOrder?`         | number                                 | **Read-only.** Position in your list, lowest first                                                     |
+| `trackedCycles`      | number                                 | **Read-only.** Cycles with recorded visitors                                                           |
+| `visitCount`         | number                                 | **Read-only.** Visits recorded, counting each student                                                  |
+| `lastCycleStart`     | Unix ms or null                        | **Read-only.** The latest cycle with recorded visitors                                                 |
+| `inviteCount?`       | number                                 | **Read-only.** Invites recorded. Left out when listing accounts                                        |
+| `placedFurniture?`   | number                                 | **Read-only.** Furniture records that are still placed. Left out when listing accounts                 |
+| `currentCycleStart?` | Unix ms                                | **Read-only.** The cycle running now. Left out when listing accounts                                   |
 
-**To create one**, send `name` and `gameServer`.
+**To create one**, send a `gameAccountId`. The name and server come from the game account, which can only have one cafe account. Without a game account, `name` and `gameServer` are required.
+
+While it's in a game account, its `name` and `gameServer` can only be changed [there](./game-accounts.md#gameaccount). Sending a different one is a `409`.
 
 ## CafeVisit
 

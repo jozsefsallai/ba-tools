@@ -1,12 +1,14 @@
 "use client";
 
-import { useMutation } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { Trash2Icon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useState } from "react";
 import { toast } from "sonner";
 import type { Account } from "@/app/[locale]/recruitment-tracker/_components/types";
 import { Field } from "@/components/common/form-fields";
+import { GameAccountPicker } from "@/components/game-accounts/game-account-picker";
+import { LinkedAccountField } from "@/components/game-accounts/linked-account-field";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -28,6 +30,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useNewRecordAccount } from "@/hooks/use-game-accounts";
 import { useRouter } from "@/i18n/navigation";
 import { track } from "@/lib/analytics/posthog.client";
 import { HARD_PITY } from "@/lib/recruitment";
@@ -37,6 +40,7 @@ import {
   type RecruitmentGameServer,
 } from "@/lib/types";
 import { api } from "~convex/api";
+import type { Id } from "~convex/dataModel";
 
 type AccountDialogProps = {
   open: boolean;
@@ -54,6 +58,11 @@ export function AccountDialog({
 
   const router = useRouter();
 
+  const accounts = useQuery(
+    api.recruitment.getOwnAccounts,
+    open && !account ? {} : "skip",
+  );
+
   const createAccount = useMutation(api.recruitment.createAccount);
   const updateAccount = useMutation(api.recruitment.updateAccount);
   const deleteAccount = useMutation(api.recruitment.deleteAccount);
@@ -62,6 +71,7 @@ export function AccountDialog({
   const [gameServer, setGameServer] = useState<RecruitmentGameServer>("JP");
   const [permanentCharge, setPermanentCharge] = useState<NumericInputValue>(0);
   const [limitedCharge, setLimitedCharge] = useState<NumericInputValue>(0);
+  const [picked, setPicked] = useState<Id<"gameAccount"> | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
@@ -75,13 +85,30 @@ export function AccountDialog({
     setGameServer((account?.gameServer as RecruitmentGameServer) ?? "JP");
     setPermanentCharge(account?.permanentCharge ?? 0);
     setLimitedCharge(account?.limitedCharge ?? 0);
+    setPicked(null);
     setConfirmingDelete(false);
   }, [
     open,
   ]);
 
+  const gameAccount = useNewRecordAccount({
+    table: "recruitmentAccount",
+    records: accounts,
+    picked,
+  });
+
+  const hasOwnIdentity = account !== undefined && !account.gameAccountId;
+
+  function hasValidIdentity() {
+    if (!account) {
+      return accounts !== undefined && gameAccount !== undefined;
+    }
+
+    return !hasOwnIdentity || name.trim() !== "";
+  }
+
   const valid =
-    name.trim() !== "" && permanentCharge !== "" && limitedCharge !== "";
+    hasValidIdentity() && permanentCharge !== "" && limitedCharge !== "";
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -90,9 +117,7 @@ export function AccountDialog({
       return;
     }
 
-    const fields = {
-      name: name.trim(),
-      gameServer,
+    const charges = {
       permanentCharge,
       limitedCharge,
     };
@@ -103,25 +128,32 @@ export function AccountDialog({
       if (account) {
         await updateAccount({
           accountId: account._id,
-          ...fields,
+          ...charges,
+          ...(hasOwnIdentity && {
+            name: name.trim(),
+            gameServer,
+          }),
         });
 
         toast.success(t("tools.recruitment.toasts.accountUpdated"));
 
         track("recruitment_account_saved", {
           is_new: false,
-          game_server: gameServer,
+          game_server: hasOwnIdentity ? gameServer : account.gameServer,
         });
 
         onOpenChange(false);
-      } else {
-        const accountId = await createAccount(fields);
+      } else if (gameAccount) {
+        const accountId = await createAccount({
+          ...charges,
+          gameAccountId: gameAccount._id,
+        });
 
         toast.success(t("tools.recruitment.toasts.accountCreated"));
 
         track("recruitment_account_saved", {
           is_new: true,
-          game_server: gameServer,
+          game_server: gameAccount.gameServer,
         });
 
         onOpenChange(false);
@@ -179,39 +211,59 @@ export function AccountDialog({
           </DialogHeader>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field
-              className="sm:col-span-2"
-              label={t("tools.recruitment.accountName")}
-              htmlFor="recruitment-account-name"
-            >
-              <Input
-                id="recruitment-account-name"
-                autoFocus={!account}
-                value={name}
-                onChange={(event) => setName(event.target.value)}
+            {!account && (
+              <GameAccountPicker
+                className="sm:col-span-2"
+                table="recruitmentAccount"
+                records={accounts}
+                value={gameAccount?._id}
+                onChange={setPicked}
               />
-            </Field>
+            )}
 
-            <Field className="sm:col-span-2" label={t("common.gameServer")}>
-              <Select
-                value={gameServer}
-                onValueChange={(value) =>
-                  setGameServer(value as RecruitmentGameServer)
-                }
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
+            {account?.gameAccountId && (
+              <LinkedAccountField
+                className="sm:col-span-2"
+                gameAccountId={account.gameAccountId}
+              />
+            )}
 
-                <SelectContent>
-                  {RECRUITMENT_GAME_SERVERS.map((server) => (
-                    <SelectItem key={server} value={server}>
-                      {GAME_SERVER_NAMES[server]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
+            {hasOwnIdentity && (
+              <>
+                <Field
+                  className="sm:col-span-2"
+                  label={t("tools.recruitment.accountName")}
+                  htmlFor="recruitment-account-name"
+                >
+                  <Input
+                    id="recruitment-account-name"
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                  />
+                </Field>
+
+                <Field className="sm:col-span-2" label={t("common.gameServer")}>
+                  <Select
+                    value={gameServer}
+                    onValueChange={(value) =>
+                      setGameServer(value as RecruitmentGameServer)
+                    }
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+
+                    <SelectContent>
+                      {RECRUITMENT_GAME_SERVERS.map((server) => (
+                        <SelectItem key={server} value={server}>
+                          {GAME_SERVER_NAMES[server]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              </>
+            )}
 
             <Field
               label={t("tools.recruitment.permanentCharge")}

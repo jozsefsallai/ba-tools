@@ -3,6 +3,7 @@ import { registerAccountTools } from "@/lib/mcp/tools/account";
 import { registerCafeVisitTools } from "@/lib/mcp/tools/cafe-visits";
 import { registerCalculatorTools } from "@/lib/mcp/tools/calculators";
 import { registerFormationTools } from "@/lib/mcp/tools/formations";
+import { registerGameAccountTools } from "@/lib/mcp/tools/game-accounts";
 import { registerGameDataTools } from "@/lib/mcp/tools/game-data";
 import { registerGiftInventoryTools } from "@/lib/mcp/tools/gift-inventories";
 import { registerPvpTools } from "@/lib/mcp/tools/pvp";
@@ -21,6 +22,7 @@ export function registerMcpTools(server: McpServer) {
   registerSharedContentTools(server);
   registerPvpStatsTools(server);
   registerAccountTools(server);
+  registerGameAccountTools(server);
   registerFormationTools(server);
   registerTimelineTools(server);
   registerTimelineGroupTools(server);

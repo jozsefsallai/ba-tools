@@ -9,6 +9,7 @@ import { PVPSeasonEditDialog } from "@/app/[locale]/pvp/_components/pvp-season-e
 import { usePVPSeasonQuery } from "@/app/[locale]/pvp/_components/pvp-season-provider";
 import { LinkTabs } from "@/components/common/link-tabs";
 import { MessageBox } from "@/components/common/message-box";
+import { LegacyNotice } from "@/components/game-accounts/legacy-notice";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Link, usePathname } from "@/i18n/navigation";
@@ -200,6 +201,16 @@ export function PVPSeasonShell({ seasonId, children }: PVPSeasonShellProps) {
             />
           </div>
         </div>
+
+        {season && (
+          <LegacyNotice
+            single
+            table="pvpSeason"
+            records={[
+              season,
+            ]}
+          />
+        )}
 
         <LinkTabs
           label={season?.name}

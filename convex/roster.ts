@@ -1,45 +1,76 @@
-import { v } from "convex/values";
+import { type ObjectType, v } from "convex/values";
 import { isValidFriendCode } from "@/lib/friend-code";
-import type { Doc, Id } from "~convex/dataModel";
-import { type QueryCtx, query } from "~convex/server";
+import { query } from "~convex/server";
 import { authenticatedMutation, authenticatedQuery } from "./lib/auth";
-import { conflict, invalid, notFound } from "./lib/errors";
+import { invalid, notFound } from "./lib/errors";
+import {
+  type AuthenticatedMutationCtx,
+  assertIdentityUnchanged,
+  assertRosterAddress,
+  findRosterByFriendCode,
+  identityForNewRecord,
+  moveToGameAccount,
+  updateGameAccount,
+} from "./lib/gameAccounts";
 import { getOwnDoc } from "./lib/ownership";
-import { rosterCreateArgs, rosterUpdateArgs } from "./lib/validators";
+import {
+  gameAccountChange,
+  rosterCreateArgs,
+  rosterUpdateArgs,
+} from "./lib/validators";
 import { gameServer as gameServerValidator } from "./schema";
 
-function assertValidFriendCode(friendCode: string) {
-  if (!isValidFriendCode(friendCode)) {
-    throw invalid("Friend code must be exactly 8 uppercase letters (A–Z).");
+type NewRoster = ObjectType<typeof rosterCreateArgs>;
+
+async function resolveNewRoster(
+  ctx: AuthenticatedMutationCtx,
+  { gameAccountId, name, gameServer, friendCode, studentRepId }: NewRoster,
+) {
+  if (!gameAccountId) {
+    if (gameServer === undefined || friendCode === undefined) {
+      throw invalid(
+        "Send `gameAccountId`, or both `gameServer` and `friendCode`.",
+      );
+    }
+
+    return {
+      name,
+      gameServer,
+      friendCode,
+      studentRepId,
+    };
   }
-}
 
-async function findRosterByFriendCode(
-  ctx: QueryCtx,
-  gameServer: Doc<"roster">["gameServer"],
-  friendCode: string,
-) {
-  return await ctx.db
-    .query("roster")
-    .withIndex("by_gameServerAndFriendCode", (q) =>
-      q.eq("gameServer", gameServer).eq("friendCode", friendCode),
-    )
-    .unique();
-}
+  const account = await identityForNewRecord(ctx, "roster", gameAccountId);
 
-async function assertFriendCodeAvailable(
-  ctx: QueryCtx,
-  gameServer: Doc<"roster">["gameServer"],
-  friendCode: string,
-  rosterId?: Id<"roster">,
-) {
-  const existing = await findRosterByFriendCode(ctx, gameServer, friendCode);
-
-  if (existing && existing._id !== rosterId) {
-    throw conflict(
-      "A roster with this game server and friend code already exists.",
+  if (
+    friendCode !== undefined &&
+    account.friendCode !== undefined &&
+    friendCode !== account.friendCode
+  ) {
+    throw invalid(
+      `"${account.name}" has another friend code. Change it on the game account.`,
     );
   }
+
+  const filled = await updateGameAccount(ctx, account, {
+    friendCode: account.friendCode ?? friendCode,
+    studentRepId: account.studentRepId ?? studentRepId,
+  });
+
+  if (filled.friendCode === undefined) {
+    throw invalid(
+      `"${account.name}" doesn't have a friend code yet. A roster needs one.`,
+    );
+  }
+
+  return {
+    gameAccountId,
+    name: filled.name,
+    gameServer: filled.gameServer,
+    friendCode: filled.friendCode,
+    studentRepId: filled.studentRepId,
+  };
 }
 
 export const getOwn = authenticatedQuery({
@@ -92,7 +123,11 @@ export const getByGameServerAndFriendCode = query({
     }
 
     if (roster.visibility === "public") {
-      const { userId: _userId, ...publicRoster } = roster;
+      const {
+        userId: _userId,
+        gameAccountId: _gameAccountId,
+        ...publicRoster
+      } = roster;
 
       return publicRoster;
     }
@@ -103,30 +138,19 @@ export const getByGameServerAndFriendCode = query({
 
 export const create = authenticatedMutation({
   args: rosterCreateArgs,
-  handler: async (
-    ctx,
-    {
-      name,
-      introduction,
-      accountLevel,
-      studentRepId,
-      visibility,
-      gameServer,
-      friendCode,
-    },
-  ) => {
-    assertValidFriendCode(friendCode);
-    await assertFriendCodeAvailable(ctx, gameServer, friendCode);
+  handler: async (ctx, args) => {
+    const { introduction, accountLevel, visibility } = args;
+
+    const identity = await resolveNewRoster(ctx, args);
+
+    await assertRosterAddress(ctx, identity.gameServer, identity.friendCode);
 
     return await ctx.db.insert("roster", {
+      ...identity,
       userId: ctx.user._id,
-      name,
       introduction,
       accountLevel,
-      studentRepId,
       visibility,
-      gameServer,
-      friendCode,
       students: [],
       lastUpdated: Date.now(),
     });
@@ -136,41 +160,44 @@ export const create = authenticatedMutation({
 export const update = authenticatedMutation({
   args: {
     id: v.id("roster"),
+    gameAccountId: gameAccountChange,
     ...rosterUpdateArgs,
   },
-  handler: async (
-    ctx,
-    {
-      id,
-      name,
-      introduction,
-      accountLevel,
-      studentRepId,
-      visibility,
-      gameServer,
-      friendCode,
-      students,
-    },
-  ) => {
-    await getOwnDoc(ctx, id, "Roster not found");
+  handler: async (ctx, { id, gameAccountId, studentRepId, ...changes }) => {
+    const roster = await moveToGameAccount(
+      ctx,
+      "roster",
+      await getOwnDoc(ctx, id, "Roster not found"),
+      gameAccountId,
+    );
 
-    if (friendCode !== undefined) {
-      assertValidFriendCode(friendCode);
+    assertIdentityUnchanged(
+      {
+        table: "roster",
+        doc: roster,
+      },
+      {
+        ...changes,
+        studentRepId,
+      },
+    );
+
+    if (changes.gameServer !== undefined || changes.friendCode !== undefined) {
+      await assertRosterAddress(
+        ctx,
+        changes.gameServer ?? roster.gameServer,
+        changes.friendCode ?? roster.friendCode,
+        id,
+      );
     }
 
-    if (gameServer && friendCode) {
-      await assertFriendCodeAvailable(ctx, gameServer, friendCode, id);
-    }
-
+    // Convex removes a field that's patched with `undefined`, so only the
+    // fields that were sent may be in here.
     await ctx.db.patch(id, {
-      name,
-      introduction,
-      accountLevel,
-      studentRepId,
-      visibility,
-      gameServer,
-      friendCode,
-      students,
+      ...changes,
+      ...(studentRepId !== undefined && {
+        studentRepId: studentRepId ?? undefined,
+      }),
       lastUpdated: Date.now(),
     });
 

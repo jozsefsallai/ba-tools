@@ -516,6 +516,17 @@ export const OG_CARDS = {
     icon: "coffee",
   },
 
+  "user-game-accounts": {
+    title: {
+      message: "common.gameAccounts.title",
+    },
+    description: {
+      message: "common.gameAccounts.description",
+    },
+    variant: "home",
+    icon: "id-card",
+  },
+
   "user-recruitment": {
     title: {
       message: "tools.recruitment.title",

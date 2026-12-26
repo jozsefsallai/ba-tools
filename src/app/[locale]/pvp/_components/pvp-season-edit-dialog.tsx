@@ -2,8 +2,9 @@
 
 import { useMutation } from "convex/react";
 import { useTranslations } from "next-intl";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { LinkedAccountField } from "@/components/game-accounts/linked-account-field";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -48,9 +49,9 @@ export function PVPSeasonEditDialog({
 
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(season.name);
-  const [gameServer, setGameServer] = useState<GameServer>(season.gameServer);
+  const [ownServer, setOwnServer] = useState<GameServer>(season.gameServer);
 
-  const [seasonNumber, setSeasonNumber] = useState<PVPSeasonNumber | undefined>(
+  const [pickedSeason, setPickedSeason] = useState<PVPSeasonNumber | undefined>(
     season.seasonNumber,
   );
 
@@ -58,16 +59,21 @@ export function PVPSeasonEditDialog({
 
   const updateSeason = useMutation(api.pvp.updateSeason);
 
-  useEffect(() => {
-    if (open) {
+  const gameServer = season.gameAccountId ? season.gameServer : ownServer;
+  const latestSeason = LATEST_PVP_SEASON_BY_SERVER[gameServer];
+
+  const seasonNumber =
+    pickedSeason && pickedSeason > latestSeason ? latestSeason : pickedSeason;
+
+  function handleOpenChange(isOpen: boolean) {
+    if (isOpen) {
       setName(season.name);
-      setGameServer(season.gameServer);
-      setSeasonNumber(season.seasonNumber);
+      setOwnServer(season.gameServer);
+      setPickedSeason(season.seasonNumber);
     }
-  }, [
-    open,
-    season,
-  ]);
+
+    setOpen(isOpen);
+  }
 
   async function handleSave() {
     if (!name.trim() || !seasonNumber || isSaving) {
@@ -101,7 +107,7 @@ export function PVPSeasonEditDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>{children}</DialogTrigger>
 
       <DialogContent>
@@ -126,37 +132,32 @@ export function PVPSeasonEditDialog({
             />
           </div>
 
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="pvp-season-edit-server">
-              {t("tools.pvp.seasonEdit.gameServer")}
-            </Label>
+          {season.gameAccountId ? (
+            <LinkedAccountField gameAccountId={season.gameAccountId} />
+          ) : (
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="pvp-season-edit-server">
+                {t("tools.pvp.seasonEdit.gameServer")}
+              </Label>
 
-            <Select
-              value={gameServer}
-              onValueChange={(value) => {
-                const server = value as GameServer;
-                const latest = LATEST_PVP_SEASON_BY_SERVER[server];
+              <Select
+                value={gameServer}
+                onValueChange={(value) => setOwnServer(value as GameServer)}
+              >
+                <SelectTrigger id="pvp-season-edit-server">
+                  <SelectValue />
+                </SelectTrigger>
 
-                setGameServer(server);
-
-                setSeasonNumber((current) =>
-                  current && current > latest ? latest : current,
-                );
-              }}
-            >
-              <SelectTrigger id="pvp-season-edit-server">
-                <SelectValue />
-              </SelectTrigger>
-
-              <SelectContent>
-                {GAME_SERVERS.map((server) => (
-                  <SelectItem key={server} value={server}>
-                    {GAME_SERVER_NAMES[server]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+                <SelectContent>
+                  {GAME_SERVERS.map((server) => (
+                    <SelectItem key={server} value={server}>
+                      {GAME_SERVER_NAMES[server]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
 
           <div className="flex flex-col gap-2">
             <Label htmlFor="pvp-season-edit-number">
@@ -166,7 +167,7 @@ export function PVPSeasonEditDialog({
             <Select
               value={seasonNumber?.toString() ?? ""}
               onValueChange={(value) =>
-                setSeasonNumber(Number(value) as PVPSeasonNumber)
+                setPickedSeason(Number(value) as PVPSeasonNumber)
               }
             >
               <SelectTrigger id="pvp-season-edit-number">

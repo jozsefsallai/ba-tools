@@ -4,6 +4,7 @@ import { useMutation } from "convex/react";
 import { useTranslations } from "next-intl";
 import { type PropsWithChildren, useRef, useState } from "react";
 import { toast } from "sonner";
+import { GameAccountPicker } from "@/components/game-accounts/game-account-picker";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -24,17 +25,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  type LinkableRecord,
+  useNewRecordAccount,
+} from "@/hooks/use-game-accounts";
 import { track } from "@/lib/analytics/posthog.client";
 import {
-  GAME_SERVER_NAMES,
-  GAME_SERVERS,
-  type GameServer,
   getPvpSeasonsForServer,
   LATEST_PVP_SEASON_BY_SERVER,
   type PVP_SEASONS,
 } from "@/lib/types";
 import { api } from "~convex/api";
 import type { Id } from "~convex/dataModel";
+
+// An account can have any number of logs, so none of them is in the way
+const NO_LOGS: LinkableRecord[] = [];
 
 export type NewPVPSeasonDialogProps = PropsWithChildren<{
   onCreate?: (id: Id<"pvpSeason">) => any;
@@ -49,29 +54,26 @@ export function NewPVPSeasonDialog({
   const createMutation = useMutation(api.pvp.createSeason);
 
   const [name, setName] = useState("");
-  const [gameServer, setGameServer] = useState<GameServer>("JP");
+  const [picked, setPicked] = useState<Id<"gameAccount"> | null>(null);
 
-  const [seasonNumber, setSeasonNumber] = useState<number>(
-    LATEST_PVP_SEASON_BY_SERVER.JP,
-  );
+  const [pickedSeason, setPickedSeason] = useState<number | null>(null);
 
   const [requestInProgress, setRequestInProgress] = useState(false);
 
   const closeRef = useRef<HTMLButtonElement>(null);
 
-  function handleGameServerChange(server: GameServer) {
-    const previousLatest = LATEST_PVP_SEASON_BY_SERVER[gameServer];
-    const latest = LATEST_PVP_SEASON_BY_SERVER[server];
+  const gameAccount = useNewRecordAccount({
+    table: "pvpSeason",
+    records: NO_LOGS,
+    picked,
+  });
 
-    setSeasonNumber((current) =>
-      current === previousLatest || current > latest ? latest : current,
-    );
-
-    setGameServer(server);
-  }
+  const gameServer = gameAccount?.gameServer ?? "JP";
+  const latestSeason = LATEST_PVP_SEASON_BY_SERVER[gameServer];
+  const seasonNumber = Math.min(pickedSeason ?? latestSeason, latestSeason);
 
   async function handleCreate() {
-    if (requestInProgress) {
+    if (requestInProgress || !gameAccount) {
       return;
     }
 
@@ -79,8 +81,8 @@ export function NewPVPSeasonDialog({
 
     try {
       const seasonId = await createMutation({
+        gameAccountId: gameAccount._id,
         name,
-        gameServer,
         seasonNumber: seasonNumber as (typeof PVP_SEASONS)[number],
       });
 
@@ -114,8 +116,15 @@ export function NewPVPSeasonDialog({
         </DialogHeader>
 
         <div className="flex flex-col gap-4">
-          <div className="flex items-center gap-2">
-            <Label htmlFor="pvp-season-name" className="w-32 shrink-0">
+          <GameAccountPicker
+            table="pvpSeason"
+            records={NO_LOGS}
+            value={gameAccount?._id}
+            onChange={setPicked}
+          />
+
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="pvp-season-name">
               {t("tools.pvp.newSeason.seasonName")}
             </Label>
 
@@ -126,39 +135,17 @@ export function NewPVPSeasonDialog({
             />
           </div>
 
-          <div className="flex items-center gap-2">
-            <Label className="shrink-0 w-32">{t("common.gameServer")}</Label>
-
-            <Select
-              value={gameServer}
-              onValueChange={(value) =>
-                handleGameServerChange(value as GameServer)
-              }
-            >
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-
-              <SelectContent>
-                {GAME_SERVERS.map((server) => (
-                  <SelectItem key={server} value={server}>
-                    {GAME_SERVER_NAMES[server]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Label className="shrink-0 w-32">
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="pvp-season-number">
               {t("tools.pvp.newSeason.seasonNumber")}
             </Label>
 
             <Select
+              disabled={!gameAccount}
               value={seasonNumber.toString()}
-              onValueChange={(value) => setSeasonNumber(Number(value))}
+              onValueChange={(value) => setPickedSeason(Number(value))}
             >
-              <SelectTrigger>
+              <SelectTrigger id="pvp-season-number">
                 <SelectValue />
               </SelectTrigger>
 
@@ -179,7 +166,7 @@ export function NewPVPSeasonDialog({
           <Button
             type="submit"
             onClick={handleCreate}
-            disabled={requestInProgress}
+            disabled={requestInProgress || !gameAccount}
           >
             {t("common.create")}
           </Button>

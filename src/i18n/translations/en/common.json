@@ -36,6 +36,7 @@
   "count": "Count",
   "place": "Place",
   "cancel": "Cancel",
+  "close": "Close",
   "placeHorizontally": "Place Horizontally",
   "placeVertically": "Place Vertically",
   "create": "Create",
@@ -146,8 +147,7 @@
 
     "createGiftInventory": {
       "title": "Create gift inventory",
-      "description": "Enter the name of the new gift inventory.",
-      "placeholder": "Gift Inventory Name"
+      "description": "It starts with the gift counts that are in the calculator now."
     },
 
     "renameGiftInventory": {
@@ -660,5 +660,150 @@
     "timelineDescription": "View this shared EX skill rotation timeline.",
     "timelineGroupDescription": "View this shared collection of EX skill rotation timelines."
   },
-  "notAvailable": "N/A"
+  "notAvailable": "N/A",
+  "gameAccounts": {
+    "title": "Game Accounts",
+    "description": "The Blue Archive accounts you play on. Your roster, trackers, PVP logs and gift inventory each belong to one of them.",
+    "new": "New game account",
+    "newOption": "New game account...",
+    "edit": "Edit game account",
+    "manage": "Manage game accounts",
+    "loadFailed": "Your game accounts couldn't be loaded. Reload the page to try again.",
+    "empty": {
+      "title": "You have no game accounts yet.",
+      "description": "Add the account you play on once, and every tool can use it.",
+      "legacyDescription": "You already have data in the tools. Add the accounts you play on, then connect your data to them.",
+      "add": "Add game accounts"
+    },
+    "records": {
+      "roster": "Roster",
+      "recruitmentAccount": "Recruitment tracker",
+      "cafeAccount": "Cafe tracker",
+      "pvpSeason": "PVP log",
+      "giftInventory": "Gift inventory",
+      "none": "Nothing here yet. What you create for this account in the tools shows up here.",
+      "unnamed": "Unnamed",
+      "archived": "{detail}, archived"
+    },
+    "details": {
+      "students": "{count, plural, =0 {No students} one {# student} other {# students}}",
+      "pulls": "{count, plural, =0 {No pulls} one {# pull} other {# pulls}}",
+      "cycles": "{count, plural, =0 {No cycles recorded} one {# cycle recorded} other {# cycles recorded}}",
+      "season": "Season {number}",
+      "noSeason": "No season set",
+      "gifts": "{count, plural, =0 {No gifts} one {# gift} other {# gifts}}"
+    },
+    "card": {
+      "edit": "Edit",
+      "editName": "Edit {name}",
+      "moreActions": "More actions for {name}",
+      "delete": "Delete game account",
+      "deleteTitle": "Delete {name}?",
+      "deleteDescription": "Only the game account is deleted. Its roster, trackers, PVP logs and gift inventory stay in the tools, and you can add them to another account.",
+      "deleteConfirm": "Delete account",
+      "deleted": "Game account deleted.",
+      "deleteFailed": "The game account couldn't be deleted."
+    },
+    "move": {
+      "button": "Move",
+      "label": "Move {kind} {name}",
+      "to": "Game account",
+      "leave": "Leave without an account",
+      "failed": "This couldn't be moved.",
+      "moved": "Moved to {name}.",
+      "removed": "Taken out of the game account.",
+      "changesServer": "Changes its server",
+      "blocked": {
+        "unsupportedServer": "Not supported on this server",
+        "season": "No such season yet",
+        "taken": "Already has one",
+        "friendCode": "Other friend code"
+      }
+    },
+    "unsorted": {
+      "title": "Without a game account",
+      "description": "These still work as before. Move them to a game account to keep everything of an account together."
+    },
+    "form": {
+      "name": "Account name",
+      "namePlaceholder": "Your name in the game",
+      "friendCodeLocked": "Taken from the roster in this account.",
+      "friendCodeRequired": "8 letters, A to Z. The roster in this account needs it.",
+      "friendCodeOptional": "8 letters, A to Z. Only needed for a roster.",
+      "clearRepresentative": "Remove the representative student",
+      "createDescription": "You can pick it in every tool that keeps data per account.",
+      "editDescription": "Everything in this account changes with it.",
+      "created": "Game account created.",
+      "createFailed": "The game account couldn't be created.",
+      "saved": "Game account saved.",
+      "saveFailed": "The game account couldn't be saved."
+    },
+    "picker": {
+      "label": "Game account",
+      "placeholder": "Pick a game account",
+      "allTaken": "All of your game accounts already have one."
+    },
+    "legacy": {
+      "message": "{table, select, roster {{count, plural, one {# roster isn't in a game account yet.} other {# rosters aren't in a game account yet.}}} recruitmentAccount {{count, plural, one {# recruitment tracker isn't in a game account yet.} other {# recruitment trackers aren't in a game account yet.}}} cafeAccount {{count, plural, one {# cafe tracker isn't in a game account yet.} other {# cafe trackers aren't in a game account yet.}}} pvpSeason {{count, plural, one {# PVP log isn't in a game account yet.} other {# PVP logs aren't in a game account yet.}}} other {{count, plural, one {# gift inventory isn't in a game account yet.} other {# gift inventories aren't in a game account yet.}}}}",
+      "single": "{table, select, roster {This roster isn't in a game account yet.} recruitmentAccount {This recruitment tracker isn't in a game account yet.} cafeAccount {This cafe tracker isn't in a game account yet.} pvpSeason {This PVP log isn't in a game account yet.} other {This gift inventory isn't in a game account yet.}}",
+      "explanation": "Game accounts are now shared by every tool.",
+      "action": "Sort into game accounts"
+    },
+    "intro": {
+      "title": "Your tools now share game accounts",
+      "description": "Your rosters, recruitment and cafe trackers, PVP logs and gift inventories used to have separate accounts. Now you add a game account once, and all of them can use it.",
+      "migrate": "To sort what you already have, add your game accounts, then connect your data to them. Until you do, everything keeps working as it did.",
+      "later": "Not now"
+    },
+    "migrate": {
+      "title": "Sort your data into game accounts",
+      "breadcrumb": "Sort older data",
+      "defaultName": "Main account",
+      "description": "Rosters, trackers, PVP logs and gift inventories used to have accounts of their own. Now one game account holds all of them.",
+      "steps": {
+        "label": "Steps",
+        "accounts": "Add your game accounts",
+        "connect": "Connect your data"
+      },
+      "accounts": {
+        "description": "Add each Blue Archive account you play on.",
+        "suggested": "We found these accounts in your data. Add the ones you play on, and any that are missing.",
+        "giftsOnly": "Gift inventories don't say which account they're from. Add the Blue Archive account you play on, and you can connect them to it in the next step.",
+        "foundIn": "Found in: {kinds}",
+        "add": "Add",
+        "addName": "Add {name}",
+        "addAll": "Add all {count}",
+        "added": "Added",
+        "remove": "Remove {name}",
+        "other": "Another game account...",
+        "summary": "{count, plural, =0 {Add a game account to continue.} one {# game account added.} other {# game accounts added.}}",
+        "continue": "Continue"
+      },
+      "connect": {
+        "description": "Drag each item to the game account it belongs to, or pick the account from its menu. We've connected what we recognized.",
+        "note": "Rosters, trackers and gift inventories take the name of their account, and everything takes its server. Connections are only saved when you confirm, and nothing is deleted.",
+        "records": "Older data",
+        "accounts": "Game accounts",
+        "button": "Connect",
+        "menu": "{kind} {name}: {current}",
+        "empty": "Empty",
+        "drop": "Drop here",
+        "disconnect": "Disconnect {kind} {name}",
+        "serverChange": "Server changes from {from} to {to}",
+        "back": "Back",
+        "confirm": "Save {count, plural, =0 {connections} one {# connection} other {# connections}}"
+      },
+      "friendCodeMissing": "The roster in this account needs a valid friend code.",
+      "addFriendCode": "Add friend code",
+      "summary": "{records, plural, one {# item goes} other {# items go}} into {accounts, plural, one {# game account} other {# game accounts}}.",
+      "summaryNone": "Connect something to a game account to continue.",
+      "summaryLeft": "{count, plural, one {# stays as it is.} other {# stay as they are.}}",
+      "summaryServers": "{count, plural, one {# item changes server.} other {# items change server.}}",
+      "summaryFriendCode": "{name} needs a friend code first.",
+      "success": "Your data is sorted into game accounts.",
+      "failed": "Nothing was changed, because something couldn't be added.",
+      "doneTitle": "Everything is in a game account.",
+      "doneDescription": "There's no older data left to sort."
+    }
+  }
 }

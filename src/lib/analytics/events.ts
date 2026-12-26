@@ -5,6 +5,7 @@
 // codes, search queries) or ids of the user's own items. Game data ids
 // (students, items, missions) and settings are fine.
 
+import type { RecordTable } from "@/lib/game-accounts/records";
 import type { LobbyTextLanguage, LobbyVoice } from "@/lib/memorial-lobby/voice";
 
 type Visibility = "public" | "private";
@@ -386,6 +387,28 @@ export type AnalyticsEvents = {
 
   railroad_aoba_started: {
     puzzle: string;
+  };
+
+  // Game accounts
+  game_account_saved: {
+    is_new: boolean;
+    game_server: string;
+  };
+
+  game_account_deleted: {
+    record_count: number;
+  };
+
+  game_account_data_moved: {
+    data: RecordTable;
+    action: "added" | "moved" | "removed";
+  };
+
+  game_accounts_migrated: {
+    account_count: number;
+    record_count: number;
+    unsorted_count: number;
+    connected_by_hand: boolean;
   };
 
   // Cafe visit tracker

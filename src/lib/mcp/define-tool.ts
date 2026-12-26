@@ -191,3 +191,14 @@ export function paginationOpts({
 export function idInput(description: string) {
   return z.string().min(1).describe(description);
 }
+
+export const gameAccountInput = {
+  gameAccountId: z
+    .string()
+    .min(1)
+    .nullable()
+    .optional()
+    .describe(
+      "Moves it to this game account from `list_game_accounts`, and gives it the account's name and server. `null` takes it out of its game account. While it's in one, the name, server and friend code can only be changed with `update_game_account` (a PVP log keeps its own name).",
+    ),
+};

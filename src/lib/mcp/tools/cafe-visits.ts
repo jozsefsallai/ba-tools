@@ -8,6 +8,7 @@ import {
 import { convexToZodShape } from "@/lib/mcp/convex-to-zod";
 import {
   defineTool,
+  gameAccountInput,
   idInput,
   paginationInput,
   paginationOpts,
@@ -121,7 +122,7 @@ export function registerCafeVisitTools(server: McpServer) {
     {
       title: "Create cafe account",
       description:
-        "Start tracking cafe visitors for a game account. Every account has two cafes.",
+        "Start tracking cafe visitors for a game account. Send `gameAccountId`, or `name` and `gameServer` without one. Every account has two cafes.",
       kind: "create",
       input: accountFields,
     },
@@ -139,6 +140,7 @@ export function registerCafeVisitTools(server: McpServer) {
       input: {
         accountId,
         ...z.object(accountFields).partial().shape,
+        ...gameAccountInput,
         pinnedStudentIds: z
           .array(z.string())
           .max(MAX_PINNED_STUDENTS)

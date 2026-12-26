@@ -3,6 +3,7 @@ import { z } from "zod";
 import { convexToZodShape } from "@/lib/mcp/convex-to-zod";
 import {
   defineTool,
+  gameAccountInput,
   idInput,
   paginationInput,
   paginationOpts,
@@ -97,7 +98,7 @@ function registerSeasonTools(server: McpServer) {
     {
       title: "Create PVP log",
       description:
-        "Start a PVP log for a game account's matches in one game season.",
+        "Start a PVP log for a game account's matches in one game season. Send `gameAccountId`, or `gameServer` without one.",
       kind: "create",
       input: seasonFields,
     },
@@ -115,6 +116,7 @@ function registerSeasonTools(server: McpServer) {
       input: {
         seasonId,
         ...z.object(seasonFields).partial().shape,
+        ...gameAccountInput,
         archived: z
           .boolean()
           .optional()

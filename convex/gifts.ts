@@ -9,9 +9,16 @@ import type { Id } from "~convex/dataModel";
 import type { QueryCtx } from "~convex/server";
 import { authenticatedMutation, authenticatedQuery } from "./lib/auth";
 import { conflict, invalid } from "./lib/errors";
+import {
+  assertIdentityUnchanged,
+  identityForNewRecord,
+  moveToGameAccount,
+} from "./lib/gameAccounts";
 import { getOwnDoc } from "./lib/ownership";
 import {
+  gameAccountChange,
   giftInventoryArgs,
+  giftInventoryCreateArgs,
   giftTargetCreateArgs,
   giftTargetUpdateArgs,
 } from "./lib/validators";
@@ -148,11 +155,16 @@ export const getOwnById = authenticatedQuery({
 });
 
 export const createInventory = authenticatedMutation({
-  args: giftInventoryArgs,
-  handler: async (ctx, { name, gifts, giftBoxes }) => {
+  args: giftInventoryCreateArgs,
+  handler: async (ctx, { gameAccountId, name, gifts, giftBoxes }) => {
+    const account =
+      gameAccountId &&
+      (await identityForNewRecord(ctx, "giftInventory", gameAccountId));
+
     return await ctx.db.insert("giftInventory", {
       userId: ctx.user._id,
-      name,
+      gameAccountId,
+      name: account ? account.name : name,
       gifts: gifts ?? [],
       giftBoxes: giftBoxes ?? 0,
     });
@@ -193,10 +205,26 @@ export const createTarget = authenticatedMutation({
 export const updateInventory = authenticatedMutation({
   args: {
     id: v.id("giftInventory"),
+    gameAccountId: gameAccountChange,
     ...giftInventoryArgs,
   },
-  handler: async (ctx, { id, name, gifts, giftBoxes }) => {
-    const giftInventory = await getOwnDoc(ctx, id, "Gift Inventory not found");
+  handler: async (ctx, { id, gameAccountId, name, gifts, giftBoxes }) => {
+    const giftInventory = await moveToGameAccount(
+      ctx,
+      "giftInventory",
+      await getOwnDoc(ctx, id, "Gift Inventory not found"),
+      gameAccountId,
+    );
+
+    assertIdentityUnchanged(
+      {
+        table: "giftInventory",
+        doc: giftInventory,
+      },
+      {
+        name,
+      },
+    );
 
     await ctx.db.patch(id, {
       name: name ?? giftInventory.name,

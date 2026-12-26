@@ -443,8 +443,21 @@ export default defineSchema({
     "userId",
   ]),
 
+  // A player's account in the game. The tools' own records (`RECORD_TABLES`)
+  // belong to one through `gameAccountId`, and are legacy while it's empty.
+  gameAccount: defineTable({
+    userId: v.id("users"),
+    name: v.string(),
+    gameServer,
+    friendCode: v.optional(v.string()),
+    studentRepId: v.optional(v.string()),
+  }).index("by_userId", [
+    "userId",
+  ]),
+
   roster: defineTable({
     userId: v.id("users"),
+    gameAccountId: v.optional(v.id("gameAccount")),
     name: v.optional(v.string()),
     introduction: v.optional(v.string()),
     accountLevel: v.number(),
@@ -457,6 +470,10 @@ export default defineSchema({
   })
     .index("by_userId", [
       "userId",
+    ])
+    .index("by_userId_gameAccountId", [
+      "userId",
+      "gameAccountId",
     ])
     .index("by_gameServerAndFriendCode", [
       "gameServer",
@@ -477,12 +494,18 @@ export default defineSchema({
 
   giftInventory: defineTable({
     userId: v.id("users"),
+    gameAccountId: v.optional(v.id("gameAccount")),
     name: v.optional(v.string()),
     gifts: v.array(giftCount),
     giftBoxes: v.optional(v.number()),
-  }).index("by_userId", [
-    "userId",
-  ]),
+  })
+    .index("by_userId", [
+      "userId",
+    ])
+    .index("by_userId_gameAccountId", [
+      "userId",
+      "gameAccountId",
+    ]),
 
   giftTarget: defineTable({
     userId: v.id("users"),
@@ -512,14 +535,20 @@ export default defineSchema({
 
   pvpSeason: defineTable({
     userId: v.id("users"),
+    gameAccountId: v.optional(v.id("gameAccount")),
     name: v.string(),
     gameServer,
     sortOrder: v.optional(v.number()),
     archived: v.optional(v.boolean()),
     seasonNumber: v.optional(pvpSeasonNumber),
-  }).index("by_userId", [
-    "userId",
-  ]),
+  })
+    .index("by_userId", [
+      "userId",
+    ])
+    .index("by_userId_gameAccountId", [
+      "userId",
+      "gameAccountId",
+    ]),
 
   pvpFormationPreset: defineTable({
     userId: v.id("users"),
@@ -1006,6 +1035,7 @@ export default defineSchema({
 
   recruitmentAccount: defineTable({
     userId: v.id("users"),
+    gameAccountId: v.optional(v.id("gameAccount")),
     name: v.string(),
     gameServer,
     sortOrder: v.optional(v.number()),
@@ -1025,9 +1055,14 @@ export default defineSchema({
     ),
     latestPermanentSessionId: v.optional(v.id("recruitmentSession")),
     latestLimitedSessionId: v.optional(v.id("recruitmentSession")),
-  }).index("by_userId", [
-    "userId",
-  ]),
+  })
+    .index("by_userId", [
+      "userId",
+    ])
+    .index("by_userId_gameAccountId", [
+      "userId",
+      "gameAccountId",
+    ]),
 
   recruitmentSession: defineTable({
     userId: v.id("users"),
@@ -1096,14 +1131,20 @@ export default defineSchema({
 
   cafeAccount: defineTable({
     userId: v.id("users"),
+    gameAccountId: v.optional(v.id("gameAccount")),
     name: v.string(),
     gameServer,
     sortOrder: v.optional(v.number()),
     archived: v.optional(v.boolean()),
     pinnedStudentIds: v.optional(v.array(v.string())),
-  }).index("by_userId", [
-    "userId",
-  ]),
+  })
+    .index("by_userId", [
+      "userId",
+    ])
+    .index("by_userId_gameAccountId", [
+      "userId",
+      "gameAccountId",
+    ]),
 
   cafeVisit: defineTable({
     userId: v.id("users"),

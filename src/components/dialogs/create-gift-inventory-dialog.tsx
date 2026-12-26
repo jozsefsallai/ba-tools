@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { type PropsWithChildren, useRef, useState } from "react";
+import { GameAccountPicker } from "@/components/game-accounts/game-account-picker";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,24 +14,40 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import {
+  type LinkableRecord,
+  useNewRecordAccount,
+} from "@/hooks/use-game-accounts";
+import type { Id } from "~convex/dataModel";
 
 export type CreateGiftInventoryDialogProps = PropsWithChildren<{
-  onCreate?: (name: string) => any;
+  inventories: LinkableRecord[] | undefined;
+  onCreate: (gameAccountId: Id<"gameAccount">) => Promise<void>;
 }>;
 
 export function CreateGiftInventoryDialog({
+  inventories,
   onCreate,
   children,
 }: CreateGiftInventoryDialogProps) {
   const t = useTranslations();
 
-  const [name, setName] = useState("");
+  const [picked, setPicked] = useState<Id<"gameAccount"> | null>(null);
 
   const closeRef = useRef<HTMLButtonElement>(null);
 
+  const gameAccount = useNewRecordAccount({
+    table: "giftInventory",
+    records: inventories,
+    picked,
+  });
+
   async function handleCreate() {
-    await onCreate?.(name);
+    if (!gameAccount) {
+      return;
+    }
+
+    await onCreate(gameAccount._id);
     closeRef.current?.click();
   }
 
@@ -49,16 +66,21 @@ export function CreateGiftInventoryDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <Input
-          placeholder={t("common.dialogs.createGiftInventory.placeholder")}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
+        <GameAccountPicker
+          table="giftInventory"
+          records={inventories}
+          value={gameAccount?._id}
+          onChange={setPicked}
         />
 
         <DialogFooter>
           <DialogClose ref={closeRef} />
 
-          <Button type="submit" onClick={handleCreate}>
+          <Button
+            type="submit"
+            disabled={!inventories || !gameAccount}
+            onClick={handleCreate}
+          >
             {t("common.create")}
           </Button>
         </DialogFooter>

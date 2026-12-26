@@ -1,7 +1,8 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { convexToZodShape } from "@/lib/mcp/convex-to-zod";
-import { defineTool, idInput } from "@/lib/mcp/define-tool";
+import { defineTool, gameAccountInput, idInput } from "@/lib/mcp/define-tool";
 import {
+  giftInventoryCreateDocs,
   giftInventoryDocs,
   giftTargetCreateDocs,
   giftTargetUpdateDocs,
@@ -19,6 +20,7 @@ import {
 } from "@/lib/public-api/resources/gift-inventories.server";
 import {
   giftInventoryArgs,
+  giftInventoryCreateArgs,
   giftTargetCreateArgs,
   giftTargetUpdateArgs,
 } from "~convex-lib/validators";
@@ -70,9 +72,9 @@ export function registerGiftInventoryTools(server: McpServer) {
     {
       title: "Create gift inventory",
       description:
-        "Create a gift inventory. `gifts` lists `{ id, count }` with gift ids from `search_gifts`.",
+        "Create a gift inventory, for a game account with `gameAccountId`. `gifts` lists `{ id, count }` with gift ids from `search_gifts`.",
       kind: "create",
-      input: convexToZodShape(giftInventoryArgs, giftInventoryDocs),
+      input: convexToZodShape(giftInventoryCreateArgs, giftInventoryCreateDocs),
     },
     (input, userId) => createGiftInventory(userId, input),
   );
@@ -88,6 +90,7 @@ export function registerGiftInventoryTools(server: McpServer) {
       input: {
         inventoryId,
         ...convexToZodShape(giftInventoryArgs, giftInventoryDocs),
+        ...gameAccountInput,
       },
     },
     ({ inventoryId, ...patch }, userId) =>

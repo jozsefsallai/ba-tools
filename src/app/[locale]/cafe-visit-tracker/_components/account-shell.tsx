@@ -7,6 +7,7 @@ import { AccountDialog } from "@/app/[locale]/cafe-visit-tracker/_components/acc
 import { useCafeAccount } from "@/app/[locale]/cafe-visit-tracker/_components/shared";
 import { LinkTabs } from "@/components/common/link-tabs";
 import { MessageBox } from "@/components/common/message-box";
+import { LegacyNotice } from "@/components/game-accounts/legacy-notice";
 import { Button } from "@/components/ui/button";
 import { Link, usePathname } from "@/i18n/navigation";
 import { GAME_SERVER_NAMES } from "@/lib/types";
@@ -92,6 +93,14 @@ export function CafeAccountShell({
           </Button>
         </div>
       </div>
+
+      <LegacyNotice
+        single
+        table="cafeAccount"
+        records={[
+          account,
+        ]}
+      />
 
       <LinkTabs tabs={tabs} />
 

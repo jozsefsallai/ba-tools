@@ -267,6 +267,19 @@ html[lang="ja"] {
   -webkit-text-stroke: calc(var(--spacing) * 4) #2b435b;
 }
 
+/* Draws a line from its start. It needs a pathLength of 1. */
+@keyframes connection-line {
+  from {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+  }
+
+  to {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 0;
+  }
+}
+
 @keyframes story-arrow {
   0%,
   50%,

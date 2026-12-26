@@ -12,16 +12,10 @@ import {
   teamStudentIds,
 } from "@/lib/public-api/known-students.server";
 import { getResolvedPreferences } from "@/lib/public-api/resources/account.server";
-import { mergeForUpdate, notFound } from "@/lib/public-api/route";
+import { notFound } from "@/lib/public-api/route";
 import { toPage, toResource } from "@/lib/public-api/serialize";
 import { api } from "~convex/api";
 import type { Id } from "~convex/dataModel";
-
-const SEASON_UPDATE_KEYS = [
-  "name",
-  "gameServer",
-  "seasonNumber",
-] as const;
 
 export const pvpPresetSearchSchema = z.object({
   search: z.string().optional(),
@@ -105,25 +99,14 @@ export async function createPvpSeason(
 export async function updatePvpSeason(
   userId: string,
   seasonId: string,
-  { archived, ...patch }: Record<string, unknown>,
+  patch: Record<string, unknown>,
 ) {
-  const current = await findSeason(userId, seasonId);
+  await userMutation(userId, api.pvp.updateSeason, {
+    ...patch,
+    seasonId: seasonId as Id<"pvpSeason">,
+  } as UserArgs<typeof api.pvp.updateSeason>);
 
-  if (Object.keys(patch).length > 0) {
-    await userMutation(userId, api.pvp.updateSeason, {
-      ...mergeForUpdate(current, SEASON_UPDATE_KEYS, patch),
-      seasonId: current._id,
-    } as UserArgs<typeof api.pvp.updateSeason>);
-  }
-
-  if (archived !== undefined) {
-    await userMutation(userId, api.pvp.setSeasonArchived, {
-      seasonId: current._id,
-      archived: archived as boolean,
-    });
-  }
-
-  return await getPvpSeason(userId, current._id);
+  return await getPvpSeason(userId, seasonId);
 }
 
 export async function deletePvpSeason(userId: string, seasonId: string) {

@@ -16,6 +16,11 @@ import {
   staffMutation,
 } from "./lib/auth";
 import { invalid, notFound } from "./lib/errors";
+import {
+  assertIdentityUnchanged,
+  identityForNewRecord,
+  moveToGameAccount,
+} from "./lib/gameAccounts";
 import { type AuthenticatedCtx, getOwnDoc } from "./lib/ownership";
 import {
   latestCreationTime,
@@ -24,6 +29,7 @@ import {
 } from "./lib/pvpEnemies";
 import { canonicalPvpTeam, getPvpTeamKey } from "./lib/teamKey";
 import {
+  gameAccountChange,
   pvpEnemyPresetCreateArgs,
   pvpEnemyPresetUpdateArgs,
   pvpEnemyTeamCreateArgs,
@@ -418,9 +424,47 @@ export const getSeason = authenticatedQuery({
   },
 });
 
+async function archiveChanges(
+  ctx: AuthenticatedCtx,
+  seasonId: Id<"pvpSeason">,
+  archived: boolean,
+): Promise<Partial<Doc<"pvpSeason">>> {
+  if (archived) {
+    return {
+      archived,
+    };
+  }
+
+  const seasons = await ctx.db
+    .query("pvpSeason")
+    .withIndex("by_userId", (q) => q.eq("userId", ctx.user._id))
+    .collect();
+
+  const activeSeasons = seasons.filter(
+    (season) => season._id !== seasonId && !season.archived,
+  );
+
+  return {
+    archived,
+    sortOrder: activeSeasons.length
+      ? Math.min(...activeSeasons.map(getSeasonSortOrder)) - 1
+      : 0,
+  };
+}
+
 export const createSeason = authenticatedMutation({
   args: pvpSeasonArgs,
-  handler: async (ctx, { name, gameServer, seasonNumber }) => {
+  handler: async (ctx, { gameAccountId, name, seasonNumber, ...args }) => {
+    const account =
+      gameAccountId &&
+      (await identityForNewRecord(ctx, "pvpSeason", gameAccountId));
+
+    const gameServer = account ? account.gameServer : args.gameServer;
+
+    if (gameServer === undefined) {
+      throw invalid("Send `gameAccountId` or `gameServer`.");
+    }
+
     assertPvpSeasonAvailable(gameServer, seasonNumber);
 
     const seasons = await ctx.db
@@ -436,7 +480,8 @@ export const createSeason = authenticatedMutation({
 
     return await ctx.db.insert("pvpSeason", {
       userId: ctx.user._id,
-      name,
+      gameAccountId,
+      name: name.trim(),
       gameServer,
       seasonNumber,
       sortOrder,
@@ -480,31 +525,7 @@ export const setSeasonArchived = authenticatedMutation({
   handler: async (ctx, { seasonId, archived }) => {
     await getSeasonForUser(ctx, seasonId);
 
-    if (archived) {
-      await ctx.db.patch(seasonId, {
-        archived: true,
-      });
-
-      return;
-    }
-
-    const seasons = await ctx.db
-      .query("pvpSeason")
-      .withIndex("by_userId", (q) => q.eq("userId", ctx.user._id))
-      .collect();
-
-    const activeSeasons = seasons.filter(
-      (season) => season._id !== seasonId && !season.archived,
-    );
-
-    const sortOrder = activeSeasons.length
-      ? Math.min(...activeSeasons.map(getSeasonSortOrder)) - 1
-      : 0;
-
-    await ctx.db.patch(seasonId, {
-      archived: false,
-      sortOrder,
-    });
+    await ctx.db.patch(seasonId, await archiveChanges(ctx, seasonId, archived));
   },
 });
 
@@ -529,23 +550,48 @@ export const updateSeasonNumber = authenticatedMutation({
 export const updateSeason = authenticatedMutation({
   args: {
     seasonId: v.id("pvpSeason"),
-    ...pvpSeasonArgs,
+    gameAccountId: gameAccountChange,
+    name: v.optional(pvpSeasonArgs.name),
+    gameServer: pvpSeasonArgs.gameServer,
+    seasonNumber: v.optional(pvpSeasonArgs.seasonNumber),
+    archived: v.optional(v.boolean()),
   },
-  handler: async (ctx, { seasonId, name, gameServer, seasonNumber }) => {
-    const season = await getSeasonForUser(ctx, seasonId);
+  handler: async (ctx, { seasonId, gameAccountId, archived, ...changes }) => {
+    const season = await moveToGameAccount(
+      ctx,
+      "pvpSeason",
+      await getSeasonForUser(ctx, seasonId),
+      gameAccountId,
+    );
 
-    const trimmedName = name.trim();
+    assertIdentityUnchanged(
+      {
+        table: "pvpSeason",
+        doc: season,
+      },
+      changes,
+    );
 
-    if (!trimmedName) {
+    const {
+      name = season.name,
+      gameServer = season.gameServer,
+      seasonNumber = season.seasonNumber,
+    } = changes;
+
+    if (changes.name?.trim() === "") {
       throw invalid("Log name cannot be empty.");
     }
 
-    assertPvpSeasonAvailable(gameServer, seasonNumber);
+    if (seasonNumber !== undefined) {
+      assertPvpSeasonAvailable(gameServer, seasonNumber);
+    }
 
     await ctx.db.patch(seasonId, {
-      name: trimmedName,
+      name: name.trim(),
       gameServer,
       seasonNumber,
+      ...(archived !== undefined &&
+        (await archiveChanges(ctx, seasonId, archived))),
     });
 
     if (season.seasonNumber !== seasonNumber) {

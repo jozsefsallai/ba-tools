@@ -14,16 +14,17 @@ Bond EXP comes in two forms here. **Total EXP** counts from rank 1, from 0 to 24
 
 Returned by the `/api/v1/me/gift-inventories` endpoints and the `..._gift_inventory` tools.
 
-| Field        | Type                                                                                  | Description                                                                                                        |
-| ------------ | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `id`         | string                                                                                | **Read-only**                                                                                                      |
-| `createdAt`  | ISO date                                                                              | **Read-only**                                                                                                      |
-| `name?`      | string                                                                                |                                                                                                                    |
-| `gifts`      | array of [`GiftCount`](#giftcount)                                                    | The gifts you own                                                                                                  |
-| `giftBoxes?` | number                                                                                | How many gift boxes you own                                                                                        |
-| `targets`    | array of [`GiftTarget`](#gifttarget), or of [`GiftTargetSummary`](#gifttargetsummary) | **Read-only.** Summaries when listing inventories, full targets otherwise. They have their own endpoints and tools |
+| Field            | Type                                                                                  | Description                                                                                                        |
+| ---------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `id`             | string                                                                                | **Read-only**                                                                                                      |
+| `createdAt`      | ISO date                                                                              | **Read-only**                                                                                                      |
+| `gameAccountId?` | string                                                                                | The [game account](./game-accounts.md) it belongs to. In an update, `null` takes it out of its account             |
+| `name?`          | string                                                                                |                                                                                                                    |
+| `gifts`          | array of [`GiftCount`](#giftcount)                                                    | The gifts you own                                                                                                  |
+| `giftBoxes?`     | number                                                                                | How many gift boxes you own                                                                                        |
+| `targets`        | array of [`GiftTarget`](#gifttarget), or of [`GiftTargetSummary`](#gifttargetsummary) | **Read-only.** Summaries when listing inventories, full targets otherwise. They have their own endpoints and tools |
 
-Nothing is required to create one.
+Nothing is required to create one. With a `gameAccountId`, the name comes from the game account, which can only have one gift inventory. While it's in a game account, its `name` can only be changed [there](./game-accounts.md#gameaccount). Sending a different one is a `409`.
 
 ## GiftCount
 

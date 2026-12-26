@@ -971,7 +971,7 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
     }
   }
 
-  async function handleCreateInventory(name?: string) {
+  async function handleCreateInventory(gameAccountId: Id<"gameAccount">) {
     if (busy) {
       return;
     }
@@ -980,7 +980,7 @@ export function BondView({ students, gifts, scanItems }: BondViewProps) {
 
     try {
       const id = await createInventoryMutation({
-        name,
+        gameAccountId,
         gifts: serializeTargetAllocations(giftCounts),
         giftBoxes: giftBoxesUsed,
       });

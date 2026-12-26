@@ -36,6 +36,25 @@ export function toRosterDraft(
   };
 }
 
+export function withRosterIdentity(
+  draft: RosterDraft,
+  roster: Roster,
+  students: LayoutStudent[],
+): RosterDraft {
+  const { name, gameServer, friendCode, studentRep } = toRosterDraft(
+    roster,
+    students,
+  );
+
+  return {
+    ...draft,
+    name,
+    gameServer,
+    friendCode,
+    studentRep,
+  };
+}
+
 export function hasSameProfile(a: RosterProfile, b: RosterProfile) {
   return (
     a.name === b.name &&

@@ -101,7 +101,7 @@ Bodies are JSON objects. Fields that don't exist and values of the wrong type ar
 
 `PATCH` changes only the fields you send, at the top level of the object. A field you do send **replaces** the whole value, including lists: to add a student to a roster, send the full `students` list with that student in it. There are two exceptions: each group of the [preferences](./models/account.md#preferences) and the `formation` of a [timeline](./models/timelines.md#timeline) are merged with what's saved.
 
-A field can't be cleared by sending `null`, except where its table says so (`raid` on timelines and groups, and `removedOn` on cafe furniture). Send an empty string or list instead, where that makes sense.
+A field can't be cleared by sending `null`, except where its table says so (like `raid` on timelines and groups, `removedOn` on cafe furniture, and `gameAccountId` on everything that has one). Send an empty string or list instead, where that makes sense.
 
 ### Defaults from your preferences
 

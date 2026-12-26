@@ -12,17 +12,20 @@ Everything here belongs to a log. Paths and fields call a log a **season** (`sea
 
 Returned by the `/api/v1/me/pvp/seasons` endpoints and the `..._pvp_season` tools.
 
-| Field           | Type                                   | Description                                                                             |
-| --------------- | -------------------------------------- | --------------------------------------------------------------------------------------- |
-| `id`            | string                                 | **Read-only.** The `seasonId` of everything in the log                                  |
-| `createdAt`     | ISO date                               | **Read-only**                                                                           |
-| `name`          | string                                 | Can't be empty                                                                          |
-| `gameServer`    | [Game server](../enums.md#game-server) |                                                                                         |
-| `seasonNumber?` | [PVP season](../enums.md#pvp-season)   | The game's season. It has to have started on `gameServer`. Can be missing from old logs |
-| `archived?`     | boolean                                | Whether the log is archived. Can only be sent when updating                             |
-| `sortOrder?`    | number                                 | **Read-only.** Position in your list, lowest first                                      |
+| Field            | Type                                   | Description                                                                                            |
+| ---------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `id`             | string                                 | **Read-only.** The `seasonId` of everything in the log                                                 |
+| `createdAt`      | ISO date                               | **Read-only**                                                                                          |
+| `gameAccountId?` | string                                 | The [game account](./game-accounts.md) it belongs to. In an update, `null` takes it out of its account |
+| `name`           | string                                 | Can't be empty                                                                                         |
+| `gameServer`     | [Game server](../enums.md#game-server) |                                                                                                        |
+| `seasonNumber?`  | [PVP season](../enums.md#pvp-season)   | The game's season. It has to have started on `gameServer`. Can be missing from old logs                |
+| `archived?`      | boolean                                | Whether the log is archived. Can only be sent when updating                                            |
+| `sortOrder?`     | number                                 | **Read-only.** Position in your list, lowest first                                                     |
 
-**To create one**, send `name`, `gameServer` and `seasonNumber`.
+**To create one**, send `name`, `seasonNumber` and a `gameAccountId`. The server comes from the game account, which can have any number of logs. Without a game account, `gameServer` is required.
+
+While it's in a game account, its `gameServer` can only be changed [there](./game-accounts.md#gameaccount). Sending a different one is a `409`.
 
 ## PvpMatch
 

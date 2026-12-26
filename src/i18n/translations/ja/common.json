@@ -36,6 +36,7 @@
   "count": "個数",
   "place": "配置",
   "cancel": "キャンセル",
+  "close": "閉じる",
   "placeHorizontally": "横に配置",
   "placeVertically": "縦に配置",
   "create": "作成",
@@ -138,8 +139,7 @@
     },
     "createGiftInventory": {
       "title": "所持データを作成",
-      "description": "新しい贈り物の所持データの名前を入力してください。",
-      "placeholder": "所持データ名"
+      "description": "今計算機に入力されている贈り物の所持数で作成します。"
     },
     "renameGiftInventory": {
       "title": "所持データの名前を変更",
@@ -624,5 +624,150 @@
     "timelineDescription": "共有されたEXスキルのローテーションを確認。",
     "timelineGroupDescription": "共有されたEXスキルのタイムライン一覧を確認。"
   },
-  "notAvailable": "なし"
+  "notAvailable": "なし",
+  "gameAccounts": {
+    "title": "ゲームアカウント",
+    "description": "プレイしているブルーアーカイブのアカウントです。ロスター、募集記録、カフェ訪問記録、対抗戦ログ、贈り物の所持データは、それぞれいずれかのアカウントに属します。",
+    "new": "ゲームアカウントを追加",
+    "newOption": "ゲームアカウントを追加...",
+    "edit": "ゲームアカウントを編集",
+    "manage": "ゲームアカウントを管理",
+    "loadFailed": "ゲームアカウントを読み込めませんでした。ページを再読み込みして、もう一度お試しください。",
+    "empty": {
+      "title": "ゲームアカウントがまだありません。",
+      "description": "プレイしているアカウントを一度追加すれば、すべてのツールで使えます。",
+      "legacyDescription": "ツールにはすでにデータがあります。プレイしているアカウントを追加してから、データを紐づけてください。",
+      "add": "ゲームアカウントを追加"
+    },
+    "records": {
+      "roster": "ロスター",
+      "recruitmentAccount": "募集記録",
+      "cafeAccount": "カフェ訪問記録",
+      "pvpSeason": "対抗戦ログ",
+      "giftInventory": "贈り物の所持データ",
+      "none": "まだ何もありません。各ツールでこのアカウント用に作成したものがここに表示されます。",
+      "unnamed": "名前なし",
+      "archived": "{detail}、アーカイブ済み"
+    },
+    "details": {
+      "students": "{count, plural, =0 {生徒なし} other {生徒#人}}",
+      "pulls": "{count, plural, =0 {募集なし} other {募集#回}}",
+      "cycles": "{count, plural, =0 {サイクルの記録なし} other {#サイクルを記録}}",
+      "season": "シーズン {number}",
+      "noSeason": "シーズン未設定",
+      "gifts": "{count, plural, =0 {贈り物なし} other {贈り物#個}}"
+    },
+    "card": {
+      "edit": "編集",
+      "editName": "{name}を編集",
+      "moreActions": "{name}のその他の操作",
+      "delete": "ゲームアカウントを削除",
+      "deleteTitle": "{name}を削除しますか？",
+      "deleteDescription": "削除されるのはゲームアカウントだけです。ロスター、募集記録、カフェ訪問記録、対抗戦ログ、贈り物の所持データは各ツールに残り、別のアカウントに追加できます。",
+      "deleteConfirm": "アカウントを削除",
+      "deleted": "ゲームアカウントを削除しました。",
+      "deleteFailed": "ゲームアカウントを削除できませんでした。"
+    },
+    "move": {
+      "button": "移動",
+      "label": "{kind}「{name}」を移動",
+      "to": "ゲームアカウント",
+      "leave": "アカウントなしにする",
+      "failed": "移動できませんでした。",
+      "moved": "{name}に移動しました。",
+      "removed": "ゲームアカウントから外しました。",
+      "changesServer": "サーバーが変わります",
+      "blocked": {
+        "unsupportedServer": "このサーバーは非対応",
+        "season": "未開催のシーズン",
+        "taken": "すでに登録済み",
+        "friendCode": "別のフレンドコード"
+      }
+    },
+    "unsorted": {
+      "title": "ゲームアカウントなし",
+      "description": "これまでどおり使えます。ゲームアカウントに移動すると、アカウントごとのデータをまとめられます。"
+    },
+    "form": {
+      "name": "アカウント名",
+      "namePlaceholder": "ゲーム内での名前",
+      "friendCodeLocked": "このアカウントのロスターから引き継がれています。",
+      "friendCodeRequired": "AからZまでの8文字です。このアカウントのロスターに必要です。",
+      "friendCodeOptional": "AからZまでの8文字です。ロスターを使う場合のみ必要です。",
+      "clearRepresentative": "当番生徒を外す",
+      "createDescription": "アカウントごとにデータを保存するすべてのツールで選べます。",
+      "editDescription": "このアカウントに属するすべてのデータに変更が反映されます。",
+      "created": "ゲームアカウントを作成しました。",
+      "createFailed": "ゲームアカウントを作成できませんでした。",
+      "saved": "ゲームアカウントを保存しました。",
+      "saveFailed": "ゲームアカウントを保存できませんでした。"
+    },
+    "picker": {
+      "label": "ゲームアカウント",
+      "placeholder": "ゲームアカウントを選択",
+      "allTaken": "すべてのゲームアカウントで登録済みです。"
+    },
+    "legacy": {
+      "message": "{table, select, roster {{count, plural, other {#件のロスター}}} recruitmentAccount {{count, plural, other {#件の募集記録}}} cafeAccount {{count, plural, other {#件のカフェ訪問記録}}} pvpSeason {{count, plural, other {#件の対抗戦ログ}}} other {{count, plural, other {#件の贈り物の所持データ}}}}が、まだゲームアカウントに紐づけられていません。",
+      "single": "この{table, select, roster {ロスター} recruitmentAccount {募集記録} cafeAccount {カフェ訪問記録} pvpSeason {対抗戦ログ} other {贈り物の所持データ}}は、まだゲームアカウントに紐づけられていません。",
+      "explanation": "ゲームアカウントがすべてのツールで共通になりました。",
+      "action": "ゲームアカウントに振り分ける"
+    },
+    "intro": {
+      "title": "ゲームアカウントが全ツール共通になりました",
+      "description": "これまでロスター、募集記録、カフェ訪問記録、対抗戦ログ、贈り物の所持データでは、アカウントが別々でした。これからは、ゲームアカウントを一度追加すれば、すべてのツールで使えます。",
+      "migrate": "今あるデータを振り分けるには、ゲームアカウントを追加してから、データを紐づけてください。それまでは、すべてこれまでどおり使えます。",
+      "later": "あとで"
+    },
+    "migrate": {
+      "title": "データをゲームアカウントに振り分ける",
+      "breadcrumb": "以前のデータの振り分け",
+      "defaultName": "メインアカウント",
+      "description": "これまでロスター、募集記録、カフェ訪問記録、対抗戦ログ、贈り物の所持データには、それぞれ別のアカウントがありました。これからは、1つのゲームアカウントにまとめられます。",
+      "steps": {
+        "label": "手順",
+        "accounts": "ゲームアカウントを追加",
+        "connect": "データを紐づける"
+      },
+      "accounts": {
+        "description": "プレイしているブルーアーカイブのアカウントをすべて追加してください。",
+        "suggested": "今あるデータから、次のアカウントが見つかりました。プレイしているものを追加し、足りないアカウントがあれば、それも追加してください。",
+        "giftsOnly": "贈り物の所持データからは、どのアカウントのものか判別できません。プレイしているブルーアーカイブのアカウントを追加すると、次の手順で紐づけられます。",
+        "foundIn": "見つかった場所：{kinds}",
+        "add": "追加",
+        "addName": "{name}を追加",
+        "addAll": "{count}件すべて追加",
+        "added": "追加済み",
+        "remove": "{name}を取り消す",
+        "other": "別のゲームアカウントを追加...",
+        "summary": "{count, plural, =0 {続けるには、ゲームアカウントを追加してください。} other {#件のゲームアカウントを追加済みです。}}",
+        "continue": "次へ"
+      },
+      "connect": {
+        "description": "各データを対応するゲームアカウントにドラッグするか、メニューからアカウントを選んでください。判別できたものは、すでに紐づけてあります。",
+        "note": "ロスター、募集記録、カフェ訪問記録、贈り物の所持データの名前は、アカウントの名前に変わります。サーバーも、すべてアカウントのサーバーに変わります。紐づけは保存するまで反映されず、データが削除されることもありません。",
+        "records": "以前のデータ",
+        "accounts": "ゲームアカウント",
+        "button": "紐づける",
+        "menu": "{kind}「{name}」：{current}",
+        "empty": "なし",
+        "drop": "ここにドロップ",
+        "disconnect": "{kind}「{name}」の紐づけを解除",
+        "serverChange": "サーバーが{from}から{to}に変わります",
+        "back": "戻る",
+        "confirm": "{count, plural, =0 {紐づけ} other {#件の紐づけ}}を保存"
+      },
+      "friendCodeMissing": "このアカウントのロスターには、正しいフレンドコードが必要です。",
+      "addFriendCode": "フレンドコードを追加",
+      "summary": "{records, plural, other {#件のデータ}}を{accounts, plural, other {#件のゲームアカウント}}に紐づけます。",
+      "summaryNone": "続けるには、データをゲームアカウントに紐づけてください。",
+      "summaryLeft": "{count, plural, other {#件}}はそのまま残ります。",
+      "summaryServers": "{count, plural, other {#件}}のサーバーが変わります。",
+      "summaryFriendCode": "先に{name}のフレンドコードを追加してください。",
+      "success": "データをゲームアカウントに振り分けました。",
+      "failed": "追加できないデータがあったため、何も変更されませんでした。",
+      "doneTitle": "すべてのデータがゲームアカウントに紐づけられています。",
+      "doneDescription": "振り分ける以前のデータはありません。"
+    }
+  }
 }

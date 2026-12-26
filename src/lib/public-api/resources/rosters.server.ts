@@ -47,14 +47,13 @@ export async function updateRoster(
 ) {
   const previous = await findRoster(userId, id);
 
-  const roster = await userMutation(userId, api.roster.update, {
+  await userMutation(userId, api.roster.update, {
     ...patch,
     id: previous._id,
   } as UserArgs<typeof api.roster.update>);
 
-  if (roster) {
-    invalidatePublicRosters(previous, roster);
-  }
+  const roster = await findRoster(userId, id);
+  invalidatePublicRosters(previous, roster);
 
   return toResource(roster);
 }

@@ -576,6 +576,15 @@ export function AppSidebar() {
                   <UserButton.MenuItems>
                     <UserButton.Link
                       href={getPathname({
+                        href: "/user/game-accounts",
+                        locale,
+                      })}
+                      label={t("common.gameAccounts.title")}
+                      labelIcon={<IdCardIcon className="size-4" />}
+                    />
+
+                    <UserButton.Link
+                      href={getPathname({
                         href: "/user/formations",
                         locale,
                       })}

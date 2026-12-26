@@ -46,6 +46,15 @@ These are sent when an action succeeds: after a save goes through, or when a dow
 | `signed_in`         | You sign in while the site is open. Isn't sent for pages that load already signed in. | none                                    | How many sessions sign in               |
 | `preferences_saved` | You save your preferences                                                             | none                                    | Whether people use the preferences page |
 
+### Game accounts
+
+| Event                     | When                                                                            | Properties                                                                                 | Used for                                                     |
+| ------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
+| `game_account_saved`      | You create or edit a game account                                               | `is_new`; `game_server`                                                                    | Which servers people play on                                 |
+| `game_account_deleted`    | You delete a game account                                                       | `record_count` (how many things were in it)                                                | Usage over time                                              |
+| `game_account_data_moved` | You move a roster, tracker, PVP log or gift inventory on the Game Accounts page | `data` (which of them); `action` (`added`/`moved`/`removed`)                               | Whether things end up in the wrong account                   |
+| `game_accounts_migrated`  | You confirm the page that connects older data to game accounts                  | `account_count`; `record_count`; `unsorted_count` (what you left out); `connected_by_hand` | Whether the suggestions are right, and when old data is gone |
+
 ### Timelines
 
 | Event                          | When                                            | Properties                                                                                                                                                                            | Used for                                                      |
@@ -163,9 +172,9 @@ Screenshots and recordings are read in your browser and never uploaded. Only the
 
 | Event                   | When                                                       | Properties                                                              | Used for                                 |
 | ----------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------- | ---------------------------------------- |
-| `cafe_account_saved`    | You create or edit an account                              | `is_new`; `game_server`                                                 | Which servers are tracked                |
-| `cafe_account_deleted`  | You delete an account                                      | none                                                                    | Usage over time                          |
-| `cafe_account_archived` | You archive or unarchive an account                        | `archived`                                                              | Whether archiving is used                |
+| `cafe_account_saved`    | You create or edit a tracker                               | `is_new`; `game_server`                                                 | Which servers are tracked                |
+| `cafe_account_deleted`  | You delete a tracker                                       | none                                                                    | Usage over time                          |
+| `cafe_account_archived` | You archive or unarchive a tracker                         | `archived`                                                              | Whether archiving is used                |
 | `cafe_visits_saved`     | You record a cycle's visitors, by hand or from screenshots | `source` (`manual`/`screenshot`); `cycles` (how many cycles were saved) | Whether the screenshot import is used    |
 | `cafe_student_pinned`   | You pin or unpin a student                                 | `pinned`; `count` (how many are pinned)                                 | Whether pinning is used                  |
 | `cafe_invite_saved`     | You record an invited student                              | `kind` (`normal`/`bonus`)                                               | Whether invites are tracked              |
@@ -175,9 +184,9 @@ Screenshots and recordings are read in your browser and never uploaded. Only the
 
 | Event                          | When                                     | Properties                                                                                                        | Used for                           |
 | ------------------------------ | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| `recruitment_account_saved`    | You create or edit an account            | `is_new`; `game_server`                                                                                           | Which servers are tracked          |
-| `recruitment_account_deleted`  | You delete an account                    | none                                                                                                              | Usage over time                    |
-| `recruitment_account_archived` | You archive or unarchive an account      | `archived`                                                                                                        | Whether archiving is used          |
+| `recruitment_account_saved`    | You create or edit a tracker             | `is_new`; `game_server`                                                                                           | Which servers are tracked          |
+| `recruitment_account_deleted`  | You delete a tracker                     | none                                                                                                              | Usage over time                    |
+| `recruitment_account_archived` | You archive or unarchive a tracker       | `archived`                                                                                                        | Whether archiving is used          |
 | `recruitment_session_saved`    | You save a recruitment session           | `is_new`; `fest_banner`; `permanent_pulls`; `limited_pulls`; `free_pulls`; `three_star_count`; `pickups_obtained` | How recruitment is logged          |
 | `recruitment_session_deleted`  | You delete a session                     | none                                                                                                              | Usage over time                    |
 | `recruitment_summary_copied`   | You copy a session's summary as an image | `pickups_obtained`                                                                                                | Whether people share their results |

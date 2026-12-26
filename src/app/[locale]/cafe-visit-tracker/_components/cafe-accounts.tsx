@@ -24,6 +24,7 @@ import { AccountDialog } from "@/app/[locale]/cafe-visit-tracker/_components/acc
 import { useCycleFormatter } from "@/app/[locale]/cafe-visit-tracker/_components/shared";
 import { EmptyState } from "@/components/common/empty-state";
 import { MessageBox } from "@/components/common/message-box";
+import { LegacyNotice } from "@/components/game-accounts/legacy-notice";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -252,6 +253,8 @@ export function CafeAccounts() {
           action={newAccountButton}
         />
       )}
+
+      <LegacyNotice table="cafeAccount" records={accounts} />
 
       {accounts && accounts.length > 0 && (
         <AccountGrid

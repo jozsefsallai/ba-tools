@@ -43,6 +43,60 @@ export const CHANGELOG_SCOPES = {
 
 export const CHANGELOG: ChangelogItemData[] = [
   {
+    date: "December 27, 2026",
+    features: [
+      {
+        scope: CHANGELOG_SCOPES.userCorner,
+        description: (
+          <>
+            The tools now share your game accounts. Add an account once on the
+            new{" "}
+            <Link href="/user/game-accounts" className="underline">
+              Game Accounts
+            </Link>{" "}
+            page, and your roster, recruitment tracker, cafe tracker, PVP logs
+            and gift inventory all belong to it. Changing its name, server or
+            friend code changes it everywhere.
+          </>
+        ),
+      },
+      {
+        scope: CHANGELOG_SCOPES.userCorner,
+        description: (
+          <>
+            If you already have data in these tools, you can{" "}
+            <Link href="/user/game-accounts/migrate" className="underline">
+              sort it into game accounts
+            </Link>
+            . First add your accounts, then drag each roster, tracker, PVP log
+            and gift inventory to the account it belongs to. Until then,
+            everything keeps working as it did.
+          </>
+        ),
+      },
+      {
+        scope: CHANGELOG_SCOPES.api,
+        description: (
+          <>
+            The API and the MCP server can manage your game accounts. See the{" "}
+            <a href="/developers/changelog" className="underline">
+              API changelog
+            </a>{" "}
+            for what changes for your code.
+          </>
+        ),
+      },
+    ],
+    changes: [
+      {
+        scope: CHANGELOG_SCOPES.userCorner,
+        description:
+          "New rosters, trackers, PVP logs and gift inventories need a game account. Each account can have one of each, and any number of PVP logs.",
+      },
+    ],
+    fixes: [],
+  },
+  {
     date: "December 26, 2026",
     features: [
       {

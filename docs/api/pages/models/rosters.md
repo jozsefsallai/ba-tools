@@ -10,21 +10,26 @@ order: 8
 
 Returned by the `/api/v1/me/rosters` endpoints and the `..._roster` tools, and by `GET /api/v1/rosters/:gameServer/:friendCode` (`get_public_roster`) when it's public.
 
-| Field           | Type                                       | Description                                                                    |
-| --------------- | ------------------------------------------ | ------------------------------------------------------------------------------ |
-| `id`            | string                                     | **Read-only**                                                                  |
-| `createdAt`     | ISO date                                   | **Read-only**                                                                  |
-| `name?`         | string                                     |                                                                                |
-| `introduction?` | string                                     | Text on the roster's page, in Markdown                                         |
-| `accountLevel`  | number                                     | The game account's level, 1-90                                                 |
-| `studentRepId?` | string                                     | Id of the student representing the account                                     |
-| `visibility`    | [Visibility](../enums.md#visibility)       | `public` lets anyone find it by game server and friend code                    |
-| `gameServer`    | [Game server](../enums.md#game-server)     |                                                                                |
-| `friendCode`    | string                                     | 8 uppercase letters (A-Z). Unique per game server: one that's taken is a `409` |
-| `students`      | array of [`RosterStudent`](#rosterstudent) | The students the account owns                                                  |
-| `lastUpdated`   | Unix ms                                    | **Read-only.** When it was last changed                                        |
+| Field            | Type                                       | Description                                                                                                                        |
+| ---------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `id`             | string                                     | **Read-only**                                                                                                                      |
+| `createdAt`      | ISO date                                   | **Read-only**                                                                                                                      |
+| `gameAccountId?` | string                                     | The [game account](./game-accounts.md) it belongs to. In an update, `null` takes it out of its account. Left out of public rosters |
+| `name?`          | string                                     |                                                                                                                                    |
+| `introduction?`  | string                                     | Text on the roster's page, in Markdown                                                                                             |
+| `accountLevel`   | number                                     | The game account's level, 1-90                                                                                                     |
+| `studentRepId?`  | string                                     | Id of the student representing the account. In an update, `null` removes it                                                        |
+| `visibility`     | [Visibility](../enums.md#visibility)       | `public` lets anyone find it by game server and friend code                                                                        |
+| `gameServer`     | [Game server](../enums.md#game-server)     |                                                                                                                                    |
+| `friendCode`     | string                                     | 8 uppercase letters (A-Z). Unique per game server: one that's taken is a `409`                                                     |
+| `students`       | array of [`RosterStudent`](#rosterstudent) | The students the account owns                                                                                                      |
+| `lastUpdated`    | Unix ms                                    | **Read-only.** When it was last changed                                                                                            |
 
-**To create one**, send `accountLevel`, `visibility`, `gameServer` and `friendCode`. A new roster is always empty and doesn't accept `students`: add them by updating it. An update replaces the whole `students` list, so send every student, not only the ones that changed.
+**To create one**, send `accountLevel`, `visibility` and a `gameAccountId`. The name, server, friend code and representative student come from the game account, which can only have one roster. If it has no friend code yet, send `friendCode` too and it's saved to both. Without a game account, `gameServer` and `friendCode` are required.
+
+While it's in a game account, its `name`, `gameServer`, `friendCode` and `studentRepId` can only be changed [there](./game-accounts.md#gameaccount). Sending a different one is a `409`.
+
+A new roster is always empty and doesn't accept `students`: add them by updating it. An update replaces the whole `students` list, so send every student, not only the ones that changed.
 
 ## RosterStudent
 

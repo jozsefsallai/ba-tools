@@ -152,6 +152,16 @@ This is what Plana AI answers story questions from. It has no endpoint.
 | `get_preferences`    | `GET /me/preferences`   | [`Preferences`](./models/account.md#preferences) |
 | `update_preferences` | `PATCH /me/preferences` | [`Preferences`](./models/account.md#preferences) |
 
+### Game accounts
+
+| Tool                  | Endpoint                       | Returns                                                        |
+| --------------------- | ------------------------------ | -------------------------------------------------------------- |
+| `list_game_accounts`  | `GET /me/game-accounts`        | List of [`GameAccount`](./models/game-accounts.md#gameaccount) |
+| `create_game_account` | `POST /me/game-accounts`       | [`GameAccount`](./models/game-accounts.md#gameaccount)         |
+| `get_game_account`    | `GET /me/game-accounts/:id`    | [`GameAccount`](./models/game-accounts.md#gameaccount)         |
+| `update_game_account` | `PATCH /me/game-accounts/:id`  | [`GameAccount`](./models/game-accounts.md#gameaccount)         |
+| `delete_game_account` | `DELETE /me/game-accounts/:id` | `Done.`                                                        |
+
 ### Formations
 
 | Tool               | Endpoint                    | Returns                                                 |

@@ -8,7 +8,7 @@ import {
   XIcon,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import {
   type CurrentGiftCounts,
   ScanGiftsDialog,
@@ -16,6 +16,8 @@ import {
 import { ConfirmDialog } from "@/components/dialogs/confirm-dialog";
 import { CreateGiftInventoryDialog } from "@/components/dialogs/create-gift-inventory-dialog";
 import { RenameGiftInventoryDialog } from "@/components/dialogs/rename-gift-inventory-dialog";
+import { EditGameAccountDialog } from "@/components/game-accounts/game-account-dialogs";
+import { LegacyNotice } from "@/components/game-accounts/legacy-notice";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -30,6 +32,8 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { useGameAccounts } from "@/hooks/use-game-accounts";
+import { useGiftInventoryLabel } from "@/hooks/use-gift-inventory-label";
 import type { ScannedGifts } from "@/lib/bond/scanned-gifts";
 import type { ScopedItem } from "@/lib/inventory-scan/scope";
 import type { Doc, Id } from "~convex/dataModel";
@@ -49,7 +53,7 @@ type InventoryRowProps = {
   scanItems: ScopedItem[];
   currentGiftCounts: CurrentGiftCounts;
   onSelect: (id: Id<"giftInventory"> | null) => void;
-  onCreate: (name: string) => Promise<void>;
+  onCreate: (gameAccountId: Id<"gameAccount">) => Promise<void>;
   onRename: (name: string) => Promise<void>;
   onScanApply: (scanned: ScannedGifts) => void;
   onSave: () => Promise<void>;
@@ -83,6 +87,45 @@ function ToolbarTooltip({ label, children }: ToolbarTooltipProps) {
   );
 }
 
+function EditAccountButton({
+  gameAccountId,
+  disabled,
+}: {
+  gameAccountId: Id<"gameAccount">;
+  disabled: boolean;
+}) {
+  const t = useTranslations();
+
+  const { accounts } = useGameAccounts();
+
+  const [editing, setEditing] = useState(false);
+
+  const account = accounts?.find(({ _id }) => _id === gameAccountId);
+
+  return (
+    <ToolbarTooltip label={t("common.gameAccounts.edit")}>
+      <TooltipTrigger asChild>
+        <Button
+          variant="outline"
+          disabled={disabled || !account}
+          aria-label={t("common.gameAccounts.edit")}
+          onClick={() => setEditing(true)}
+        >
+          <EditIcon />
+        </Button>
+      </TooltipTrigger>
+
+      {account && (
+        <EditGameAccountDialog
+          account={account}
+          open={editing}
+          onOpenChange={setEditing}
+        />
+      )}
+    </ToolbarTooltip>
+  );
+}
+
 export function InventoryRow({
   inventories,
   selectedInventoryId,
@@ -98,6 +141,12 @@ export function InventoryRow({
   onDelete,
 }: InventoryRowProps) {
   const t = useTranslations();
+
+  const inventoryLabel = useGiftInventoryLabel();
+
+  const selectedInventory = inventories?.find(
+    ({ _id }) => _id === selectedInventoryId,
+  );
 
   return (
     <div className="flex flex-col gap-2">
@@ -123,7 +172,7 @@ export function InventoryRow({
 
             {inventories?.map((inventory) => (
               <SelectItem key={inventory._id} value={inventory._id}>
-                {inventory.name ?? t("tools.bond.inventory.select.unnamed")}
+                {inventoryLabel(inventory)}
               </SelectItem>
             ))}
           </SelectContent>
@@ -131,7 +180,10 @@ export function InventoryRow({
 
         <div className="flex gap-2 items-center justify-between w-full md:w-auto">
           <ToolbarTooltip label={t("tools.bond.inventory.select.new")}>
-            <CreateGiftInventoryDialog onCreate={onCreate}>
+            <CreateGiftInventoryDialog
+              inventories={inventories}
+              onCreate={onCreate}
+            >
               <TooltipTrigger asChild>
                 <Button variant="outline" disabled={busy}>
                   <PlusIcon />
@@ -140,21 +192,28 @@ export function InventoryRow({
             </CreateGiftInventoryDialog>
           </ToolbarTooltip>
 
-          <ToolbarTooltip label={t("tools.bond.inventory.select.rename")}>
-            <RenameGiftInventoryDialog
-              current={inventoryName}
-              onRename={onRename}
-            >
-              <TooltipTrigger asChild>
-                <Button
-                  variant="outline"
-                  disabled={busy || !selectedInventoryId}
-                >
-                  <EditIcon />
-                </Button>
-              </TooltipTrigger>
-            </RenameGiftInventoryDialog>
-          </ToolbarTooltip>
+          {selectedInventory?.gameAccountId ? (
+            <EditAccountButton
+              gameAccountId={selectedInventory.gameAccountId}
+              disabled={busy}
+            />
+          ) : (
+            <ToolbarTooltip label={t("tools.bond.inventory.select.rename")}>
+              <RenameGiftInventoryDialog
+                current={inventoryName}
+                onRename={onRename}
+              >
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="outline"
+                    disabled={busy || !selectedInventoryId}
+                  >
+                    <EditIcon />
+                  </Button>
+                </TooltipTrigger>
+              </RenameGiftInventoryDialog>
+            </ToolbarTooltip>
+          )}
 
           <ToolbarTooltip label={t("tools.bond.scan.button")}>
             <ScanGiftsDialog
@@ -200,6 +259,8 @@ export function InventoryRow({
           </ToolbarTooltip>
         </div>
       </div>
+
+      <LegacyNotice table="giftInventory" records={inventories} />
     </div>
   );
 }

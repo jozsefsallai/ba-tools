@@ -31,12 +31,18 @@ import {
 } from "./_generated/server";
 import { authenticatedMutation, authenticatedQuery } from "./lib/auth";
 import { invalid, notFound } from "./lib/errors";
+import {
+  assertIdentityUnchanged,
+  moveToGameAccount,
+  resolveNewRecord,
+} from "./lib/gameAccounts";
 import { type AuthenticatedCtx, getOwnDoc } from "./lib/ownership";
 import {
   cafeAccountArgs,
   cafeFurnitureArgs,
   cafeInviteArgs,
   cafeVisitArgs,
+  gameAccountChange,
 } from "./lib/validators";
 import { cafeNumber } from "./schema";
 
@@ -595,15 +601,17 @@ export const getStudentMonths = authenticatedQuery({
 
 export const createAccount = authenticatedMutation({
   args: cafeAccountArgs,
-  handler: async (ctx, { name, gameServer }) => {
-    assertName(name);
+  handler: async (ctx, args) => {
+    const identity = await resolveNewRecord(ctx, "cafeAccount", args);
+
+    assertName(identity.name);
 
     const accounts = await getUserAccounts(ctx);
 
     return ctx.db.insert("cafeAccount", {
+      ...identity,
       userId: ctx.user._id,
-      name: name.trim(),
-      gameServer,
+      name: identity.name.trim(),
       sortOrder: firstSortOrder(accounts),
     });
   },
@@ -612,14 +620,29 @@ export const createAccount = authenticatedMutation({
 export const updateAccount = authenticatedMutation({
   args: {
     accountId: v.id("cafeAccount"),
-    name: v.optional(cafeAccountArgs.name),
-    gameServer: v.optional(cafeAccountArgs.gameServer),
+    gameAccountId: gameAccountChange,
+    name: cafeAccountArgs.name,
+    gameServer: cafeAccountArgs.gameServer,
     archived: v.optional(v.boolean()),
     pinnedStudentIds: v.optional(v.array(v.string())),
   },
-  handler: async (ctx, { accountId, ...changes }) => {
-    const account = await assertAccount(ctx, accountId);
+  handler: async (ctx, { accountId, gameAccountId, ...changes }) => {
+    const account = await moveToGameAccount(
+      ctx,
+      "cafeAccount",
+      await assertAccount(ctx, accountId),
+      gameAccountId,
+    );
+
     const patch: Partial<Account> = changes;
+
+    assertIdentityUnchanged(
+      {
+        table: "cafeAccount",
+        doc: account,
+      },
+      changes,
+    );
 
     if (changes.name !== undefined) {
       assertName(changes.name);

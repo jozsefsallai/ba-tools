@@ -24,6 +24,7 @@ import { ChargeGauge } from "@/app/[locale]/recruitment-tracker/_components/shar
 import type { Account } from "@/app/[locale]/recruitment-tracker/_components/types";
 import { EmptyState } from "@/components/common/empty-state";
 import { MessageBox } from "@/components/common/message-box";
+import { LegacyNotice } from "@/components/game-accounts/legacy-notice";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -261,6 +262,8 @@ export function RecruitmentAccounts() {
           action={newAccountButton}
         />
       )}
+
+      <LegacyNotice table="recruitmentAccount" records={accounts} />
 
       {accounts && accounts.length > 0 && (
         <AccountGrid

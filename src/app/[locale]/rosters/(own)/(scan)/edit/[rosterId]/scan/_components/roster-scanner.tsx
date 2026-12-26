@@ -9,7 +9,6 @@ import {
   savedRosterItems,
   updateSavedStudents,
 } from "@/app/[locale]/rosters/_lib/roster-items";
-import { RosterBottomBar } from "@/app/[locale]/rosters/(own)/_components/roster-bottom-bar";
 import { RosterScanGuide } from "@/app/[locale]/rosters/(own)/(scan)/edit/[rosterId]/scan/_components/roster-scan-guide";
 import { ScanResults } from "@/app/[locale]/rosters/(own)/(scan)/edit/[rosterId]/scan/_components/scan-results";
 import { ScanViewer } from "@/app/[locale]/rosters/(own)/(scan)/edit/[rosterId]/scan/_components/scan-viewer";
@@ -30,6 +29,7 @@ import {
   isUnreadable,
   useRosterScan,
 } from "@/app/[locale]/rosters/(own)/(scan)/edit/[rosterId]/scan/_lib/use-roster-scan";
+import { BottomBar } from "@/components/common/bottom-bar";
 import { MessageBox } from "@/components/common/message-box";
 import { ScanInput } from "@/components/common/scan-input";
 import { ScanToolbar } from "@/components/common/scan-toolbar";
@@ -150,7 +150,7 @@ function SaveBar({
 
   if (!reading && !saving && toSave.length === 0 && toCheck === 0) {
     return (
-      <RosterBottomBar
+      <BottomBar
         actions={
           <Button asChild>
             <Link href={`/rosters/edit/${rosterId}`}>
@@ -160,12 +160,12 @@ function SaveBar({
         }
       >
         {t("tools.roster.scan.save.upToDate")}
-      </RosterBottomBar>
+      </BottomBar>
     );
   }
 
   return (
-    <RosterBottomBar
+    <BottomBar
       actions={
         <Button
           disabled={reading || saving || toSave.length === 0}
@@ -182,7 +182,7 @@ function SaveBar({
       }
     >
       <SaveSummary toSave={toSave} toCheck={toCheck} reading={reading} />
-    </RosterBottomBar>
+    </BottomBar>
   );
 }
 
@@ -306,33 +306,16 @@ function RosterScan({ roster }: { roster: Doc<"roster"> }) {
 
     setSaving(true);
 
-    const {
-      name,
-      introduction,
-      visibility,
-      accountLevel,
-      studentRepId,
-      gameServer,
-      friendCode,
-    } = roster;
-
     try {
       await updateRoster({
         id: roster._id,
-        name,
-        introduction,
-        visibility,
-        accountLevel,
-        studentRepId,
-        gameServer,
-        friendCode,
         students: updateSavedStudents(
           roster.students,
           toSave.map(({ item }) => item),
         ),
       });
 
-      await revalidateRosterPublicCache(gameServer, friendCode);
+      await revalidateRosterPublicCache(roster.gameServer, roster.friendCode);
 
       scan.settle(toSave.map(({ reading }) => reading.id));
 

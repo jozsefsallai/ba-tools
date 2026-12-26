@@ -10,6 +10,7 @@ import { compactForModel } from "@/lib/ai/tools/compact";
 import { mergeRosterStudents } from "@/lib/ai/tools/roster-merge";
 import { summarizeSkills } from "@/lib/ai/tools/skills";
 import { convexToZodShape } from "@/lib/mcp/convex-to-zod";
+import { gameAccountInput } from "@/lib/mcp/define-tool";
 import {
   describeEnumInput,
   withEnumLabels,
@@ -52,6 +53,7 @@ const DELETE_NOTE =
   "This is permanent, so only call it when Sensei explicitly asked to delete this item.";
 
 const EDIT_AREAS = [
+  "game_accounts",
   "formations",
   "timelines",
   "rosters",
@@ -498,6 +500,7 @@ export function createPlanaTools({
       inputSchema: z.object({
         rosterId: z.string().describe("Roster id from `list_rosters`."),
         ...rosterFields,
+        ...gameAccountInput,
         students: z.never().optional(),
         upsertStudents: rosterFields.students,
         removeStudentIds: z.array(z.string()).optional(),

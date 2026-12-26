@@ -18,7 +18,10 @@ import type {
   cafeInviteArgs,
   cafeVisitArgs,
   formationArgs,
+  gameAccountArgs,
+  gameAccountUpdateArgs,
   giftInventoryArgs,
+  giftInventoryCreateArgs,
   giftTargetCreateArgs,
   giftTargetUpdateArgs,
   pvpEnemyPresetCreateArgs,
@@ -41,6 +44,17 @@ import type {
 } from "~convex-lib/validators";
 
 const STUDENT_ID = "Student id from `search_students`.";
+
+const GAME_ACCOUNT_FRIEND_CODE =
+  "The account's friend code: 8 uppercase letters (A-Z). Only a roster needs it.";
+
+const GAME_ACCOUNT_REP = `The student representing the account. ${STUDENT_ID}`;
+
+const GAME_ACCOUNT_ID =
+  "The game account it belongs to, from `list_game_accounts`.";
+
+const IDENTITY_FROM_ACCOUNT =
+  "Leave it out with `gameAccountId`: it's taken from the game account.";
 
 const VISIBILITY =
   "`private`, or `public` so anyone with the link can view it.";
@@ -265,6 +279,23 @@ export const timelineGroupUpdateDocs: FieldDocs<
   timelines: "The user's timeline ids, in display order.",
 };
 
+const gameAccountSharedDocs = {
+  name: "Account name, not empty. Usually the player's name in the game.",
+  gameServer: GAME_SERVER_DOC,
+};
+
+export const gameAccountCreateDocs: FieldDocs<typeof gameAccountArgs> = {
+  ...gameAccountSharedDocs,
+  friendCode: GAME_ACCOUNT_FRIEND_CODE,
+  studentRepId: GAME_ACCOUNT_REP,
+};
+
+export const gameAccountUpdateDocs: FieldDocs<typeof gameAccountUpdateArgs> = {
+  ...gameAccountSharedDocs,
+  friendCode: `${GAME_ACCOUNT_FRIEND_CODE} \`null\` removes it, unless the account has a roster.`,
+  studentRepId: `${GAME_ACCOUNT_REP} \`null\` removes it.`,
+};
+
 const rosterSharedDocs = {
   name: "Roster name.",
   introduction: "Text shown on the roster's page.",
@@ -277,11 +308,17 @@ const rosterSharedDocs = {
     "The account's friend code: 8 uppercase letters (A-Z), unique per game server.",
 };
 
-export const rosterCreateDocs: FieldDocs<typeof rosterCreateArgs> =
-  rosterSharedDocs;
+export const rosterCreateDocs: FieldDocs<typeof rosterCreateArgs> = {
+  ...rosterSharedDocs,
+  gameAccountId: GAME_ACCOUNT_ID,
+  name: `${rosterSharedDocs.name} ${IDENTITY_FROM_ACCOUNT}`,
+  gameServer: `${rosterSharedDocs.gameServer} ${IDENTITY_FROM_ACCOUNT}`,
+  friendCode: `${rosterSharedDocs.friendCode} With \`gameAccountId\`, only needed when the game account has no friend code yet.`,
+};
 
 export const rosterUpdateDocs: FieldDocs<typeof rosterUpdateArgs> = {
   ...rosterSharedDocs,
+  studentRepId: `${rosterSharedDocs.studentRepId} \`null\` removes it.`,
   students: {
     about: "The students the account owns and how far each is built.",
     fields: {
@@ -322,6 +359,14 @@ export const giftInventoryDocs: FieldDocs<typeof giftInventoryArgs> = {
     fields: giftCountDocs,
   },
   giftBoxes: "How many gift boxes the user owns.",
+};
+
+export const giftInventoryCreateDocs: FieldDocs<
+  typeof giftInventoryCreateArgs
+> = {
+  ...giftInventoryDocs,
+  gameAccountId: GAME_ACCOUNT_ID,
+  name: `Inventory name. ${IDENTITY_FROM_ACCOUNT}`,
 };
 
 const giftTargetDocs = {
@@ -403,10 +448,11 @@ export const userPreferencesDocs: FieldDocs<typeof userPreferencesArgs> = {
 
 export const recruitmentAccountDocs: FieldDocs<typeof recruitmentAccountArgs> =
   {
-    name: "Account name.",
+    gameAccountId: GAME_ACCOUNT_ID,
+    name: `Account name. ${IDENTITY_FROM_ACCOUNT}`,
     gameServer: `Game server: ${RECRUITMENT_GAME_SERVERS.map(
       (server) => `${server} = ${GAME_SERVER_NAMES[server]}`,
-    ).join(", ")}. The China server isn't supported.`,
+    ).join(", ")}. The China server isn't supported. ${IDENTITY_FROM_ACCOUNT}`,
     permanentCharge: "Current charge (pity count) on permanent banners, 0-200.",
     limitedCharge: "Current charge (pity count) on limited banners, 0-200.",
   };
@@ -440,10 +486,11 @@ export const recruitmentSessionDocs: FieldDocs<typeof recruitmentSessionArgs> =
   };
 
 export const cafeAccountDocs: FieldDocs<typeof cafeAccountArgs> = {
-  name: "Account name, not empty.",
+  gameAccountId: GAME_ACCOUNT_ID,
+  name: `Account name, not empty. ${IDENTITY_FROM_ACCOUNT}`,
   gameServer: `Game server: ${RECRUITMENT_GAME_SERVERS.map(
     (server) => `${server} = ${GAME_SERVER_NAMES[server]}`,
-  ).join(", ")}. The China server isn't supported.`,
+  ).join(", ")}. The China server isn't supported. ${IDENTITY_FROM_ACCOUNT}`,
 };
 
 export const cafeVisitDocs: FieldDocs<typeof cafeVisitArgs> = {
@@ -473,8 +520,9 @@ export const cafeFurnitureDocs: FieldDocs<typeof cafeFurnitureArgs> = {
 };
 
 export const pvpSeasonDocs: FieldDocs<typeof pvpSeasonArgs> = {
+  gameAccountId: GAME_ACCOUNT_ID,
   name: "Log name, not empty.",
-  gameServer: GAME_SERVER_DOC,
+  gameServer: `${GAME_SERVER_DOC} ${IDENTITY_FROM_ACCOUNT}`,
   seasonNumber: `The Tactical Challenge season number. It can't be newer than the season \`gameServer\` has reached: ${GAME_SERVERS.map((server) => `${server} ${LATEST_PVP_SEASON_BY_SERVER[server]}`).join(", ")}.`,
 };
 

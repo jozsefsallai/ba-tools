@@ -2,6 +2,8 @@
 
 Read this before working on `/cafe-visit-tracker`, `convex/cafeVisits.ts`, `src/lib/cafe-visits/`, the `/api/v1/me/cafe` endpoints or the `..._cafe_...` MCP tools. The screenshot import is covered in [screenshot-scanning.md](screenshot-scanning.md), and the `Furniture` table and its sync in [game-data.md](game-data.md).
 
+A tracker's name and server come from its game account ([game-accounts.md](game-accounts.md)). Below, "account" means the `cafeAccount` record.
+
 ## Time
 
 - **Cycles.** Visitors change at 04:00 and 16:00 JST (19:00 and 07:00 UTC). JP and every Global region reset at the same time, so the account's `gameServer` doesn't change the cycles. It only decides which students and furniture the pickers offer. A cycle is stored as `cycleStart`, its start in Unix ms. `src/lib/cafe-visits/cycles.ts` holds the arithmetic that Convex, the client and the scanner share.

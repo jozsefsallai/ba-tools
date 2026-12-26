@@ -18,6 +18,7 @@ import type { SessionWithStats } from "@/app/[locale]/recruitment-tracker/_compo
 import { LinkTabs } from "@/components/common/link-tabs";
 import { MessageBox } from "@/components/common/message-box";
 import { Readout } from "@/components/common/readout";
+import { LegacyNotice } from "@/components/game-accounts/legacy-notice";
 import { Button } from "@/components/ui/button";
 import {
   Tooltip,
@@ -141,6 +142,14 @@ export function RecruitmentAccountShell({
           </div>
         </div>
       </div>
+
+      <LegacyNotice
+        single
+        table="recruitmentAccount"
+        records={[
+          account,
+        ]}
+      />
 
       <div className="grid gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,2fr)_minmax(14rem,0.8fr)]">
         <div className="flex flex-col gap-3">

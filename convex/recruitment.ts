@@ -21,8 +21,14 @@ import {
 } from "./_generated/server";
 import { authenticatedMutation, authenticatedQuery } from "./lib/auth";
 import { invalid, notFound } from "./lib/errors";
+import {
+  assertIdentityUnchanged,
+  moveToGameAccount,
+  resolveNewRecord,
+} from "./lib/gameAccounts";
 import { type AuthenticatedCtx, getOwnDoc } from "./lib/ownership";
 import {
+  gameAccountChange,
   recruitmentAccountArgs,
   recruitmentSessionArgs,
 } from "./lib/validators";
@@ -153,9 +159,11 @@ async function assertSession(
   return await getOwnDoc(ctx, sessionId, "Recruitment session not found.");
 }
 
-function assertValidCharges(...charges: number[]) {
+function assertValidCharges(...charges: (number | undefined)[]) {
   const valid = charges.every(
-    (charge) => Number.isInteger(charge) && charge >= 0 && charge <= HARD_PITY,
+    (charge) =>
+      charge === undefined ||
+      (Number.isInteger(charge) && charge >= 0 && charge <= HARD_PITY),
   );
 
   if (!valid) {
@@ -452,20 +460,38 @@ export const getSession = authenticatedQuery({
   },
 });
 
+async function archiveChanges(
+  ctx: AuthenticatedCtx,
+  account: Account,
+  archived: boolean | undefined,
+): Promise<Partial<Account>> {
+  if (archived === undefined || Boolean(account.archived) === archived) {
+    return {};
+  }
+
+  if (archived) {
+    return {
+      archived,
+    };
+  }
+
+  return {
+    archived,
+    sortOrder: firstSortOrder(await getUserAccounts(ctx)),
+  };
+}
+
 export const createAccount = authenticatedMutation({
   args: recruitmentAccountArgs,
-  handler: async (
-    ctx,
-    { name, gameServer, permanentCharge, limitedCharge },
-  ) => {
+  handler: async (ctx, { permanentCharge, limitedCharge, ...args }) => {
     assertValidCharges(permanentCharge, limitedCharge);
 
+    const identity = await resolveNewRecord(ctx, "recruitmentAccount", args);
     const accounts = await getUserAccounts(ctx);
 
     return ctx.db.insert("recruitmentAccount", {
+      ...identity,
       userId: ctx.user._id,
-      name,
-      gameServer,
       sortOrder: firstSortOrder(accounts),
       permanentCharge,
       limitedCharge,
@@ -477,20 +503,34 @@ export const createAccount = authenticatedMutation({
 export const updateAccount = authenticatedMutation({
   args: {
     accountId: v.id("recruitmentAccount"),
-    ...recruitmentAccountArgs,
+    gameAccountId: gameAccountChange,
+    name: recruitmentAccountArgs.name,
+    gameServer: recruitmentAccountArgs.gameServer,
+    permanentCharge: v.optional(v.number()),
+    limitedCharge: v.optional(v.number()),
+    archived: v.optional(v.boolean()),
   },
-  handler: async (
-    ctx,
-    { accountId, name, gameServer, permanentCharge, limitedCharge },
-  ) => {
-    await assertAccount(ctx, accountId);
-    assertValidCharges(permanentCharge, limitedCharge);
+  handler: async (ctx, { accountId, gameAccountId, archived, ...changes }) => {
+    const account = await moveToGameAccount(
+      ctx,
+      "recruitmentAccount",
+      await assertAccount(ctx, accountId),
+      gameAccountId,
+    );
+
+    assertValidCharges(changes.permanentCharge, changes.limitedCharge);
+
+    assertIdentityUnchanged(
+      {
+        table: "recruitmentAccount",
+        doc: account,
+      },
+      changes,
+    );
 
     await ctx.db.patch(accountId, {
-      name,
-      gameServer,
-      permanentCharge,
-      limitedCharge,
+      ...changes,
+      ...(await archiveChanges(ctx, account, archived)),
     });
   },
 });
@@ -528,24 +568,7 @@ export const setAccountArchived = authenticatedMutation({
   handler: async (ctx, { accountId, archived }) => {
     const account = await assertAccount(ctx, accountId);
 
-    if (Boolean(account.archived) === archived) {
-      return;
-    }
-
-    if (archived) {
-      await ctx.db.patch(accountId, {
-        archived: true,
-      });
-
-      return;
-    }
-
-    const accounts = await getUserAccounts(ctx);
-
-    await ctx.db.patch(accountId, {
-      archived: false,
-      sortOrder: firstSortOrder(accounts),
-    });
+    await ctx.db.patch(accountId, await archiveChanges(ctx, account, archived));
   },
 });
 

@@ -21,6 +21,7 @@ import { useMemo } from "react";
 import { toast } from "sonner";
 import { MessageBox } from "@/components/common/message-box";
 import { NewPVPSeasonDialog } from "@/components/dialogs/new-pvp-season-dialog";
+import { LegacyNotice } from "@/components/game-accounts/legacy-notice";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -28,10 +29,12 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useGameAccounts } from "@/hooks/use-game-accounts";
 import { useSortableSensors } from "@/hooks/use-sortable-sensors";
 import { Link } from "@/i18n/navigation";
 import { track } from "@/lib/analytics/posthog.client";
 import { useQueryWithStatus } from "@/lib/convex";
+import { GAME_SERVER_NAMES } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { api } from "~convex/api";
 import type { Doc, Id } from "~convex/dataModel";
@@ -45,11 +48,17 @@ export type PVPSeasonsViewProps = {
 
 type SeasonCardProps = {
   season: Season;
+  accountName: string | undefined;
   archived: boolean;
   onArchiveChange: (seasonId: Id<"pvpSeason">, archived: boolean) => void;
 };
 
-function SeasonCard({ season, archived, onArchiveChange }: SeasonCardProps) {
+function SeasonCard({
+  season,
+  accountName,
+  archived,
+  onArchiveChange,
+}: SeasonCardProps) {
   const t = useTranslations();
 
   const sortable = useSortable({
@@ -88,9 +97,15 @@ function SeasonCard({ season, archived, onArchiveChange }: SeasonCardProps) {
         </p>
 
         <p className="text-sm text-muted-foreground">
-          {t("tools.pvp.seasons.server", {
-            server: season.gameServer,
-          })}
+          {accountName ? (
+            <span>
+              {accountName} / {GAME_SERVER_NAMES[season.gameServer]}
+            </span>
+          ) : (
+            t("tools.pvp.seasons.server", {
+              server: season.gameServer,
+            })
+          )}
         </p>
       </Link>
 
@@ -149,6 +164,8 @@ export function PVPSeasonsView({
   const t = useTranslations();
 
   const query = useQueryWithStatus(api.pvp.getOwnSeasons, {});
+
+  const { accounts } = useGameAccounts();
 
   const reorderSeasons = useMutation(
     api.pvp.reorderSeasons,
@@ -299,7 +316,9 @@ export function PVPSeasonsView({
   const visibleSeasons = showArchived ? archivedSeasons : activeSeasons;
 
   return (
-    <>
+    <div className="flex flex-col gap-4">
+      <LegacyNotice table="pvpSeason" records={query.data} />
+
       <DndContext
         collisionDetection={closestCenter}
         onDragEnd={handleDragEnd}
@@ -327,6 +346,10 @@ export function PVPSeasonsView({
                 key={season._id}
                 archived={showArchived}
                 season={season}
+                accountName={
+                  accounts?.find(({ _id }) => _id === season.gameAccountId)
+                    ?.name
+                }
                 onArchiveChange={handleArchiveChange}
               />
             ))}
@@ -335,7 +358,7 @@ export function PVPSeasonsView({
       </DndContext>
 
       {visibleSeasons.length === 0 && (
-        <MessageBox className="mt-4">
+        <MessageBox>
           {t(
             showArchived
               ? "tools.pvp.seasons.archivedEmpty"
@@ -343,6 +366,6 @@ export function PVPSeasonsView({
           )}
         </MessageBox>
       )}
-    </>
+    </div>
   );
 }

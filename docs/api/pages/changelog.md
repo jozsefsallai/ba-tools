@@ -7,6 +7,14 @@ icon: history
 
 Everything here is part of version 1. Changes that may need a change in your code are marked with **Heads up**. See [Versioning](./index.md#versioning) for what can change within a version.
 
+## December 27, 2026
+
+- **Game accounts:** the new endpoints under `/api/v1/me/game-accounts` manage the [accounts you play on](./models/game-accounts.md), which your rosters, recruitment and cafe accounts, PVP logs and gift inventories can now belong to. The MCP server has matching `..._game_account` tools.
+- **`gameAccountId`:** send it when creating any of those instead of their own name and server, or in an update to move them to a game account. Creating them without one works as before.
+- **Heads up:** while something is in a game account, changing its own `name`, `gameServer`, `friendCode` or `studentRepId` is a `409`. Change the game account instead. PVP logs still have names of their own.
+- **Representative student:** sending `null` as the `studentRepId` of a [roster](./models/rosters.md#roster) removes it.
+- **Fixed:** updating only some fields of a [roster](./models/rosters.md#roster) keeps the others as they were.
+
 ## December 25, 2026
 
 - **Heads up:** the MCP server only accepts sign-ins made for it, so your assistant may ask you to [connect again](./mcp.md#sign-in) once.

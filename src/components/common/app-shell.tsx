@@ -7,6 +7,7 @@ import { AppSidebar } from "@/components/common/app-sidebar";
 import { SignInTracker } from "@/components/common/sign-in-tracker";
 import { TheFooter } from "@/components/common/the-footer";
 import { InsetHeader } from "@/components/common/the-header";
+import { GameAccountsIntro } from "@/components/game-accounts/game-accounts-intro";
 import { AppBreadcrumbsProvider } from "@/components/providers/app-breadcrumbs-provider";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { usePathname } from "@/i18n/navigation";
@@ -50,6 +51,7 @@ export function AppShell({ children, commitHash }: AppShellProps) {
 
         <AnalyticsConsentBanner />
         <SignInTracker />
+        <GameAccountsIntro />
       </SidebarProvider>
     </AppBreadcrumbsProvider>
   );

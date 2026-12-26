@@ -12,7 +12,6 @@ import {
   unknownSavedStudents,
 } from "@/app/[locale]/rosters/_lib/roster-items";
 import { RosterAssistantsTab } from "@/app/[locale]/rosters/(own)/_components/roster-assistants-tab";
-import { RosterBottomBar } from "@/app/[locale]/rosters/(own)/_components/roster-bottom-bar";
 import { RosterEditorHeader } from "@/app/[locale]/rosters/(own)/_components/roster-editor-header";
 import { RosterProfileForm } from "@/app/[locale]/rosters/(own)/_components/roster-profile-form";
 import { RosterStudentsTab } from "@/app/[locale]/rosters/(own)/_components/roster-students-tab";
@@ -24,11 +23,14 @@ import {
   type RosterDraft,
   type RosterProfile,
   toRosterDraft,
+  withRosterIdentity,
 } from "@/app/[locale]/rosters/(own)/_lib/roster-draft";
+import { BottomBar } from "@/components/common/bottom-bar";
 import { MessageBox } from "@/components/common/message-box";
 import { PanelTab, PanelTabList } from "@/components/common/panel-tabs";
 import { ConfirmDialog } from "@/components/dialogs/confirm-dialog";
 import { SaveDialog } from "@/components/dialogs/save-dialog";
+import { LegacyNotice } from "@/components/game-accounts/legacy-notice";
 import { Button } from "@/components/ui/button";
 import { useNavigationGuard } from "@/hooks/use-navigation-guard";
 import { useStudents } from "@/hooks/use-students";
@@ -98,10 +100,35 @@ function RosterEditorForm({
 
   const updateRoster = useMutation(api.roster.update);
 
-  const [saved, setSaved] = useState(() => toRosterDraft(roster, students));
-  const [draft, setDraft] = useState(saved);
+  const [savedDraft, setSaved] = useState(() =>
+    toRosterDraft(roster, students),
+  );
+
+  const [currentDraft, setDraft] = useState(savedDraft);
   const [saving, setSaving] = useState(false);
   const [tab, setTab] = useState<RosterTab>("students");
+  const [linkedTo, setLinkedTo] = useState(roster.gameAccountId);
+
+  function withLiveIdentity(draft: RosterDraft) {
+    return withRosterIdentity(draft, roster, students);
+  }
+
+  // A roster that's taken out of its game account keeps the identity it had
+  // there, which can be newer than the one it was opened with.
+  if (roster.gameAccountId !== linkedTo) {
+    setLinkedTo(roster.gameAccountId);
+    setSaved(withLiveIdentity);
+    setDraft(withLiveIdentity);
+  }
+
+  // The identity of a linked roster can change while it's open
+  const saved = roster.gameAccountId
+    ? withLiveIdentity(savedDraft)
+    : savedDraft;
+
+  const draft = roster.gameAccountId
+    ? withLiveIdentity(currentDraft)
+    : currentDraft;
 
   const friendCodeRef = useRef<HTMLInputElement>(null);
 
@@ -154,7 +181,8 @@ function RosterEditorForm({
   }
 
   async function save(saving: RosterDraft) {
-    const { items, studentRep, ...profile } = saving;
+    const { items, studentRep, name, gameServer, friendCode, ...profile } =
+      saving;
 
     const studentsToSave = [
       ...toSavedRosterStudents(items),
@@ -163,12 +191,17 @@ function RosterEditorForm({
 
     await updateRoster({
       ...profile,
+      ...(!roster.gameAccountId && {
+        name,
+        gameServer,
+        friendCode,
+        studentRepId: studentRep?.id ?? null,
+      }),
       id: roster._id,
-      studentRepId: studentRep?.id,
       students: studentsToSave,
     });
 
-    await revalidateRosterPublicCache(profile.gameServer, profile.friendCode, {
+    await revalidateRosterPublicCache(gameServer, friendCode, {
       gameServer: roster.gameServer,
       friendCode: roster.friendCode,
     });
@@ -179,7 +212,7 @@ function RosterEditorForm({
     track("roster_saved", {
       is_new: false,
       visibility: profile.visibility,
-      game_server: profile.gameServer,
+      game_server: gameServer,
       student_count: studentsToSave.length,
       featured_count: studentsToSave.filter(
         (student) => student.featuredBorrowSlot !== undefined,
@@ -240,6 +273,14 @@ function RosterEditorForm({
       >
         <RosterEditorHeader draft={draft} saved={saved} />
 
+        <LegacyNotice
+          single
+          table="roster"
+          records={[
+            roster,
+          ]}
+        />
+
         <PanelTabList label={t("tools.roster.editor.title")}>
           {TABS.map((value) => (
             <PanelTab key={value} value={value}>
@@ -268,6 +309,7 @@ function RosterEditorForm({
         <TabsPrimitive.Content value="profile" className="outline-none">
           <RosterProfileForm
             draft={draft}
+            gameAccountId={roster.gameAccountId}
             friendCodeRef={friendCodeRef}
             onChange={updateProfile}
           />
@@ -283,7 +325,7 @@ function RosterEditorForm({
       </TabsPrimitive.Root>
 
       {(hasChanges || saving) && (
-        <RosterBottomBar
+        <BottomBar
           actions={
             <>
               <ConfirmDialog
@@ -312,7 +354,7 @@ function RosterEditorForm({
           }
         >
           {changesText()}
-        </RosterBottomBar>
+        </BottomBar>
       )}
 
       <SaveDialog

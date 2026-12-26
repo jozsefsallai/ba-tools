@@ -87,6 +87,7 @@ Read the matching doc before working in one of these areas. They hold the constr
 | [memorial-lobbies.md](docs/agents/memorial-lobbies.md) | the lobby viewer and page, talks, videos, share stills, voice lines and BGM |
 | [screenshot-scanning.md](docs/agents/screenshot-scanning.md) | the inventory scanner, gift scanning, recruitment screenshot import, roster scanning |
 | [pvp.md](docs/agents/pvp.md) | PVP season statistics, opponent name recognition |
+| [game-accounts.md](docs/agents/game-accounts.md) | game accounts, the migration page, and anything that creates or edits a roster, tracker, PVP log or gift inventory |
 | [cafe-visits.md](docs/agents/cafe-visits.md) | the cafe visit tracker: cycles, invites, interactive furniture statistics |
 | [public-api-and-mcp.md](docs/agents/public-api-and-mcp.md) | `/api/v1`, MCP tools, rate limits, the API docs |
 | [plana-ai.md](docs/agents/plana-ai.md) | the Plana AI chat |

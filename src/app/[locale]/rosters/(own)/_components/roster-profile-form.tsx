@@ -11,6 +11,7 @@ import type {
 import { ClampedNumberInput } from "@/components/common/clamped-number-input";
 import { MarkdownTips } from "@/components/common/markdown-tips";
 import { StudentPicker } from "@/components/common/student-picker";
+import { LinkedAccountField } from "@/components/game-accounts/linked-account-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -30,9 +31,11 @@ import {
 import { GAME_SERVER_NAMES, GAME_SERVERS, type GameServer } from "@/lib/types";
 import { buildStudentIconUrl } from "@/lib/url";
 import { cn } from "@/lib/utils";
+import type { Id } from "~convex/dataModel";
 
 type RosterProfileFormProps = {
   draft: RosterDraft;
+  gameAccountId: Id<"gameAccount"> | undefined;
   friendCodeRef: Ref<HTMLInputElement>;
   onChange: (changes: Partial<RosterProfile>) => void;
 };
@@ -109,17 +112,17 @@ function RepresentativePicker({
   );
 }
 
-export function RosterProfileForm({
+function IdentityFields({
   draft,
   friendCodeRef,
   onChange,
-}: RosterProfileFormProps) {
+}: Omit<RosterProfileFormProps, "gameAccountId">) {
   const t = useTranslations();
 
   const friendCodeValid = isValidFriendCode(draft.friendCode);
 
   return (
-    <div className="grid max-w-2xl gap-x-4 gap-y-6 sm:grid-cols-2">
+    <>
       <Field id="gameServer" label={t("common.gameServer")}>
         <Select
           value={draft.gameServer}
@@ -198,6 +201,44 @@ export function RosterProfileForm({
         />
       </Field>
 
+      <Field id="studentRep" label={t("common.studentRep")}>
+        <RepresentativePicker
+          id="studentRep"
+          student={draft.studentRep}
+          onChange={(studentRep) =>
+            onChange({
+              studentRep,
+            })
+          }
+        />
+      </Field>
+    </>
+  );
+}
+
+export function RosterProfileForm({
+  draft,
+  gameAccountId,
+  friendCodeRef,
+  onChange,
+}: RosterProfileFormProps) {
+  const t = useTranslations();
+
+  return (
+    <div className="grid max-w-2xl gap-x-4 gap-y-6 sm:grid-cols-2">
+      {gameAccountId ? (
+        <LinkedAccountField
+          className="sm:col-span-2"
+          gameAccountId={gameAccountId}
+        />
+      ) : (
+        <IdentityFields
+          draft={draft}
+          friendCodeRef={friendCodeRef}
+          onChange={onChange}
+        />
+      )}
+
       <Field id="accountLevel" label={t("common.accountLevel")}>
         <ClampedNumberInput
           id="accountLevel"
@@ -207,18 +248,6 @@ export function RosterProfileForm({
           onValueChange={(accountLevel) =>
             onChange({
               accountLevel,
-            })
-          }
-        />
-      </Field>
-
-      <Field id="studentRep" label={t("common.studentRep")}>
-        <RepresentativePicker
-          id="studentRep"
-          student={draft.studentRep}
-          onChange={(studentRep) =>
-            onChange({
-              studentRep,
             })
           }
         />

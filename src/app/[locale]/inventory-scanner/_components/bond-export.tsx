@@ -8,6 +8,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ScannedGiftsConfirmDialog } from "@/app/[locale]/bond/_components/scanned-gifts-confirm-dialog";
 import type { InventoryEntry } from "@/app/[locale]/inventory-scanner/_lib/entries";
+import { GameAccountPicker } from "@/components/game-accounts/game-account-picker";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -16,6 +17,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useNewRecordAccount } from "@/hooks/use-game-accounts";
+import { useGiftInventoryLabel } from "@/hooks/use-gift-inventory-label";
 import { Link, useRouter } from "@/i18n/navigation";
 import { track } from "@/lib/analytics/posthog.client";
 import {
@@ -46,6 +49,8 @@ export function BondExport({
 
   const { isSignedIn } = useUser();
 
+  const inventoryLabel = useGiftInventoryLabel();
+
   const convex = useConvex();
 
   const router = useRouter();
@@ -59,6 +64,7 @@ export function BondExport({
   const updateInventory = useMutation(api.gifts.updateInventory);
 
   const [target, setTarget] = useState<string>(NEW_INVENTORY);
+  const [picked, setPicked] = useState<Id<"gameAccount"> | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
 
@@ -98,11 +104,19 @@ export function BondExport({
 
   const rows = scannedGiftRows(supported, giftIds, savedCount);
 
-  const newName = t("tools.inventoryScanner.bond.newName", {
-    date: new Date(),
+  const gameAccount = useNewRecordAccount({
+    table: "giftInventory",
+    records: inventories.data,
+    picked,
   });
 
+  const needsAccount = target === NEW_INVENTORY && !gameAccount;
+
   async function save() {
+    if (needsAccount) {
+      return;
+    }
+
     setBusy(true);
 
     try {
@@ -110,7 +124,7 @@ export function BondExport({
 
       if (target === NEW_INVENTORY) {
         id = await createInventory({
-          name: newName,
+          gameAccountId: gameAccount?._id,
           gifts: mergeScannedGifts([], scanned),
           giftBoxes: scanned.giftBoxes ?? 0,
         });
@@ -185,16 +199,30 @@ export function BondExport({
 
               {inventories.data?.map((inventory) => (
                 <SelectItem key={inventory._id} value={inventory._id}>
-                  {inventory.name ?? t("tools.bond.inventory.select.unnamed")}
+                  {inventoryLabel(inventory)}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
 
+          {target === NEW_INVENTORY && (
+            <GameAccountPicker
+              table="giftInventory"
+              records={inventories.data}
+              value={gameAccount?._id}
+              onChange={setPicked}
+            />
+          )}
+
           <div className="flex gap-2">
             <Button
               className="flex-1"
-              disabled={busy || included === 0}
+              disabled={
+                busy ||
+                included === 0 ||
+                inventories.status !== "success" ||
+                needsAccount
+              }
               onClick={() => setConfirming(true)}
             >
               <SaveIcon />
@@ -218,11 +246,10 @@ export function BondExport({
             description={
               selected
                 ? t("tools.inventoryScanner.bond.confirmExisting", {
-                    name:
-                      selected.name ?? t("tools.bond.inventory.select.unnamed"),
+                    name: inventoryLabel(selected),
                   })
                 : t("tools.inventoryScanner.bond.confirmNew", {
-                    name: newName,
+                    name: gameAccount?.name ?? "",
                   })
             }
             confirmLabel={t("tools.inventoryScanner.bond.save")}

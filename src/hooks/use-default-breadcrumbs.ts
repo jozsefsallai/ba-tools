@@ -122,6 +122,9 @@ function buildPathLabels(t: Translate): Record<string, PathLabel> {
       group: t("common.header.nav.gameplay.title"),
       href: "/timeline-visualizer",
     },
+    "/user/game-accounts": {
+      label: t("common.gameAccounts.title"),
+    },
     "/user/formations": {
       label: "My Formations",
     },
