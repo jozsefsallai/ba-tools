@@ -33,6 +33,21 @@ export function useGameAccounts() {
   };
 }
 
+// Anyone with a game account knows about them already, and may have left the
+// rest of their data out on purpose.
+export function useNeedsMigration() {
+  const { isAuthenticated } = useConvexAuth();
+
+  const { accounts } = useGameAccounts();
+
+  const legacy = useQueryWithStatus(
+    api.gameAccounts.hasLegacy,
+    isAuthenticated ? {} : "skip",
+  );
+
+  return accounts?.length === 0 && legacy.data === true;
+}
+
 export function newRecordBlocker(
   account: OwnGameAccount,
   table: RecordTable,

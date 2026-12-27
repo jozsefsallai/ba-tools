@@ -1,5 +1,11 @@
 "use client";
 
+import { closestCenter, DndContext, type DragEndEvent } from "@dnd-kit/core";
+import {
+  arrayMove,
+  SortableContext,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
 import { useMutation } from "convex/react";
 import {
   MoreHorizontalIcon,
@@ -31,6 +37,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useSortableSensors } from "@/hooks/use-sortable-sensors";
 import { Link } from "@/i18n/navigation";
 import { track } from "@/lib/analytics/posthog.client";
 import { revalidateRosterPublicCache } from "@/lib/cache";
@@ -169,6 +176,29 @@ export function GameAccountsManager() {
   const setRecordAccount = useMutation(api.gameAccounts.setRecordAccount);
   const createForRecord = useMutation(api.gameAccounts.createForRecord);
 
+  const reorderAccounts = useMutation(
+    api.gameAccounts.reorder,
+  ).withOptimisticUpdate((store, { ids }) => {
+    const current = store.getQuery(api.gameAccounts.getOverview, {});
+
+    if (!current) {
+      return;
+    }
+
+    store.setQuery(
+      api.gameAccounts.getOverview,
+      {},
+      {
+        ...current,
+        accounts: current.accounts.toSorted(
+          (a, b) => ids.indexOf(a._id) - ids.indexOf(b._id),
+        ),
+      },
+    );
+  });
+
+  const sensors = useSortableSensors();
+
   const [creating, setCreating] = useState(false);
 
   const [recordForNew, setRecordForNew] = useState<RecordSummary | null>(null);
@@ -272,6 +302,27 @@ export function GameAccountsManager() {
     }
   }
 
+  function handleDragEnd({ active, over }: DragEndEvent) {
+    if (!over || active.id === over.id) {
+      return;
+    }
+
+    const ids = accounts.map(({ _id }) => _id);
+    const oldIndex = ids.indexOf(active.id as Id<"gameAccount">);
+    const newIndex = ids.indexOf(over.id as Id<"gameAccount">);
+
+    if (oldIndex === -1 || newIndex === -1) {
+      return;
+    }
+
+    void reorderAccounts({
+      ids: arrayMove(ids, oldIndex, newIndex),
+    }).catch((error) => {
+      console.error(error);
+      toast.error(t("common.gameAccounts.card.reorderFailed"));
+    });
+  }
+
   function moveMenu(record: RecordSummary, group?: AccountGroup) {
     return (
       <MoveMenu
@@ -337,40 +388,52 @@ export function GameAccountsManager() {
       )}
 
       {accounts.length > 0 && (
-        <div className="flex flex-col gap-4">
-          {accounts.map((account, index) => {
-            const group = groups[index];
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={handleDragEnd}
+        >
+          <SortableContext
+            items={accounts.map(({ _id }) => _id)}
+            strategy={verticalListSortingStrategy}
+          >
+            <div className="flex flex-col gap-4">
+              {accounts.map((account, index) => {
+                const group = groups[index];
 
-            return (
-              <AccountSection
-                key={account._id}
-                group={group}
-                actions={
-                  <AccountActions
-                    account={account}
-                    recordCount={account.records.length}
-                  />
-                }
-              >
-                {account.records.length === 0 && (
-                  <li className="px-4 py-3 text-sm text-muted-foreground">
-                    {t("common.gameAccounts.records.none")}
-                  </li>
-                )}
+                return (
+                  <AccountSection
+                    key={account._id}
+                    group={group}
+                    reorderable={accounts.length > 1}
+                    actions={
+                      <AccountActions
+                        account={account}
+                        recordCount={account.records.length}
+                      />
+                    }
+                  >
+                    {account.records.length === 0 && (
+                      <li className="px-4 py-3 text-sm text-muted-foreground">
+                        {t("common.gameAccounts.records.none")}
+                      </li>
+                    )}
 
-                {account.records.map((record) => (
-                  <RecordRow
-                    key={record.id}
-                    record={record}
-                    linked
-                    hideName={record.table !== "pvpSeason"}
-                    action={moveMenu(record, group)}
-                  />
-                ))}
-              </AccountSection>
-            );
-          })}
-        </div>
+                    {account.records.map((record) => (
+                      <RecordRow
+                        key={record.id}
+                        record={record}
+                        linked
+                        hideName={record.table !== "pvpSeason"}
+                        action={moveMenu(record, group)}
+                      />
+                    ))}
+                  </AccountSection>
+                );
+              })}
+            </div>
+          </SortableContext>
+        </DndContext>
       )}
 
       {accounts.length > 0 && legacyRecords.length > 0 && (

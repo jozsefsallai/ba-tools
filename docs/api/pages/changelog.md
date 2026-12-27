@@ -9,7 +9,7 @@ Everything here is part of version 1. Changes that may need a change in your cod
 
 ## December 27, 2026
 
-- **Game accounts:** the new endpoints under `/api/v1/me/game-accounts` manage the [accounts you play on](./models/game-accounts.md), which your rosters, recruitment and cafe accounts, PVP logs and gift inventories can now belong to. The MCP server has matching `..._game_account` tools.
+- **Game accounts:** the new endpoints under `/api/v1/me/game-accounts` manage the [accounts you play on](./models/game-accounts.md), which your rosters, recruitment and cafe accounts, PVP logs and gift inventories can now belong to. The MCP server has matching `..._game_account` tools. They're listed in the order you set on the site.
 - **`gameAccountId`:** send it when creating any of those instead of their own name and server, or in an update to move them to a game account. Creating them without one works as before.
 - **Heads up:** while something is in a game account, changing its own `name`, `gameServer`, `friendCode` or `studentRepId` is a `409`. Change the game account instead. PVP logs still have names of their own.
 - **Representative student:** sending `null` as the `studentRepId` of a [roster](./models/rosters.md#roster) removes it.

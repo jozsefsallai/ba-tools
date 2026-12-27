@@ -23,7 +23,7 @@ export function registerGameAccountTools(server: McpServer) {
     {
       title: "List my game accounts",
       description:
-        "The Blue Archive accounts the user plays on, each with its name, server and friend code. Rosters, recruitment accounts, cafe accounts, PVP logs and gift inventories belong to one through their `gameAccountId`. If there are several and it isn't clear which one the user means, ask.",
+        "The Blue Archive accounts the user plays on, each with its name, server and friend code, in the user's own order. Rosters, recruitment accounts, cafe accounts, PVP logs and gift inventories belong to one through their `gameAccountId`. If there are several and it isn't clear which one the user means, ask.",
       kind: "read",
     },
     (_input, userId) => listGameAccounts(userId),

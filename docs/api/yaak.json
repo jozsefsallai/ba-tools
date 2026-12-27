@@ -2145,7 +2145,7 @@
         "authenticationType": null,
         "body": {},
         "bodyType": null,
-        "description": "Lists your game accounts, the oldest first.\n\n**Returns**\n\nA list of [`GameAccount`](https://ba.joexyz.online/developers/models/game-accounts#gameaccount), without the ids of what's in them.\n\n[MCP tool](https://ba.joexyz.online/developers/mcp#tools): `list_game_accounts`\n\n```response:200\n{\n  \"data\": [\n    {\n      \"id\": \"qd7fak7e8anv3s4107nkm23gm18mt5re\",\n      \"createdAt\": \"2026-12-27T10:12:08.196Z\",\n      \"friendCode\": \"KQZRTVMW\",\n      \"gameServer\": \"EU\",\n      \"name\": \"Joe\",\n      \"studentRepId\": \"kei\"\n    }\n  ]\n}\n```",
+        "description": "Lists your game accounts, in your order.\n\n**Returns**\n\nA list of [`GameAccount`](https://ba.joexyz.online/developers/models/game-accounts#gameaccount), without the ids of what's in them.\n\n[MCP tool](https://ba.joexyz.online/developers/mcp#tools): `list_game_accounts`\n\n```response:200\n{\n  \"data\": [\n    {\n      \"id\": \"qd7fak7e8anv3s4107nkm23gm18mt5re\",\n      \"createdAt\": \"2026-12-27T10:12:08.196Z\",\n      \"friendCode\": \"KQZRTVMW\",\n      \"gameServer\": \"EU\",\n      \"name\": \"Joe\",\n      \"studentRepId\": \"kei\"\n    }\n  ]\n}\n```",
         "headers": [
           {
             "enabled": true,

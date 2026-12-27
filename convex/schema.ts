@@ -451,6 +451,7 @@ export default defineSchema({
     gameServer,
     friendCode: v.optional(v.string()),
     studentRepId: v.optional(v.string()),
+    sortOrder: v.optional(v.number()),
   })
     .index("by_userId", [
       "userId",

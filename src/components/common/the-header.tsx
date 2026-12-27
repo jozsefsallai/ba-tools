@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { Fragment } from "react";
 import { HeaderFeedbackButton } from "@/components/feedback/feedback-button";
+import { HeaderGameAccountsButton } from "@/components/game-accounts/header-game-accounts-button";
 import { useBreadcrumbs } from "@/components/providers/breadcrumbs-provider";
 import {
   Breadcrumb,
@@ -140,7 +141,10 @@ export function InsetHeader({ sticky = false }: InsetHeaderProps) {
         </BreadcrumbList>
       </Breadcrumb>
 
-      <HeaderFeedbackButton />
+      <div className="-mr-1 ml-auto flex shrink-0 items-center gap-1">
+        <HeaderGameAccountsButton />
+        <HeaderFeedbackButton />
+      </div>
     </header>
   );
 }

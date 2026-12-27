@@ -56,7 +56,9 @@ export const CHANGELOG: ChangelogItemData[] = [
             </Link>{" "}
             page, and your roster, recruitment tracker, cafe tracker, PVP logs
             and gift inventory all belong to it. Changing its name, server or
-            friend code changes it everywhere.
+            friend code changes it everywhere. Drag the accounts to put them in
+            the order you want. A button at the top of every page takes you
+            there.
           </>
         ),
       },

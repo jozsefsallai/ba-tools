@@ -661,6 +661,8 @@
       "edit": "編集",
       "editName": "{name}を編集",
       "moreActions": "{name}のその他の操作",
+      "reorder": "{name}を並べ替える",
+      "reorderFailed": "並び順を保存できませんでした。",
       "delete": "ゲームアカウントを削除",
       "deleteTitle": "{name}を削除しますか？",
       "deleteDescription": "削除されるのはゲームアカウントだけです。ロスター、募集記録、カフェ訪問記録、対抗戦ログ、贈り物の所持データは各ツールに残り、別のアカウントに追加できます。",
@@ -711,7 +713,8 @@
       "message": "{table, select, roster {{count, plural, other {#件のロスター}}} recruitmentAccount {{count, plural, other {#件の募集記録}}} cafeAccount {{count, plural, other {#件のカフェ訪問記録}}} pvpSeason {{count, plural, other {#件の対抗戦ログ}}} other {{count, plural, other {#件の贈り物の所持データ}}}}が、まだゲームアカウントに紐づけられていません。",
       "single": "この{table, select, roster {ロスター} recruitmentAccount {募集記録} cafeAccount {カフェ訪問記録} pvpSeason {対抗戦ログ} other {贈り物の所持データ}}は、まだゲームアカウントに紐づけられていません。",
       "explanation": "ゲームアカウントがすべてのツールで共通になりました。",
-      "action": "ゲームアカウントに振り分ける"
+      "action": "ゲームアカウントに振り分ける",
+      "pending": "まだゲームアカウントに紐づけられていないデータがあります。"
     },
     "intro": {
       "title": "ゲームアカウントが全ツール共通になりました",

@@ -48,11 +48,18 @@ type GameAccountChanges = Partial<Pick<GameAccount, "name" | "gameServer">> & {
   studentRepId?: string | null;
 };
 
+// Creation times are higher than any position, so new accounts come last.
+function getSortOrder({ sortOrder, _creationTime }: GameAccount) {
+  return sortOrder ?? _creationTime;
+}
+
 export async function getOwnGameAccounts(ctx: AuthenticatedCtx) {
-  return await ctx.db
+  const accounts = await ctx.db
     .query("gameAccount")
     .withIndex("by_userId", (q) => q.eq("userId", ctx.user._id))
     .collect();
+
+  return accounts.sort((a, b) => getSortOrder(a) - getSortOrder(b));
 }
 
 export async function getOwnGameAccount(

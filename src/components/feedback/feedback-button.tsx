@@ -98,7 +98,6 @@ export function HeaderFeedbackButton() {
         variant="ghost"
         size="icon-sm"
         aria-label={t("common.feedback.button")}
-        className="-mr-1 ml-auto"
       >
         <MessageSquareTextIcon />
       </Button>

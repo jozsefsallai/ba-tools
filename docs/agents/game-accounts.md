@@ -9,6 +9,7 @@ A `gameAccount` holds only what every tool needs: name, server, and optionally a
 - **An empty `gameAccountId` means legacy**: made before December 2026, taken out of its account, left by a deleted account, or created through the API without one. Legacy records work and can be edited like before, and there's no date after which they stop. On the site, new records always need a game account, picked with `GameAccountPicker` and `useNewRecordAccount`. The inventory scanner's export is the exception: it updates or creates, so `useGiftInventoryTarget` has the user pick an account and works out which of the two it is.
 - **One of each per account**, except PVP logs. `assertRoomFor` enforces it, not an index.
 - **`cafeAccount` and `recruitmentAccount` are trackers, not game accounts.** Text on the site calls them trackers. The tables, API paths and MCP tools keep their old names.
+- **The user's order applies everywhere**, pickers and the API included, because `getOwnGameAccounts` sorts. An account without a `sortOrder` (new, or never reordered) comes last, so creating one doesn't set it. The tools' own lists keep their own order.
 - Inventory Management saves aren't records. They're simulator boards, not something an account owns.
 
 ## Linked records copy the account's identity
@@ -28,7 +29,7 @@ Name, server, friend code and representative are copied to each linked record (`
 
 ## Migration
 
-Users with legacy records are pointed to the page by a popup on any page (`GameAccountsIntro`) and a notice in each tool (`LegacyNotice`). The popup shows once per browser, and only to users without a game account.
+Users with legacy records are pointed to the page by a popup on any page (`GameAccountsIntro`) and a notice in each tool (`LegacyNotice`). The popup shows once per browser, and only to users without a game account. The header's button (`HeaderGameAccountsButton`) turns amber under the same condition (`useNeedsMigration`), and stays that way until they add one.
 
 `/user/game-accounts/migrate` has two steps:
 

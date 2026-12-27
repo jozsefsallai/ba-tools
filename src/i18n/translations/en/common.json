@@ -697,6 +697,8 @@
       "edit": "Edit",
       "editName": "Edit {name}",
       "moreActions": "More actions for {name}",
+      "reorder": "Reorder {name}",
+      "reorderFailed": "Failed to save the order.",
       "delete": "Delete game account",
       "deleteTitle": "Delete {name}?",
       "deleteDescription": "Only the game account is deleted. Its roster, trackers, PVP logs and gift inventory stay in the tools, and you can add them to another account.",
@@ -747,7 +749,8 @@
       "message": "{table, select, roster {{count, plural, one {# roster isn't in a game account yet.} other {# rosters aren't in a game account yet.}}} recruitmentAccount {{count, plural, one {# recruitment tracker isn't in a game account yet.} other {# recruitment trackers aren't in a game account yet.}}} cafeAccount {{count, plural, one {# cafe tracker isn't in a game account yet.} other {# cafe trackers aren't in a game account yet.}}} pvpSeason {{count, plural, one {# PVP log isn't in a game account yet.} other {# PVP logs aren't in a game account yet.}}} other {{count, plural, one {# gift inventory isn't in a game account yet.} other {# gift inventories aren't in a game account yet.}}}}",
       "single": "{table, select, roster {This roster isn't in a game account yet.} recruitmentAccount {This recruitment tracker isn't in a game account yet.} cafeAccount {This cafe tracker isn't in a game account yet.} pvpSeason {This PVP log isn't in a game account yet.} other {This gift inventory isn't in a game account yet.}}",
       "explanation": "Game accounts are now shared by every tool.",
-      "action": "Sort into game accounts"
+      "action": "Sort into game accounts",
+      "pending": "You have data that isn't in a game account yet."
     },
     "intro": {
       "title": "Your tools now share game accounts",

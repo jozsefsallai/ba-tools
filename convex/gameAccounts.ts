@@ -176,6 +176,30 @@ export const update = authenticatedMutation({
   },
 });
 
+export const reorder = authenticatedMutation({
+  args: {
+    ids: v.array(v.id("gameAccount")),
+  },
+  handler: async (ctx, { ids }) => {
+    const accounts = await getOwnGameAccounts(ctx);
+    const requested = new Set(ids);
+
+    if (
+      requested.size !== ids.length ||
+      requested.size !== accounts.length ||
+      !accounts.every(({ _id }) => requested.has(_id))
+    ) {
+      throw invalid("Account order must include every game account once.");
+    }
+
+    for (const [sortOrder, id] of ids.entries()) {
+      await ctx.db.patch(id, {
+        sortOrder,
+      });
+    }
+  },
+});
+
 export const destroy = authenticatedMutation({
   args: {
     id: v.id("gameAccount"),
