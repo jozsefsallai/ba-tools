@@ -288,7 +288,8 @@
       "WeekDungeonChaser": "Bounty",
       "SchoolDungeon": "Scrimmage",
       "Schedule": "Lesson",
-      "AccountExperience": "Account EXP"
+      "AccountExperience": "Account EXP",
+      "TacticalRelay": "Virtual Aptitude Test"
     },
     "bonusTitle": "{multiplier}x {type} Rewards",
     "shopReset": "Monthly Shop Reset",

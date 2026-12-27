@@ -276,7 +276,8 @@
       "WeekDungeonChaser": "指名手配",
       "SchoolDungeon": "学園交流会",
       "Schedule": "スケジュール",
-      "AccountExperience": "先生レベル経験値"
+      "AccountExperience": "先生レベル経験値",
+      "TacticalRelay": "仮想適性試験"
     },
     "bonusTitle": "{type}報酬{multiplier}倍",
     "shopReset": "月間ショップ更新",

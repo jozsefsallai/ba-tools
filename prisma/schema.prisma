@@ -359,6 +359,7 @@ enum BonusCampaignType {
   SchoolDungeon // Scrimmage
   Schedule // Lessons
   AccountExperience
+  TacticalRelay // Virtual Aptitude Test
 }
 
 enum ScenarioType {
@@ -576,7 +577,7 @@ enum EngraveGrade {
 
 // The steps of Engrave (Mindscape Bloom), the same for every student
 model EngraveStep {
-  step  Int            @id // from 1; 46 raises the EX skill to level 6
+  step  Int          @id // from 1; 46 raises the EX skill to level 6
   stage EngraveStage
   grade EngraveGrade
 

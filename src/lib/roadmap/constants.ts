@@ -112,6 +112,7 @@ export const BONUS_CAMPAIGN_TYPES = [
   "SchoolDungeon",
   "Schedule",
   "AccountExperience",
+  "TacticalRelay",
 ] as const satisfies readonly BonusCampaignType[];
 
 export const SCENARIO_TYPES = [
@@ -341,6 +342,7 @@ const BONUS_TYPE_COLORS: Record<BonusCampaignType, string> = {
   SchoolDungeon: "teal",
   Schedule: "pink",
   AccountExperience: "cyan",
+  TacticalRelay: "violet",
 };
 
 export type RoadmapSwatch = {

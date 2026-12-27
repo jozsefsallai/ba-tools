@@ -426,15 +426,16 @@ Decides which other fields a [roadmap item](./models/roadmap.md) has.
 
 What a bonus campaign multiplies the rewards of.
 
-| Value               | In game        |
-| ------------------- | -------------- |
-| `NormalMission`     | Normal Mission |
-| `HardMission`       | Hard Mission   |
-| `WeekDungeon`       | Commission     |
-| `WeekDungeonChaser` | Bounty         |
-| `SchoolDungeon`     | Scrimmage      |
-| `Schedule`          | Lesson         |
-| `AccountExperience` | Account EXP    |
+| Value               | In game               |
+| ------------------- | --------------------- |
+| `NormalMission`     | Normal Mission        |
+| `HardMission`       | Hard Mission          |
+| `WeekDungeon`       | Commission            |
+| `WeekDungeonChaser` | Bounty                |
+| `SchoolDungeon`     | Scrimmage             |
+| `Schedule`          | Lesson                |
+| `AccountExperience` | Account EXP           |
+| `TacticalRelay`     | Virtual Aptitude Test |
 
 ## Missions
 
