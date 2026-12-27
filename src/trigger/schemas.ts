@@ -31,6 +31,8 @@ export type SyncStudentSkillsPayload = z.input<typeof syncStudentSkillsPayload>;
 
 export type SyncBondStoriesPayload = z.input<typeof syncBondStoriesPayload>;
 
+export type SyncEngravePayload = z.input<typeof syncEngravePayload>;
+
 export type SyncMissionsPayload = z.input<typeof syncMissionsPayload>;
 
 export type SyncGameItemsPayload = z.input<typeof syncGameItemsPayload>;
@@ -134,6 +136,14 @@ export const syncStudentSkillsPayload = z.object({
 });
 
 export const syncBondStoriesPayload = z.object({
+  sqlcipherKey,
+  globalSqlcipherKey: sqlcipherKey,
+  // All students when omitted
+  devNames: z.array(z.string().min(1)).optional(),
+  dryRun: z.boolean().default(false),
+});
+
+export const syncEngravePayload = z.object({
   sqlcipherKey,
   globalSqlcipherKey: sqlcipherKey,
   // All students when omitted

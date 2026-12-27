@@ -477,6 +477,7 @@ model Student {
   skills        Skill[] // legacy model, to be deleted later
   studentSkills StudentSkill[]
   bondStories   StudentBondStory[]
+  engrave       StudentEngrave?
 
   giftsAdored Gift[] @relation("GiftAdoredBy")
   giftsLoved  Gift[] @relation("GiftLovedBy")
@@ -557,6 +558,54 @@ model StudentBondStory {
   unlocksBondGear      Boolean @default(false)
 
   @@index([studentId])
+}
+
+enum EngraveStage {
+  Talent // Career Counseling
+  InnerPsyche // Self-Analysis
+  Inherent // Original Memories
+}
+
+enum EngraveGrade {
+  Start
+  Normal
+  Rare
+  Unique
+  KeyStone
+}
+
+// The steps of Engrave (Mindscape Bloom), the same for every student
+model EngraveStep {
+  step  Int            @id // from 1; 46 raises the EX skill to level 6
+  stage EngraveStage
+  grade EngraveGrade
+
+  name   String?
+  nameJP String?
+  nameKR String?
+  nameTW String?
+  nameTH String?
+
+  stageName   String?
+  stageNameJP String?
+  stageNameKR String?
+  stageNameTW String?
+  stageNameTH String?
+
+  credits   Int
+  materials Int[] // how many of each of StudentEngrave.materialIds
+  elephs    Int   @default(0)
+}
+
+model StudentEngrave {
+  studentId String  @id
+  student   Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  materialIds     Int[] // GameItem ids of the notes, diaries, letter papers and letters
+  unlocksExLevel6 Boolean @default(false)
+  elephId         Int? // GameItem id of the elephs step 46 takes
+
+  bonuses Json // EngraveBonus[]
 }
 
 model StudentSkillText {

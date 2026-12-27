@@ -1114,7 +1114,10 @@ export type StudentSkillData = {
    * texture show the same card.
    */
   cardTexture: string | null;
-  /** Highest level in the game: 5 for EX skills, 10 for the others. */
+  /**
+   * Highest level in the game: 10, or 5 for EX skills. Students whose
+   * Engrave raises their EX skill have 6, and only reach it with that.
+   */
   maxLevel: number;
   /** Levels in the data, which can be more than `maxLevel`. */
   levelCount: number;
@@ -1202,6 +1205,94 @@ export type ExtractBondStoriesResult = {
   /** By student, in episode order. */
   episodes: BondStoryEpisodeData[];
   /** devNames of students without a relationship story. */
+  missing: string[];
+  warnings: string[];
+};
+
+// Engrave is the game's internal name for Mindscape Bloom. The code uses it because
+// the English name may still change before it's released on Global.
+
+/** `EngraveStage`: Career Counseling, Self-Analysis and Original Memories. */
+export type EngraveStage = "Talent" | "InnerPsyche" | "Inherent";
+
+export type EngraveGrade = "Start" | "Normal" | "Rare" | "Unique" | "KeyStone";
+
+/**
+ * `EquipmentOptionType`s Engrave raises. `MaxHP_Base`, `AttackPower_Base`,
+ * `DefensePower_Base`, `HealPower_Base`, `DodgePoint_Base` and `RegenCost_Base` are
+ * flat; the others are in hundredths of a percent (341 is 3.41%).
+ */
+export type EngraveStatType =
+  | "MaxHP_Base"
+  | "MaxHP_Coefficient"
+  | "AttackPower_Base"
+  | "AttackPower_Coefficient"
+  | "DefensePower_Base"
+  | "HealPower_Base"
+  | "HealPower_Coefficient"
+  | "DodgePoint_Base"
+  | "RegenCost_Base"
+  | "HealRate_Base"
+  | "EnhanceExDamageRate_Base"
+  | "EnhanceBasicsDamageRate_Base"
+  | "ReduceResistDamagedRate_Base"
+  | "AddDamageRatioSynergyBulletType_Base"
+  | "AddStreetTerrainFactor_Base"
+  | "AddOutdoorTerrainFactor_Base"
+  | "AddIndoorTerrainFactor_Base"
+  | "ExtendBuffDuration_Base"
+  | "ExtendDebuffDuration_Base"
+  | "ExtendCrowdControlDuration_Base"
+  | "AddSummonedObstacleDamagedRatio_Base";
+
+/** One step of Engrave. Everything here is the same for every student. */
+export type EngraveStepData = {
+  /** From 1. 46 is the one that raises the EX skill to level 6. */
+  step: number;
+  stage: EngraveStage;
+  /**
+   * JP and KR come from JP, EN, TW and TH from Global, so they are missing until
+   * Global has Engrave.
+   */
+  stageNames: Partial<Record<SkillLocale, string>>;
+  grade: EngraveGrade;
+  names: Partial<Record<SkillLocale, string>>;
+  credits: number;
+  /** How many of each of the student's `materialIds` it takes. */
+  materials: number[];
+  elephs: number;
+};
+
+export type EngraveBonus = {
+  step: number;
+  stat: EngraveStatType;
+  value: number;
+};
+
+export type StudentEngraveData = {
+  /** `Student.id` */
+  studentId: string;
+  /**
+   * Item ids of the notes, diaries, letter papers and letters it takes, in that
+   * order. Their color goes by the student's attack type.
+   */
+  materialIds: number[];
+  /** Whether the student has step 46, which raises the EX skill to level 6. */
+  unlocksExLevel6: boolean;
+  /** Item id of the elephs step 46 takes; `null` for students without it. */
+  elephId: number | null;
+  bonuses: EngraveBonus[];
+};
+
+export type ExtractEngraveOptions = GameFilesOptions & {
+  students: SkillStudent[];
+};
+
+export type ExtractEngraveResult = {
+  gameVersion: GameVersions;
+  steps: EngraveStepData[];
+  students: StudentEngraveData[];
+  /** devNames of students without Engrave. */
   missing: string[];
   warnings: string[];
 };
@@ -1752,6 +1843,8 @@ export type DataSyncModule = {
   extractBondStories(
     options: ExtractBondStoriesOptions,
   ): Promise<ExtractBondStoriesResult>;
+
+  extractEngrave(options: ExtractEngraveOptions): Promise<ExtractEngraveResult>;
 
   extractStories(options: ExtractStoriesOptions): Promise<ExtractStoriesResult>;
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { type ReactNode, useId, useMemo, useState } from "react";
 import { SkillEffectIcon } from "@/components/common/skill-effect-icon";
 import {
@@ -21,6 +21,7 @@ import {
   SKILL_EFFECT_CATEGORY_CHIP,
   SKILL_EFFECT_CATEGORY_TEXT,
 } from "@/lib/skills/effect-category-styles";
+import { EX_SKILL_MAX_LEVEL, SKILL_MAX_LEVEL } from "@/lib/skills/skill-levels";
 import {
   parseSkillMarkup,
   type SkillMarkupNode,
@@ -28,9 +29,6 @@ import {
 import { ATTACK_TYPE_COLORS } from "@/lib/type-colors";
 import { cn } from "@/lib/utils";
 import type { AttackType, SkillEffectCategory } from "~prisma";
-
-const EX_MAX_LEVEL = 5;
-const SKILL_MAX_LEVEL = 10;
 
 const CATEGORY_ORDER: SkillEffectCategory[] = [
   "Buff",
@@ -317,6 +315,8 @@ function SkillCard({
 }: SkillCardProps) {
   const t = useTranslations();
 
+  const locale = useLocale();
+
   const index = Math.min(level(skill), skill.maxLevel) - 1;
   const template = skill.templates[skill.levelTemplates[index]];
 
@@ -337,7 +337,10 @@ function SkillCard({
         });
 
   const children = childSkills(skill);
-  const effectFor = effectLookup(effects, skill.isFallback);
+  const isFallbackLevel = skill.fallbackLevels.includes(index + 1);
+  const fallbackLang = locale === "ja" ? "en" : "ja";
+
+  const effectFor = effectLookup(effects, skill.isFallback || isFallbackLevel);
 
   return (
     <div
@@ -393,12 +396,21 @@ function SkillCard({
       </div>
 
       {nodes.length > 0 && (
-        <p className="text-sm leading-relaxed whitespace-pre-line">
+        <p
+          lang={isFallbackLevel ? fallbackLang : undefined}
+          className="text-sm leading-relaxed whitespace-pre-line"
+        >
           <SkillDescription
             nodes={nodes}
             params={skill.params[index] ?? []}
             effectFor={effectFor}
           />
+        </p>
+      )}
+
+      {isFallbackLevel && (
+        <p className="text-muted-foreground text-xs">
+          {t("tools.students.detail.skills.levelFallback")}
         </p>
       )}
 
@@ -485,6 +497,11 @@ export function StudentSkillsPanel({
   const hasWeaponSkills = skills.some((s) => s.requiredWeaponGrade > 0);
   const hasGearSkills = skills.some((s) => s.requiredGearTier > 0);
 
+  const exMaxLevel = Math.max(
+    EX_SKILL_MAX_LEVEL,
+    ...skills.filter((s) => s.type === "EX").map((s) => s.maxLevel),
+  );
+
   const [form, setForm] = useState(forms[0] ?? 0);
 
   const [unlocks, setUnlocks] = useState<Unlocks>({
@@ -492,7 +509,7 @@ export function StudentSkillsPanel({
     gear: true,
   });
 
-  const [exLevel, setExLevel] = useState(EX_MAX_LEVEL);
+  const [exLevel, setExLevel] = useState(EX_SKILL_MAX_LEVEL);
   const [skillLevel, setSkillLevel] = useState(SKILL_MAX_LEVEL);
 
   const shown = visibleSkills(skills, form, unlocks);
@@ -527,7 +544,7 @@ export function StudentSkillsPanel({
             })}
             ariaLabel={t("tools.students.detail.skills.exLevelLabel")}
             value={exLevel}
-            max={EX_MAX_LEVEL}
+            max={exMaxLevel}
             onChange={setExLevel}
           />
 
@@ -541,6 +558,14 @@ export function StudentSkillsPanel({
             onChange={setSkillLevel}
           />
         </div>
+
+        {exMaxLevel > EX_SKILL_MAX_LEVEL && (
+          <p className="text-muted-foreground text-xs">
+            {t("tools.students.detail.skills.exLevelEngrave", {
+              level: exMaxLevel,
+            })}
+          </p>
+        )}
 
         {(forms.length > 1 || hasWeaponSkills || hasGearSkills) && (
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">

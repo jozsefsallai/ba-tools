@@ -6,9 +6,15 @@ import {
 } from "@/lib/game-data/bond-stories.server";
 import type {
   ExtractBondStoriesResult,
+  ExtractEngraveResult,
   ExtractStudentSkillsResult,
   GiftData,
 } from "@/lib/game-data/contract";
+import {
+  saveEngrave,
+  toEngraveStepRow,
+  toStudentEngraveRow,
+} from "@/lib/game-data/engrave.server";
 import {
   saveFurniture,
   toFurnitureRows,
@@ -25,6 +31,7 @@ import {
   toGiftRow,
 } from "@/lib/game-data/gifts.server";
 import { saveMissions } from "@/lib/game-data/missions.server";
+import { requireGlobal } from "@/lib/game-data/require-global";
 import { SPRITE_VARIANT_OVERRIDES } from "@/lib/game-data/sprite-variants";
 import { buildStoryRecords } from "@/lib/game-data/story-chunks";
 import {
@@ -50,7 +57,6 @@ import {
   fullSyncReason,
   type RowChange,
   releasedOn,
-  requireGlobal,
   serversOf,
   studentLabel,
 } from "./diff";
@@ -82,6 +88,15 @@ const GLOBAL_TITLE_FIELDS = [
   "titleTW",
   "titleTH",
   "isReleasedGlobal",
+];
+
+const GLOBAL_ENGRAVE_FIELDS = [
+  "name",
+  "nameTW",
+  "nameTH",
+  "stageName",
+  "stageNameTW",
+  "stageNameTH",
 ];
 
 const GLOBAL_TEXT_LOCALES = [
@@ -699,6 +714,114 @@ async function saveEpisodes(
   };
 }
 
+async function planEngrave(context: UpdateContext): Promise<UpdatePlan> {
+  const result = await context.mx.extractEngrave({
+    ...context.files,
+    students: context.students,
+  });
+
+  requireGlobal(result.gameVersion.global, result.warnings);
+
+  const [savedSteps, savedStudents] = await Promise.all([
+    db.engraveStep.findMany(),
+    db.studentEngrave.findMany(),
+  ]);
+
+  const steps = diffRows(
+    new Map(
+      savedSteps.map((step) => [
+        String(step.step),
+        step,
+      ]),
+    ),
+    new Map(
+      result.steps.map((step) => [
+        String(step.step),
+        toEngraveStepRow(step),
+      ]),
+    ),
+  );
+
+  const students = diffRows(
+    new Map(
+      savedStudents.map((student) => [
+        student.studentId,
+        student,
+      ]),
+    ),
+    new Map(
+      result.students.map((student) => [
+        student.studentId,
+        toStudentEngraveRow(student),
+      ]),
+    ),
+  );
+
+  const byId = byStudent(context);
+
+  const changes: UpdateChange[] = [
+    ...steps.map((row) => ({
+      kind: row.kind,
+      servers: serversOf(row.fields, GLOBAL_ENGRAVE_FIELDS),
+      label: `Step ${row.id}`,
+      diffs: row.diffs,
+    })),
+    ...students.map((row) => ({
+      kind: row.kind,
+      servers: [
+        "JP" as const,
+      ],
+      label: studentLabel(byId.get(row.id), row.id),
+      diffs: row.diffs,
+    })),
+  ];
+
+  const changedIds = new Set(students.map(({ id }) => id));
+
+  const reason = fullSyncReason(
+    students.length,
+    context.students.length,
+    "students' bonuses",
+  );
+
+  return {
+    changes,
+    warnings: [
+      ...result.warnings,
+      ...missingWarning(context, result.missing, "Mindscape Bloom"),
+    ],
+    fullSync: reason
+      ? {
+          reason,
+          fallback: newStudentsFallback(context, (newStudents) =>
+            saveEngraveOf(
+              result,
+              new Set(newStudents.map((student) => student.pathName)),
+            ),
+          ),
+        }
+      : null,
+    apply: () => saveEngraveOf(result, changedIds),
+  };
+}
+
+async function saveEngraveOf(
+  result: ExtractEngraveResult,
+  studentIds: Set<string>,
+): Promise<ApplyResult> {
+  const saved = await saveEngrave({
+    ...result,
+    students: result.students.filter(({ studentId }) =>
+      studentIds.has(studentId),
+    ),
+  });
+
+  return {
+    summary: `${saved.steps} steps and ${saved.students} students saved`,
+    problems: [],
+  };
+}
+
 async function planItems(context: UpdateContext): Promise<UpdatePlan> {
   const { items } = await context.mx.extractGameItems(context.files);
   const saved = await db.gameItem.findMany();
@@ -1259,6 +1382,12 @@ export const UPDATE_STEPS: UpdateStep[] = [
     id: "bond-stories",
     title: "Bond stories",
     plan: planBondStories,
+    savesStudents: true,
+  },
+  {
+    id: "engrave",
+    title: "Mindscape Bloom",
+    plan: planEngrave,
     savesStudents: true,
   },
   {

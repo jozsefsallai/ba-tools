@@ -6,10 +6,20 @@ const ID_SELECT = {
   id: true,
 } as const;
 
+const MAX_INT = 2 ** 31 - 1;
+
 export type ResolvedStudentIdentifier = {
   id: string;
   canonical: boolean;
 };
+
+function decodeIdentifier(identifier: string) {
+  try {
+    return decodeURIComponent(identifier).trim();
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Resolves a student URL identifier, which can be the database ID (e.g.
@@ -19,7 +29,7 @@ export type ResolvedStudentIdentifier = {
 export async function resolveStudentIdentifier(
   identifier: string,
 ): Promise<ResolvedStudentIdentifier | null> {
-  const decoded = decodeURIComponent(identifier).trim();
+  const decoded = decodeIdentifier(identifier);
 
   if (!decoded) {
     return null;
@@ -39,7 +49,7 @@ export async function resolveStudentIdentifier(
     };
   }
 
-  if (/^\d+$/.test(decoded)) {
+  if (/^\d+$/.test(decoded) && Number(decoded) <= MAX_INT) {
     const bySchaleDbId = await db.student.findFirst({
       where: {
         schaleDbId: Number.parseInt(decoded, 10),

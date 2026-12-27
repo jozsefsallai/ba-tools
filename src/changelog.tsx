@@ -89,6 +89,16 @@ export const CHANGELOG: ChangelogItemData[] = [
         ),
       },
       {
+        scope: CHANGELOG_SCOPES.students,
+        description:
+          "Student pages now have a Mindscape Bloom section, the new upgrade on the Japanese server. It lists every step with its stat bonuses and materials, and adds up any range of steps you pick. The English step names are our own until it comes to Global.",
+      },
+      {
+        scope: CHANGELOG_SCOPES.students,
+        description:
+          "The EX skills of Haruna, Shiroko, Misaki and Chise go up to level 6, which takes the last step of Mindscape Bloom.",
+      },
+      {
         scope: CHANGELOG_SCOPES.pvp,
         description:
           "The counter search can now leave out teams with students you don't own. Pick one of your game accounts under the excluded students, and only teams made of students from its roster show up. Your choice is remembered in your browser.",
@@ -104,6 +114,11 @@ export const CHANGELOG: ChangelogItemData[] = [
         scope: CHANGELOG_SCOPES.userCorner,
         description:
           "New rosters, trackers, PVP logs and gift inventories need a game account. Each account can have one of each, and any number of PVP logs.",
+      },
+      {
+        scope: CHANGELOG_SCOPES.formationDisplay,
+        description:
+          "Simulated Aptitude Test is now called Virtual Aptitude Test, its official name.",
       },
     ],
     fixes: [

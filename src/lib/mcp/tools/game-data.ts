@@ -6,6 +6,7 @@ import {
   getGift,
   getRoadmap,
   getStudent,
+  getStudentEngrave,
   getStudentSkills,
   giftSearchSchema,
   listBanners,
@@ -25,7 +26,7 @@ import {
 } from "@/lib/public-api/resources/missions.server";
 
 const studentIdentifier = idInput(
-  "Student id, or a name to resolve (e.g. `Hoshino`, `Shiroko (Swimsuit)`).",
+  "Student id (e.g. `shiroko_swimsuit`). When you only have a name, find the id with `search_students`.",
 );
 
 const enumFilters = [
@@ -96,7 +97,7 @@ export function registerGameDataTools(server: McpServer) {
     {
       title: "Get student skills",
       description:
-        "A student's skills (EX, basic, enhanced, sub, and weapon/gear upgrades) with per-level descriptions and effects.",
+        "A student's skills (EX, basic, enhanced, sub, and weapon/gear upgrades) with per-level descriptions and effects. EX skills go to level 5; the few with a `maxLevel` of 6 need the last step of Mindscape Bloom for it (see `get_student_engrave`).",
       kind: "read",
       input: {
         student: studentIdentifier,
@@ -104,6 +105,21 @@ export function registerGameDataTools(server: McpServer) {
       },
     },
     ({ student, ...options }) => getStudentSkills(student, options),
+  );
+
+  defineTool(
+    server,
+    "get_student_engrave",
+    {
+      title: "Get student Mindscape Bloom",
+      description:
+        "A student's Mindscape Bloom (`Engrave` in the game files, only on the Japanese server so far): 45 upgrade steps in three stages, each with its permanent stat bonuses, credits and materials, and what they all add up to (`totals`). A few students have a 46th step that raises their EX skill to level 6 (`unlocksExLevel6`) and takes their elephs. Materials are item ids, listed with their names in `items`. `name` is null until the Global server has it, so use `nameJP`; the `...Label` fields of stages and stats are unofficial translations.",
+      kind: "read",
+      input: {
+        student: studentIdentifier,
+      },
+    },
+    ({ student }) => getStudentEngrave(student),
   );
 
   defineTool(

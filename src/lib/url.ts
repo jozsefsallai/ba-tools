@@ -1,6 +1,24 @@
-import type { VoiceAudioFolder } from "@/lib/game-data/contract";
+import type {
+  EngraveGrade,
+  EngraveStage,
+  VoiceAudioFolder,
+} from "@/lib/game-data/contract";
 import { lobbyStillKey } from "@/lib/memorial-lobby/still-manifest";
 import type { Student } from "@/lib/types";
+
+const ENGRAVE_STAGE_NUMBERS: Record<EngraveStage, number> = {
+  Talent: 1,
+  InnerPsyche: 2,
+  Inherent: 3,
+};
+
+const ENGRAVE_GRADE_NUMBERS: Record<EngraveGrade, number> = {
+  Start: 1,
+  Normal: 1,
+  Rare: 2,
+  Unique: 3,
+  KeyStone: 4,
+};
 
 export function buildCDNUrl(key: string) {
   const base = process.env.NEXT_PUBLIC_IMAGE_CDN_URL?.replace(/\/+$/, "");
@@ -34,6 +52,27 @@ export function buildItemIconUrl(iconName: string) {
 
 export function buildGameItemIconUrl(iconName: string) {
   return buildCDNUrl(`v2/images/item-icons/${iconName.toLowerCase()}.png`);
+}
+
+export function buildEngraveIconUrl(stage: EngraveStage, grade: EngraveGrade) {
+  return buildCDNUrl(
+    `v2/images/engrave-icons/engrave_nodeicon_${ENGRAVE_STAGE_NUMBERS[stage]}_${ENGRAVE_GRADE_NUMBERS[grade]}.png`,
+  );
+}
+
+/**
+ * The scene the game shows behind the steps of a stage. For the first stage, it's the
+ * one behind the student on their info screen.
+ */
+export function buildEngraveBackgroundUrl(
+  stage: EngraveStage,
+  studentId: string,
+) {
+  return buildCDNUrl(
+    stage === "Talent"
+      ? `v2/images/students/backgrounds/${studentId}.webp`
+      : `v2/images/engrave-backgrounds/engrave_bg_step${ENGRAVE_STAGE_NUMBERS[stage]}.webp`,
+  );
 }
 
 export function buildSkillPortraitUrl(student: Pick<Student, "devName">) {

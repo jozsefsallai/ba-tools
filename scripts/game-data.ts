@@ -59,6 +59,14 @@ const commands = new Map([
     },
   ],
   [
+    "engrave",
+    {
+      description:
+        "Sync Engrave (Mindscape Bloom): its steps and the students' bonuses",
+      run: () => import("./sync-engrave"),
+    },
+  ],
+  [
     "missions",
     {
       description: "Sync the main story missions and their drops",

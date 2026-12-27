@@ -263,6 +263,47 @@ Used by the `skillEffects` filter of `GET /api/v1/students`.
 | `Striker` | Striker students (buffs and heals only)            |
 | `Special` | Special students (buffs and heals only)            |
 
+## Mindscape Bloom
+
+The names are the ones in the game files, where the feature is called Engrave. The English names are ours until the Global server has it.
+
+### Engrave stage
+
+| Value         | Stage             | Steps    |
+| ------------- | ----------------- | -------- |
+| `Talent`      | Career Counseling | 1 to 15  |
+| `InnerPsyche` | Self-Analysis     | 16 to 30 |
+| `Inherent`    | Original Memories | 31 to 46 |
+
+### Engrave grade
+
+Decides the icon of a step. `KeyStone` is the last step of a stage, and step 46.
+
+`Start`, `Normal`, `Rare`, `Unique` or `KeyStone`.
+
+### Engrave stat
+
+| Value                             | Raises                                                 | Unit              |
+| --------------------------------- | ------------------------------------------------------ | ----------------- |
+| `MaxHP`                           | Max HP                                                 | `flat`, `percent` |
+| `AttackPower`                     | ATK                                                    | `flat`, `percent` |
+| `DefensePower`                    | DEF                                                    | `flat`            |
+| `HealPower`                       | Healing                                                | `flat`, `percent` |
+| `DodgePoint`                      | Evasion                                                | `flat`            |
+| `RegenCost`                       | Cost recovery                                          | `flat`            |
+| `HealRate`                        | Healing boost                                          | `percent`         |
+| `EnhanceExDamageRate`             | Damage dealt by the EX skill                           | `percent`         |
+| `EnhanceBasicsDamageRate`         | Strong Fundamentals                                    | `percent`         |
+| `ReduceResistDamagedRate`         | Reduction of damage taken from Resisted attack types   | `percent`         |
+| `AddDamageRatioSynergyBulletType` | Damage dealt by allies with the same attack type       | `percent`         |
+| `AddStreetTerrainFactor`          | Damage dealt on Urban terrain                          | `percent`         |
+| `AddOutdoorTerrainFactor`         | Damage dealt on Field terrain                          | `percent`         |
+| `AddIndoorTerrainFactor`          | Damage dealt on Indoor terrain                         | `percent`         |
+| `ExtendBuffDuration`              | Buff retention                                         | `percent`         |
+| `ExtendDebuffDuration`            | Debuff retention                                       | `percent`         |
+| `ExtendCrowdControlDuration`      | Crowd control retention                                | `percent`         |
+| `AddSummonedObstacleDamagedRatio` | Reduction of damage taken by cover the student summons | `percent`         |
+
 ## Raids
 
 ### Raid type
@@ -492,11 +533,11 @@ The game mode a [roster](./models/rosters.md) features a student for.
 
 ### Formation type
 
-| Value                     | Rows                                                                                   |
-| ------------------------- | -------------------------------------------------------------------------------------- |
-| `normal`                  | Up to 4 strikers and 2 specials per row                                                |
-| `finalRestrictionRelease` | Up to 6 strikers and 4 specials per row                                                |
-| `tacticalRelay`           | Simulated Aptitude Test: up to 4 strikers and 2 specials per row, plus the `tcs` slots |
+| Value                     | Rows                                                                                 |
+| ------------------------- | ------------------------------------------------------------------------------------ |
+| `normal`                  | Up to 4 strikers and 2 specials per row                                              |
+| `finalRestrictionRelease` | Up to 6 strikers and 4 specials per row                                              |
+| `tacticalRelay`           | Virtual Aptitude Test: up to 4 strikers and 2 specials per row, plus the `tcs` slots |
 
 ### Timeline item type
 

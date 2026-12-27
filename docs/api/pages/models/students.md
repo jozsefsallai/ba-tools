@@ -165,7 +165,7 @@ Texts are in the requested `locale`, or in the other one when a text isn't avail
 | `sortOrder`           | number                                   | Position in the list                                                                                                                |
 | `name`                | string                                   |                                                                                                                                     |
 | `iconUrl`             | string or null                           |                                                                                                                                     |
-| `maxLevel`            | number                                   | The highest level it can be raised to                                                                                               |
+| `maxLevel`            | number                                   | The highest level it can be raised to. EX skills go to 5, except the few that [Mindscape Bloom](#studentengrave) raises to 6        |
 | `costs`               | array of numbers                         | EX skill cost at each level: `costs[level - 1]`. `0` for other skills                                                               |
 | `templates`           | array of strings                         | The description, with [markup](#skill-descriptions). There's more than one when the wording changes with the level                  |
 | `levelTemplates`      | array of numbers                         | Which template each level uses: an index into `templates`                                                                           |
@@ -179,8 +179,11 @@ Texts are in the requested `locale`, or in the other one when a text isn't avail
 | `parentId`            | string or null                           | The EX card that offers it, or the skill whose tooltip shows it                                                                     |
 | `cardVariantId`       | string or null                           | Set on EX skills whose card has its own art. Use it as the `variantId` of a [timeline item](./timelines.md#timelineitem) to show it |
 | `isFallback`          | boolean                                  | Whether the texts are in the other language                                                                                         |
+| `fallbackLevels`      | array of numbers                         | The levels whose text is only in the other language                                                                                 |
 
 `costs`, `levelTemplates` and `params` can have more entries than `maxLevel`. Ignore the rest.
+
+At the levels in `fallbackLevels`, the requested language doesn't have the text yet, so `templates` and `params` hold the other language's. That's the case for level 6 in English until the Global server has it.
 
 ### Skill descriptions
 
@@ -195,6 +198,62 @@ To get the description at a skill level, take the template `templates[levelTempl
 | `{{`                | A `{`                                                                          |
 
 For example, `Deals {p:0} of {s:AttackPower}ATK{/s} as damage` with the parameters `["435%"]` reads "Deals 435% of ATK as damage".
+
+## StudentEngrave
+
+A student's Mindscape Bloom, called Engrave in the game files: upgrade steps that permanently raise the student's stats. Returned by `GET /api/v1/students/:id/engrave` (`get_student_engrave`). It's only on the Japanese server so far.
+
+| Field             | Type                                     | Description                                                                                   |
+| ----------------- | ---------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `unlocksExLevel6` | boolean                                  | Whether the student has step 46, which raises the EX skill to level 6. Only a few students do |
+| `stages`          | array of [`EngraveStage`](#engravestage) | The three stages, in order                                                                    |
+| `steps`           | array of [`EngraveStep`](#engravestep)   | The 45 or 46 steps, in the order they're taken                                                |
+| `totals`          | object                                   | What all the steps add up to: their `bonuses`, `credits` and `materials`, like on a step      |
+| `items`           | array of [`EngraveItem`](#engraveitem)   | The materials that the steps take                                                             |
+
+The names in `stages`, `steps` and `items` that aren't Japanese or Korean are `null` until the Global server has them.
+
+## EngraveStage
+
+| Field                                          | Type                                       | Description                                                                       |
+| ---------------------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------- |
+| `stage`                                        | [Engrave stage](../enums.md#engrave-stage) |                                                                                   |
+| `name`, `nameJP`, `nameKR`, `nameTW`, `nameTH` | string or null                             | Names. `name` is the English one                                                  |
+| `backgroundUrl`                                | string                                     | The scene the game shows behind the stage. The first stage's is the student's own |
+
+## EngraveStep
+
+| Field                                          | Type                                       | Description                                                                |
+| ---------------------------------------------- | ------------------------------------------ | -------------------------------------------------------------------------- |
+| `step`                                         | number                                     | Position, from 1                                                           |
+| `stage`                                        | [Engrave stage](../enums.md#engrave-stage) |                                                                            |
+| `grade`                                        | [Engrave grade](../enums.md#engrave-grade) |                                                                            |
+| `name`, `nameJP`, `nameKR`, `nameTW`, `nameTH` | string or null                             | Names. `name` is the English one                                           |
+| `iconUrl`                                      | string                                     | A white icon on a transparent background                                   |
+| `bonuses`                                      | array of [`EngraveBonus`](#engravebonus)   | What the step adds, on its own. Empty on step 46                           |
+| `credits`                                      | number                                     | Credits it costs                                                           |
+| `materials`                                    | array of objects                           | Items it costs: `itemId` (the `itemId` of an item in `items`) and `amount` |
+
+## EngraveBonus
+
+| Field   | Type                                     | Description                                                              |
+| ------- | ---------------------------------------- | ------------------------------------------------------------------------ |
+| `stat`  | [Engrave stat](../enums.md#engrave-stat) |                                                                          |
+| `unit`  | string                                   | `flat` for a number that's added to the stat, `percent` for a percentage |
+| `value` | number                                   | Like `37`, or `0.29` for 0.29%                                           |
+
+A stat can have both a `flat` and a `percent` bonus.
+
+## EngraveItem
+
+| Field      | Type                                   | Description                                  |
+| ---------- | -------------------------------------- | -------------------------------------------- |
+| `itemId`   | number                                 | Item id in the game files                    |
+| `name`     | string or null                         | English name                                 |
+| `nameJP`   | string or null                         | Japanese name                                |
+| `iconName` | string                                 | Name of the icon's texture in the game files |
+| `iconUrl`  | string                                 |                                              |
+| `rarity`   | [Item rarity](../enums.md#item-rarity) |                                              |
 
 ## SkillEffectDetails
 

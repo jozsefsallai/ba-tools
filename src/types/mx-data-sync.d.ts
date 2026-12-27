@@ -44,6 +44,10 @@ declare module "mx-data-sync:entry" {
     | import("@/lib/game-data/contract").DataSyncModule["listFurniture"]
     | undefined;
 
+  export const extractEngrave:
+    | import("@/lib/game-data/contract").DataSyncModule["extractEngrave"]
+    | undefined;
+
   export const extractMissions:
     | import("@/lib/game-data/contract").DataSyncModule["extractMissions"]
     | undefined;

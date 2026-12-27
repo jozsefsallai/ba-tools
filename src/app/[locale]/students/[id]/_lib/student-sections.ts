@@ -8,6 +8,7 @@ import {
   ImagesIcon,
   Layers2Icon,
   type LucideIcon,
+  MailOpenIcon,
   SwordsIcon,
   ToolboxIcon,
 } from "lucide-react";
@@ -32,6 +33,10 @@ export const STUDENT_SECTIONS = {
   skills: {
     id: "skills",
     icon: ToolboxIcon,
+  },
+  engrave: {
+    id: "engrave",
+    icon: MailOpenIcon,
   },
   bondStory: {
     id: "relationship-story",

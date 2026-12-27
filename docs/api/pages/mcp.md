@@ -62,6 +62,7 @@ These are only in tool results, not in the HTTP API. For fields with a list, the
 | `attackTypeLabel`, `defenseTypeLabel`, `defenseTypesLabel`                      | `attackType`, `defenseType`, `defenseTypes`                                                   |
 | `combatClassLabel`, `combatRoleLabel`, `combatPositionLabel`, `weaponTypeLabel` | `combatClass`, `combatRole`, `combatPosition`, `weaponType`                                   |
 | `terrainLabel`, `terrainsLabel`                                                 | `terrain`, `terrains`                                                                         |
+| `stageLabel`, `statLabel`                                                       | `stage` and `stat` of [Mindscape Bloom](./models/students.md#studentengrave)                  |
 | `streetBattleGrade`, `outdoorBattleGrade`, `indoorBattleGrade`                  | A student's [terrain adaptations](./enums.md#terrain-adaptation): the grade, from `D` to `SS` |
 | `typeLabel`, `bossLabel`                                                        | `type` and `boss` of the [raid](./models/timelines.md#raidinfo) on timelines and groups       |
 | `name`                                                                          | `id` of the [gifts](./models/gift-planner.md#giftcount) in inventories and targets            |
@@ -105,20 +106,21 @@ This is what Plana AI answers story questions from. It has no endpoint.
 
 ### Game data
 
-| Tool                         | Endpoint                   | Returns                                                                  |
-| ---------------------------- | -------------------------- | ------------------------------------------------------------------------ |
-| `search_students`            | `GET /students`            | List of [`StudentSummary`](./models/students.md#studentsummary)          |
-| `get_student`                | `GET /students/:id`        | [`Student`](./models/students.md#student)                                |
-| `get_student_skills`         | `GET /students/:id/skills` | [`StudentSkills`](./models/students.md#studentskills)                    |
-| `search_gifts`               | `GET /gifts`               | List of [`Gift`](./models/gifts.md#gift)                                 |
-| `get_gift`                   | `GET /gifts/:id`           | [`Gift`](./models/gifts.md#gift)                                         |
-| `list_skill_effects`         | `GET /skill-effects`       | List of [`SkillEffect`](./models/students.md#skilleffect)                |
-| `list_bond_ranks`            | `GET /bond-ranks`          | List of [`BondRank`](./models/gifts.md#bondrank)                         |
-| `list_banners`               | `GET /banners`             | List of [`Banner`](./models/roadmap.md#banner)                           |
-| `get_roadmap`                | `GET /roadmap`             | List of [`RoadmapItem`](./models/roadmap.md#roadmapitem)                 |
-| `list_missions`              | `GET /missions`            | List of [`MissionSummary`](./models/missions.md#missionsummary)          |
-| `get_mission`                | `GET /missions/:label`     | [`Mission`](./models/missions.md#mission)                                |
-| `list_interactive_furniture` | `GET /furniture`           | List of [`InteractiveFurniture`](./models/gifts.md#interactivefurniture) |
+| Tool                         | Endpoint                    | Returns                                                                  |
+| ---------------------------- | --------------------------- | ------------------------------------------------------------------------ |
+| `search_students`            | `GET /students`             | List of [`StudentSummary`](./models/students.md#studentsummary)          |
+| `get_student`                | `GET /students/:id`         | [`Student`](./models/students.md#student)                                |
+| `get_student_skills`         | `GET /students/:id/skills`  | [`StudentSkills`](./models/students.md#studentskills)                    |
+| `get_student_engrave`        | `GET /students/:id/engrave` | [`StudentEngrave`](./models/students.md#studentengrave)                  |
+| `search_gifts`               | `GET /gifts`                | List of [`Gift`](./models/gifts.md#gift)                                 |
+| `get_gift`                   | `GET /gifts/:id`            | [`Gift`](./models/gifts.md#gift)                                         |
+| `list_skill_effects`         | `GET /skill-effects`        | List of [`SkillEffect`](./models/students.md#skilleffect)                |
+| `list_bond_ranks`            | `GET /bond-ranks`           | List of [`BondRank`](./models/gifts.md#bondrank)                         |
+| `list_banners`               | `GET /banners`              | List of [`Banner`](./models/roadmap.md#banner)                           |
+| `get_roadmap`                | `GET /roadmap`              | List of [`RoadmapItem`](./models/roadmap.md#roadmapitem)                 |
+| `list_missions`              | `GET /missions`             | List of [`MissionSummary`](./models/missions.md#missionsummary)          |
+| `get_mission`                | `GET /missions/:label`      | [`Mission`](./models/missions.md#mission)                                |
+| `list_interactive_furniture` | `GET /furniture`            | List of [`InteractiveFurniture`](./models/gifts.md#interactivefurniture) |
 
 ### Calculators
 

@@ -12,6 +12,8 @@ Everything here is part of version 1. Changes that may need a change in your cod
 - **Game accounts:** the new endpoints under `/api/v1/me/game-accounts` manage the [accounts you play on](./models/game-accounts.md), which your rosters, recruitment and cafe accounts, PVP logs and gift inventories can now belong to. The MCP server has matching `..._game_account` tools. They're listed in the order you set on the site.
 - **`gameAccountId`:** send it when creating any of those instead of their own name and server, or in an update to move them to a game account. Creating them without one works as before.
 - **Heads up:** while something is in a game account, changing its own `name`, `gameServer`, `friendCode` or `studentRepId` is a `409`. Change the game account instead. PVP logs still have names of their own.
+- **Mindscape Bloom:** `GET /api/v1/students/:id/engrave` (`get_student_engrave`) returns a student's [upgrade steps](./models/students.md#studentengrave), with their stat bonuses, credits and materials. In the API it goes by the game files' name for it, Engrave.
+- **Heads up:** the EX [skills](./models/students.md#skill) of four students (Haruna, Shiroko, Misaki and Chise) get a sixth level, so their `maxLevel` becomes `6`. It takes the last step of Mindscape Bloom, so level 5 is still the highest for everyone who hasn't done that. In English, its text is in Japanese for now, and the new `fallbackLevels` lists such levels.
 - **Representative student:** sending `null` as the `studentRepId` of a [roster](./models/rosters.md#roster) removes it.
 - **Fixed:** updating only some fields of a [roster](./models/rosters.md#roster) keeps the others as they were.
 

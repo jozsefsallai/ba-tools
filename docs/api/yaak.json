@@ -1116,7 +1116,7 @@
         "authenticationType": null,
         "body": {},
         "bodyType": null,
-        "description": "Gets a student's skills with their descriptions at every level, and details of the buffs and debuffs those mention.\n\n**Parameters**\n\n- `id` (path): The student id (`hoshino_swimsuit`), the numeric id from the game files (`10023`) or the DevName (`CH0091`).\n- `locale`: Language of the texts: `en` (default) or `ja`. Texts that are missing in one language fall back to the other.\n\n**Returns**\n\nA [`StudentSkills`](https://ba.joexyz.online/developers/models/students#studentskills). Descriptions are templates with the numbers of each level kept separately: see [Skill descriptions](https://ba.joexyz.online/developers/models/students#skill-descriptions) for how to put them together.\n\n[MCP tool](https://ba.joexyz.online/developers/mcp#tools): `get_student_skills`\n\n```response:200\n{\n  \"data\": {\n    \"skills\": [\n      {\n        \"id\": \"hoshino:HoshinoEx01\",\n        \"type\": \"EX\",\n        \"source\": \"Default\",\n        \"sortOrder\": 0,\n        \"formIndices\": [\n          0\n        ],\n        \"requiredWeaponGrade\": 0,\n        \"requiredGearTier\": 0,\n        \"upgradeOfId\": null,\n        \"parentId\": null,\n        \"iconUrl\": \"https://ba.cdn.nimblebun.works/v2/images/skill-icons/COMMON_SKILLICON_FAN.png\",\n        \"cardVariantId\": null,\n        \"maxLevel\": 5,\n        \"costs\": [\n          4,\n          4,\n          4,\n          4,\n          4\n        ],\n        \"name\": \"Tactical Suppression\",\n        \"templates\": [\n          \"Deals {p:0} of {s:AttackPower}ATK{/s} as damage to enemies in a fan-shaped area.\",\n          \"Deals {p:0} of {s:AttackPower}ATK{/s} as damage to enemies in a fan-shaped area.\\nInflicts {e:CrowdControl_StatusAdd_Stunned}Stun{/e} (for {p:1}).\"\n        ],\n        \"levelTemplates\": [\n          0,\n          0,\n          1,\n          1,\n          1\n        ],\n        \"params\": [\n          [\n            \"435%\"\n          ],\n          [\n            \"501%\"\n          ],\n          [\n            \"566%\",\n            \"1 sec\"\n          ],\n          [\n            \"632%\",\n            \"1 sec\"\n          ],\n          [\n            \"697%\",\n            \"1.4 sec\"\n          ]\n        ],\n        \"useCondition\": null,\n        \"isFallback\": false,\n        \"effectIds\": [\n          \"CrowdControl_StatusAdd_Stunned\"\n        ]\n      }\n    ],\n    \"effects\": {\n      \"CrowdControl_StatusAdd_Stunned\": {\n        \"id\": \"CrowdControl_StatusAdd_Stunned\",\n        \"category\": \"CrowdControl\",\n        \"iconUrl\": \"https://ba.cdn.nimblebun.works/v2/images/effect-icons/CC_Stunned.png\",\n        \"text\": {\n          \"name\": \"Stun\",\n          \"description\": null,\n          \"suffix\": null\n        },\n        \"fallbackText\": null\n      }\n    }\n  }\n}\n```",
+        "description": "Gets a student's skills with their descriptions at every level, and details of the buffs and debuffs those mention.\n\n**Parameters**\n\n- `id` (path): The student id (`hoshino_swimsuit`), the numeric id from the game files (`10023`) or the DevName (`CH0091`).\n- `locale`: Language of the texts: `en` (default) or `ja`. Texts that are missing in one language fall back to the other.\n\n**Returns**\n\nA [`StudentSkills`](https://ba.joexyz.online/developers/models/students#studentskills). Descriptions are templates with the numbers of each level kept separately: see [Skill descriptions](https://ba.joexyz.online/developers/models/students#skill-descriptions) for how to put them together.\n\n[MCP tool](https://ba.joexyz.online/developers/mcp#tools): `get_student_skills`\n\n```response:200\n{\n  \"data\": {\n    \"skills\": [\n      {\n        \"id\": \"hoshino:HoshinoEx01\",\n        \"type\": \"EX\",\n        \"source\": \"Default\",\n        \"sortOrder\": 0,\n        \"formIndices\": [\n          0\n        ],\n        \"requiredWeaponGrade\": 0,\n        \"requiredGearTier\": 0,\n        \"upgradeOfId\": null,\n        \"parentId\": null,\n        \"iconUrl\": \"https://ba.cdn.nimblebun.works/v2/images/skill-icons/COMMON_SKILLICON_FAN.png\",\n        \"cardVariantId\": null,\n        \"maxLevel\": 5,\n        \"costs\": [\n          4,\n          4,\n          4,\n          4,\n          4\n        ],\n        \"name\": \"Tactical Suppression\",\n        \"templates\": [\n          \"Deals {p:0} of {s:AttackPower}ATK{/s} as damage to enemies in a fan-shaped area.\",\n          \"Deals {p:0} of {s:AttackPower}ATK{/s} as damage to enemies in a fan-shaped area.\\nInflicts {e:CrowdControl_StatusAdd_Stunned}Stun{/e} (for {p:1}).\"\n        ],\n        \"levelTemplates\": [\n          0,\n          0,\n          1,\n          1,\n          1\n        ],\n        \"params\": [\n          [\n            \"435%\"\n          ],\n          [\n            \"501%\"\n          ],\n          [\n            \"566%\",\n            \"1 sec\"\n          ],\n          [\n            \"632%\",\n            \"1 sec\"\n          ],\n          [\n            \"697%\",\n            \"1.4 sec\"\n          ]\n        ],\n        \"useCondition\": null,\n        \"isFallback\": false,\n        \"fallbackLevels\": [],\n        \"effectIds\": [\n          \"CrowdControl_StatusAdd_Stunned\"\n        ]\n      }\n    ],\n    \"effects\": {\n      \"CrowdControl_StatusAdd_Stunned\": {\n        \"id\": \"CrowdControl_StatusAdd_Stunned\",\n        \"category\": \"CrowdControl\",\n        \"iconUrl\": \"https://ba.cdn.nimblebun.works/v2/images/effect-icons/CC_Stunned.png\",\n        \"text\": {\n          \"name\": \"Stun\",\n          \"description\": null,\n          \"suffix\": null\n        },\n        \"fallbackText\": null\n      }\n    }\n  }\n}\n```",
         "headers": [],
         "method": "GET",
         "name": "Get a student's skills",
@@ -1134,6 +1134,56 @@
             "name": "locale",
             "value": "en",
             "id": "up_83d9a56d59"
+          }
+        ],
+        "settingSendCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingStoreCookies": {
+          "enabled": false,
+          "value": true
+        },
+        "settingValidateCertificates": {
+          "enabled": false,
+          "value": true
+        },
+        "settingFollowRedirects": {
+          "enabled": false,
+          "value": true
+        },
+        "settingRequestTimeout": {
+          "enabled": false,
+          "value": 0
+        },
+        "settingHttpVersion": {
+          "enabled": false,
+          "value": "auto"
+        }
+      },
+      {
+        "model": "http_request",
+        "id": "rq_EnGrvStp01",
+        "createdAt": "2026-12-27T00:00:00",
+        "updatedAt": "2026-12-27T00:00:00",
+        "workspaceId": "wk_z9Ek68UZue",
+        "folderId": "fl_tB23aHmDLW",
+        "authentication": {},
+        "authenticationType": null,
+        "body": {},
+        "bodyType": null,
+        "description": "Gets the steps of a student's Mindscape Bloom (Engrave in the game files), with the stat bonuses, credits and materials of each and what they all add up to. It's only on the Japanese server so far.\n\n**Parameters**\n\n- `id` (path): The student id (`hoshino_swimsuit`), the numeric id from the game files (`10023`) or the DevName (`CH0091`).\n\n**Returns**\n\nA [`StudentEngrave`](https://ba.joexyz.online/developers/models/students#studentengrave).\n\n[MCP tool](https://ba.joexyz.online/developers/mcp#tools): `get_student_engrave`\n\n```response:200\n{\n  \"data\": {\n    \"unlocksExLevel6\": true,\n    \"stages\": [\n      {\n        \"stage\": \"Talent\",\n        \"name\": null,\n        \"nameJP\": \"進路相談\",\n        \"nameKR\": \"재능 진로 탐색\",\n        \"nameTW\": null,\n        \"nameTH\": null,\n        \"backgroundUrl\": \"https://ba.cdn.nimblebun.works/v2/images/students/backgrounds/chise.webp\"\n      },\n      \"...\"\n    ],\n    \"steps\": [\n      {\n        \"step\": 1,\n        \"stage\": \"Talent\",\n        \"grade\": \"Start\",\n        \"name\": null,\n        \"nameJP\": \"知覚力\",\n        \"nameKR\": \"지각력\",\n        \"nameTW\": null,\n        \"nameTH\": null,\n        \"iconUrl\": \"https://ba.cdn.nimblebun.works/v2/images/engrave-icons/engrave_nodeicon_1_1.png\",\n        \"bonuses\": [\n          {\n            \"stat\": \"MaxHP\",\n            \"unit\": \"flat\",\n            \"value\": 37\n          }\n        ],\n        \"credits\": 47000,\n        \"materials\": [\n          {\n            \"itemId\": 10010002,\n            \"amount\": 86\n          }\n        ]\n      },\n      \"...\"\n    ],\n    \"totals\": {\n      \"bonuses\": [\n        {\n          \"stat\": \"MaxHP\",\n          \"unit\": \"flat\",\n          \"value\": 1354\n        },\n        {\n          \"stat\": \"AttackPower\",\n          \"unit\": \"flat\",\n          \"value\": 133\n        },\n        {\n          \"stat\": \"AttackPower\",\n          \"unit\": \"percent\",\n          \"value\": 5\n        },\n        {\n          \"stat\": \"EnhanceExDamageRate\",\n          \"unit\": \"percent\",\n          \"value\": 4\n        },\n        {\n          \"stat\": \"AddIndoorTerrainFactor\",\n          \"unit\": \"percent\",\n          \"value\": 10\n        }\n      ],\n      \"credits\": 36148000,\n      \"materials\": [\n        {\n          \"itemId\": 10010002,\n          \"amount\": 2943\n        },\n        {\n          \"itemId\": 10010102,\n          \"amount\": 1950\n        },\n        {\n          \"itemId\": 10010202,\n          \"amount\": 1317\n        },\n        {\n          \"itemId\": 10010302,\n          \"amount\": 442\n        },\n        {\n          \"itemId\": 13001,\n          \"amount\": 120\n        }\n      ]\n    },\n    \"items\": [\n      {\n        \"itemId\": 10010002,\n        \"name\": null,\n        \"nameJP\": \"悩みメモ（青）\",\n        \"iconName\": \"Item_Icon_Engrave_Stickynote_2\",\n        \"iconUrl\": \"https://ba.cdn.nimblebun.works/v2/images/item-icons/item_icon_engrave_stickynote_2.png\",\n        \"rarity\": \"N\"\n      },\n      \"...\"\n    ]\n  }\n}\n```",
+        "headers": [],
+        "method": "GET",
+        "name": "Get a student's Mindscape Bloom",
+        "sortPriority": 2.25,
+        "url": "${[ base_url ]}/api/v1/students/:id/engrave",
+        "urlParameters": [
+          {
+            "enabled": true,
+            "name": ":id",
+            "value": "chise",
+            "id": "up_4c1be7a920"
           }
         ],
         "settingSendCookies": {

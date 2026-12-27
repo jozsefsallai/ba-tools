@@ -5,6 +5,7 @@ import { getLocalizedStudentNames } from "@/app/[locale]/students/_lib/student-d
 import { MemorialLobbySection } from "@/app/[locale]/students/[id]/_components/memorial-lobby-section";
 import { StudentBondStorySection } from "@/app/[locale]/students/[id]/_components/student-bond-story-section";
 import { StudentBreadcrumbs } from "@/app/[locale]/students/[id]/_components/student-breadcrumbs";
+import { StudentEngraveSection } from "@/app/[locale]/students/[id]/_components/student-engrave-section";
 import {
   StudentHeader,
   StudentSpritePanel,
@@ -26,6 +27,7 @@ import {
 } from "@/app/[locale]/students/[id]/_lib/student-detail.server";
 import type { StudentSectionKey } from "@/app/[locale]/students/[id]/_lib/student-sections";
 import { permanentRedirect } from "@/i18n/navigation";
+import { getStudentEngrave } from "@/lib/data/engrave.server";
 import { getStudentSkills } from "@/lib/data/student-skills.server";
 import { db } from "@/lib/db";
 import { OG_DESIGN_VERSION } from "@/lib/og/registry";
@@ -111,7 +113,10 @@ export default async function StudentPage({ params }: StudentPageProps) {
 
   const { name } = getLocalizedStudentNames(student, locale);
 
-  const { skills } = await getStudentSkills(student.id, locale);
+  const [{ skills }, engrave] = await Promise.all([
+    getStudentSkills(student.id, locale),
+    getStudentEngrave(student.id),
+  ]);
 
   const sections: StudentSectionKey[] = [
     "profile",
@@ -121,6 +126,11 @@ export default async function StudentPage({ params }: StudentPageProps) {
     ...(skills.length > 0
       ? ([
           "skills",
+        ] as const)
+      : []),
+    ...(engrave
+      ? ([
+          "engrave",
         ] as const)
       : []),
     ...(student.bondStories.length > 0
@@ -160,6 +170,8 @@ export default async function StudentPage({ params }: StudentPageProps) {
             studentId={student.id}
             attackType={student.attackType}
           />
+
+          <StudentEngraveSection studentId={student.id} />
 
           <StudentBondStorySection stories={student.bondStories} />
 

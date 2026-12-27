@@ -7,6 +7,7 @@ import type {
   UpcomingRaid,
   UpcomingRaidKind,
 } from "./contract";
+import { requireGlobal } from "./require-global";
 
 export const UPCOMING_RAID_KINDS = [
   "raid",
@@ -79,6 +80,8 @@ export function toUpcomingRows(
 export async function saveUpcomingContent(
   result: ExtractUpcomingContentResult,
 ): Promise<SaveUpcomingContentResult> {
+  requireGlobal(result.gameVersion.global, result.warnings);
+
   const rows = toUpcomingRows(result);
 
   const kinds = [

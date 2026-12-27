@@ -25,6 +25,8 @@ const ENUM_SECTIONS = {
   weaponType: "weaponType",
   terrain: "terrain",
   terrains: "terrain",
+  stage: "engraveStage",
+  stat: "engraveStat",
 } as const;
 
 const ENUM_COLOR_DOCS: Partial<Record<EnumSection, string>> = {

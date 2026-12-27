@@ -308,6 +308,33 @@
     "4min30sec": "4:30 minutes"
   },
 
+  "engraveStage": {
+    "Talent": "Career Counseling",
+    "InnerPsyche": "Self-Analysis",
+    "Inherent": "Original Memories"
+  },
+
+  "engraveStat": {
+    "MaxHP": "Max HP",
+    "AttackPower": "ATK",
+    "DefensePower": "DEF",
+    "HealPower": "Healing",
+    "DodgePoint": "Evasion",
+    "RegenCost": "Cost Recovery",
+    "HealRate": "Healing Boost",
+    "EnhanceExDamageRate": "EX Skill DMG Dealt",
+    "EnhanceBasicsDamageRate": "Strong Fundamentals",
+    "ReduceResistDamagedRate": "Resisted DMG Reduction",
+    "AddDamageRatioSynergyBulletType": "DMG dealt by allies with the same Attack Type",
+    "AddStreetTerrainFactor": "Urban DMG",
+    "AddOutdoorTerrainFactor": "Field DMG",
+    "AddIndoorTerrainFactor": "Indoor DMG",
+    "ExtendBuffDuration": "Buff Retention",
+    "ExtendDebuffDuration": "Debuff Retention",
+    "ExtendCrowdControlDuration": "Crowd Control Retention",
+    "AddSummonedObstacleDamagedRatio": "Summoned Cover DMG Reduction"
+  },
+
   "terrain": {
     "Indoor": "Indoor",
     "Outdoor": "Field",

@@ -125,14 +125,3 @@ export function fullSyncReason(
 export function studentLabel(student: UpdateStudent | undefined, id: string) {
   return student ? `${student.name} (${student.pathName})` : id;
 }
-
-export function requireGlobal(
-  global: string | null,
-  warnings: string[],
-): asserts global is string {
-  if (global === null) {
-    throw new Error(
-      `Global's files couldn't be read, and saving without them would lose its texts. ${warnings.join(" ")}`.trim(),
-    );
-  }
-}

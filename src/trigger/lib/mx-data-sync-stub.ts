@@ -9,6 +9,7 @@ export const checkAudioAssets = undefined;
 export const extractAudioAssets = undefined;
 export const extractStudentSkills = undefined;
 export const extractBondStories = undefined;
+export const extractEngrave = undefined;
 export const extractStories = undefined;
 export const extractUpcomingContent = undefined;
 export const extractMissions = undefined;

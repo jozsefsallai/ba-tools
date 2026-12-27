@@ -8,6 +8,7 @@ import {
   resolveAttackType,
   resolveDefenseType,
 } from "@/lib/combat-colors";
+import { getStudentEngrave as getEngrave } from "@/lib/data/engrave.server";
 import { getGift as findGift, searchGifts } from "@/lib/data/gifts.server";
 import { getSkillEffectFilterOptions } from "@/lib/data/student-skill-effects.server";
 import { getStudentSkills as getSkills } from "@/lib/data/student-skills.server";
@@ -201,6 +202,22 @@ export async function getStudentSkills(
   }
 
   return await getSkills(resolved.id, locale);
+}
+
+export async function getStudentEngrave(identifier: string) {
+  const resolved = await resolveStudentIdentifier(identifier);
+
+  if (!resolved) {
+    throw notFound("Student not found.");
+  }
+
+  const engrave = await getEngrave(resolved.id);
+
+  if (!engrave) {
+    throw notFound("This student doesn't have Mindscape Bloom.");
+  }
+
+  return engrave;
 }
 
 export const giftSearchSchema = z.object({

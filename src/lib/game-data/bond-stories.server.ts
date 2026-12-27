@@ -3,6 +3,7 @@ import type {
   BondStoryEpisodeData,
   ExtractBondStoriesResult,
 } from "./contract";
+import { requireGlobal } from "./require-global";
 
 export type SaveBondStoriesResult = {
   students: number;
@@ -29,6 +30,8 @@ export function toBondStoryRow(episode: BondStoryEpisodeData) {
 export async function saveBondStories(
   result: ExtractBondStoriesResult,
 ): Promise<SaveBondStoriesResult> {
+  requireGlobal(result.gameVersion.global, result.warnings);
+
   const studentIds = [
     ...new Set(result.episodes.map((e) => e.studentId)),
   ];

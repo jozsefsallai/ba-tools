@@ -7,6 +7,7 @@ import { z } from "zod";
 import { formatLoreSections, queryLore } from "@/lib/ai/lore.server";
 import { PREPARE_CHANGES_TOOL } from "@/lib/ai/tool-parts";
 import { compactForModel } from "@/lib/ai/tools/compact";
+import { summarizeEngrave } from "@/lib/ai/tools/engrave.server";
 import { mergeRosterStudents } from "@/lib/ai/tools/roster-merge";
 import { summarizeSkills } from "@/lib/ai/tools/skills";
 import { convexToZodShape } from "@/lib/mcp/convex-to-zod";
@@ -22,6 +23,7 @@ import { toApiError } from "@/lib/public-api/convex.server";
 import { rateLimit } from "@/lib/public-api/rate-limit.server";
 import {
   getRoadmap,
+  getStudentEngrave,
   getStudentSkills,
   giftSearchSchema,
   listGifts,
@@ -51,6 +53,9 @@ const APPROVAL_NOTE =
 
 const DELETE_NOTE =
   "This is permanent, so only call it when Sensei explicitly asked to delete this item.";
+
+const STUDENT_ID_NOTE =
+  "Student id, like `shiroko_swimsuit`. When you only have a name, find the id with `search_students`.";
 
 const EDIT_AREAS = [
   "game_accounts",
@@ -437,9 +442,9 @@ export function createPlanaTools({
     ),
 
     get_student_skills: read(
-      "A student's skills at max level: EX, basic, enhanced, sub, and weapon or gear upgrades.",
+      "A student's skills at max level: EX, basic, enhanced, sub, and weapon or gear upgrades. A few students have `withMindscapeBloom` on their EX skill: what it does at level 6, which takes the last step of Mindscape Bloom.",
       {
-        student: z.string().describe("Student id or name."),
+        student: z.string().describe(STUDENT_ID_NOTE),
       },
       async ({ student }) =>
         summarizeSkills(
@@ -447,6 +452,15 @@ export function createPlanaTools({
             locale,
           }),
         ),
+    ),
+
+    get_student_engrave: read(
+      "A student's Mindscape Bloom (only on the Japanese server so far): 45 upgrade steps in three stages, each with its permanent stat bonuses and its cost, and what they all add up to. A few students have a 46th step, which raises their EX skill to level 6.",
+      {
+        student: z.string().describe(STUDENT_ID_NOTE),
+      },
+      async ({ student }) =>
+        summarizeEngrave(await getStudentEngrave(student), locale),
     ),
 
     search_gifts: read(

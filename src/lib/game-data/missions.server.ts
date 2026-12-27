@@ -4,6 +4,7 @@ import type { Prisma } from "~prisma";
 import { db } from "../db";
 import type { ExtractMissionsResult } from "./contract";
 import { replaceGameItems } from "./game-items.server";
+import { requireGlobal } from "./require-global";
 
 export type SaveMissionsResult = {
   missions: number;
@@ -20,6 +21,8 @@ export async function saveMissions(
   result: ExtractMissionsResult,
   log: (message: string) => void = () => {},
 ): Promise<SaveMissionsResult> {
+  requireGlobal(result.gameVersion.global, result.warnings);
+
   const unsolved: string[] = [];
 
   const rows = result.missions.map((mission) => {

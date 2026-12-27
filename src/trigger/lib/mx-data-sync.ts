@@ -15,6 +15,7 @@ export async function loadMxDataSync(): Promise<DataSyncModule> {
     extractAudioAssets,
     extractStudentSkills,
     extractBondStories,
+    extractEngrave,
     extractStories,
     extractUpcomingContent,
     extractMissions,
@@ -34,6 +35,7 @@ export async function loadMxDataSync(): Promise<DataSyncModule> {
     !extractAudioAssets ||
     !extractStudentSkills ||
     !extractBondStories ||
+    !extractEngrave ||
     !extractStories ||
     !extractUpcomingContent ||
     !extractMissions ||
@@ -57,6 +59,7 @@ export async function loadMxDataSync(): Promise<DataSyncModule> {
     extractAudioAssets,
     extractStudentSkills,
     extractBondStories,
+    extractEngrave,
     extractStories,
     extractUpcomingContent,
     extractMissions,

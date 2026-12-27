@@ -19,6 +19,7 @@ import type {
   SkillLocale,
   SkillType,
   StudentSkillSource,
+  StudentSkillText,
 } from "~prisma";
 
 export const TEXT_LOCALES: Record<string, SkillLocale[]> = {
@@ -52,8 +53,15 @@ export type StudentSkillView = {
   params: string[][];
   useCondition: string | null;
   isFallback: boolean;
+  /** Levels whose text alone is in the other language. */
+  fallbackLevels: number[];
   effectIds: string[];
 };
+
+type SkillLevelTexts = Pick<
+  StudentSkillView,
+  "templates" | "levelTemplates" | "params"
+>;
 
 export type SkillEffectText = {
   name: string;
@@ -88,6 +96,67 @@ function pick<
   }
 
   return null;
+}
+
+function levelTemplate(
+  text: Pick<StudentSkillText, "templates" | "levelTemplates">,
+  index: number,
+) {
+  return text.templates[text.levelTemplates[index]];
+}
+
+/**
+ * The text's levels up to `maxLevel`. The ones it doesn't have (EX level 6, until
+ * Global gets it) come from the other language.
+ */
+function fillLevels(
+  text: StudentSkillText,
+  texts: StudentSkillText[],
+  maxLevel: number,
+) {
+  const filled: SkillLevelTexts = {
+    templates: [
+      ...text.templates,
+    ],
+    levelTemplates: [
+      ...text.levelTemplates,
+    ],
+    params: [
+      ...(text.params as string[][]),
+    ],
+  };
+
+  const fallbackLevels: number[] = [];
+
+  // A skill without a description has no levels at all.
+  if (text.levelTemplates.length === 0) {
+    return {
+      ...filled,
+      fallbackLevels,
+    };
+  }
+
+  for (let index = 0; index < maxLevel; index++) {
+    if (levelTemplate(text, index)) {
+      continue;
+    }
+
+    const other = texts.find((candidate) => levelTemplate(candidate, index));
+
+    if (!other) {
+      continue;
+    }
+
+    filled.levelTemplates[index] = filled.templates.length;
+    filled.templates.push(levelTemplate(other, index));
+    filled.params[index] = (other.params as string[][])[index];
+    fallbackLevels.push(index + 1);
+  }
+
+  return {
+    ...filled,
+    fallbackLevels,
+  };
 }
 
 function effectText(
@@ -179,9 +248,7 @@ export const getStudentSkills = cache(
         maxLevel: row.maxLevel,
         costs: row.costs,
         name: text.name,
-        templates: text.templates,
-        levelTemplates: text.levelTemplates,
-        params: text.params as string[][],
+        ...fillLevels(text, row.texts, row.maxLevel),
         useCondition: text.useCondition,
         isFallback: text.locale !== locales[0],
         effectIds: row.effects.map(({ effect }) => effect.id),

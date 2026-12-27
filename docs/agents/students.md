@@ -20,6 +20,12 @@ The Students page filters by skill effect: the effects the game's own skill filt
 
 **Names:** effects with no name in the page's language get one from `tools.students.skillEffects.fallbackNames` (by icon name), else Japanese.
 
+## EX skill level 6
+
+The last step of Mindscape Bloom (Engrave in the code, see [game-data.md](game-data.md)) raises a few students' EX skill to level 6, so their `StudentSkill.maxLevel` is 6. Anything that shows a skill at its highest level should use `regularMaxLevel` (`src/lib/skills/skill-levels.ts`), because almost nobody has level 6; the student page and Plana show it separately and say what it takes.
+
+Global's files already have a text for level 6, but it's a leftover that says something else, so the sync drops it until its Japanese text matches JP's. `getStudentSkills` fills such levels from the other language and lists them in `fallbackLevels`.
+
 ## Skill card variants
 
 EX skills that show other art than the student's default skill card (stances, Hina (Dress)'s shots, Ibuki riding Iroha's tank) have `StudentSkill.cardTexture`, set by the skill sync; the image sync publishes the art at `v2/images/skill-portraits/variants/`. The Timeline Visualizer offers them as card variants (`getSkillCardVariants`, passed down by `StudentsProvider`), and timeline items store the texture name as `variantId`. Ids from when the variants were listed by hand (`shot_1`, `angry`, ...) are mapped in `src/lib/skill-card.ts`. A new variant needs both syncs to run.

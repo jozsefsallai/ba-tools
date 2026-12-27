@@ -288,6 +288,31 @@
     "4min": "4分",
     "4min30sec": "4分30秒"
   },
+  "engraveStage": {
+    "Talent": "進路相談",
+    "InnerPsyche": "自己分析",
+    "Inherent": "本来の記憶"
+  },
+  "engraveStat": {
+    "MaxHP": "最大HP",
+    "AttackPower": "攻撃力",
+    "DefensePower": "防御力",
+    "HealPower": "治癒力",
+    "DodgePoint": "回避値",
+    "RegenCost": "コスト回復力",
+    "HealRate": "与回復率",
+    "EnhanceExDamageRate": "与えるEXスキルダメージ量",
+    "EnhanceBasicsDamageRate": "基礎熟練度",
+    "ReduceResistDamagedRate": "Resistで受けるダメージ軽減",
+    "AddDamageRatioSynergyBulletType": "攻撃タイプが同じ味方のダメージ量",
+    "AddStreetTerrainFactor": "市街地戦ダメージ量",
+    "AddOutdoorTerrainFactor": "屋外戦ダメージ量",
+    "AddIndoorTerrainFactor": "屋内戦ダメージ量",
+    "ExtendBuffDuration": "バフ効果持続力",
+    "ExtendDebuffDuration": "弱体状態持続力",
+    "ExtendCrowdControlDuration": "CC状態持続力",
+    "AddSummonedObstacleDamagedRatio": "召喚した遮蔽物の受けるダメージ軽減"
+  },
   "terrain": {
     "Indoor": "屋内",
     "Outdoor": "屋外",

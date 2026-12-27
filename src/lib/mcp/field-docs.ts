@@ -76,7 +76,7 @@ const UE_LEVEL = "Unique Equipment (UE) star level.";
 const FROM_PREFERENCE = "Left out on create, this uses the user's preference.";
 
 const FORMATION_TYPE =
-  "`normal` (default, up to 4 strikers and 2 specials per row), `finalRestrictionRelease` (up to 6 strikers and 4 specials per row), or `tacticalRelay` (Simulated Aptitude Test: up to 4 strikers, 2 specials, plus `tcs` slots). When left out, the app detects `normal` or `finalRestrictionRelease` from the slot counts.";
+  "`normal` (default, up to 4 strikers and 2 specials per row), `finalRestrictionRelease` (up to 6 strikers and 4 specials per row), or `tacticalRelay` (Virtual Aptitude Test: up to 4 strikers, 2 specials, plus `tcs` slots). When left out, the app detects `normal` or `finalRestrictionRelease` from the slot counts.";
 
 const FORMATION_ROW_GAP = "Space between rows in pixels.";
 

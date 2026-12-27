@@ -11,6 +11,7 @@ import {
   resolveAllImageStudents,
   resolveImageStudents,
 } from "./existing-students.server";
+import { requireGlobal } from "./require-global";
 
 export type SaveStudentSkillsResult = {
   effects: number;
@@ -67,6 +68,8 @@ export function toSkillRow(skill: StudentSkillData) {
 export async function saveStudentSkills(
   result: ExtractStudentSkillsResult,
 ): Promise<SaveStudentSkillsResult> {
+  requireGlobal(result.gameVersion.global, result.warnings);
+
   for (const effect of result.effects) {
     const hash = String(effect.hash);
 
