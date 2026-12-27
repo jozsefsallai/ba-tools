@@ -71,6 +71,10 @@
         "title": "Cafe Visit Tracker",
         "description": "Log the students who visit your cafes, import them from screenshots, and see who comes by the most."
       },
+      "cafePlanner": {
+        "title": "Cafe Planner",
+        "description": "Furnish your cafe in 3D, or have the interactive furniture you want placed for you."
+      },
       "recruitment": {
         "title": "Recruitment Tracker",
         "description": "Track your pick-ups, Recruitment Charge, and recruitment history across your game accounts."

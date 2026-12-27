@@ -5,6 +5,7 @@ import {
   toBondStoryRow,
 } from "@/lib/game-data/bond-stories.server";
 import type {
+  CafePiece,
   ExtractBondStoriesResult,
   ExtractEngraveResult,
   ExtractStudentSkillsResult,
@@ -50,6 +51,7 @@ import {
 import { createPublishedReader } from "@/lib/game-data/upload-assets.server";
 import { missionLabel } from "@/lib/missions/labels";
 import { syncAudioAssets } from "../audio-assets";
+import { CAFE_DIR, readPublishedCafe, uploadCafe } from "../cafe-assets";
 import { syncImageAssets } from "../image-assets";
 import {
   diffRow,
@@ -130,6 +132,9 @@ type Fallback = FullSync["fallback"];
 type TextRow = {
   locale: string;
 };
+
+type CafeRow = Pick<CafePiece, "id" | "names"> &
+  Partial<Pick<CafePiece, "isReleasedGlobal">>;
 
 function sorted(ids: number[]) {
   return ids.toSorted((a, b) => a - b);
@@ -936,6 +941,112 @@ async function planFurniture(context: UpdateContext): Promise<UpdatePlan> {
   };
 }
 
+function rowsById(rows: CafeRow[]) {
+  return new Map(
+    rows.map((row) => [
+      String(row.id),
+      row,
+    ]),
+  );
+}
+
+async function planCafe(context: UpdateContext): Promise<UpdatePlan> {
+  const listed = await context.mx.listCafe(context.files);
+  const published = await readPublishedCafe();
+
+  function planRows(
+    label: string,
+    before: CafeRow[] | undefined,
+    after: CafeRow[],
+  ): UpdateChange[] {
+    const rows = rowsById(after);
+
+    const removed = (before ?? [])
+      .filter(({ id }) => !rows.has(String(id)))
+      .map(({ id, names }) => ({
+        kind: "removed" as const,
+        servers: [
+          "JP" as const,
+        ],
+        label: `${label} ${names.en ?? names.jp ?? id}`,
+      }));
+
+    const changed = diffRows(rowsById(before ?? []), rows).map(
+      ({ id, kind, fields, diffs }) => {
+        const row = rows.get(id);
+
+        return {
+          kind,
+          diffs,
+          servers:
+            kind === "new"
+              ? releasedOn(row?.isReleasedGlobal ?? false)
+              : serversOf(fields, [
+                  "names",
+                  "isReleasedGlobal",
+                ]),
+          label: `${label} ${row?.names.en ?? row?.names.jp ?? id}`,
+        };
+      },
+    );
+
+    return [
+      ...changed,
+      ...removed,
+    ];
+  }
+
+  const limitDiffs = published
+    ? diffRow(
+        {
+          comfortLimits: published.comfortLimits,
+        },
+        {
+          comfortLimits: listed.comfortLimits,
+        },
+      )
+    : [];
+
+  const pieces = planRows("Piece", published?.pieces, listed.pieces);
+
+  const changes = [
+    ...pieces,
+    ...planRows("Set", published?.sets, listed.sets),
+    ...planRows("Preset", published?.presets, listed.presets),
+    ...(limitDiffs.length > 0
+      ? [
+          {
+            kind: "changed" as const,
+            servers: [
+              "JP" as const,
+            ],
+            label: "Comfort limits",
+            diffs: limitDiffs,
+          },
+        ]
+      : []),
+  ];
+
+  return {
+    changes,
+    warnings: [],
+    fullSync: simpleFullSync(pieces, listed.pieces.length, "cafe pieces"),
+    apply: async () => {
+      const result = await context.mx.extractCafe({
+        ...context.files,
+        outDir: CAFE_DIR,
+      });
+
+      const uploaded = await uploadCafe(result);
+
+      return {
+        summary: `${result.catalog.pieces.length} pieces, ${uploaded} new files uploaded`,
+        problems: result.warnings,
+      };
+    },
+  };
+}
+
 async function planMissions(context: UpdateContext): Promise<UpdatePlan> {
   const result = await context.mx.extractMissions(context.files);
 
@@ -1400,6 +1511,11 @@ export const UPDATE_STEPS: UpdateStep[] = [
     title: "Furniture",
     plan: planFurniture,
     savesStudents: true,
+  },
+  {
+    id: "cafe",
+    title: "Cafe planner",
+    plan: planCafe,
   },
   {
     id: "missions",

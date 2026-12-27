@@ -28,7 +28,7 @@ pnpm run translations:check   # validate locale files against English
 
 - `src/app/[locale]/`: pages. `src/app/api/v1/`: the public REST API. `/mcp`: the MCP server.
 - `src/lib/public-api/resources/`: the services that the REST API, the MCP tools and Plana AI all call.
-- `convex/`: all signed-in user data (formations, timelines, rosters, PVP, gifts, preferences). Separate deployment, real-time.
+- `convex/`: all signed-in user data (formations, timelines, rosters, PVP, gifts, cafe layouts, preferences). Separate deployment, real-time.
 - `prisma/` and `src/lib/data/`: the game data database and the reads shared across pages, API and MCP.
 - `scripts/game-data.ts`, `src/trigger/`, `vendor/mx-data-sync/`: the syncs that read the game files.
 - `src/workers/`: Web Workers (screenshot scanning, the WASM module).
@@ -89,6 +89,7 @@ Read the matching doc before working in one of these areas. They hold the constr
 | [pvp.md](docs/agents/pvp.md) | PVP season statistics, opponent name recognition |
 | [game-accounts.md](docs/agents/game-accounts.md) | game accounts, the migration page, and anything that creates or edits a roster, tracker, PVP log or gift inventory |
 | [cafe-visits.md](docs/agents/cafe-visits.md) | the cafe visit tracker: cycles, invites, interactive furniture statistics |
+| [cafe-planner.md](docs/agents/cafe-planner.md) | the 3D cafe planner: its models and manifest, the renderer, automatic placement, saving and offline use |
 | [public-api-and-mcp.md](docs/agents/public-api-and-mcp.md) | `/api/v1`, MCP tools, rate limits, the API docs |
 | [plana-ai.md](docs/agents/plana-ai.md) | the Plana AI chat |
 | [auth.md](docs/agents/auth.md) | Clerk, the user webhook, display names, roles |

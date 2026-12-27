@@ -56,7 +56,7 @@ import {
   type SaveRef,
   type Snapshot,
 } from "@/app/[locale]/inventory-management/_lib/saves";
-import { useHistory } from "@/app/[locale]/inventory-management/_lib/use-history";
+import { useHistory } from "@/hooks/use-history";
 import { useInventorySaves } from "@/app/[locale]/inventory-management/_lib/use-inventory-saves";
 import { MessageBox } from "@/components/common/message-box";
 import { ConfirmDialog } from "@/components/dialogs/confirm-dialog";

@@ -1791,6 +1791,185 @@ export type ListFurnitureResult = {
   furniture: FurnitureData[];
 };
 
+/** A room has many of the first three, and one of each of the others. */
+export type CafePieceKind =
+  | "furniture"
+  | "rug"
+  | "wall"
+  | "floor"
+  | "wallpaper"
+  | "background";
+
+export type CafePiece = {
+  id: number;
+  names: Partial<Record<SkillLocale, string>>;
+  kind: CafePieceKind;
+  /** `FurnitureExcel.SubCategory` (`Chair`, `Table`, `Prop`, `Trophy`, ...). */
+  category: string;
+  rarity: ItemRarity;
+  /** In cells. A wall piece is `width` wide and `depth` high. */
+  width: number;
+  depth: number;
+  /** How far it stands up from the floor, or out from the wall. */
+  height: number;
+  comfort: number;
+  setId: number | null;
+  /** The playable students who interact with it, like `FurnitureData.characterIds`. */
+  characterIds: number[];
+  isReleasedGlobal: boolean;
+  /** Lies on the floor itself (ponds, campfires), so it can't go on a rug. */
+  blocksRugs: boolean;
+  icon: string | null;
+  /**
+   * The asset name of its 3D model (`main`), and for wallpapers of the left wall's panel
+   * and the corner. Backgrounds have the picture's.
+   */
+  models: {
+    main: string | null;
+    left?: string;
+    corner?: string;
+  };
+};
+
+export type CafeFurnitureSet = {
+  id: number;
+  names: Partial<Record<SkillLocale, string>>;
+  /** Each bonus is added once that many of the set's pieces are placed. */
+  bonuses: {
+    count: number;
+    comfort: number;
+  }[];
+};
+
+export type CafeSurface = "floor" | "left" | "right";
+
+/**
+ * A placed piece. `x` and `y` are the first cell it covers: along the floor's two sides, or
+ * along the wall and up. The left wall is at `y` 0 of the floor and the right wall at `x` 0,
+ * so both start at the corner. `rotation` is 0, 90, 180 or 270 degrees, and always 0 on walls.
+ */
+export type CafePlacement = {
+  pieceId: number;
+  surface: CafeSurface;
+  x: number;
+  y: number;
+  rotation: number;
+};
+
+/** One of the game's own layouts (`FurnitureTemplateExcel`). */
+export type CafePreset = {
+  id: number;
+  names: Partial<Record<SkillLocale, string>>;
+  image: string | null;
+  floor: number | null;
+  wallpaper: number | null;
+  background: number | null;
+  placements: CafePlacement[];
+};
+
+/**
+ * Everything the cafe planner shows (`v2/models/cafe/manifest.json`). Assets are files next
+ * to it, named after their contents: `{name}.bin` for models, `{name}.webp` for pictures.
+ *
+ * A model is gzipped: a `uint32` with the byte length of the JSON header
+ * (`CafeModelHeader`), the header, and the parts' vertices and triangles.
+ */
+export type CafeCatalog = {
+  version: number;
+  gameVersion: GameVersions;
+  /** The most comfort a cafe can have, from rank 1 up. */
+  comfortLimits: number[];
+  pieces: CafePiece[];
+  sets: CafeFurnitureSet[];
+  presets: CafePreset[];
+  /** The models' textures, which only the models themselves refer to. */
+  textures: string[];
+  totalBytes: number;
+};
+
+/**
+ * - `opaque`, `cutout` (transparent where the texture is) and `blend`: how it's drawn.
+ * - `glow`: adds its light to what's behind it, so black is invisible.
+ * - `hole`: opens the floor or wall it lies on, without being drawn itself.
+ */
+export type CafeModelPartKind = "opaque" | "cutout" | "blend" | "glow" | "hole";
+
+/**
+ * A part's buffers follow each other: positions (`uint16` x, y, z within `min` and `size`),
+ * uvs (`uint16` u, v within `uvMin` and `uvSize`), normals (`int8` x, y, z, padded to 4 bytes)
+ * and triangles (`uint16`, or `uint32` when there are more than 65,535 vertices; padded to 4
+ * bytes). Positions and uvs are stored one component after the other, each value as the
+ * difference from the one before it, which compresses better.
+ */
+export type CafeModelPart = {
+  kind: CafeModelPartKind;
+  /** Only seen through a `hole`. */
+  interior?: true;
+  doubleSided?: true;
+  /** Null for holes and for water, which is one color. */
+  texture: string | null;
+  /** Multiplies the texture. */
+  color: [
+    r: number,
+    g: number,
+    b: number,
+    a: number,
+  ];
+  vertexCount: number;
+  indexCount: number;
+  uvMin: [
+    u: number,
+    v: number,
+  ];
+  uvSize: [
+    u: number,
+    v: number,
+  ];
+};
+
+/**
+ * Y is up, and the units are Unity's: a cell is 0.6. The origin is the middle of the cells
+ * a piece covers.
+ */
+export type CafeModelHeader = {
+  min: [
+    x: number,
+    y: number,
+    z: number,
+  ];
+  size: [
+    x: number,
+    y: number,
+    z: number,
+  ];
+  parts: CafeModelPart[];
+};
+
+export type ListCafeOptions = GameFilesOptions;
+
+/** The part of `CafeCatalog` that's in the game's tables. */
+export type ListCafeResult = Pick<
+  CafeCatalog,
+  "gameVersion" | "comfortLimits" | "sets"
+> & {
+  pieces: Omit<CafePiece, "icon" | "models">[];
+  presets: Omit<CafePreset, "image">[];
+};
+
+export type ExtractCafeOptions = GameFilesOptions & {
+  /** Files are written to `<outDir>/<CDN key>`. */
+  outDir: string;
+};
+
+export type ExtractCafeResult = {
+  gameVersion: GameVersions;
+  catalog: CafeCatalog;
+  files: ExtractedImage[];
+  /** Lists the files, so it's uploaded after them. */
+  manifest: ExtractedImage;
+  warnings: string[];
+};
+
 export type ExtractMissionsOptions = GameFilesOptions;
 
 export type ExtractMissionsResult = {
@@ -1864,6 +2043,12 @@ export type DataSyncModule = {
 
   /** The furniture students interact with in the cafe, and who interacts with it. */
   listFurniture(options: ListFurnitureOptions): Promise<ListFurnitureResult>;
+
+  /** `extractCafe`'s catalog without the models, to look for changes. */
+  listCafe(options: ListCafeOptions): Promise<ListCafeResult>;
+
+  /** The cafe planner's catalog and 3D models. */
+  extractCafe(options: ExtractCafeOptions): Promise<ExtractCafeResult>;
 
   /** The JP maintenance window the game announces, or `null` when there is none. */
   getJpMaintenance(

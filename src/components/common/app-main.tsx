@@ -17,7 +17,6 @@ export function AppMain({ children }: PropsWithChildren) {
   const locale = useLocale();
 
   const pathname = usePathname();
-  const isPlanaAi = pathname.startsWith("/plana-ai");
   const fullHeight = getFullHeightLayout(pathname);
 
   return (
@@ -29,7 +28,7 @@ export function AppMain({ children }: PropsWithChildren) {
     >
       {children}
 
-      {locale === "ja" && !isPlanaAi ? (
+      {locale === "ja" && fullHeight !== "always" ? (
         <JapaneseTranslationNotice
           className={cn(fullHeight === "wide" && "lg:hidden")}
         />

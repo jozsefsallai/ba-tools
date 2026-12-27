@@ -9,6 +9,7 @@ import {
 import { Authenticated, Unauthenticated, useQuery } from "convex/react";
 import type { LucideIcon } from "lucide-react";
 import {
+  ArmchairIcon,
   BookOpenTextIcon,
   CakeIcon,
   CalculatorIcon,
@@ -328,6 +329,11 @@ function getNavigationGroups(t: Translate, access: NavigationAccess) {
       href: "/cafe-visit-tracker",
       text: t("common.header.nav.misc.cafeVisits"),
       icon: CoffeeIcon,
+    },
+    {
+      href: "/cafe-planner",
+      text: t("common.header.nav.misc.cafePlanner"),
+      icon: ArmchairIcon,
     },
     {
       href: "/title-generator",

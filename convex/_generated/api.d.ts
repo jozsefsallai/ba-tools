@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as cafeLayouts from "../cafeLayouts.js";
 import type * as cafeVisits from "../cafeVisits.js";
 import type * as crons from "../crons.js";
 import type * as donations from "../donations.js";
@@ -47,6 +48,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  cafeLayouts: typeof cafeLayouts;
   cafeVisits: typeof cafeVisits;
   crons: typeof crons;
   donations: typeof donations;

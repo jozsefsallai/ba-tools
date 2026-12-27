@@ -3255,6 +3255,186 @@
     "viewGlobal": "View Global Student of the Day"
   },
 
+  "cafePlanner": {
+    "title": "Cafe Planner",
+    "description": "Furnish your cafe in 3D with every piece of furniture in the game, or have the interactive furniture you want placed for you.",
+    "failedToLoad": "The list of furniture couldn't be loaded. Check your connection and try again.",
+    "retry": "Try again",
+    "undo": "Undo",
+    "redo": "Redo",
+    "picture": "Copy picture",
+    "more": "More",
+
+    "view": {
+      "label": "Your cafe in 3D",
+      "unsupported": "Your browser can't show the cafe in 3D. Try updating it, or turning on hardware acceleration in its settings.",
+      "angle": "View",
+      "angled": "3D",
+      "top": "Top",
+      "zoomOut": "Zoom out",
+      "zoomIn": "Zoom in",
+      "fit": "Show the whole room"
+    },
+
+    "start": {
+      "hint": "Add furniture from the list to begin.",
+      "preset": "Use a game preset"
+    },
+
+    "library": {
+      "search": "Search furniture or students...",
+      "type": "Type",
+      "set": "Set",
+      "withStudents": "Interactive",
+      "globalOnly": "Global only",
+      "empty": "No furniture matches your search and filters.",
+      "clear": "Clear search and filters"
+    },
+
+    "categories": {
+      "Chair": "Chair",
+      "Table": "Table",
+      "Bed": "Bed",
+      "Closet": "Wardrobe",
+      "HomeAppliance": "Home Gadgets",
+      "Prop": "Trinket",
+      "FurnitureEtc": "Misc.",
+      "Trophy": "Trophy",
+      "FloorDecoration": "Floor Decoration",
+      "WallDecoration": "Wall Decoration"
+    },
+
+    "panel": {
+      "label": "Furnish your cafe",
+      "furniture": "Furniture",
+      "placed": "Placed",
+      "room": "Room"
+    },
+
+    "room": {
+      "wallpaper": "Wallpaper",
+      "floor": "Floor",
+      "background": "Background"
+    },
+
+    "placed": {
+      "empty": "Nothing is placed yet. Pick furniture from the list or drag it into the room.",
+      "students": "{count, plural, one {# student can interact with this cafe} other {# students can interact with this cafe}}",
+      "pieces": "{count, plural, one {# piece} other {# pieces}}",
+      "unknown": "{count, plural, one {# piece that isn't in the furniture list} other {# pieces that aren't in the furniture list}}",
+      "clear": "Remove all",
+      "remove": "{count, plural, one {Remove} other {Remove all #}}"
+    },
+
+    "selection": {
+      "details": "{width} × {depth}, {comfort, number} comfort",
+      "rotate": "Rotate",
+      "duplicate": "Duplicate",
+      "remove": "Remove",
+      "close": "Deselect"
+    },
+
+    "comfort": {
+      "title": "Comfort",
+      "description": "Comfort counts up to {limit, number}. Sets add a bonus for having enough different pieces.",
+      "next": "{count, plural, one {# piece} other {# pieces}}, {missing} more for +{comfort, number}",
+      "complete": "{count, plural, one {# piece} other {# pieces}}, full bonus"
+    },
+
+    "presets": {
+      "title": "Start from a game preset",
+      "description": "These are the rooms the game offers as presets. Picking one makes a new layout, so your current one stays as it is."
+    },
+
+    "autoPlace": {
+      "title": "Place for me",
+      "description": "Pick the interactive furniture you want and how many copies of it to place. If the room can't hold everything, you get one of each before any extra copies.",
+      "add": "Add furniture",
+      "search": "Search by furniture or student...",
+      "noMatch": "No such furniture.",
+      "clear": "Clear",
+      "remove": "Remove {name}",
+      "copies": "Copies of {name}",
+      "fewerCopies": "Fewer copies",
+      "moreCopies": "More copies",
+      "copiesHint": "More copies make a student likelier to visit, but it's less noticeable after 4.",
+      "keepPlaced": {
+        "label": "Keep what's placed",
+        "hint": "Only fills the free space, and counts the copies that are already there. Turn it off to start with an empty room."
+      },
+      "fillComfort": {
+        "label": "Fill up comfort",
+        "hint": "Uses the space that's left for furniture with the most comfort."
+      },
+      "globalOnlyHint": "Leaves out furniture that isn't on the global server yet.",
+      "submit": "Place furniture",
+      "placed": "{count, plural, =0 {Nothing new was placed} one {Placed # piece} other {Placed # pieces}}",
+      "missed": "{more, plural, =0 {Not enough room for: {names}} other {Not enough room for: {names} and # more}}",
+      "missedCopies": "{name} ({placed} of {copies})"
+    },
+
+    "layouts": {
+      "defaultName": "My cafe",
+      "heading": "Your layouts",
+      "pieces": "{count, plural, one {# piece} other {# pieces}}",
+      "new": "New layout",
+      "fromPreset": "New from a game preset...",
+      "rename": "Rename...",
+      "duplicate": "Duplicate",
+      "delete": "Delete",
+      "moveAllToAccount": "{count, plural, one {Save # layout to your account} other {Save # layouts to your account}}",
+      "moveToAccount": "Save to your account",
+      "renameTitle": "Rename layout",
+      "renameDescription": "Give the layout a name you'll recognize.",
+      "renameSubmit": "Rename",
+      "deleteTitle": "Delete {name}?",
+      "deleteDescription": "The layout is deleted from all your devices and its link stops working. You can't undo this.",
+      "deleteDeviceDescription": "The layout is only on this device. You can't undo this.",
+      "conflictName": "{name} (this device)",
+      "conflict": "A layout was changed on two devices. Both versions are in your layouts now."
+    },
+
+    "saving": {
+      "unsaved": "Not saved yet",
+      "device": "Saved on this device",
+      "waiting": "Saving...",
+      "synced": "Saved",
+      "failed": "Couldn't save to your account",
+      "offline": "Saved on this device, will sync when you're online",
+      "notStored": "Not saved",
+      "storageFull": "Your browser has no space left, so your changes aren't saved on this device."
+    },
+
+    "share": {
+      "title": "Share",
+      "description": "Anyone with the link can see a public layout and copy it to their own.",
+      "empty": "Place something first, then you can share the layout.",
+      "deviceOnly": "This layout is only on this device. Save it to your account to share it.",
+      "link": "Link to the layout",
+      "copy": "Copy link",
+      "copied": "Link copied",
+      "copyFailed": "Couldn't copy the link",
+      "stillPublic": "This isn't saved to your account yet, so the link still works for now.",
+      "pending": "Your latest changes aren't saved yet, so others still see the previous version."
+    },
+
+    "shared": {
+      "copy": "Copy to my layouts",
+      "open": "Open in the planner",
+      "failed": "The layout couldn't be loaded. Try reloading the page.",
+      "notFound": "This layout doesn't exist, or it's private.",
+      "back": "Open the Cafe Planner"
+    },
+
+    "toasts": {
+      "tooMany": "A layout can have up to {count} pieces.",
+      "noRoom": "There's no room for {name}.",
+      "cantRotate": "There's no room to rotate this.",
+      "pictureCopied": "Picture copied to clipboard.",
+      "pictureFailed": "Couldn't copy the picture."
+    }
+  },
+
   "cafeVisitTracker": {
     "title": "Cafe Visit Tracker",
     "description": "Record which students visit your cafes each cycle, and see who comes by the most.",

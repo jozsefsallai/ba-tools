@@ -505,6 +505,17 @@ export const OG_CARDS = {
     variant: "formation",
   },
 
+  "cafe-planner": {
+    title: {
+      message: "tools.cafePlanner.title",
+    },
+    description: {
+      message: "tools.cafePlanner.description",
+    },
+    variant: "home",
+    icon: "coffee",
+  },
+
   "user-cafe-visits": {
     title: {
       message: "tools.cafeVisitTracker.title",

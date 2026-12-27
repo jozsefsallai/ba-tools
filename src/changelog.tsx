@@ -39,12 +39,26 @@ export const CHANGELOG_SCOPES = {
   memorialLobby: "Recollection Lobby",
   api: "API",
   cafeVisits: "Cafe Visit Tracker",
+  cafePlanner: "Cafe Planner",
 } as const;
 
 export const CHANGELOG: ChangelogItemData[] = [
   {
     date: "December 27, 2026",
     features: [
+      {
+        scope: CHANGELOG_SCOPES.cafePlanner,
+        description: (
+          <>
+            Added the <Link href="/cafe-planner">Cafe Planner</Link>. Furnish
+            your cafe in 3D with every piece of furniture in the game, starting
+            from an empty room or one of the game's presets. You can also pick
+            the interactive furniture you want, and have as many copies of it as
+            you like placed for you. Layouts are saved on your device and in
+            your account, and can be shared with a link.
+          </>
+        ),
+      },
       {
         scope: CHANGELOG_SCOPES.userCorner,
         description: (

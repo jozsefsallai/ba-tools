@@ -180,6 +180,16 @@ Screenshots and recordings are read in your browser and never uploaded. Only the
 | `cafe_invite_saved`     | You record an invited student                              | `kind` (`normal`/`bonus`)                                               | Whether invites are tracked              |
 | `cafe_furniture_saved`  | You add or edit placed interactive furniture               | `is_new`; `count` (copies); `currently_placed`                          | Whether the furniture comparison is used |
 
+### Cafe planner
+
+| Event | When | Properties | Used for |
+| --- | --- | --- | --- |
+| `cafe_layout_created` | You make a layout | `source` (`blank`/`preset`/`duplicate`/`shared`); `piece_count` | How layouts are started |
+| `cafe_layout_deleted` | You delete a layout | none | Usage over time |
+| `cafe_auto_placed` | You have furniture placed for you | `picked_count` (different pieces picked); `max_copies` (most copies picked of a piece); `missed_count` (pieces without room for all their copies); `placed_count`; `keep_placed`; `fill_comfort`; `global_only` | Whether automatic placement is used, and works |
+| `cafe_layout_link_copied` | You copy the link of a public layout | none | Whether layouts are shared |
+| `cafe_picture_copied` | You copy a picture of your cafe | none | Whether pictures are used |
+
 ### Recruitment tracker
 
 | Event                          | When                                     | Properties                                                                                                        | Used for                           |

@@ -31,6 +31,7 @@ const CONTENT_TYPES: Record<string, string> = {
   json: "application/json",
   atlas: "text/plain; charset=utf-8",
   skel: "application/octet-stream",
+  bin: "application/octet-stream",
   ogg: "audio/ogg",
 };
 

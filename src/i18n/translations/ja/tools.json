@@ -3036,6 +3036,169 @@
     "viewYours": "「今日のあなたの生徒」を表示",
     "viewGlobal": "「今日の全ユーザー共通の生徒」を表示"
   },
+  "cafePlanner": {
+    "title": "カフェプランナー",
+    "description": "ゲーム内のすべての家具を使って、カフェを3Dで模様替えできます。置きたいモーション家具を選んで、自動で配置することもできます。",
+    "failedToLoad": "家具の一覧を読み込めませんでした。接続を確認して、もう一度お試しください。",
+    "retry": "もう一度試す",
+    "undo": "元に戻す",
+    "redo": "やり直す",
+    "picture": "画像をコピー",
+    "more": "その他",
+    "view": {
+      "label": "カフェの3D表示",
+      "unsupported": "お使いのブラウザではカフェを3Dで表示できません。ブラウザを更新するか、設定でハードウェアアクセラレーションを有効にしてください。",
+      "angle": "視点",
+      "angled": "3D",
+      "top": "真上",
+      "zoomOut": "縮小",
+      "zoomIn": "拡大",
+      "fit": "部屋全体を表示"
+    },
+    "start": {
+      "hint": "一覧から家具を追加して始めましょう。",
+      "preset": "モデルルームを使う"
+    },
+    "library": {
+      "search": "家具名または生徒名で検索...",
+      "type": "種類",
+      "set": "シリーズ",
+      "withStudents": "モーション家具",
+      "globalOnly": "グローバル版のみ",
+      "empty": "検索条件に一致する家具がありません。",
+      "clear": "検索とフィルターをクリア"
+    },
+    "categories": {
+      "Chair": "椅子",
+      "Table": "テーブル",
+      "Bed": "ベッド",
+      "Closet": "クローゼット",
+      "HomeAppliance": "家電",
+      "Prop": "小物",
+      "FurnitureEtc": "その他",
+      "Trophy": "トロフィー",
+      "FloorDecoration": "床の装飾",
+      "WallDecoration": "壁の装飾"
+    },
+    "panel": {
+      "label": "カフェの模様替え",
+      "furniture": "家具",
+      "placed": "配置中",
+      "room": "内装"
+    },
+    "room": {
+      "wallpaper": "壁紙",
+      "floor": "床",
+      "background": "背景"
+    },
+    "placed": {
+      "empty": "まだ何も配置されていません。一覧から家具を選ぶか、部屋にドラッグしてください。",
+      "students": "このカフェの家具を使える生徒：{count, plural, other {#人}}",
+      "pieces": "家具{count, plural, other {#個}}",
+      "unknown": "家具リストにない家具{count, plural, other {#個}}",
+      "clear": "すべて収納",
+      "remove": "{count, plural, =1 {収納} other {#個すべて収納}}"
+    },
+    "selection": {
+      "details": "{width} × {depth}、快適度{comfort, number}",
+      "rotate": "回転",
+      "duplicate": "複製",
+      "remove": "収納",
+      "close": "選択を解除"
+    },
+    "comfort": {
+      "title": "快適度",
+      "description": "快適度の上限は{limit, number}です。同じシリーズの家具を何種類も揃えると、セット効果でさらに上がります。",
+      "next": "{count, plural, other {#種類}}、あと{missing}種類で+{comfort, number}",
+      "complete": "{count, plural, other {#種類}}、セット効果は最大です"
+    },
+    "presets": {
+      "title": "モデルルームから始める",
+      "description": "ゲーム内のモデルルームです。選ぶと新しいレイアウトが作られるので、今のレイアウトはそのまま残ります。"
+    },
+    "autoPlace": {
+      "title": "自動配置",
+      "description": "置きたいモーション家具と、その個数を選んでください。部屋に入りきらない場合は、まず1個ずつ配置してから、残りの分を配置します。",
+      "add": "家具を追加",
+      "search": "家具名または生徒名で検索...",
+      "noMatch": "該当する家具がありません。",
+      "clear": "クリア",
+      "remove": "{name}を外す",
+      "copies": "{name}の個数",
+      "fewerCopies": "個数を減らす",
+      "moreCopies": "個数を増やす",
+      "copiesHint": "同じ家具を増やすほど生徒が訪問しやすくなりますが、4個を超えると効果の差は小さくなります。",
+      "keepPlaced": {
+        "label": "配置中の家具を残す",
+        "hint": "空いている場所だけに配置し、すでにある家具も個数に含めます。オフにすると、何もない部屋から始めます。"
+      },
+      "fillComfort": {
+        "label": "快適度を上げる",
+        "hint": "残りの場所に、快適度の高い家具を配置します。"
+      },
+      "globalOnlyHint": "グローバル版で未実装の家具を除きます。",
+      "submit": "家具を配置",
+      "placed": "{count, plural, =0 {新しく配置した家具はありません} other {家具を#個配置しました}}",
+      "missed": "{more, plural, =0 {場所が足りなかった家具：{names}} other {場所が足りなかった家具：{names}、ほか#種類}}",
+      "missedCopies": "{name}（{copies}個中{placed}個）"
+    },
+    "layouts": {
+      "defaultName": "マイカフェ",
+      "heading": "レイアウト一覧",
+      "pieces": "{count, plural, other {#個}}",
+      "new": "新しいレイアウト",
+      "fromPreset": "モデルルームから作成...",
+      "rename": "名前を変更...",
+      "duplicate": "複製",
+      "delete": "削除",
+      "moveAllToAccount": "{count, plural, other {#件のレイアウト}}をアカウントに保存",
+      "moveToAccount": "アカウントに保存",
+      "renameTitle": "レイアウトの名前を変更",
+      "renameDescription": "わかりやすい名前を付けてください。",
+      "renameSubmit": "名前を変更",
+      "deleteTitle": "「{name}」を削除しますか？",
+      "deleteDescription": "レイアウトはすべての端末から削除され、リンクも使えなくなります。この操作は取り消せません。",
+      "deleteDeviceDescription": "このレイアウトはこの端末にしか保存されていません。この操作は取り消せません。",
+      "conflictName": "{name}（この端末）",
+      "conflict": "レイアウトが2つの端末で変更されていました。両方のバージョンをレイアウト一覧に残しました。"
+    },
+    "saving": {
+      "unsaved": "未保存",
+      "device": "この端末に保存済み",
+      "waiting": "保存中...",
+      "synced": "保存済み",
+      "failed": "アカウントに保存できませんでした",
+      "offline": "この端末に保存済み（オンラインになると同期されます）",
+      "notStored": "保存されていません",
+      "storageFull": "ブラウザの保存容量がいっぱいのため、変更内容はこの端末に保存されていません。"
+    },
+    "share": {
+      "title": "共有",
+      "description": "公開したレイアウトは、リンクを知っている人なら誰でも見られ、自分のレイアウトにコピーできます。",
+      "empty": "レイアウトを共有するには、まず家具を配置してください。",
+      "deviceOnly": "このレイアウトはこの端末にしか保存されていません。共有するにはアカウントに保存してください。",
+      "link": "レイアウトのリンク",
+      "copy": "リンクをコピー",
+      "copied": "リンクをコピーしました",
+      "copyFailed": "リンクをコピーできませんでした",
+      "stillPublic": "まだアカウントに保存されていないため、リンクは今も有効です。",
+      "pending": "最新の変更がまだ保存されていないため、ほかの人には以前のバージョンが表示されます。"
+    },
+    "shared": {
+      "copy": "自分のレイアウトにコピー",
+      "open": "プランナーで開く",
+      "failed": "レイアウトを読み込めませんでした。ページを再読み込みしてください。",
+      "notFound": "このレイアウトは存在しないか、非公開です。",
+      "back": "カフェプランナーを開く"
+    },
+    "toasts": {
+      "tooMany": "1つのレイアウトに配置できる家具は{count}個までです。",
+      "noRoom": "{name}を置く場所がありません。",
+      "cantRotate": "回転させる場所がありません。",
+      "pictureCopied": "画像をクリップボードにコピーしました。",
+      "pictureFailed": "画像をコピーできませんでした。"
+    }
+  },
   "cafeVisitTracker": {
     "title": "カフェ訪問記録",
     "description": "カフェに訪問した生徒をサイクルごとに記録して、誰が一番よく来ているかを確認できます。",

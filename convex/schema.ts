@@ -19,6 +19,31 @@ import { cafeMonthStats, cafeMonthTotals } from "./lib/cafeStats";
 
 export const visibility = v.union(v.literal("private"), v.literal("public"));
 
+export const cafeLayoutContent = {
+  name: v.string(),
+  visibility,
+  showCreator: v.boolean(),
+  room: v.object({
+    floor: v.union(v.number(), v.null()),
+    wallpaper: v.union(v.number(), v.null()),
+    background: v.union(v.number(), v.null()),
+  }),
+  pieces: v.array(
+    v.object({
+      // `Furniture` ids of the game
+      pieceId: v.number(),
+      surface: v.union(
+        v.literal("floor"),
+        v.literal("left"),
+        v.literal("right"),
+      ),
+      x: v.number(),
+      y: v.number(),
+      rotation: v.number(),
+    }),
+  ),
+};
+
 export const gameServer = v.union(
   ...GAME_SERVERS.map((server) => v.literal(server)),
 );
@@ -429,6 +454,23 @@ export default defineSchema({
   }).index("by_userId", [
     "userId",
   ]),
+
+  // Cafe planner layouts. They're made on the device first (they work offline) and
+  // sent here later, so `clientId`, not `_id`, says which layout is which.
+  cafeLayout: defineTable({
+    userId: v.id("users"),
+    clientId: v.string(),
+    ...cafeLayoutContent,
+    revision: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_userId", [
+      "userId",
+    ])
+    .index("by_userId_clientId", [
+      "userId",
+      "clientId",
+    ]),
 
   timelineGroup: defineTable({
     userId: v.id("users"),

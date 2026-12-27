@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
+  ArmchairIcon,
   BookOpenTextIcon,
   CakeIcon,
   CalculatorIcon,
@@ -148,7 +149,6 @@ export async function ToolDirectory() {
           iconClassName: "text-sky-500",
           name: t("static.home.toollist.inventoryScanner.title"),
           description: t("static.home.toollist.inventoryScanner.description"),
-          badge: "new",
         },
         {
           path: "/inventory-management",
@@ -209,6 +209,15 @@ export async function ToolDirectory() {
           iconClassName: "text-amber-600",
           name: t("static.home.toollist.cafeVisits.title"),
           description: t("static.home.toollist.cafeVisits.description"),
+          badge: "new",
+        },
+        {
+          path: "/cafe-planner",
+          icon: ArmchairIcon,
+          iconClassName: "text-rose-500",
+          name: t("static.home.toollist.cafePlanner.title"),
+          description: t("static.home.toollist.cafePlanner.description"),
+          badge: "new",
         },
         {
           path: "/formation-display",

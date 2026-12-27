@@ -52,6 +52,13 @@ const commands = new Map([
     },
   ],
   [
+    "cafe",
+    {
+      description: "Extract the cafe planner's 3D models and upload them",
+      run: () => import("./sync-cafe"),
+    },
+  ],
+  [
     "items",
     {
       description: "Sync all items, equipment and currencies",

@@ -444,6 +444,27 @@ export type AnalyticsEvents = {
     currently_placed: boolean;
   };
 
+  // Cafe planner
+  cafe_layout_created: {
+    source: "blank" | "preset" | "duplicate" | "shared";
+    piece_count: number;
+  };
+
+  cafe_layout_deleted: undefined;
+
+  cafe_auto_placed: {
+    picked_count: number;
+    max_copies: number;
+    missed_count: number;
+    placed_count: number;
+    keep_placed: boolean;
+    fill_comfort: boolean;
+    global_only: boolean;
+  };
+
+  cafe_layout_link_copied: undefined;
+  cafe_picture_copied: undefined;
+
   // Recruitment tracker
   recruitment_account_saved: {
     is_new: boolean;
