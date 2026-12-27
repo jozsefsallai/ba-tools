@@ -2262,7 +2262,7 @@
         "remove": "Remove this scan from your scanner feedback",
         "added": {
           "title": "Added to your scanner feedback",
-          "description": "Open Scanner Feedback at the top of the page to say what's wrong, then send it."
+          "description": "Add any other students you want to include first. When you're done, open Scanner Feedback at the top of the page and send them all together."
         },
         "topics": {
           "misread": {
