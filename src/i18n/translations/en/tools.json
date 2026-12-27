@@ -596,8 +596,10 @@
 
     "bond": {
       "title": "Relationship Rank Calculator",
-      "description": "Saves the gift counts to one of your gift inventories. Gifts the scan has no count for keep their saved count, and your bond targets stay as they are.",
+      "description": "Saves the gift counts to a game account's gift inventory. Gifts the scan has no count for keep their saved count, and your bond targets stay as they are.",
       "included": "{count} of {total} gifts will be saved.",
+      "saveTo": "Save to",
+      "createsInventory": "This account has no gift inventory yet, so a new one will be created.",
       "save": "Save to inventory",
       "open": "Open",
       "saved": "Gift counts saved to the inventory.",

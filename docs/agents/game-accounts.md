@@ -6,7 +6,7 @@ Read this before working on `/user/game-accounts`, `convex/gameAccounts.ts`, or 
 
 A `gameAccount` holds only what every tool needs: name, server, and optionally a friend code and representative student. What one tool needs (level, introduction, charges, pinned students) stays on that tool's own table. Those five tables (`RECORD_TABLES` in `src/lib/game-accounts/records.ts`) are the account's **records**, and point to it with an optional `gameAccountId`.
 
-- **An empty `gameAccountId` means legacy**: made before December 2026, taken out of its account, left by a deleted account, or created through the API without one. Legacy records work and can be edited like before, and there's no date after which they stop. On the site, new records always need a game account, picked with `GameAccountPicker` and `useNewRecordAccount`.
+- **An empty `gameAccountId` means legacy**: made before December 2026, taken out of its account, left by a deleted account, or created through the API without one. Legacy records work and can be edited like before, and there's no date after which they stop. On the site, new records always need a game account, picked with `GameAccountPicker` and `useNewRecordAccount`. The inventory scanner's export is the exception: it updates or creates, so `useGiftInventoryTarget` has the user pick an account and works out which of the two it is.
 - **One of each per account**, except PVP logs. `assertRoomFor` enforces it, not an index.
 - **`cafeAccount` and `recruitmentAccount` are trackers, not game accounts.** Text on the site calls them trackers. The tables, API paths and MCP tools keep their old names.
 - Inventory Management saves aren't records. They're simulator boards, not something an account owns.
