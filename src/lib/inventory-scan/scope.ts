@@ -39,7 +39,7 @@ const RULES: Record<ScanParcelType, ScopeRule[]> = {
     },
     {
       group: "techNotes",
-      pattern: /^Item_Icon_SkillBook_(Ultimate)$/i,
+      pattern: /^Item_Icon_SkillBook_(Ultimate)(?:_Piece)?$/i,
     },
     {
       group: "artifacts",

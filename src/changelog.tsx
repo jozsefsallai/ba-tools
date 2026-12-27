@@ -91,6 +91,11 @@ export const CHANGELOG: ChangelogItemData[] = [
         description:
           "The counter search can now leave out teams with students you don't own. Pick one of your game accounts under the excluded students, and only teams made of students from its roster show up. Your choice is remembered in your browser.",
       },
+      {
+        scope: CHANGELOG_SCOPES.inventoryScanner,
+        description:
+          "Secret Tech Sheets will automatically get converted to Secret Tech Notes when exporting to Justin's Planner.",
+      },
     ],
     changes: [
       {
@@ -99,7 +104,13 @@ export const CHANGELOG: ChangelogItemData[] = [
           "New rosters, trackers, PVP logs and gift inventories need a game account. Each account can have one of each, and any number of PVP logs.",
       },
     ],
-    fixes: [],
+    fixes: [
+      {
+        scope: CHANGELOG_SCOPES.inventoryScanner,
+        description:
+          "Fixed Secret Tech Sheets missing from the inventory scanner.",
+      },
+    ],
   },
   {
     date: "December 26, 2026",

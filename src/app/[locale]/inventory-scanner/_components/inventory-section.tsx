@@ -196,7 +196,8 @@ export function InventorySection({
         ].map(([key, members]) => (
           <div key={key} className="flex min-w-0 flex-col gap-1.5">
             {(group === "bluRays" || group === "techNotes") && (
-              <SeriesLabel entry={members[0]} />
+              // The last one, as Secret Tech Notes come after their sheets
+              <SeriesLabel entry={members[members.length - 1]} />
             )}
 
             <div className="flex flex-wrap gap-1.5">

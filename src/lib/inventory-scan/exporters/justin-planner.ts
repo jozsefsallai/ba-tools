@@ -12,8 +12,22 @@ const WEAPON_PARTS: Record<string, string> = {
   Z: "Needle",
 };
 
+const SECRET_TECH_SHEET_ID = 9998;
+const SECRET_TECH_NOTES_ID = 9999;
+const SHEETS_PER_NOTE = 15;
+
+function isSecretTechSheet({ parcelType, itemId }: ScopedItem) {
+  return parcelType === "Item" && itemId === SECRET_TECH_SHEET_ID;
+}
+
 /** The planner's key for an item, from its `owned_materials`. */
-function materialKey({ group, itemId, series, tier }: ScopedItem) {
+function materialKey(item: ScopedItem) {
+  const { group, itemId, series, tier } = item;
+
+  if (isSecretTechSheet(item)) {
+    return null;
+  }
+
   switch (group) {
     case "reports":
       return `XP_${tier}`;
@@ -47,6 +61,14 @@ function toMaterials(entries: ExportEntry[]) {
     }
   }
 
+  const sheets = entries.find(({ item }) => isSecretTechSheet(item));
+
+  if (sheets && SECRET_TECH_NOTES_ID in materials) {
+    materials[SECRET_TECH_NOTES_ID] += Math.floor(
+      sheets.count / SHEETS_PER_NOTE,
+    );
+  }
+
   return materials;
 }
 
@@ -54,7 +76,7 @@ export const justinPlannerExporter: InventoryExporter = {
   id: "justin-planner",
   ...JUSTIN_PLANNER,
   filename: "justin-planner-inventory.json",
-  supports: (item) => materialKey(item) !== null,
+  supports: (item) => isSecretTechSheet(item) || materialKey(item) !== null,
   // A partial import changes only the materials it lists
   export: (entries) =>
     JSON.stringify(
