@@ -22,6 +22,7 @@ import { PvpCombatReportImportDialog } from "@/app/[locale]/pvp/_components/pvp-
 import { PVPCounterVideos } from "@/app/[locale]/pvp/_components/pvp-counter-videos";
 import { PVPDefenseTeamStrip } from "@/app/[locale]/pvp/_components/pvp-defense-team-strip";
 import { PVPFormation } from "@/app/[locale]/pvp/_components/pvp-formation";
+import { PVPOwnedStudentsSelect } from "@/app/[locale]/pvp/_components/pvp-owned-students-select";
 import { PVPStatsStatus } from "@/app/[locale]/pvp/_components/pvp-stats-status";
 import { emptyTeam } from "@/app/[locale]/pvp/_lib/team";
 import type { PVPFormationStudentItem } from "@/app/[locale]/pvp/_lib/types";
@@ -44,6 +45,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { usePvpOwnedStudents } from "@/hooks/use-pvp-owned-students";
 import { usePvpStatsFilters } from "@/hooks/use-pvp-stats-filters";
 import { useStudents } from "@/hooks/use-students";
 import type { Translate } from "@/i18n/types";
@@ -373,6 +375,9 @@ export function PVPStatsSearch() {
     loaded: excludedStudentsLoaded,
   } = usePvpStatsFilters();
 
+  const ownedStudents = usePvpOwnedStudents();
+  const { unownedStudentIds, ready: ownedStudentsReady } = ownedStudents;
+
   const [defenseTeam, setDefenseTeam] = useState(emptyTeam);
   const [minimumWins, setMinimumWins] = useState(0);
   const [shareFeedback, setShareFeedback] = useState<"idle" | "copied">("idle");
@@ -397,7 +402,12 @@ export function PVPStatsSearch() {
   }, []);
 
   useEffect(() => {
-    if (!initialSearch || !excludedStudentsLoaded || !students.length) {
+    if (
+      !initialSearch ||
+      !excludedStudentsLoaded ||
+      !ownedStudentsReady ||
+      !students.length
+    ) {
       return;
     }
 
@@ -430,11 +440,16 @@ export function PVPStatsSearch() {
       defenseTeam: initialSearch.defenseTeam.map((slot, index) =>
         withStudentTraits(slot, index, studentMap),
       ),
-      excludedStudentIds,
+      excludedStudentIds: [
+        ...excludedStudentIds,
+        ...unownedStudentIds,
+      ],
     });
   }, [
     excludedStudentsLoaded,
     excludedStudentIds,
+    ownedStudentsReady,
+    unownedStudentIds,
     initialSearch,
     studentMap,
     students.length,
@@ -651,7 +666,7 @@ export function PVPStatsSearch() {
   }
 
   function search() {
-    if (!canSearch) {
+    if (!canSearch || !ownedStudentsReady) {
       return;
     }
 
@@ -662,7 +677,10 @@ export function PVPStatsSearch() {
     setSubmittedSearch({
       seasonNumber,
       defenseTeam: defenseTeamPayload,
-      excludedStudentIds,
+      excludedStudentIds: [
+        ...excludedStudentIds,
+        ...unownedStudentIds,
+      ],
     });
 
     track("pvp_stats_searched", {
@@ -675,6 +693,7 @@ export function PVPStatsSearch() {
           : [],
       ),
       excluded_count: excludedStudentIds.length,
+      unowned_excluded: ownedStudents.accountId !== null,
     });
   }
 
@@ -742,6 +761,7 @@ export function PVPStatsSearch() {
 
     scrollToResultsRef.current = true;
     setExcludedStudentIds([]);
+    ownedStudents.setAccountId(null);
 
     setSubmittedSearch({
       seasonNumber,
@@ -920,6 +940,8 @@ export function PVPStatsSearch() {
             </StudentPicker>
           </div>
 
+          <PVPOwnedStudentsSelect filter={ownedStudents} />
+
           <div className="mt-5 flex items-center gap-3">
             <label htmlFor="pvp-minimum-wins" className="text-sm font-medium">
               {t("tools.pvp.stats.minimumWins")}
@@ -936,7 +958,10 @@ export function PVPStatsSearch() {
           </div>
 
           <div className="mt-6 flex flex-wrap gap-2">
-            <Button disabled={!canSearch} onClick={search}>
+            <Button
+              disabled={!canSearch || !ownedStudentsReady}
+              onClick={search}
+            >
               <SearchIcon />
               {t("tools.pvp.stats.search")}
             </Button>

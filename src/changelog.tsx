@@ -86,6 +86,11 @@ export const CHANGELOG: ChangelogItemData[] = [
           </>
         ),
       },
+      {
+        scope: CHANGELOG_SCOPES.pvp,
+        description:
+          "The counter search can now leave out teams with students you don't own. Pick one of your game accounts under the excluded students, and only teams made of students from its roster show up. Your choice is remembered in your browser.",
+      },
     ],
     changes: [
       {

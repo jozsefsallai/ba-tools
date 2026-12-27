@@ -7,6 +7,7 @@ import {
 
 const seasonStorage = new Storage<unknown>("pvp_stats_season");
 const exclusionsStorage = new Storage<unknown>("pvp_stats_excluded_students");
+const ownedAccountStorage = new Storage<unknown>("pvp_stats_owned_account");
 
 export function readPvpStatsFilters() {
   let seasonNumber: PVPSeasonNumber = LATEST_PVP_SEASON;
@@ -56,6 +57,28 @@ export function writePvpStatsFilters(
 
   try {
     exclusionsStorage.set(excludedStudentIds);
+  } catch {
+    // ignore
+  }
+}
+
+export function readPvpOwnedAccount() {
+  try {
+    const accountId = ownedAccountStorage.get();
+
+    return typeof accountId === "string" ? accountId : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writePvpOwnedAccount(accountId: string | null) {
+  try {
+    if (accountId) {
+      ownedAccountStorage.set(accountId);
+    } else {
+      ownedAccountStorage.clear();
+    }
   } catch {
     // ignore
   }

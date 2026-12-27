@@ -229,6 +229,7 @@ export type AnalyticsEvents = {
     season_number: number;
     defense_student_ids: string[];
     excluded_count: number;
+    unowned_excluded: boolean;
   };
 
   pvp_stats_link_copied: {
