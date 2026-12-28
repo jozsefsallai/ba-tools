@@ -2,6 +2,7 @@ import {
   type CafeLayout,
   createKey,
   FLOOR_SIZE,
+  isClipping,
   layoutComfort,
   MAX_LAYOUT_PIECES,
   type PieceIndex,
@@ -101,7 +102,10 @@ class Room {
     right: new Uint8Array(FLOOR_CELLS),
   };
 
-  constructor(placed: PlacedPiece[], index: PieceIndex) {
+  constructor(
+    placed: PlacedPiece[],
+    private readonly index: PieceIndex,
+  ) {
     for (const spot of placed) {
       const piece = index.get(spot.pieceId);
 
@@ -139,6 +143,16 @@ class Room {
       }
 
       return true;
+    });
+  }
+
+  private isClippingAny(piece: CafePiece, spot: Spot) {
+    return this.pieces.some((other) => {
+      const otherPiece = this.index.get(other.pieceId);
+
+      return (
+        otherPiece !== undefined && isClipping(piece, spot, otherPiece, other)
+      );
     });
   }
 
@@ -198,7 +212,11 @@ class Room {
 
             const cost = spotCost(piece, spot);
 
-            if (cost < bestCost && this.isFree(piece, spot, spacing)) {
+            if (
+              cost < bestCost &&
+              this.isFree(piece, spot, spacing) &&
+              !this.isClippingAny(piece, spot)
+            ) {
               best = spot;
               bestCost = cost;
             }

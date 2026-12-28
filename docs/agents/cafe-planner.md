@@ -13,10 +13,13 @@ Read this before working on `/cafe-planner`, `src/lib/cafe-planner/`, `convex/ca
 
 ## The room
 
-The floor is 20 x 20 cells and the two walls 20 x 7, with 0.6 units per cell. The left wall runs along the floor's x axis (at y 0) and the right one along its y axis (at x 0). A placement's `x` and `y` are its first cell, after rotation. All of the rules (what may overlap, rugs, pieces that open the floor) are in `layout.ts`, which Convex imports too, so it can't use anything from the browser.
+The floor is 20 x 20 cells and the two walls 20 x 7, with 0.6 units per cell. The left wall runs along the floor's x axis (at y 0) and the right one along its y axis (at x 0). A placement's `x` and `y` are its first cell, after rotation. All of the rules (what may overlap, rugs, pieces that open the floor) are in `layout.ts`, which Convex imports too, so it and `relief.ts` can't use anything from the browser.
 
 - Rugs go under furniture but not under each other or under `blocksRugs` pieces.
 - A footprint is often larger than the piece looks: the game keeps the cells students stand on free.
+- Pieces on different surfaces (furniture and a window, or windows on both sides of the corner) are compared by their models' shapes, with `CafePiece.relief` (`relief.ts`). The table's thickness (`height` of wall pieces) is rounded up to whole cells: by it, the game's own layouts would break the rule 42 times. By the shapes it's twice.
+- Furniture fills the cells it stands in up to its highest point there, even where the model leaves a gap behind it. Wall pieces only take their real shape, so low furniture fits under a window. What reaches past a piece's own cells doesn't count.
+- Pieces that already go through each other (presets, older layouts) are left alone until they're moved.
 - A set's bonus counts different pieces, not copies.
 - The category names are the game's own (`Localize` table), even the odd ones: `Closet` is "Wardrobe", `HomeAppliance` "Home Gadgets" and `Prop` "Trinket".
 - More copies of a student's furniture make them likelier to visit, less noticeably after 4. Don't put numbers on it: the game doesn't publish the odds.

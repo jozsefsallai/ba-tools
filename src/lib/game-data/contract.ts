@@ -1829,6 +1829,12 @@ export type CafePiece = {
     left?: string;
     corner?: string;
   };
+  /**
+   * How far the model stands out from the floor or wall, in eighths of a cell: one base64
+   * digit for each quarter of a cell, row by row from the first cell at rotation 0 (on the
+   * right wall for wall pieces). Only on furniture and wall pieces.
+   */
+  relief?: string;
 };
 
 export type CafeFurnitureSet = {

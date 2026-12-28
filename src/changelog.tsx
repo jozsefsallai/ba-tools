@@ -44,6 +44,24 @@ export const CHANGELOG_SCOPES = {
 
 export const CHANGELOG: ChangelogItemData[] = [
   {
+    date: "December 28, 2026",
+    features: [],
+    changes: [
+      {
+        scope: CHANGELOG_SCOPES.cafePlanner,
+        description:
+          "Removing all furniture from a layout now asks for confirmation first.",
+      },
+    ],
+    fixes: [
+      {
+        scope: CHANGELOG_SCOPES.cafePlanner,
+        description:
+          "Furniture can no longer go through windows and other wall pieces, and neither can wall pieces that meet in the corner. Layouts where they already do stay as they are until you move something.",
+      },
+    ],
+  },
+  {
     date: "December 27, 2026",
     features: [
       {

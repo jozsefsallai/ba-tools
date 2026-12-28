@@ -24,6 +24,7 @@ type PlacedPanelProps = {
   selectedKey: string | null;
   onSelect: (key: string) => void;
   onRemove: (keys: string[]) => void;
+  onRemoveAll: () => void;
 };
 
 type PlacedGroup = {
@@ -36,6 +37,7 @@ export function PlacedPanel({
   selectedKey,
   onSelect,
   onRemove,
+  onRemoveAll,
 }: PlacedPanelProps) {
   const t = useTranslations();
 
@@ -126,11 +128,7 @@ export function PlacedPanel({
           })}
         </h2>
 
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => onRemove(placed.map(({ key }) => key))}
-        >
+        <Button size="sm" variant="ghost" onClick={onRemoveAll}>
           <EraserIcon />
           {t("tools.cafePlanner.placed.clear")}
         </Button>

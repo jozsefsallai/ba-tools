@@ -86,7 +86,13 @@ const PANEL_TABS = [
   "room",
 ] as const;
 
-type PlannerDialog = "autoPlace" | "preset" | "rename" | "share" | "delete";
+type PlannerDialog =
+  | "autoPlace"
+  | "preset"
+  | "rename"
+  | "share"
+  | "delete"
+  | "removeAll";
 
 type SecondaryAction = {
   icon: LucideIcon;
@@ -643,6 +649,7 @@ export function PlannerEditor({ blank }: PlannerEditorProps) {
               selectedKey={selectedKey}
               onSelect={setSelectedKey}
               onRemove={remove}
+              onRemoveAll={() => setDialog("removeAll")}
             />
           </TabsPrimitive.Content>
 
@@ -699,6 +706,15 @@ export function PlannerEditor({ blank }: PlannerEditorProps) {
         confirmText={t("tools.cafePlanner.layouts.delete")}
         confirmVariant="destructive"
         onConfirm={deleteLayout}
+      />
+
+      <ConfirmDialog
+        {...dialogProps("removeAll")}
+        title={t("tools.cafePlanner.placed.clearTitle")}
+        description={t("tools.cafePlanner.placed.clearDescription")}
+        confirmText={t("tools.cafePlanner.placed.clear")}
+        confirmVariant="destructive"
+        onConfirm={() => remove(layout.pieces.map(({ key }) => key))}
       />
     </div>
   );

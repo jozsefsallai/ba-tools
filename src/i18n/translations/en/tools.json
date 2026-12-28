@@ -3323,6 +3323,8 @@
       "pieces": "{count, plural, one {# piece} other {# pieces}}",
       "unknown": "{count, plural, one {# piece that isn't in the furniture list} other {# pieces that aren't in the furniture list}}",
       "clear": "Remove all",
+      "clearTitle": "Remove all furniture?",
+      "clearDescription": "Everything you placed is removed from the room. The wallpaper, floor and background stay.",
       "remove": "{count, plural, one {Remove} other {Remove all #}}"
     },
 

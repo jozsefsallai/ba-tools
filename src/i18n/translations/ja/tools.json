@@ -3097,6 +3097,8 @@
       "pieces": "家具{count, plural, other {#個}}",
       "unknown": "家具リストにない家具{count, plural, other {#個}}",
       "clear": "すべて収納",
+      "clearTitle": "家具をすべて収納しますか？",
+      "clearDescription": "配置中の家具をすべて収納します。壁紙、床、背景はそのまま残ります。",
       "remove": "{count, plural, =1 {収納} other {#個すべて収納}}"
     },
     "selection": {

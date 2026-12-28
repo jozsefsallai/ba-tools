@@ -1,3 +1,4 @@
+import { areIntersecting } from "@/lib/cafe-planner/relief";
 import type {
   CafeFurnitureSet,
   CafePiece,
@@ -45,6 +46,8 @@ type CellRect = CellSize & {
   x: number;
   y: number;
 };
+
+export type PlacedArea = CellRect & Pick<Spot, "surface" | "rotation">;
 
 type LayoutComfort = {
   total: number;
@@ -117,6 +120,31 @@ export function placedRect(piece: CafePiece, spot: Spot): CellRect {
   };
 }
 
+function placedArea(piece: CafePiece, spot: Spot): PlacedArea {
+  return {
+    surface: spot.surface,
+    rotation: spot.rotation,
+    ...placedRect(piece, spot),
+  };
+}
+
+export function isClipping(
+  piece: CafePiece,
+  spot: Spot,
+  otherPiece: CafePiece,
+  otherSpot: Spot,
+) {
+  return (
+    spot.surface !== otherSpot.surface &&
+    areIntersecting(
+      piece,
+      placedArea(piece, spot),
+      otherPiece,
+      placedArea(otherPiece, otherSpot),
+    )
+  );
+}
+
 function isInsideRoom(piece: CafePiece, spot: Spot) {
   const rect = placedRect(piece, spot);
   const { width, depth } = surfaceSize(spot.surface);
@@ -154,14 +182,17 @@ export function canPlace(
   const rect = placedRect(piece, spot);
 
   return !pieces.some((other) => {
-    if (other.key === ignoredKey || other.surface !== spot.surface) {
+    const otherPiece = index.get(other.pieceId);
+
+    if (other.key === ignoredKey || !otherPiece) {
       return false;
     }
 
-    const otherPiece = index.get(other.pieceId);
+    if (other.surface !== spot.surface) {
+      return isClipping(piece, spot, otherPiece, other);
+    }
 
     return (
-      otherPiece !== undefined &&
       canCollide(piece, otherPiece) &&
       overlaps(rect, placedRect(otherPiece, other))
     );
