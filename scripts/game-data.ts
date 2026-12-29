@@ -59,6 +59,14 @@ const commands = new Map([
     },
   ],
   [
+    "student-models",
+    {
+      description:
+        "Extract the students' 3D models and animations and upload them",
+      run: () => import("./sync-student-models"),
+    },
+  ],
+  [
     "items",
     {
       description: "Sync all items, equipment and currencies",

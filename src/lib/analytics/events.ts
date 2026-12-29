@@ -465,6 +465,34 @@ export type AnalyticsEvents = {
   cafe_layout_link_copied: undefined;
   cafe_picture_copied: undefined;
 
+  cafe_interaction_toggled: {
+    enabled: boolean;
+  };
+
+  cafe_student_added: {
+    source: "search" | "furniture" | "share";
+    student_count: number;
+  };
+
+  cafe_visitors_opened: {
+    student_count: number;
+  };
+
+  cafe_first_person_opened: {
+    source: "planner" | "shared";
+    student_count: number;
+  };
+
+  cafe_student_patted: {
+    source: "planner" | "shared";
+    view: "angled" | "top" | "first-person";
+  };
+
+  cafe_student_picked_up: {
+    source: "planner" | "shared";
+    view: "angled" | "top" | "first-person";
+  };
+
   // Recruitment tracker
   recruitment_account_saved: {
     is_new: boolean;

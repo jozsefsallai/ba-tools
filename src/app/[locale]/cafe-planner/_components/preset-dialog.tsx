@@ -12,7 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { cafeAssetUrl } from "@/lib/cafe-planner/assets";
+import { cafeAssets } from "@/lib/cafe-planner/assets";
 import type { CafePreset } from "@/lib/game-data/contract";
 
 type PresetDialogProps = {
@@ -56,7 +56,7 @@ export function PresetDialog({
                     className="aspect-[2/1] w-full rounded-sm bg-muted object-cover"
                     crossOrigin="anonymous"
                     loading="lazy"
-                    src={cafeAssetUrl(preset.image, "webp")}
+                    src={cafeAssets.url(preset.image, "webp")}
                   />
                 )}
 

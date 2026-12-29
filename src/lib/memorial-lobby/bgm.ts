@@ -28,6 +28,12 @@ function fetchBgmManifest() {
   return manifestPromise;
 }
 
+export async function fetchBgmTrack(id: number): Promise<BgmTrack | null> {
+  const { tracks } = await fetchBgmManifest();
+
+  return tracks.find((track) => track.id === id) ?? null;
+}
+
 export async function fetchMemorialLobbyBgm(
   lobbyId: number,
 ): Promise<BgmTrack | null> {
@@ -38,7 +44,7 @@ export async function fetchMemorialLobbyBgm(
     return null;
   }
 
-  return manifest.tracks.find((track) => track.id === id) ?? null;
+  return fetchBgmTrack(id);
 }
 
 /**

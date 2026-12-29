@@ -3271,6 +3271,7 @@
       "angle": "View",
       "angled": "3D",
       "top": "Top",
+      "firstPerson": "First person",
       "zoomOut": "Zoom out",
       "zoomIn": "Zoom in",
       "fit": "Show the whole room"
@@ -3308,7 +3309,8 @@
       "label": "Furnish your cafe",
       "furniture": "Furniture",
       "placed": "Placed",
-      "room": "Room"
+      "room": "Room",
+      "students": "Students"
     },
 
     "room": {
@@ -3326,6 +3328,47 @@
       "clearTitle": "Remove all furniture?",
       "clearDescription": "Everything you placed is removed from the room. The wallpaper, floor and background stay.",
       "remove": "{count, plural, one {Remove} other {Remove all #}}"
+    },
+
+    "students": {
+      "count": "{count} of {max} students",
+      "empty": "Nobody is here yet. Students walk around or use their own furniture if it's in the room.",
+      "addStudent": "Add student",
+      "search": "Search students...",
+      "add": "Add {name}",
+      "remove": "Remove {name}",
+      "suggested": "Can use your furniture",
+      "headpatHint": "Click a student in the room for a headpat or drag them to put them somewhere else. Those using furniture are too busy for either.",
+      "guests": "These are the visitors from your Cafe Visit Tracker. They aren't saved with the layout.",
+      "dismissGuests": "Show the layout's own students",
+      "using": "Using {piece}",
+      "status": {
+        "loading": "On the way...",
+        "failed": "Couldn't be loaded",
+        "walking": "Walking around",
+        "interacting": "Using furniture",
+        "noSpace": "Needs some free space"
+      }
+    },
+
+    "firstPerson": {
+      "mute": "Mute",
+      "unmute": "Unmute",
+      "volume": "Volume",
+      "noclip": "Noclip",
+      "noclipMouseHint": "Noclip is on: you fly wherever you look, through everything. Go up with Space and down with C, and press V to land.",
+      "noclipTouchHint": "Noclip is on: you fly wherever you look, through everything.",
+      "mouseHint": "Walk with WASD and double-tap W or hold Shift to run. Click the room to look around with your mouse and press Esc to let go of it.",
+      "touchHint": "Drag on the left half to walk and on the right half to look around.",
+      "pat": "Pat {name}",
+      "patAnyone": "Headpat",
+      "pickUp": "Pick up",
+      "putDown": "Put down"
+    },
+
+    "interaction": {
+      "turnOff": "Turn interaction off",
+      "turnOn": "Turn interaction on"
     },
 
     "selection": {
@@ -3412,6 +3455,8 @@
       "description": "Anyone with the link can see a public layout and copy it to their own.",
       "empty": "Place something first, then you can share the layout.",
       "deviceOnly": "This layout is only on this device. Save it to your account to share it.",
+      "students": "Students",
+      "studentsHint": "Pick up to {max} students to show in the layout. They walk around, or use their own furniture.",
       "link": "Link to the layout",
       "copy": "Copy link",
       "copied": "Link copied",
@@ -3499,6 +3544,7 @@
     "emptySlot": "Empty",
     "searchStudent": "Search students...",
     "removeStudent": "Remove {name}",
+    "openInPlanner": "See in your cafe",
     "history": "History",
     "noVisits": "No visits recorded yet.",
     "noVisitsHint": "Pick the students in your cafe's Visiting Student List above, or import screenshots of it.",

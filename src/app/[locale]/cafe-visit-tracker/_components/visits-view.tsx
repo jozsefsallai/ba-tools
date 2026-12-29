@@ -1,7 +1,12 @@
 "use client";
 
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
-import { ChevronLeftIcon, ChevronRightIcon, ImageUpIcon } from "lucide-react";
+import {
+  ArmchairIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ImageUpIcon,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -10,16 +15,20 @@ import { usePinnedStudents } from "@/app/[locale]/cafe-visit-tracker/_components
 import { ScreenshotImportDialog } from "@/app/[locale]/cafe-visit-tracker/_components/screenshot-import-dialog";
 import {
   useCafeAccount,
+  useCafeStudentAliases,
   useCycleFormatter,
   useServerStudents,
   VisitorIcons,
 } from "@/app/[locale]/cafe-visit-tracker/_components/shared";
-import { StudentSlot } from "@/app/[locale]/cafe-visit-tracker/_components/student-slot";
 import { useCycleMutations } from "@/app/[locale]/cafe-visit-tracker/_lib/use-cycle-mutations";
 import { CountdownTimer } from "@/components/common/countdown-timer";
 import { EmptyState } from "@/components/common/empty-state";
+import { StudentSlot } from "@/components/common/student-slot";
 import { Button } from "@/components/ui/button";
+import { useStudents } from "@/hooks/use-students";
+import { Link } from "@/i18n/navigation";
 import { track } from "@/lib/analytics/posthog.client";
+import { visitorsHref } from "@/lib/cafe-planner/visitors-link";
 import { CAFES, type CafeNumber, MAX_VISITORS } from "@/lib/cafe-visits/cafes";
 import {
   CAFE_CYCLE_MS,
@@ -50,6 +59,10 @@ type CycleEditorProps = {
   accountId: Id<"cafeAccount">;
   cycleStart: number;
   students: LayoutStudent[];
+};
+
+type PlannerLinkProps = {
+  studentIds: string[];
 };
 
 type CafeVisitorsProps = {
@@ -276,13 +289,26 @@ function CycleEditor({ accountId, cycleStart, students }: CycleEditorProps) {
           .filter((entry) => entry.cafe !== cafe)
           .flatMap((entry) => entry.studentIds);
 
+        const invites = dayInvites.filter((invite) => invite.cafe === cafe);
+
         return (
           <section key={cafe} className="flex flex-col gap-4 border-t pt-4">
-            <h2 className="font-semibold">
-              {t("tools.cafeVisitTracker.cafeNumber", {
-                number: cafe,
-              })}
-            </h2>
+            <div className="flex min-h-9 flex-wrap items-center justify-between gap-2">
+              <h2 className="font-semibold">
+                {t("tools.cafeVisitTracker.cafeNumber", {
+                  number: cafe,
+                })}
+              </h2>
+
+              <PlannerLink
+                studentIds={[
+                  ...(visit?.studentIds ?? []),
+                  ...invites
+                    .filter((invite) => invite.cycleStart === cycleStart)
+                    .map((invite) => invite.studentId),
+                ]}
+              />
+            </div>
 
             <CafeVisitors
               accountId={accountId}
@@ -298,7 +324,7 @@ function CycleEditor({ accountId, cycleStart, students }: CycleEditorProps) {
               accountId={accountId}
               cafe={cafe}
               cycleStart={cycleStart}
-              invites={dayInvites.filter((invite) => invite.cafe === cafe)}
+              invites={invites}
               students={students}
               loading={loading}
             />
@@ -306,6 +332,36 @@ function CycleEditor({ accountId, cycleStart, students }: CycleEditorProps) {
         );
       })}
     </div>
+  );
+}
+
+function PlannerLink({ studentIds }: PlannerLinkProps) {
+  const t = useTranslations();
+
+  const { studentMap } = useStudents();
+
+  const aliases = useCafeStudentAliases();
+
+  // Visitors can be invited to the same cafe too
+  const characterIds = [
+    ...new Set(
+      studentIds.flatMap(
+        (id) => studentMap[aliases.get(id) ?? id]?.schaleDbId ?? [],
+      ),
+    ),
+  ];
+
+  if (characterIds.length === 0) {
+    return null;
+  }
+
+  return (
+    <Button asChild size="sm" variant="outline">
+      <Link href={visitorsHref(characterIds)}>
+        <ArmchairIcon />
+        {t("tools.cafeVisitTracker.openInPlanner")}
+      </Link>
+    </Button>
   );
 }
 
@@ -393,6 +449,12 @@ function CafeVisitors({
               studentId={studentIds[index] ?? null}
               students={available}
               label={t("tools.cafeVisitTracker.emptySlot")}
+              searchPlaceholder={t("tools.cafeVisitTracker.searchStudent")}
+              clearLabel={(name) =>
+                t("tools.cafeVisitTracker.removeStudent", {
+                  name,
+                })
+              }
               disabled={loading || index > studentIds.length}
               onSelect={(studentId) => handleSelect(index, studentId)}
               onClear={() => handleClear(index)}
@@ -472,6 +534,12 @@ function CafeInvites({
               studentId={invite?.studentId ?? null}
               students={students}
               label={t(`tools.cafeVisitTracker.inviteKinds.${kind}`)}
+              searchPlaceholder={t("tools.cafeVisitTracker.searchStudent")}
+              clearLabel={(name) =>
+                t("tools.cafeVisitTracker.removeStudent", {
+                  name,
+                })
+              }
               disabled={
                 loading ||
                 (invite !== undefined && invite.cycleStart !== cycleStart)

@@ -27,11 +27,12 @@ import tintFragment from "@/lib/cafe-planner/shaders/tint.frag.glsl";
 import tintVertex from "@/lib/cafe-planner/shaders/tint.vert.glsl";
 import tintParsFragment from "@/lib/cafe-planner/shaders/tint-pars.frag.glsl";
 import tintParsVertex from "@/lib/cafe-planner/shaders/tint-pars.vert.glsl";
+import type { CafeModelPart } from "@/lib/game-data/contract";
 
 const HOLE_STENCIL = 1;
 const CUTOUT_THRESHOLD = 0.5;
-const OUTLINE_COLOR = "#2b2430";
-const OUTLINE_WIDTH = 1.1;
+export const OUTLINE_COLOR = "#2b2430";
+export const OUTLINE_WIDTH = 1.1;
 
 // Holes come first, then what's inside them, then the room around them
 const ORDER_HOLE = -30;
@@ -53,7 +54,9 @@ type PartMeshes = {
   outline: InstancedMesh | null;
 };
 
-type OutlineUniforms = {
+type DrawnPart = Pick<ModelPart, "info" | "texture">;
+
+export type OutlineUniforms = {
   resolution: IUniform<Vector2>;
 };
 
@@ -127,7 +130,7 @@ export function createOutlineMaterial(
   return material;
 }
 
-function stencilOf({ info }: ModelPart, role: BatchRole) {
+function stencilOf({ info }: DrawnPart, role: BatchRole) {
   if (info.kind === "hole") {
     return {
       stencilWrite: true,
@@ -149,10 +152,10 @@ function stencilOf({ info }: ModelPart, role: BatchRole) {
   return {};
 }
 
-function createMaterial(
-  part: ModelPart,
+export function createMaterial(
+  part: DrawnPart,
   role: BatchRole,
-  tint: TintUniforms,
+  tint: TintUniforms | null,
 ): Material {
   const { info, texture } = part;
   const stencil = stencilOf(part, role);
@@ -191,12 +194,18 @@ function createMaterial(
     ...stencil,
   });
 
-  addTint(material, tint);
+  if (tint) {
+    addTint(material, tint);
+  }
 
   return material;
 }
 
-function renderOrder({ info }: ModelPart, role: BatchRole) {
+export function isSolid({ kind }: Pick<CafeModelPart, "kind">) {
+  return kind === "opaque" || kind === "cutout";
+}
+
+export function renderOrder({ info }: DrawnPart, role: BatchRole) {
   if (info.kind === "hole") {
     return ORDER_HOLE;
   }
@@ -311,7 +320,7 @@ export class ModelBatch {
 
     this.parts = this.model.parts.map((part, index) => {
       const body = this.createMesh(part, this.materials[index]);
-      const solid = part.info.kind === "opaque" || part.info.kind === "cutout";
+      const solid = isSolid(part.info);
 
       part.geometry.setAttribute("highlight", this.highlight);
       body.renderOrder = renderOrder(part, this.role);

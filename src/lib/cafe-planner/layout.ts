@@ -9,6 +9,7 @@ import type {
 
 export const FLOOR_SIZE = 20;
 export const WALL_HEIGHT = 7;
+export const MAX_LAYOUT_STUDENTS = 7;
 export const MAX_LAYOUT_PIECES = 600;
 
 const QUARTER_TURN = 90;
@@ -31,6 +32,8 @@ export type RoomKind = keyof CafeRoom;
 export type CafeLayout = {
   room: CafeRoom;
   pieces: PlacedPiece[];
+  /** Piece ids. Like in the game, it's for all of a piece's copies. */
+  disabledInteractions: number[];
 };
 
 export type PieceIndex = Map<number, CafePiece>;
@@ -58,6 +61,20 @@ type LayoutComfort = {
     comfort: number;
   }[];
 };
+
+export function toGameIds(values: unknown[]) {
+  const ids = values.filter(
+    (id): id is number => Number.isSafeInteger(id) && Number(id) > 0,
+  );
+
+  return [
+    ...new Set(ids),
+  ];
+}
+
+export function toLayoutStudentIds(values: unknown[]) {
+  return toGameIds(values).slice(0, MAX_LAYOUT_STUDENTS);
+}
 
 export function createKey() {
   return crypto.randomUUID();
@@ -386,5 +403,6 @@ export function presetLayout(preset: CafePreset): CafeLayout {
       ...placement,
       key: createKey(),
     })),
+    disabledInteractions: [],
   };
 }

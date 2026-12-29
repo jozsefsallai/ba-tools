@@ -52,6 +52,14 @@ declare module "mx-data-sync:entry" {
     | import("@/lib/game-data/contract").DataSyncModule["extractCafe"]
     | undefined;
 
+  export const listStudentModels:
+    | import("@/lib/game-data/contract").DataSyncModule["listStudentModels"]
+    | undefined;
+
+  export const extractStudentModels:
+    | import("@/lib/game-data/contract").DataSyncModule["extractStudentModels"]
+    | undefined;
+
   export const extractEngrave:
     | import("@/lib/game-data/contract").DataSyncModule["extractEngrave"]
     | undefined;

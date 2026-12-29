@@ -23,6 +23,8 @@ export async function loadMxDataSync(): Promise<DataSyncModule> {
     listFurniture,
     listCafe,
     extractCafe,
+    listStudentModels,
+    extractStudentModels,
     getJpMaintenance,
   } = await import("mx-data-sync:entry");
 
@@ -45,6 +47,8 @@ export async function loadMxDataSync(): Promise<DataSyncModule> {
     !listFurniture ||
     !listCafe ||
     !extractCafe ||
+    !listStudentModels ||
+    !extractStudentModels ||
     !getJpMaintenance
   ) {
     throw new AbortTaskRunError(
@@ -71,6 +75,8 @@ export async function loadMxDataSync(): Promise<DataSyncModule> {
     listFurniture,
     listCafe,
     extractCafe,
+    listStudentModels,
+    extractStudentModels,
     getJpMaintenance,
   };
 }

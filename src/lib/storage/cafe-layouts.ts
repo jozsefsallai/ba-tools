@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { toGameIds, toLayoutStudentIds } from "@/lib/cafe-planner/layout";
 import type { LocalLayout } from "@/lib/cafe-planner/merge-layouts";
 import type { CafePlacement, CafeSurface } from "@/lib/game-data/contract";
 import { Storage } from "@/lib/storage";
@@ -54,6 +55,8 @@ const packedLayoutSchema = z.object({
     background: z.number().nullable(),
   }),
   pieces: z.array(packedPieceSchema),
+  characterIds: z.array(z.unknown()).default([]).transform(toLayoutStudentIds),
+  disabledInteractions: z.array(z.unknown()).default([]).transform(toGameIds),
   updatedAt: z.number(),
   owner: z.string().nullable(),
   docId: z.string().nullable(),

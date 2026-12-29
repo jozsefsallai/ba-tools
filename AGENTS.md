@@ -38,12 +38,12 @@ pnpm run translations:check   # validate locale files against English
 
 Always use these, never the raw generated paths.
 
-| Alias           | Resolves to                                               |
-| --------------- | --------------------------------------------------------- |
-| `@/*`           | `src/*`                                                   |
-| `~convex/*`     | `convex/_generated/*`                                     |
-| `~prisma`       | `src/lib/db/client.ts` (re-exports the Prisma client)     |
-| `~convex-lib/*` | `convex/lib/*` (shared Convex validators)                 |
+| Alias           | Resolves to                                           |
+| --------------- | ----------------------------------------------------- |
+| `@/*`           | `src/*`                                               |
+| `~convex/*`     | `convex/_generated/*`                                 |
+| `~prisma`       | `src/lib/db/client.ts` (re-exports the Prisma client) |
+| `~convex-lib/*` | `convex/lib/*` (shared Convex validators)             |
 
 ## Rules
 
@@ -79,24 +79,25 @@ Biome formats with every object and array entry on its own line and braces on ev
 
 Read the matching doc before working in one of these areas. They hold the constraints and reasons the code doesn't show.
 
-| Doc | Read before working on |
-| --- | --- |
-| [game-data.md](docs/agents/game-data.md) | the game data database, syncs and Trigger tasks, mx-data-sync, game items, gifts, roadmap suggestions, AronaBot banners |
-| [students.md](docs/agents/students.md) | skill effect filters, skill card variants, the sprite gallery |
-| [missions.md](docs/agents/missions.md) | `/missions`, the route solver, mission maps |
-| [memorial-lobbies.md](docs/agents/memorial-lobbies.md) | the lobby viewer and page, talks, videos, share stills, voice lines and BGM |
-| [screenshot-scanning.md](docs/agents/screenshot-scanning.md) | the inventory scanner, gift scanning, recruitment screenshot import, roster scanning |
-| [pvp.md](docs/agents/pvp.md) | PVP season statistics, opponent name recognition |
-| [game-accounts.md](docs/agents/game-accounts.md) | game accounts, the migration page, and anything that creates or edits a roster, tracker, PVP log or gift inventory |
-| [cafe-visits.md](docs/agents/cafe-visits.md) | the cafe visit tracker: cycles, invites, interactive furniture statistics |
-| [cafe-planner.md](docs/agents/cafe-planner.md) | the 3D cafe planner: its models and manifest, the renderer, automatic placement, saving and offline use |
-| [public-api-and-mcp.md](docs/agents/public-api-and-mcp.md) | `/api/v1`, MCP tools, rate limits, the API docs |
-| [plana-ai.md](docs/agents/plana-ai.md) | the Plana AI chat |
-| [auth.md](docs/agents/auth.md) | Clerk, the user webhook, display names, roles |
-| [analytics.md](docs/agents/analytics.md) | PostHog events, consent, source maps |
-| [feedback.md](docs/agents/feedback.md) | the Feedback button, the vendored Kikoe SDK |
-| [translations.md](docs/agents/translations.md) | locale routing, the Crowdin workflow |
-| [deployment.md](docs/agents/deployment.md) | the build, Railway, env vars, the PWA, the Go/WASM module |
+| Doc                                                          | Read before working on                                                                                                  |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| [game-data.md](docs/agents/game-data.md)                     | the game data database, syncs and Trigger tasks, mx-data-sync, game items, gifts, roadmap suggestions, AronaBot banners |
+| [students.md](docs/agents/students.md)                       | skill effect filters, skill card variants, the sprite gallery                                                           |
+| [missions.md](docs/agents/missions.md)                       | `/missions`, the route solver, mission maps                                                                             |
+| [memorial-lobbies.md](docs/agents/memorial-lobbies.md)       | the lobby viewer and page, talks, videos, share stills, voice lines and BGM                                             |
+| [screenshot-scanning.md](docs/agents/screenshot-scanning.md) | the inventory scanner, gift scanning, recruitment screenshot import, roster scanning                                    |
+| [pvp.md](docs/agents/pvp.md)                                 | PVP season statistics, opponent name recognition                                                                        |
+| [game-accounts.md](docs/agents/game-accounts.md)             | game accounts, the migration page, and anything that creates or edits a roster, tracker, PVP log or gift inventory      |
+| [cafe-visits.md](docs/agents/cafe-visits.md)                 | the cafe visit tracker: cycles, invites, interactive furniture statistics                                               |
+| [cafe-planner.md](docs/agents/cafe-planner.md)               | the 3D cafe planner: its models and manifest, the renderer, automatic placement, saving and offline use                 |
+| [student-models.md](docs/agents/student-models.md)           | the students' 3D models and animations, and anything that shows them                                                    |
+| [public-api-and-mcp.md](docs/agents/public-api-and-mcp.md)   | `/api/v1`, MCP tools, rate limits, the API docs                                                                         |
+| [plana-ai.md](docs/agents/plana-ai.md)                       | the Plana AI chat                                                                                                       |
+| [auth.md](docs/agents/auth.md)                               | Clerk, the user webhook, display names, roles                                                                           |
+| [analytics.md](docs/agents/analytics.md)                     | PostHog events, consent, source maps                                                                                    |
+| [feedback.md](docs/agents/feedback.md)                       | the Feedback button, the vendored Kikoe SDK                                                                             |
+| [translations.md](docs/agents/translations.md)               | locale routing, the Crowdin workflow                                                                                    |
+| [deployment.md](docs/agents/deployment.md)                   | the build, Railway, env vars, the PWA, the Go/WASM module                                                               |
 
 ## Keeping these docs current
 

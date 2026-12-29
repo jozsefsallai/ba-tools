@@ -15,8 +15,6 @@ import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AutoPlaceDialog } from "@/app/[locale]/cafe-planner/_components/auto-place-dialog";
-import { CafeCanvas } from "@/app/[locale]/cafe-planner/_components/cafe-canvas";
-import { ComfortReadout } from "@/app/[locale]/cafe-planner/_components/comfort-readout";
 import { FurnitureLibrary } from "@/app/[locale]/cafe-planner/_components/furniture-library";
 import {
   LayoutMenu,
@@ -26,17 +24,21 @@ import { NameDialog } from "@/app/[locale]/cafe-planner/_components/name-dialog"
 import { PlacedPanel } from "@/app/[locale]/cafe-planner/_components/placed-panel";
 import { PresetDialog } from "@/app/[locale]/cafe-planner/_components/preset-dialog";
 import { RoomPanel } from "@/app/[locale]/cafe-planner/_components/room-panel";
+import { RoomView } from "@/app/[locale]/cafe-planner/_components/room-view";
 import { SelectionBar } from "@/app/[locale]/cafe-planner/_components/selection-bar";
 import { ShareDialog } from "@/app/[locale]/cafe-planner/_components/share-dialog";
-import { ViewControls } from "@/app/[locale]/cafe-planner/_components/view-controls";
+import { StudentsPanel } from "@/app/[locale]/cafe-planner/_components/students-panel";
 import { freeName } from "@/app/[locale]/cafe-planner/_lib/blank-layout";
 import {
   useCafeData,
   useCafeName,
+  usePresentIds,
+  useVisitors,
 } from "@/app/[locale]/cafe-planner/_lib/cafe-data";
 import { roomPicture } from "@/app/[locale]/cafe-planner/_lib/room-picture";
 import { useLayoutEditor } from "@/app/[locale]/cafe-planner/_lib/use-layout-editor";
 import { usePlannerShortcuts } from "@/app/[locale]/cafe-planner/_lib/use-planner-shortcuts";
+import { useVisitTracking } from "@/app/[locale]/cafe-planner/_lib/use-visit-tracking";
 import { IconAction } from "@/components/common/icon-action";
 import { PanelTab, PanelTabList } from "@/components/common/panel-tabs";
 import { ConfirmDialog } from "@/components/dialogs/confirm-dialog";
@@ -55,6 +57,8 @@ import {
   type AutoPlaceOptions,
   autoPlace,
 } from "@/lib/cafe-planner/auto-place";
+import type { VisitActivity } from "@/lib/cafe-planner/cafe-visit";
+import { isInteractive } from "@/lib/cafe-planner/interactions";
 import {
   type CafeLayout,
   type CafeRoom,
@@ -70,12 +74,14 @@ import {
 } from "@/lib/cafe-planner/layout";
 import { layoutStore } from "@/lib/cafe-planner/layout-store";
 import {
+  contentOf,
   type LayoutContent,
   MAX_LAYOUT_NAME_LENGTH,
   toPlacements,
 } from "@/lib/cafe-planner/saved-layout";
-import type { CafeScene } from "@/lib/cafe-planner/scene";
+import type { CafeScene, CafeView } from "@/lib/cafe-planner/scene";
 import type { CafePiece, CafePreset } from "@/lib/game-data/contract";
+import { cn } from "@/lib/utils";
 
 const GLOBAL_ONLY_KEY = "jbat_cafe_planner_global_only";
 const MAX_NAMES_IN_TOAST = 5;
@@ -84,7 +90,12 @@ const PANEL_TABS = [
   "furniture",
   "placed",
   "room",
+  "students",
 ] as const;
+
+const NO_ACTIVITY: VisitActivity = new Map();
+
+type PanelTabName = (typeof PANEL_TABS)[number];
 
 type PlannerDialog =
   | "autoPlace"
@@ -113,12 +124,19 @@ type PlacedToast = {
 
 type PlannerEditorProps = {
   blank: LayoutContent;
+  /** Shown instead of the layout's own students, and never saved. */
+  guests: number[] | null;
+  onGuestsChange: (characterIds: number[] | null) => void;
 };
 
-export function PlannerEditor({ blank }: PlannerEditorProps) {
+export function PlannerEditor({
+  blank,
+  guests,
+  onGuestsChange,
+}: PlannerEditorProps) {
   const t = useTranslations();
 
-  const { catalog, index } = useCafeData();
+  const { catalog, index, students: placeable } = useCafeData();
 
   const cafeName = useCafeName();
 
@@ -138,11 +156,29 @@ export function PlannerEditor({ blank }: PlannerEditorProps) {
 
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [dialog, setDialog] = useState<PlannerDialog | null>(null);
+  const [view, setView] = useState<CafeView>("angled");
+  const [activity, setActivity] = useState(NO_ACTIVITY);
+
+  const areGuests = guests !== null;
+
+  const [chosenTab, setTab] = useState<PanelTabName>(
+    areGuests ? "students" : "furniture",
+  );
 
   const [globalOnly, setGlobalOnly] = useStoredToggle(GLOBAL_ONLY_KEY, false);
 
   const sceneRef = useRef<CafeScene>(null);
   const placedToast = useRef<PlacedToast>(null);
+
+  const characterIds = usePresentIds(guests ?? content.characterIds);
+  const visitors = useVisitors(characterIds);
+
+  const tab =
+    chosenTab === "students" && placeable === null ? "furniture" : chosenTab;
+
+  const isVisit = tab === "students";
+
+  const { trackView, trackHeadpat, trackPickUp } = useVisitTracking("planner");
 
   const selected = layout.pieces.find(({ key }) => key === selectedKey);
   const selectedPiece = selected && index.get(selected.pieceId);
@@ -150,6 +186,9 @@ export function PlannerEditor({ blank }: PlannerEditorProps) {
   const sceneCallbacks = useMemo(
     () => ({
       onSelect: setSelectedKey,
+      onActivity: setActivity,
+      onHeadpat: trackHeadpat,
+      onPickUp: trackPickUp,
       onMove: (key: string, spot: Spot) =>
         change((current) => {
           const moved = current.pieces.find((placed) => placed.key === key);
@@ -176,6 +215,8 @@ export function PlannerEditor({ blank }: PlannerEditorProps) {
     [
       change,
       index,
+      trackHeadpat,
+      trackPickUp,
     ],
   );
 
@@ -203,6 +244,52 @@ export function PlannerEditor({ blank }: PlannerEditorProps) {
       open: dialog === name,
       onOpenChange: (open: boolean) => setDialog(open ? name : null),
     };
+  }
+
+  function changeTab(next: PanelTabName) {
+    setTab(next);
+
+    if (next === "students") {
+      setSelectedKey(null);
+    } else if (view === "first-person") {
+      setView("angled");
+    }
+  }
+
+  function changeView(next: CafeView) {
+    if (next === "first-person") {
+      changeTab("students");
+    }
+
+    setView(next);
+    trackView(next, visitors?.length ?? 0);
+  }
+
+  function changeStudents(next: number[]) {
+    if (areGuests) {
+      onGuestsChange(next);
+    } else {
+      saveDetails({
+        characterIds: next,
+      });
+    }
+  }
+
+  function addStudent(
+    characterId: number,
+    source: AnalyticsEvents["cafe_student_added"]["source"],
+  ) {
+    const next = [
+      ...characterIds,
+      characterId,
+    ];
+
+    changeStudents(next);
+
+    track("cafe_student_added", {
+      source,
+      student_count: next.length,
+    });
   }
 
   function place(piece: CafePiece, at?: Spot, near?: Spot) {
@@ -288,6 +375,22 @@ export function PlannerEditor({ blank }: PlannerEditorProps) {
     }
   }
 
+  function toggleInteraction(pieceId: number) {
+    change((current) => ({
+      ...current,
+      disabledInteractions: current.disabledInteractions.includes(pieceId)
+        ? current.disabledInteractions.filter((id) => id !== pieceId)
+        : [
+            ...current.disabledInteractions,
+            pieceId,
+          ],
+    }));
+
+    track("cafe_interaction_toggled", {
+      enabled: layout.disabledInteractions.includes(pieceId),
+    });
+  }
+
   function nudge(right: number, up: number) {
     if (!selected || !selectedPiece) {
       return;
@@ -314,7 +417,7 @@ export function PlannerEditor({ blank }: PlannerEditorProps) {
     const names = layouts.map(({ name }) => name);
 
     layoutStore.save(createKey(), {
-      ...next,
+      ...contentOf(next),
       visibility: "private",
       name: freeName(next.name.slice(0, MAX_LAYOUT_NAME_LENGTH - 4), names),
     });
@@ -439,6 +542,10 @@ export function PlannerEditor({ blank }: PlannerEditorProps) {
     track("cafe_picture_copied");
   }
 
+  const tabs = PANEL_TABS.filter(
+    (name) => name !== "students" || placeable !== null,
+  );
+
   const secondaryActions: SecondaryAction[] = [
     {
       icon: CameraIcon,
@@ -458,6 +565,11 @@ export function PlannerEditor({ blank }: PlannerEditorProps) {
       redo: editor.redo,
       rotate,
       duplicate,
+      toggleInteraction: () => {
+        if (selectedPiece && isInteractive(selectedPiece)) {
+          toggleInteraction(selectedPiece.id);
+        }
+      },
       remove: () => {
         if (selectedKey) {
           remove([
@@ -561,18 +673,24 @@ export function PlannerEditor({ blank }: PlannerEditorProps) {
       </div>
 
       <div className="flex min-h-0 flex-1 max-lg:portrait:flex-col">
-        <div className="relative min-h-0 min-w-0 flex-1">
-          <CafeCanvas
-            sceneRef={sceneRef}
-            layout={layout}
-            selectedKey={selected?.key ?? null}
-            callbacks={sceneCallbacks}
-          />
-
+        <RoomView
+          sceneRef={sceneRef}
+          layout={layout}
+          selectedKey={selected?.key ?? null}
+          isEditable={!isVisit}
+          students={isVisit ? visitors : null}
+          view={view}
+          onViewChange={changeView}
+          callbacks={sceneCallbacks}
+        >
           {selectedPiece && (
             <div className="pointer-events-none absolute inset-x-3 top-3 flex justify-center">
               <SelectionBar
                 piece={selectedPiece}
+                isInteractionOn={
+                  !layout.disabledInteractions.includes(selectedPiece.id)
+                }
+                onToggleInteraction={() => toggleInteraction(selectedPiece.id)}
                 onRotate={rotate}
                 onDuplicate={duplicate}
                 onRemove={() =>
@@ -585,7 +703,7 @@ export function PlannerEditor({ blank }: PlannerEditorProps) {
             </div>
           )}
 
-          {layout.pieces.length === 0 && (
+          {layout.pieces.length === 0 && !isVisit && (
             <div className="pointer-events-none absolute inset-x-3 top-3 flex justify-center">
               <div className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg bg-background/95 py-1 pr-1 pl-3 text-sm shadow-md">
                 <span>{t("tools.cafePlanner.start.hint")}</span>
@@ -601,23 +719,22 @@ export function PlannerEditor({ blank }: PlannerEditorProps) {
               </div>
             </div>
           )}
-
-          <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-wrap items-end justify-between gap-2 *:pointer-events-auto">
-            <ComfortReadout layout={layout} />
-            <ViewControls sceneRef={sceneRef} />
-          </div>
-        </div>
+        </RoomView>
 
         <TabsPrimitive.Root
-          defaultValue={PANEL_TABS[0]}
-          className="flex min-h-0 w-72 flex-col border-l xl:w-88 max-lg:portrait:h-[45%] max-lg:portrait:w-full max-lg:portrait:border-t max-lg:portrait:border-l-0"
+          value={tab}
+          className={cn(
+            "flex min-h-0 w-80 flex-col border-l xl:w-88 max-lg:portrait:h-[45%] max-lg:portrait:w-full max-lg:portrait:border-t max-lg:portrait:border-l-0",
+            view === "first-person" && "hidden",
+          )}
+          onValueChange={(next) => changeTab(next as PanelTabName)}
         >
           <PanelTabList centered label={t("tools.cafePlanner.panel.label")}>
-            {PANEL_TABS.map((tab) => (
-              <PanelTab key={tab} value={tab}>
-                {t(`tools.cafePlanner.panel.${tab}`)}
+            {tabs.map((name) => (
+              <PanelTab key={name} value={name}>
+                {t(`tools.cafePlanner.panel.${name}`)}
 
-                {tab === "placed" && layout.pieces.length > 0 && (
+                {name === "placed" && layout.pieces.length > 0 && (
                   <span className="text-xs text-muted-foreground">
                     {layout.pieces.length}
                   </span>
@@ -646,10 +763,12 @@ export function PlannerEditor({ blank }: PlannerEditorProps) {
           >
             <PlacedPanel
               placed={layout.pieces}
+              disabledInteractions={layout.disabledInteractions}
               selectedKey={selectedKey}
               onSelect={setSelectedKey}
               onRemove={remove}
               onRemoveAll={() => setDialog("removeAll")}
+              onToggleInteraction={toggleInteraction}
             />
           </TabsPrimitive.Content>
 
@@ -661,6 +780,23 @@ export function PlannerEditor({ blank }: PlannerEditorProps) {
               room={layout.room}
               globalOnly={globalOnly}
               onChange={changeRoom}
+            />
+          </TabsPrimitive.Content>
+
+          <TabsPrimitive.Content
+            value="students"
+            className="flex min-h-0 flex-1 flex-col outline-none"
+          >
+            <StudentsPanel
+              characterIds={characterIds}
+              layout={layout}
+              activity={activity}
+              areGuests={areGuests}
+              onAdd={addStudent}
+              onRemove={(id) =>
+                changeStudents(characterIds.filter((other) => other !== id))
+              }
+              onDismissGuests={() => onGuestsChange(null)}
             />
           </TabsPrimitive.Content>
         </TabsPrimitive.Root>

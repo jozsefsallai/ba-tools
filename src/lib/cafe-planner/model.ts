@@ -1,15 +1,9 @@
-import {
-  BufferAttribute,
-  BufferGeometry,
-  RepeatWrapping,
-  SRGBColorSpace,
-  Texture,
-} from "three";
-import { loadCafeAsset } from "@/lib/cafe-planner/assets";
+import { BufferAttribute, BufferGeometry, type Texture } from "three";
+import { cafeAssets } from "@/lib/cafe-planner/assets";
+import { dequantize, PackedFile, STEPS } from "@/lib/cafe-planner/packed-file";
+import type { TextureLibrary } from "@/lib/cafe-planner/textures";
 import type { CafeModelHeader, CafeModelPart } from "@/lib/game-data/contract";
 
-const STEPS = 65535;
-const ANISOTROPY = 4;
 const MAX_UNUSED_MODELS = 60;
 
 export type ModelPart = {
@@ -22,64 +16,11 @@ export type Model = {
   parts: ModelPart[];
 };
 
-type SharedTexture = {
-  users: number;
-  loading: Promise<Texture>;
-};
-
-async function readTexture(name: string) {
-  const response = await loadCafeAsset(name, "webp");
-
-  const image = await createImageBitmap(await response.blob(), {
-    premultiplyAlpha: "none",
-  });
-
-  const texture = new Texture(image);
-
-  texture.flipY = false;
-  texture.colorSpace = SRGBColorSpace;
-  texture.wrapS = RepeatWrapping;
-  texture.wrapT = RepeatWrapping;
-  texture.anisotropy = ANISOTROPY;
-  texture.needsUpdate = true;
-
-  return texture;
-}
-
-/** Undoes the exporter's packing: components one after the other, as differences. */
-function dequantize(
-  packed: Uint16Array,
-  components: number,
-  min: number[],
-  size: number[],
-) {
-  const count = packed.length / components;
-  const steps = new Uint16Array(packed.length);
-  const values = new Float32Array(packed.length);
-
-  for (let component = 0; component < components; component++) {
-    let step = 0;
-
-    for (let vertex = 0; vertex < count; vertex++) {
-      const at = vertex * components + component;
-
-      step = (step + packed[component * count + vertex]) & STEPS;
-      steps[at] = step;
-      values[at] = min[component] + (step / STEPS) * size[component];
-    }
-  }
-
-  return {
-    steps,
-    values,
-  };
-}
-
 /**
  * Normals for the outline. Vertices in the same place get the same one, otherwise the
  * outline tears open at hard edges.
  */
-function outlineNormals(steps: Uint16Array, normals: Int8Array) {
+function outlineNormals(steps: Uint16Array, normals: Float32Array) {
   const sums = new Map<
     number,
     [
@@ -132,101 +73,66 @@ function outlineNormals(steps: Uint16Array, normals: Int8Array) {
   return out;
 }
 
-async function readParts(name: string): Promise<ModelPart[]> {
-  const response = await loadCafeAsset(name, "bin");
+export function readGeometry(
+  file: PackedFile<unknown>,
+  { vertexCount, indexCount, uvMin, uvSize }: CafeModelPart,
+  { min, size }: Pick<CafeModelHeader, "min" | "size">,
+  isOutlined: boolean,
+) {
+  const geometry = new BufferGeometry();
 
-  const stream = (await response.blob())
-    .stream()
-    .pipeThrough(new DecompressionStream("gzip"));
+  const positions = dequantize(file.uint16(vertexCount * 3), 3, min, size);
+  const uvs = dequantize(file.uint16(vertexCount * 2), 2, uvMin, uvSize);
+  const normals = file.normals(vertexCount);
 
-  const buffer = await new Response(stream).arrayBuffer();
-  const headerLength = new Uint32Array(buffer, 0, 1)[0];
+  geometry.setAttribute("position", new BufferAttribute(positions.values, 3));
+  geometry.setAttribute("uv", new BufferAttribute(uvs.values, 2));
+  geometry.setAttribute("normal", new BufferAttribute(normals, 3));
 
-  const header = JSON.parse(
-    new TextDecoder().decode(new Uint8Array(buffer, 4, headerLength)),
-  ) as CafeModelHeader;
-
-  let offset = 4 + headerLength;
-
-  function take(byteLength: number) {
-    const start = offset;
-
-    // Every buffer is padded to 4 bytes
-    offset += Math.ceil(byteLength / 4) * 4;
-
-    return start;
+  if (isOutlined) {
+    geometry.setAttribute(
+      "outlineNormal",
+      new BufferAttribute(outlineNormals(positions.steps, normals), 3),
+    );
   }
 
-  return header.parts.map((info) => {
-    const { vertexCount, indexCount } = info;
+  geometry.setIndex(
+    new BufferAttribute(file.indices(indexCount, vertexCount), 1),
+  );
 
-    const positions = dequantize(
-      new Uint16Array(buffer, take(vertexCount * 6), vertexCount * 3),
-      3,
-      header.min,
-      header.size,
-    );
+  geometry.computeBoundingSphere();
 
-    const uvs = dequantize(
-      new Uint16Array(buffer, take(vertexCount * 4), vertexCount * 2),
-      2,
-      info.uvMin,
-      info.uvSize,
-    );
-
-    const normals = new Int8Array(
-      buffer,
-      take(vertexCount * 3),
-      vertexCount * 3,
-    );
-
-    const indices =
-      vertexCount > STEPS
-        ? new Uint32Array(buffer, take(indexCount * 4), indexCount)
-        : new Uint16Array(buffer, take(indexCount * 2), indexCount);
-
-    const geometry = new BufferGeometry();
-
-    geometry.setAttribute("position", new BufferAttribute(positions.values, 3));
-    geometry.setAttribute("uv", new BufferAttribute(uvs.values, 2));
-    geometry.setAttribute(
-      "normal",
-      new BufferAttribute(
-        Float32Array.from(normals, (value) => value / 127),
-        3,
-      ),
-    );
-
-    if (info.kind === "opaque" && !info.interior) {
-      geometry.setAttribute(
-        "outlineNormal",
-        new BufferAttribute(outlineNormals(positions.steps, normals), 3),
-      );
-    }
-
-    geometry.setIndex(new BufferAttribute(indices, 1));
-    geometry.computeBoundingSphere();
-
-    return {
-      info,
-      geometry,
-      texture: null,
-    };
-  });
+  return geometry;
 }
 
-function disposeTexture(texture: Texture) {
-  texture.dispose();
-  (texture.image as ImageBitmap).close();
+async function readParts(name: string): Promise<ModelPart[]> {
+  const file = await PackedFile.open<CafeModelHeader>(cafeAssets, name);
+
+  return file.header.parts.map((info) => ({
+    info,
+    geometry: readGeometry(
+      file,
+      info,
+      file.header,
+      info.kind === "opaque" && !info.interior,
+    ),
+    texture: null,
+  }));
+}
+
+function textureNames(parts: ModelPart[]) {
+  return parts.flatMap(({ info }) => info.texture ?? []);
 }
 
 /** A scene's models. They take a lot of memory, so it only keeps some of those not in use. */
 export class ModelLibrary {
   private readonly models = new Map<string, Model | null>();
-  private readonly textures = new Map<string, SharedTexture>();
   private disposed = false;
 
-  constructor(private readonly onLoad: () => void) {}
+  constructor(
+    private readonly textures: TextureLibrary,
+    private readonly onLoad: () => void,
+  ) {}
 
   /** The model, or null while it's loading. */
   get(name: string): Model | null {
@@ -274,9 +180,15 @@ export class ModelLibrary {
 
   private async load(name: string) {
     try {
-      const model = await this.withTextures(await readParts(name));
+      const parts = await readParts(name);
+      const textures = await this.textures.acquire(textureNames(parts));
 
-      this.models.set(name, model);
+      this.models.set(name, {
+        parts: parts.map((part) => ({
+          ...part,
+          texture: textures.get(part.info.texture ?? "") ?? null,
+        })),
+      });
     } catch {
       // Probably no connection: the next change in the room tries again
       this.models.delete(name);
@@ -291,75 +203,19 @@ export class ModelLibrary {
     }
   }
 
-  private async withTextures(parts: ModelPart[]): Promise<Model> {
-    const names = parts.flatMap(({ info }) => info.texture ?? []);
-
-    try {
-      const textures = new Map(
-        await Promise.all(
-          names.map(
-            async (name) =>
-              [
-                name,
-                await this.acquireTexture(name),
-              ] as const,
-          ),
-        ),
-      );
-
-      return {
-        parts: parts.map((part) => ({
-          ...part,
-          texture: textures.get(part.info.texture ?? "") ?? null,
-        })),
-      };
-    } catch (error) {
-      for (const name of names) {
-        this.releaseTexture(name);
-      }
-
-      throw error;
-    }
-  }
-
   private drop(name: string) {
     const model = this.models.get(name);
 
     this.models.delete(name);
 
-    for (const { info, geometry } of model?.parts ?? []) {
-      geometry.dispose();
-
-      if (info.texture) {
-        this.releaseTexture(info.texture);
-      }
-    }
-  }
-
-  private acquireTexture(name: string) {
-    const shared = this.textures.get(name) ?? {
-      users: 0,
-      loading: readTexture(name),
-    };
-
-    shared.users++;
-    this.textures.set(name, shared);
-
-    return shared.loading;
-  }
-
-  private releaseTexture(name: string) {
-    const shared = this.textures.get(name);
-
-    if (!shared) {
+    if (!model) {
       return;
     }
 
-    shared.users--;
+    this.textures.release(textureNames(model.parts));
 
-    if (shared.users === 0) {
-      this.textures.delete(name);
-      shared.loading.then(disposeTexture, () => {});
+    for (const { geometry } of model.parts) {
+      geometry.dispose();
     }
   }
 }

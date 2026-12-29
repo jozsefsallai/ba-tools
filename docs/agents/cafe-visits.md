@@ -18,6 +18,10 @@ A tracker's name and server come from its game account ([game-accounts.md](game-
 - Each cafe takes one `normal` invite and one `bonus` invite per day. `saveInvite` upserts by cafe, day and kind, moving the invite to the cycle it's saved with. An invite moves a student who's already in the other cafe and resets their headpat, so players send one back and forth: the same student can be a visitor and in all four of a day's invites, and nothing should reject that. Invites stay out of the visit statistics because the player chose those students.
 - Student ids aren't checked against the game data, the same as in the other trackers outside PVP.
 
+## Seeing the visitors in a layout
+
+Each cafe of a cycle links to the Cafe Planner with its visitors and that cycle's invites, up to 7 in all. See [cafe-planner.md](cafe-planner.md).
+
 ## Adding a cafe
 
 `CAFES` (`src/lib/cafe-visits/cafes.ts`) is the one list of cafe numbers: the Convex validators, API, MCP tools, statistics and pages all read it. Months built before a cafe was added have no entry for it, which counts as nothing recorded. Adding a number still leaves the two-column layouts (visits page, history) and the texts that say "both" or "two cafes" to adjust, and nothing yet lets servers or accounts have different numbers of cafes.

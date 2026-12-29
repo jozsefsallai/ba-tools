@@ -30,7 +30,7 @@ The skills, bond stories, Engrave, missions and upcoming content syncs refuse to
 ## After a game update
 
 - `pnpm game-data check` lists what JP and Global changed since the last syncs, by step, and which steps need a full sync. It saves nothing.
-- `pnpm game-data update` runs every sync the changes need, in order: students, gifts, skills, bond stories, Engrave, items, furniture, the cafe planner's models, missions, upcoming content, stories, images, audio. `--dry-run` only lists them.
+- `pnpm game-data update` runs every sync the changes need, in order: students, gifts, skills, bond stories, Engrave, items, furniture, the cafe planner's models, the students' models, missions, upcoming content, stories, images, audio. `--dry-run` only lists them.
 
 Both take `--only` and `--skip` (step ids, comma separated), and exit with 1 when something needs attention.
 
@@ -66,6 +66,7 @@ A new school or club has to be added to the enums in `schema.prisma` first; stud
 - **`GameItem`** holds every released item, equipment piece and currency on JP or Global, via `pnpm game-data items` / `sync-game-items`. JP's rows win; Global adds the items only it has and the EN/TW/TH names. Rows are keyed by the game's `ParcelType` and id; `ParcelType`, `ItemCategory` and `EquipmentCategory` mirror the game's enums (`ItemCategory` also has Global's `MonthlyBonus`), and rarity uses `ItemRarity`. Both this sync and the missions sync only add or update rows. Query it by the ids a page needs (`getGameItems`), never whole. Icons come from the image sync (`v2/images/item-icons/`).
 - **`Furniture`** lists the cafe furniture students interact with (placing a piece makes them more likely to visit), via `pnpm game-data furniture` / `sync-furniture`, for the Cafe Visit Tracker. JP decides the pieces and their students; EN/TW/TH names are Global's, and `isReleasedGlobal` says whether Global has the piece. `studentIds` holds `Student.id`s, matched by `schaleDbId` from the game's character ids (both forms of a dual-form student are listed); pieces none of whose students are in `Student` yet are skipped, so a new student's furniture needs another run after the student is added. The sync only adds or updates rows. It's small (about 215 rows), so `getInteractiveFurniture()` (`src/lib/data/furniture.server.ts`) reads it whole, cached like the layout's game data (the `furniture` tag, cleared by Invalidate DB Cache). Icons come from the image sync (`v2/images/furniture-icons/{lowercased iconName}.png`).
 - **The cafe planner** has no table: `pnpm game-data cafe` publishes its furniture, models and a manifest to the CDN. See [cafe-planner.md](cafe-planner.md).
+- **The students' 3D models** have none either: `pnpm game-data student-models` publishes them with their animations. See [student-models.md](student-models.md).
 - **`UpcomingContent`** caches JP's raid seasons, events and story chapters, via `pnpm game-data upcoming` / `sync-upcoming-content` (weekly after JP maintenance; `TRIGGER_SECRET_KEY` lets the roadmap admin page start it, and a manual run cancels the pending maintenance checks). See Roadmap suggestions below.
 
 ## Gift preferences

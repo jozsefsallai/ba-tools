@@ -45,12 +45,50 @@ export const CHANGELOG_SCOPES = {
 export const CHANGELOG: ChangelogItemData[] = [
   {
     date: "December 28, 2026",
-    features: [],
+    features: [
+      {
+        scope: CHANGELOG_SCOPES.cafePlanner,
+        description: (
+          <>
+            You can now place up to 7 students in the{" "}
+            <Link href="/cafe-planner">Cafe Planner</Link>. They walk around,
+            and use their interactive furniture if it's in the room, together
+            when the game has a scene for it. Click a student who isn't busy to
+            give them a headpat, or drag them to put them somewhere else.
+          </>
+        ),
+      },
+      {
+        scope: CHANGELOG_SCOPES.cafePlanner,
+        description:
+          "Like in the game, you can turn off a piece of furniture's interaction, and students will leave it alone.",
+      },
+      {
+        scope: CHANGELOG_SCOPES.cafePlanner,
+        description:
+          "Added a first person view with music, for walking around your cafe among the students. With noclip, you can also fly through everything.",
+      },
+      {
+        scope: CHANGELOG_SCOPES.cafePlanner,
+        description:
+          "Students are saved with the layout. You can also pick them when sharing one, and everyone with the link sees them.",
+      },
+      {
+        scope: CHANGELOG_SCOPES.cafeVisits,
+        description:
+          "You can now see a cafe's visitors and invited students in one of your Cafe Planner layouts.",
+      },
+    ],
     changes: [
       {
         scope: CHANGELOG_SCOPES.cafePlanner,
         description:
           "Removing all furniture from a layout now asks for confirmation first.",
+      },
+      {
+        scope: CHANGELOG_SCOPES.cafePlanner,
+        description:
+          "The colors and shadows of the room are now closer to the game's.",
       },
     ],
     fixes: [

@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 
-import { CAFE_DIR, uploadCafe } from "./lib/cafe-assets";
+import { CAFE_DIR, uploadModels } from "./lib/model-assets";
 import {
   cacheDir,
   loadMxDataSync,
@@ -47,7 +47,7 @@ console.log(
       presets: result.catalog.presets.length,
       files: result.files.length,
       totalBytes: result.catalog.totalBytes,
-      uploaded: values["dry-run"] ? 0 : await uploadCafe(result),
+      uploaded: values["dry-run"] ? 0 : await uploadModels(result),
       warnings: result.warnings,
     },
     null,

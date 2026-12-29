@@ -1,13 +1,13 @@
 "use client";
 
-import type { PointerEvent, SyntheticEvent } from "react";
+import type { PointerEvent } from "react";
+import { StudentIcon } from "@/app/[locale]/cafe-planner/_components/student-icon";
 import {
   useCafeName,
   useCafeStudents,
 } from "@/app/[locale]/cafe-planner/_lib/cafe-data";
-import { cafeAssetUrl } from "@/lib/cafe-planner/assets";
+import { cafeAssets } from "@/lib/cafe-planner/assets";
 import type { CafePiece } from "@/lib/game-data/contract";
-import { buildStudentIconUrl } from "@/lib/url";
 import { cn } from "@/lib/utils";
 
 const MAX_STUDENT_ICONS = 3;
@@ -44,14 +44,9 @@ export function PieceIcon({ piece, className }: PieceIconProps) {
       crossOrigin="anonymous"
       draggable={false}
       loading="lazy"
-      src={cafeAssetUrl(piece.icon, "webp")}
+      src={cafeAssets.url(piece.icon, "webp")}
     />
   );
-}
-
-// Student icons aren't kept for offline use
-function hideImage(event: SyntheticEvent<HTMLImageElement>) {
-  event.currentTarget.hidden = true;
 }
 
 export function StudentIcons({
@@ -72,15 +67,13 @@ export function StudentIcons({
   return (
     <span className={cn("flex items-center -space-x-1.5", className)}>
       {shown.map((student) => (
-        <img
+        <StudentIcon
           key={student.id}
+          student={student}
           alt={student.name}
           title={student.name}
-          className="size-5 rounded-full bg-muted object-cover ring-1 ring-background"
-          draggable={false}
+          className="size-5 ring-1 ring-background"
           loading="lazy"
-          src={buildStudentIconUrl(student)}
-          onError={hideImage}
         />
       ))}
 

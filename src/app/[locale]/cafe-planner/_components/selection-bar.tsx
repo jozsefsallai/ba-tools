@@ -2,13 +2,18 @@
 
 import { CopyPlusIcon, RotateCwIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { InteractionToggle } from "@/app/[locale]/cafe-planner/_components/interaction-toggle";
 import { StudentIcons } from "@/app/[locale]/cafe-planner/_components/piece-tile";
 import { useCafeName } from "@/app/[locale]/cafe-planner/_lib/cafe-data";
 import { IconAction } from "@/components/common/icon-action";
+import { isInteractive } from "@/lib/cafe-planner/interactions";
 import type { CafePiece } from "@/lib/game-data/contract";
+import { cn } from "@/lib/utils";
 
 type SelectionBarProps = {
   piece: CafePiece;
+  isInteractionOn: boolean;
+  onToggleInteraction: () => void;
   onRotate: () => void;
   onDuplicate: () => void;
   onRemove: () => void;
@@ -17,6 +22,8 @@ type SelectionBarProps = {
 
 export function SelectionBar({
   piece,
+  isInteractionOn,
+  onToggleInteraction,
   onRotate,
   onDuplicate,
   onRemove,
@@ -40,9 +47,21 @@ export function SelectionBar({
         </span>
       </div>
 
-      <StudentIcons characterIds={piece.characterIds} max={5} />
+      <StudentIcons
+        characterIds={piece.characterIds}
+        max={5}
+        className={cn("max-sm:hidden", !isInteractionOn && "opacity-40")}
+      />
 
       <div className="flex shrink-0 items-center">
+        {isInteractive(piece) && (
+          <InteractionToggle
+            isOn={isInteractionOn}
+            shortcut="I"
+            onToggle={onToggleInteraction}
+          />
+        )}
+
         {piece.kind !== "wall" && (
           <IconAction
             icon={RotateCwIcon}

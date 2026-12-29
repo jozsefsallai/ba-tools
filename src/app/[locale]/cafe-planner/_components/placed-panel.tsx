@@ -3,6 +3,7 @@
 import { EraserIcon, Trash2Icon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo } from "react";
+import { InteractionToggle } from "@/app/[locale]/cafe-planner/_components/interaction-toggle";
 import {
   PieceIcon,
   StudentIcons,
@@ -15,16 +16,19 @@ import {
 } from "@/app/[locale]/cafe-planner/_lib/cafe-data";
 import { IconAction } from "@/components/common/icon-action";
 import { Button } from "@/components/ui/button";
+import { isInteractive } from "@/lib/cafe-planner/interactions";
 import type { PlacedPiece } from "@/lib/cafe-planner/layout";
 import type { CafePiece } from "@/lib/game-data/contract";
 import { cn } from "@/lib/utils";
 
 type PlacedPanelProps = {
   placed: PlacedPiece[];
+  disabledInteractions: number[];
   selectedKey: string | null;
   onSelect: (key: string) => void;
   onRemove: (keys: string[]) => void;
   onRemoveAll: () => void;
+  onToggleInteraction: (pieceId: number) => void;
 };
 
 type PlacedGroup = {
@@ -34,10 +38,12 @@ type PlacedGroup = {
 
 export function PlacedPanel({
   placed,
+  disabledInteractions,
   selectedKey,
   onSelect,
   onRemove,
   onRemoveAll,
+  onToggleInteraction,
 }: PlacedPanelProps) {
   const t = useTranslations();
 
@@ -80,16 +86,19 @@ export function PlacedPanel({
     .filter(({ pieceId }) => !index.has(pieceId))
     .map(({ key }) => key);
 
-  const characterIds = useMemo(
-    () =>
-      [
-        ...new Set(groups.flatMap(({ piece }) => piece.characterIds)),
-      ].filter((id) => studentsById.has(id)),
-    [
-      groups,
-      studentsById,
-    ],
-  );
+  const characterIds = useMemo(() => {
+    const ids = groups
+      .filter(({ piece }) => !disabledInteractions.includes(piece.id))
+      .flatMap(({ piece }) => piece.characterIds);
+
+    return [
+      ...new Set(ids),
+    ].filter((id) => studentsById.has(id));
+  }, [
+    groups,
+    disabledInteractions,
+    studentsById,
+  ]);
 
   if (placed.length === 0) {
     return (
@@ -166,8 +175,20 @@ export function PlacedPanel({
                 </span>
               )}
 
-              <StudentIcons characterIds={piece.characterIds} />
+              <StudentIcons
+                characterIds={piece.characterIds}
+                className={cn(
+                  disabledInteractions.includes(piece.id) && "opacity-40",
+                )}
+              />
             </button>
+
+            {isInteractive(piece) && (
+              <InteractionToggle
+                isOn={!disabledInteractions.includes(piece.id)}
+                onToggle={() => onToggleInteraction(piece.id)}
+              />
+            )}
 
             <IconAction
               icon={Trash2Icon}

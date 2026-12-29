@@ -8,6 +8,7 @@ import {
   InstancedMesh,
   LineBasicMaterial,
   LineSegments,
+  MathUtils,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
@@ -25,6 +26,7 @@ import {
   WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { cafeAssets } from "@/lib/cafe-planner/assets";
 import {
   type BatchInstance,
   type BatchRole,
@@ -33,6 +35,11 @@ import {
   createTintUniforms,
   ModelBatch,
 } from "@/lib/cafe-planner/batch";
+import { CafeVisit, type VisitActivity } from "@/lib/cafe-planner/cafe-visit";
+import {
+  FirstPerson,
+  type FirstPersonCallbacks,
+} from "@/lib/cafe-planner/first-person";
 import {
   type CafeLayout,
   canPlace,
@@ -45,26 +52,50 @@ import {
   type Spot,
   surfaceSize,
   surfacesOf,
-  WALL_HEIGHT,
 } from "@/lib/cafe-planner/layout";
 import { type Model, ModelLibrary } from "@/lib/cafe-planner/model";
-import type { CafePiece, CafeSurface } from "@/lib/game-data/contract";
+import { RigLibrary } from "@/lib/cafe-planner/rig";
+import {
+  CARRY_MARGIN,
+  CELL,
+  DEGREE,
+  pieceMatrix,
+  ROOM,
+  SUN_DIRECTION,
+  SURFACE_PLANES,
+  surfacePoint,
+  toCells,
+  turnAround,
+  WALL,
+} from "@/lib/cafe-planner/room-space";
+import { TextureLibrary } from "@/lib/cafe-planner/textures";
+import type { Cell } from "@/lib/cafe-planner/walk-grid";
+import { headingTo } from "@/lib/cafe-planner/walker";
+import type {
+  CafePiece,
+  CafeSurface,
+  StudentModel,
+} from "@/lib/game-data/contract";
+import { studentModelAssets } from "@/lib/student-models";
 
-const CELL = 0.6;
-const ROOM = FLOOR_SIZE * CELL;
-const WALL = WALL_HEIGHT * CELL;
 const CORNER_OFFSET = 0.15;
+const CEILING_COLOR = "#f3e9f1";
 
 // Just enough to keep flat things from flickering through each other
-const RUG_HEIGHT = 0.005;
 const FOOTPRINT_HEIGHT = 0.02;
 const GRID_HEIGHT = 0.012;
+
+/** In linear colors, measured in the game. */
+const SHADOW_COLOR = [
+  0.73,
+  0.75,
+  0.84,
+] as const;
 
 const FIELD_OF_VIEW = 22;
 const VIEW_MARGIN = 0.94;
 const MAX_PIXEL_RATIO = 2;
 const DRAG_THRESHOLD = 5;
-const DEGREE = Math.PI / 180;
 
 // The camera stays on the open side of the room
 const MIN_AZIMUTH = 92 * DEGREE;
@@ -98,24 +129,33 @@ const INVALID_TINT = {
 };
 
 const PREVIEW_KEY = "preview";
-const UP = new Vector3(0, 1, 0);
 
-const SURFACE_PLANES: Record<CafeSurface, Plane> = {
-  floor: new Plane(new Vector3(0, 1, 0), 0),
-  left: new Plane(new Vector3(0, 0, -1), 0),
-  right: new Plane(new Vector3(1, 0, 0), 0),
-};
+const STUDENT_TOUCH_RADIUS = 0.42;
 
-export type CafeView = "angled" | "top";
+// How far furniture may overlap a student who's close to it
+const STUDENT_COVER = 0.35;
 
-export type CafeSceneCallbacks = {
-  onSelect: (key: string | null) => void;
-  onMove: (key: string, spot: Spot) => void;
+const MAX_FRAME_SECONDS = 0.1;
+const TAP_REACH = 1.8;
+
+const CARRY_HEIGHT = 0.5;
+
+export type CafeView = "angled" | "top" | "first-person";
+
+export type CafeSceneCallbacks = FirstPersonCallbacks & {
+  onSelect?: (key: string | null) => void;
+  onMove?: (key: string, spot: Spot) => void;
+  onActivity?: (activity: VisitActivity) => void;
+  onHeadpat?: (characterId: number, view: CafeView) => void;
+  onPickUp?: (characterId: number, view: CafeView) => void;
 };
 
 export type CafeSceneState = {
   layout: CafeLayout;
   selectedKey: string | null;
+  isEditable: boolean;
+  /** Null when there's only furniture. */
+  students: StudentModel[] | null;
 };
 
 type Preview = {
@@ -136,55 +176,20 @@ type Drag = {
   moving: boolean;
 };
 
+type Carry = {
+  characterId: number;
+  pointerId: number;
+  start: Vector2;
+  grabHeight: number;
+  isUp: boolean;
+};
+
 type SurfaceHit = {
   surface: CafeSurface;
   x: number;
   y: number;
   distance: number;
 };
-
-function surfacePoint(surface: CafeSurface, x: number, y: number, lift = 0) {
-  if (surface === "left") {
-    return new Vector3(x * CELL, y * CELL, -lift);
-  }
-
-  if (surface === "right") {
-    return new Vector3(lift, y * CELL, -x * CELL);
-  }
-
-  return new Vector3(x * CELL, lift, -y * CELL);
-}
-
-function toCells(surface: CafeSurface, point: Vector3) {
-  if (surface === "left") {
-    return new Vector2(point.x / CELL, point.y / CELL);
-  }
-
-  if (surface === "right") {
-    return new Vector2(-point.z / CELL, point.y / CELL);
-  }
-
-  return new Vector2(point.x / CELL, -point.z / CELL);
-}
-
-function turnAround(degrees: number) {
-  return new Quaternion().setFromAxisAngle(UP, degrees * DEGREE);
-}
-
-function pieceMatrix(piece: CafePiece, spot: Spot) {
-  const { x, y, width, depth } = placedRect(piece, spot);
-
-  const position = surfacePoint(
-    spot.surface,
-    x + width / 2,
-    y + depth / 2,
-    piece.kind === "rug" ? RUG_HEIGHT : 0,
-  );
-
-  const rotation = turnAround(spot.surface === "left" ? 90 : -spot.rotation);
-
-  return new Matrix4().compose(position, rotation, new Vector3(1, 1, 1));
-}
 
 function placeholderMatrix(piece: CafePiece, spot: Spot) {
   const { x, y, width, depth } = placedRect(piece, spot);
@@ -229,6 +234,27 @@ function panelMatrices(piece: CafePiece, surface: CafeSurface) {
   }
 
   return matrices;
+}
+
+function opposite(matrix: Matrix4) {
+  return new Matrix4()
+    .compose(new Vector3(ROOM, 0, -ROOM), turnAround(180), new Vector3(1, 1, 1))
+    .multiply(matrix);
+}
+
+function createCeiling() {
+  const ceiling = new Mesh(
+    new PlaneGeometry(ROOM + CELL, ROOM + CELL),
+    new MeshBasicMaterial({
+      color: CEILING_COLOR,
+    }),
+  );
+
+  ceiling.rotation.x = Math.PI / 2;
+  ceiling.position.set(ROOM / 2, WALL, -ROOM / 2);
+  ceiling.visible = false;
+
+  return ceiling;
 }
 
 function gridLines(surfaces: CafeSurface[]) {
@@ -281,7 +307,15 @@ export class CafeScene {
     this.tint,
   );
   private readonly batches = new Map<string, ModelBatch>();
-  private readonly library = new ModelLibrary(() => this.sync());
+  private readonly textures = new TextureLibrary(cafeAssets);
+  private readonly library = new ModelLibrary(this.textures, () => this.sync());
+  private readonly rigs = new RigLibrary(cafeAssets, this.textures);
+
+  private readonly studentRigs = new RigLibrary(
+    studentModelAssets,
+    new TextureLibrary(studentModelAssets),
+  );
+
   private readonly abort = new AbortController();
   private readonly reducedMotion = window.matchMedia(
     "(prefers-reduced-motion: reduce)",
@@ -313,9 +347,18 @@ export class CafeScene {
     1024,
   );
 
+  private readonly ceiling = createCeiling();
+
   private state: CafeSceneState;
+  private visit: CafeVisit | null = null;
+  private firstPerson: FirstPerson | null = null;
+  private lastFrame = 0;
   private preview: Preview | null = null;
   private drag: Drag | null = null;
+  private carry: Carry | null = null;
+
+  private landing: Cell | null = null;
+
   private pressed: Vector2 | null = null;
   private view: CafeView = "angled";
   private frame = 0;
@@ -327,7 +370,7 @@ export class CafeScene {
     private readonly canvas: HTMLCanvasElement,
     private readonly index: PieceIndex,
     initial: CafeSceneState,
-    private readonly callbacks: CafeSceneCallbacks | null,
+    private readonly callbacks: CafeSceneCallbacks,
   ) {
     this.state = initial;
 
@@ -340,7 +383,6 @@ export class CafeScene {
 
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
-    // Only `sync` moves anything that casts one
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.setClearColor(new Color("#000000"), 0);
 
@@ -356,6 +398,7 @@ export class CafeScene {
       this.footprint,
       this.floorGrid,
       this.wallGrid,
+      this.ceiling,
     );
 
     // Before the camera's own listeners, so grabbing a piece can stop them
@@ -370,11 +413,12 @@ export class CafeScene {
 
     this.setUpControls();
     this.fit();
-    this.sync();
+    this.update(initial);
   }
 
   update(state: CafeSceneState) {
     this.state = state;
+    this.syncVisit();
     this.sync();
   }
 
@@ -386,6 +430,7 @@ export class CafeScene {
     this.outlineUniforms.resolution.value.set(width, height);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
+    this.syncFirstPersonCamera();
 
     if (this.fitted) {
       this.fit();
@@ -395,10 +440,24 @@ export class CafeScene {
   }
 
   setView(view: CafeView) {
+    this.cancel();
     this.view = view;
+    this.syncFirstPerson();
     this.setUpControls();
     this.fit();
-    this.render();
+    this.sync();
+  }
+
+  headpat() {
+    this.firstPerson?.pat();
+  }
+
+  toggleCarry() {
+    this.firstPerson?.toggleCarry();
+  }
+
+  toggleNoclip() {
+    this.firstPerson?.toggleNoclip();
   }
 
   zoom(factor: number) {
@@ -479,6 +538,8 @@ export class CafeScene {
     this.abort.abort();
     cancelAnimationFrame(this.frame);
     this.controls.dispose();
+    this.firstPerson?.dispose();
+    this.visit?.dispose();
 
     for (const batch of this.batches.values()) {
       batch.dispose();
@@ -494,6 +555,7 @@ export class CafeScene {
       this.footprint,
       this.floorGrid,
       this.wallGrid,
+      this.ceiling,
     ]) {
       geometry.dispose();
       material.dispose();
@@ -503,15 +565,21 @@ export class CafeScene {
   }
 
   private addLights() {
-    const ambient = new AmbientLight("#ffffff", 2.35);
-    const sun = new DirectionalLight("#fff6ea", 1.35);
+    const shadow = new Color(...SHADOW_COLOR);
+    const sun = new DirectionalLight(new Color(1, 1, 1).sub(shadow));
+    const { target } = sun;
 
-    sun.position.set(ROOM * 1.05, ROOM * 1.5, -ROOM * 0.35);
-    sun.target.position.set(ROOM / 2, 0, -ROOM / 2);
+    target.position.set(ROOM / 2, 0, -ROOM / 2);
+
+    sun.position
+      .copy(target.position)
+      .addScaledVector(SUN_DIRECTION, ROOM * 1.6);
+
+    // Lit floors get the color of their texture: surfaces give back a π-th of the light
+    sun.intensity = Math.PI / SUN_DIRECTION.y;
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.radius = 3;
-    sun.shadow.intensity = 0.55;
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.02;
 
@@ -524,13 +592,87 @@ export class CafeScene {
     camera.near = 1;
     camera.far = ROOM * 4;
 
-    this.scene.add(ambient, sun, sun.target);
+    this.scene.add(new AmbientLight(shadow, Math.PI), sun, target);
+  }
+
+  private syncVisit() {
+    const { students, layout } = this.state;
+
+    if (!students) {
+      this.letGo();
+      this.visit?.dispose();
+      this.visit = null;
+      this.syncLanding(null);
+      this.canvas.style.cursor = "";
+    } else {
+      this.visit ??= new CafeVisit({
+        parent: this.scene,
+        furnitureLibrary: this.rigs,
+        studentLibrary: this.studentRigs,
+        index: this.index,
+        outline: this.outlineUniforms,
+        wanders: () => !this.reducedMotion.matches,
+        onChange: () => {
+          this.callbacks.onActivity?.(this.visit?.activity ?? new Map());
+          this.sync();
+        },
+      });
+
+      this.visit.update(layout, students);
+    }
+
+    this.syncFirstPerson();
+  }
+
+  private syncFirstPerson() {
+    const { visit } = this;
+    const isWanted = this.view === "first-person" && visit !== null;
+
+    this.ceiling.visible = isWanted;
+
+    if (!isWanted) {
+      this.firstPerson?.dispose();
+      this.firstPerson = null;
+    } else if (!this.firstPerson) {
+      this.firstPerson = new FirstPerson({
+        canvas: this.canvas,
+        room: () => ({
+          grid: visit.walkGrid,
+          bystanders: visit.bystanders,
+        }),
+        onPat: (characterId) => this.pat(characterId),
+        onPickUp: (characterId) => this.pickUp(characterId),
+        onCarry: (characterId, at) => visit.carry(characterId, at),
+        onSetDown: (characterId) => visit.setDown(characterId),
+        onTap: (clientX, clientY) => this.tap(clientX, clientY),
+        onStick: this.callbacks.onStick,
+        onReach: this.callbacks.onReach,
+        onHold: this.callbacks.onHold,
+        onNoclip: this.callbacks.onNoclip,
+      });
+
+      this.syncFirstPersonCamera();
+    }
+  }
+
+  private syncFirstPersonCamera() {
+    const camera = this.firstPerson?.camera;
+
+    if (camera) {
+      camera.aspect = this.camera.aspect;
+      camera.updateProjectionMatrix();
+    }
+  }
+
+  private get shownCamera() {
+    return this.firstPerson?.camera ?? this.camera;
   }
 
   private setUpControls() {
     const { controls } = this;
     const top = this.view === "top";
 
+    controls.enabled = this.firstPerson === null;
     controls.enableDamping = false;
     controls.enableRotate = !top;
     controls.screenSpacePanning = true;
@@ -627,11 +769,38 @@ export class CafeScene {
   private renderNow() {
     cancelAnimationFrame(this.frame);
     this.frame = 0;
+    this.advance();
     this.tint.tintStrength.value = this.pulse();
-    this.renderer.render(this.scene, this.camera);
+    this.renderer.render(this.scene, this.shownCamera);
 
-    if (this.highlightedKey && !this.reducedMotion.matches) {
+    const isMoving =
+      this.firstPerson !== null || (this.state.students ?? []).length > 0;
+
+    if (isMoving || (this.highlightedKey && !this.reducedMotion.matches)) {
       this.render();
+    }
+  }
+
+  private advance() {
+    const now = performance.now();
+
+    // Tabs in the background don't get any frames
+    const delta = Math.min(MAX_FRAME_SECONDS, (now - this.lastFrame) / 1000);
+
+    this.lastFrame = now;
+
+    if (this.visit) {
+      this.visit.advance(delta);
+      this.firstPerson?.advance(delta);
+      this.syncLanding(this.visit.landing);
+      this.renderer.shadowMap.needsUpdate = true;
+    }
+  }
+
+  private syncLanding(landing: Cell | null) {
+    if (landing?.x !== this.landing?.x || landing?.y !== this.landing?.y) {
+      this.landing = landing;
+      this.syncFootprint();
     }
   }
 
@@ -734,10 +903,12 @@ export class CafeScene {
 
     this.highlight(selectedKey);
 
+    const movingPieces = this.visit?.movingPieces;
+
     for (const placed of this.shownPieces()) {
       const piece = this.index.get(placed.pieceId);
 
-      if (!piece) {
+      if (!piece || movingPieces?.has(placed.key)) {
         continue;
       }
 
@@ -759,14 +930,21 @@ export class CafeScene {
       }
     }
 
-    for (const { name, matrices } of this.roomTiles()) {
+    for (const { name, matrices, isWall } of this.roomTiles()) {
       const model = this.model(name);
+
+      const shown = this.firstPerson
+        ? [
+            ...matrices,
+            ...(isWall ? matrices.map(opposite) : []),
+          ]
+        : matrices;
 
       if (name) {
         used.add(name);
       }
 
-      for (const matrix of model && name ? matrices : []) {
+      for (const matrix of model && name ? shown : []) {
         add(name as string, model as Model, "room", {
           key: null,
           matrix,
@@ -826,6 +1004,7 @@ export class CafeScene {
             {
               name: floor.models.main,
               matrices: tileMatrices(floor),
+              isWall: false,
             },
           ]
         : []),
@@ -834,27 +1013,44 @@ export class CafeScene {
             {
               name: wallpaper.models.main,
               matrices: panelMatrices(wallpaper, "right"),
+              isWall: true,
             },
             {
               name: wallpaper.models.left,
               matrices: panelMatrices(wallpaper, "left"),
+              isWall: true,
             },
             {
               name: wallpaper.models.corner,
               matrices: [
                 new Matrix4().setPosition(-CORNER_OFFSET, 0, CORNER_OFFSET),
               ],
+              isWall: true,
             },
           ]
         : []),
     ];
   }
 
-  private footprintSpot() {
-    if (this.preview) {
+  private shownFootprint() {
+    if (this.landing) {
       return {
-        piece: this.preview.piece,
-        spot: this.preview.spot,
+        surface: "floor" as const,
+        rect: {
+          ...this.landing,
+          width: 1,
+          depth: 1,
+        },
+        color: VALID_COLOR,
+      };
+    }
+
+    if (this.preview) {
+      const { piece, spot } = this.preview;
+
+      return {
+        surface: spot.surface,
+        rect: placedRect(piece, spot),
         color: this.preview.valid ? VALID_COLOR : INVALID_COLOR,
       };
     }
@@ -867,33 +1063,32 @@ export class CafeScene {
 
     return piece
       ? {
-          piece,
-          spot: selected,
+          surface: selected.surface,
+          rect: placedRect(piece, selected),
           color: VALID_COLOR,
         }
       : null;
   }
 
   private syncFootprint() {
-    const shown = this.footprintSpot();
-    const surface = shown?.spot.surface;
+    const shown = this.shownFootprint();
+    const surface = shown?.surface;
 
     this.footprint.visible = shown !== null;
-    this.floorGrid.visible = surface === "floor";
+    this.floorGrid.visible = surface === "floor" && !this.firstPerson;
     this.wallGrid.visible = surface === "left" || surface === "right";
 
     if (!shown) {
       return;
     }
 
-    const { piece, spot, color } = shown;
-    const { x, y, width, depth } = placedRect(piece, spot);
+    const { x, y, width, depth } = shown.rect;
 
     const corners = [
-      surfacePoint(spot.surface, x, y, FOOTPRINT_HEIGHT),
-      surfacePoint(spot.surface, x + width, y, FOOTPRINT_HEIGHT),
-      surfacePoint(spot.surface, x, y + depth, FOOTPRINT_HEIGHT),
-      surfacePoint(spot.surface, x + width, y + depth, FOOTPRINT_HEIGHT),
+      surfacePoint(shown.surface, x, y, FOOTPRINT_HEIGHT),
+      surfacePoint(shown.surface, x + width, y, FOOTPRINT_HEIGHT),
+      surfacePoint(shown.surface, x, y + depth, FOOTPRINT_HEIGHT),
+      surfacePoint(shown.surface, x + width, y + depth, FOOTPRINT_HEIGHT),
     ];
 
     const positions = this.footprint.geometry.getAttribute("position");
@@ -905,7 +1100,7 @@ export class CafeScene {
     positions.needsUpdate = true;
 
     this.footprint.geometry.computeBoundingSphere();
-    this.footprint.material.color.set(color);
+    this.footprint.material.color.set(shown.color);
   }
 
   private pointer(clientX: number, clientY: number) {
@@ -917,8 +1112,81 @@ export class CafeScene {
     );
   }
 
-  private pick(pointer: Vector2) {
+  private get isEditable() {
+    return this.state.isEditable && this.visit === null;
+  }
+
+  private pat(characterId: number) {
+    if (this.visit?.pat(characterId, this.shownCamera.position)) {
+      this.callbacks.onHeadpat?.(characterId, this.view);
+    }
+  }
+
+  private pickUp(characterId: number) {
+    const isUp = this.visit?.pickUp(characterId) ?? false;
+
+    if (isUp) {
+      this.callbacks.onPickUp?.(characterId, this.view);
+    }
+
+    return isUp;
+  }
+
+  private carryTo({ characterId, grabHeight }: Carry, pointer: Vector2) {
     this.raycaster.setFromCamera(pointer, this.camera);
+
+    const point = this.raycaster.ray.intersectPlane(
+      new Plane(new Vector3(0, 1, 0), -(grabHeight + CARRY_HEIGHT)),
+      new Vector3(),
+    );
+
+    // Above the horizon, they stay where they are
+    if (!point) {
+      return;
+    }
+
+    const { x, z } = this.camera.getWorldDirection(new Vector3());
+
+    const isHeld = this.visit?.carry(characterId, {
+      x: MathUtils.clamp(point.x, CARRY_MARGIN, ROOM - CARRY_MARGIN),
+      z: MathUtils.clamp(point.z, CARRY_MARGIN - ROOM, -CARRY_MARGIN),
+      height: CARRY_HEIGHT,
+      heading: headingTo(-x, -z),
+    });
+
+    if (!isHeld) {
+      this.cancel();
+    }
+  }
+
+  private pickStudent(clientX: number, clientY: number, radius?: number) {
+    const pointer = this.pointer(clientX, clientY);
+
+    this.raycaster.setFromCamera(pointer, this.shownCamera);
+
+    const student = this.visit?.pick(this.raycaster.ray, radius);
+
+    if (!student) {
+      return null;
+    }
+
+    const covering = this.pick(pointer);
+
+    return covering && covering.distance + STUDENT_COVER < student.distance
+      ? null
+      : student;
+  }
+
+  private tap(clientX: number, clientY: number) {
+    const student = this.pickStudent(clientX, clientY, STUDENT_TOUCH_RADIUS);
+
+    if (student && (!this.firstPerson || student.distance < TAP_REACH)) {
+      this.pat(student.characterId);
+    }
+  }
+
+  private pick(pointer: Vector2) {
+    this.raycaster.setFromCamera(pointer, this.shownCamera);
 
     const batches = [
       ...this.batches.values(),
@@ -934,7 +1202,7 @@ export class CafeScene {
       .filter(({ key }) => key !== null)
       .sort((a, b) => a.distance - b.distance);
 
-    return hit?.key ?? null;
+    return hit ?? null;
   }
 
   private hitSurface(
@@ -1018,6 +1286,7 @@ export class CafeScene {
     canvas.addEventListener("pointermove", (e) => this.onMove(e), options);
     canvas.addEventListener("pointerup", (e) => this.onUp(e), options);
     canvas.addEventListener("pointercancel", () => this.cancel(), options);
+    canvas.addEventListener("pointermove", (e) => this.onHover(e), options);
 
     // After a crash of the graphics driver, or when the browser gave the memory away
     canvas.addEventListener(
@@ -1041,7 +1310,27 @@ export class CafeScene {
     );
   }
 
+  private onHover(event: PointerEvent) {
+    if (
+      !this.visit ||
+      this.firstPerson ||
+      this.carry?.isUp ||
+      event.pointerType !== "mouse"
+    ) {
+      return;
+    }
+
+    const student =
+      event.buttons === 0 && this.pickStudent(event.clientX, event.clientY);
+
+    this.canvas.style.cursor = student ? "grab" : "";
+  }
+
   private onDown(event: PointerEvent) {
+    if (this.firstPerson) {
+      return;
+    }
+
     if (!event.isPrimary) {
       // A second finger moves the camera, not the piece
       this.cancel();
@@ -1057,7 +1346,13 @@ export class CafeScene {
 
     this.pressed = new Vector2(event.clientX, event.clientY);
 
-    const key = this.callbacks ? this.pick(pointer) : null;
+    if (this.visit) {
+      this.press(event, this.pressed);
+
+      return;
+    }
+
+    const key = this.isEditable ? this.pick(pointer)?.key : null;
     const placed = this.state.layout.pieces.find((piece) => piece.key === key);
     const piece = placed && this.index.get(placed.pieceId);
 
@@ -1090,8 +1385,59 @@ export class CafeScene {
     this.canvas.setPointerCapture(event.pointerId);
   }
 
+  private press({ pointerId, pointerType }: PointerEvent, start: Vector2) {
+    const student = this.pickStudent(
+      start.x,
+      start.y,
+      pointerType === "mouse" ? undefined : STUDENT_TOUCH_RADIUS,
+    );
+
+    if (!student) {
+      return;
+    }
+
+    this.carry = {
+      characterId: student.characterId,
+      pointerId,
+      start,
+      grabHeight: student.grabHeight,
+      isUp: false,
+    };
+
+    this.controls.enabled = false;
+    this.canvas.setPointerCapture(pointerId);
+  }
+
+  private onCarryMove(carry: Carry, { clientX, clientY }: PointerEvent) {
+    const travelled = carry.start.distanceTo(new Vector2(clientX, clientY));
+
+    if (!carry.isUp) {
+      if (travelled < DRAG_THRESHOLD) {
+        return;
+      }
+
+      // They may have started using furniture in the meantime
+      if (!this.pickUp(carry.characterId)) {
+        this.cancel();
+
+        return;
+      }
+
+      carry.isUp = true;
+      this.canvas.style.cursor = "grabbing";
+    }
+
+    this.carryTo(carry, this.pointer(clientX, clientY));
+  }
+
   private onMove(event: PointerEvent) {
-    const { drag } = this;
+    const { drag, carry } = this;
+
+    if (carry?.pointerId === event.pointerId) {
+      this.onCarryMove(carry, event);
+
+      return;
+    }
 
     if (!drag || event.pointerId !== drag.pointerId) {
       return;
@@ -1120,7 +1466,7 @@ export class CafeScene {
   }
 
   private onUp(event: PointerEvent) {
-    const { drag, preview, pressed } = this;
+    const { drag, preview, pressed, carry } = this;
 
     if (!event.isPrimary || !pressed) {
       return;
@@ -1130,29 +1476,56 @@ export class CafeScene {
       new Vector2(event.clientX, event.clientY),
     );
 
+    this.letGo();
     this.cancel();
+
+    if (carry?.isUp) {
+      return;
+    }
 
     if (drag?.moving) {
       if (preview?.valid) {
-        this.callbacks?.onMove(drag.placed.key, preview.spot);
+        this.callbacks.onMove?.(drag.placed.key, preview.spot);
       }
 
-      this.callbacks?.onSelect(drag.placed.key);
+      this.callbacks.onSelect?.(drag.placed.key);
 
       return;
     }
 
-    if (travelled < DRAG_THRESHOLD) {
-      this.callbacks?.onSelect(
-        this.pick(this.pointer(event.clientX, event.clientY)),
-      );
+    if (travelled >= DRAG_THRESHOLD) {
+      return;
+    }
+
+    if (this.isEditable) {
+      const hit = this.pick(this.pointer(event.clientX, event.clientY));
+
+      this.callbacks.onSelect?.(hit?.key ?? null);
+    } else if (event.pointerType === "mouse") {
+      const student = this.pickStudent(event.clientX, event.clientY);
+
+      if (student) {
+        this.pat(student.characterId);
+      }
+    } else {
+      this.tap(event.clientX, event.clientY);
     }
   }
 
+  private letGo(isBack = false) {
+    if (this.carry?.isUp) {
+      this.visit?.setDown(this.carry.characterId, isBack);
+      this.canvas.style.cursor = "";
+    }
+
+    this.carry = null;
+  }
+
   private cancel() {
+    this.letGo(true);
     this.drag = null;
     this.pressed = null;
-    this.controls.enabled = true;
+    this.controls.enabled = this.firstPerson === null;
 
     if (this.preview) {
       this.preview = null;

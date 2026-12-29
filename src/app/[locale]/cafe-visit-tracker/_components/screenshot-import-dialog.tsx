@@ -15,7 +15,7 @@ import {
   ScreenshotLightbox,
 } from "@/app/[locale]/cafe-visit-tracker/_components/screenshot-lightbox";
 import { useCafeStudentAliases } from "@/app/[locale]/cafe-visit-tracker/_components/shared";
-import { StudentSlot } from "@/app/[locale]/cafe-visit-tracker/_components/student-slot";
+import { StudentSlot } from "@/components/common/student-slot";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -863,6 +863,12 @@ function UploadFields({
               label={t("tools.cafeVisitTracker.import.visitor", {
                 number: index + 1,
               })}
+              searchPlaceholder={t("tools.cafeVisitTracker.searchStudent")}
+              clearLabel={(name) =>
+                t("tools.cafeVisitTracker.removeStudent", {
+                  name,
+                })
+              }
               onSelect={(studentId) => setStudent(index, studentId)}
               onClear={() => setStudent(index, null)}
             />

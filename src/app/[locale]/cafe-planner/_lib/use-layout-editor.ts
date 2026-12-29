@@ -5,6 +5,7 @@ import { type CafeLayout, createKey } from "@/lib/cafe-planner/layout";
 import { layoutStore } from "@/lib/cafe-planner/layout-store";
 import type { LocalLayout } from "@/lib/cafe-planner/merge-layouts";
 import {
+  contentOf,
   isSameContent,
   type LayoutContent,
   toLayout,
@@ -16,22 +17,6 @@ type LayoutEditorOptions = {
   saved: LocalLayout | undefined;
   blank: LayoutContent;
 };
-
-function contentOf({
-  name,
-  visibility,
-  showCreator,
-  room,
-  pieces,
-}: LayoutContent): LayoutContent {
-  return {
-    name,
-    visibility,
-    showCreator,
-    room,
-    pieces,
-  };
-}
 
 /**
  * Edits the open layout and saves every change right away. Changes that come from another
@@ -83,6 +68,7 @@ export function useLayoutEditor({ saved, blank }: LayoutEditorOptions) {
     saveDetails({
       room: layout.room,
       pieces: toPlacements(layout),
+      disabledInteractions: layout.disabledInteractions,
     });
   }, [
     layout,
@@ -102,6 +88,7 @@ export function useLayoutEditor({ saved, blank }: LayoutEditorOptions) {
       ...contentOf(saved),
       room: shown.current.room,
       pieces: toPlacements(shown.current),
+      disabledInteractions: shown.current.disabledInteractions,
     };
 
     if (!switched && isSameContent(current, saved)) {

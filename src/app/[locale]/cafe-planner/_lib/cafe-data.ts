@@ -10,24 +10,38 @@ import {
   useState,
 } from "react";
 import { useStudents } from "@/hooks/use-students";
-import { loadCafeCatalog } from "@/lib/cafe-planner/assets";
-import type { PieceIndex } from "@/lib/cafe-planner/layout";
-import type { CafeCatalog, CafePiece } from "@/lib/game-data/contract";
-import { getStudentModeAliases } from "@/lib/student-utils";
+import { cafeAssets } from "@/lib/cafe-planner/assets";
+import {
+  MAX_LAYOUT_STUDENTS,
+  type PieceIndex,
+} from "@/lib/cafe-planner/layout";
+import type { LayoutStudent } from "@/lib/data/layout-students";
+import type {
+  CafeCatalog,
+  CafePiece,
+  StudentModel,
+} from "@/lib/game-data/contract";
+import { studentModelAssets } from "@/lib/student-models";
+import { getBaseStudentId, getStudentModeAliases } from "@/lib/student-utils";
 
-export type CafeData = {
+// "Hoshino (Armed) / Tank": which form it is doesn't matter in the cafe
+const FORM_RE = / \/ .+$/;
+
+type StudentModels = ReadonlyMap<number, StudentModel>;
+
+type CafePieces = {
   catalog: CafeCatalog;
   index: PieceIndex;
 };
 
-type CatalogState =
-  | {
-      status: "loading" | "failed";
-    }
-  | {
-      status: "ready";
-      data: CafeData;
-    };
+type CafeStudents = {
+  /** Null while they're loading, or if that failed. */
+  students: StudentModels | null;
+  studentsByAnyId: ReadonlyMap<number, LayoutStudent>;
+  studentsById: ReadonlyMap<number, LayoutStudent>;
+};
+
+export type CafeData = CafePieces & CafeStudents;
 
 export const cafeDataContext = createContext<CafeData | null>(null);
 
@@ -41,35 +55,98 @@ export function useCafeData() {
   return data;
 }
 
+/**
+ * Forms without a model are the one that has it, which isn't always the first: Hoshino (Armed)'s
+ * is the second. Shun (Swimsuit) and Shunling both have one.
+ */
+function useCafeStudentMaps(models: StudentModels | null): CafeStudents {
+  const { students } = useStudents();
+
+  return useMemo(() => {
+    const aliases = getStudentModeAliases(students);
+    const mainForms = new Map<string, LayoutStudent>();
+
+    for (const student of students) {
+      const firstForm = aliases.get(student.id) ?? student.id;
+
+      if (!mainForms.has(firstForm) || models?.has(student.schaleDbId)) {
+        mainForms.set(firstForm, {
+          ...student,
+          name: student.name.replace(FORM_RE, ""),
+        });
+      }
+    }
+
+    const studentsByAnyId = new Map<number, LayoutStudent>();
+
+    for (const student of students) {
+      const mainForm = mainForms.get(aliases.get(student.id) ?? student.id);
+
+      const form =
+        mainForm?.id !== student.id && models?.has(student.schaleDbId)
+          ? student
+          : mainForm;
+
+      if (form) {
+        studentsByAnyId.set(student.schaleDbId, form);
+      }
+    }
+
+    return {
+      students: models,
+      studentsByAnyId,
+      studentsById: new Map(
+        [
+          ...studentsByAnyId.values(),
+        ].map((student) => [
+          student.schaleDbId,
+          student,
+        ]),
+      ),
+    };
+  }, [
+    students,
+    models,
+  ]);
+}
+
 export function useCafeCatalog() {
-  const [state, setState] = useState<CatalogState>({
-    status: "loading",
-  });
+  const [pieces, setPieces] = useState<CafePieces | null>(null);
+  const [hasFailed, setHasFailed] = useState(false);
+  const [models, setModels] = useState<StudentModels | null>(null);
+
+  const students = useCafeStudentMaps(models);
 
   const load = useCallback(async () => {
-    setState({
-      status: "loading",
-    });
+    setHasFailed(false);
 
-    try {
-      const catalog = await loadCafeCatalog();
-
-      setState({
-        status: "ready",
-        data: {
-          catalog,
-          index: new Map(
-            catalog.pieces.map((piece) => [
-              piece.id,
-              piece,
+    studentModelAssets.loadCatalog().then(
+      (catalog) =>
+        setModels(
+          new Map(
+            catalog.students.map((student) => [
+              student.characterId,
+              student,
             ]),
           ),
-        },
+        ),
+      () => {},
+    );
+
+    try {
+      const catalog = await cafeAssets.loadCatalog();
+
+      setPieces({
+        catalog,
+        index: new Map(
+          catalog.pieces.map((piece) => [
+            piece.id,
+            piece,
+          ]),
+        ),
       });
     } catch {
-      setState({
-        status: "failed",
-      });
+      setHasFailed(true);
     }
   }, []);
 
@@ -79,8 +156,21 @@ export function useCafeCatalog() {
     load,
   ]);
 
+  const data = useMemo<CafeData | null>(
+    () =>
+      pieces && {
+        ...pieces,
+        ...students,
+      },
+    [
+      pieces,
+      students,
+    ],
+  );
+
   return {
-    state,
+    data,
+    hasFailed,
     retry: load,
   };
 }
@@ -121,25 +211,75 @@ export function useCafeSetNames() {
   );
 }
 
-/**
- * The site's students by the character ids the furniture refers to. Dual-form students are
- * listed on their furniture once per form, but the cafe treats them as one.
- */
 export function useCafeStudents() {
-  const { students } = useStudents();
+  return useCafeData().studentsById;
+}
+
+/** Students with a model, in one variant each. */
+export function usePresentIds(characterIds: number[]) {
+  const { students, studentsByAnyId } = useCafeData();
 
   return useMemo(() => {
-    const aliases = getStudentModeAliases(students);
+    const present = new Map<string, number>();
 
-    return new Map(
-      students
-        .filter(({ id }) => !aliases.has(id))
-        .map((student) => [
-          student.schaleDbId,
-          student,
-        ]),
+    for (const id of characterIds) {
+      const student = studentsByAnyId.get(id);
+
+      if (!student || !students?.has(student.schaleDbId)) {
+        continue;
+      }
+
+      const baseId = getBaseStudentId(student);
+
+      if (!present.has(baseId)) {
+        present.set(baseId, student.schaleDbId);
+      }
+    }
+
+    return [
+      ...present.values(),
+    ].slice(0, MAX_LAYOUT_STUDENTS);
+  }, [
+    characterIds,
+    students,
+    studentsByAnyId,
+  ]);
+}
+
+export function useVisitors(presentIds: number[]) {
+  const { students } = useCafeData();
+
+  return useMemo(
+    () => students && presentIds.flatMap((id) => students.get(id) ?? []),
+    [
+      students,
+      presentIds,
+    ],
+  );
+}
+
+export function usePlaceableStudents(presentIds: number[]) {
+  const { students, studentsById } = useCafeData();
+
+  return useMemo(() => {
+    const presentBaseIds = new Set(
+      presentIds.flatMap((id) => {
+        const student = studentsById.get(id);
+
+        return student ? getBaseStudentId(student) : [];
+      }),
+    );
+
+    return [
+      ...studentsById.values(),
+    ].filter(
+      (student) =>
+        students?.has(student.schaleDbId) &&
+        !presentBaseIds.has(getBaseStudentId(student)),
     );
   }, [
+    presentIds,
     students,
+    studentsById,
   ]);
 }

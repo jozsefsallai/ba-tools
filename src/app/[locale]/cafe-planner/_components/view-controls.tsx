@@ -1,8 +1,10 @@
 "use client";
 
-import { MaximizeIcon, MinusIcon, PlusIcon } from "lucide-react";
+import { GhostIcon, MaximizeIcon, MinusIcon, PlusIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { type RefObject, useState } from "react";
+import type { RefObject } from "react";
+import { CafeMusic } from "@/app/[locale]/cafe-planner/_components/cafe-music";
+import { useCafeData } from "@/app/[locale]/cafe-planner/_lib/cafe-data";
 import { ChoiceToggle } from "@/components/common/choice-toggle";
 import { IconAction } from "@/components/common/icon-action";
 import type { CafeScene, CafeView } from "@/lib/cafe-planner/scene";
@@ -10,59 +12,96 @@ import type { CafeScene, CafeView } from "@/lib/cafe-planner/scene";
 const ZOOM_STEP = 1.3;
 
 // The smallest screens only have room for the rest, and pinching zooms as well
-const ZOOM_BUTTON_CLASS = "short:hidden max-[380px]:hidden";
+const ZOOM_BUTTON_CLASS = "short:hidden max-[440px]:hidden";
+
+const VIEWS = [
+  {
+    value: "angled",
+    label: "angled",
+  },
+  {
+    value: "top",
+    label: "top",
+  },
+  {
+    value: "first-person",
+    label: "firstPerson",
+  },
+] as const;
 
 type ViewControlsProps = {
   sceneRef: RefObject<CafeScene | null>;
+  view: CafeView;
+  isNoclip: boolean;
+  onViewChange: (view: CafeView) => void;
 };
 
-export function ViewControls({ sceneRef }: ViewControlsProps) {
+export function ViewControls({
+  sceneRef,
+  view,
+  isNoclip,
+  onViewChange,
+}: ViewControlsProps) {
   const t = useTranslations();
 
-  const [view, setView] = useState<CafeView>("angled");
+  const { students } = useCafeData();
 
-  function changeView(next: CafeView) {
-    setView(next);
-    sceneRef.current?.setView(next);
-  }
+  const options = VIEWS.filter(
+    ({ value }) => value !== "first-person" || students !== null,
+  );
 
   return (
     <div className="flex items-center gap-1 rounded-lg bg-background/90 p-1 shadow-sm">
       <ChoiceToggle
         label={t("tools.cafePlanner.view.angle")}
         value={view}
-        options={[
-          {
-            value: "angled",
-            label: t("tools.cafePlanner.view.angled"),
-          },
-          {
-            value: "top",
-            label: t("tools.cafePlanner.view.top"),
-          },
-        ]}
-        onChange={changeView}
+        options={options.map(({ value, label }) => ({
+          value,
+          label: t(`tools.cafePlanner.view.${label}`),
+        }))}
+        onChange={onViewChange}
       />
 
-      <IconAction
-        icon={MinusIcon}
-        label={t("tools.cafePlanner.view.zoomOut")}
-        className={ZOOM_BUTTON_CLASS}
-        onClick={() => sceneRef.current?.zoom(ZOOM_STEP)}
-      />
+      {view === "first-person" ? (
+        // biome-ignore lint/a11y/noStaticElementInteractions: only keeps the focus on the room, so that the keys go on moving the camera
+        <div
+          className="flex items-center gap-1"
+          onMouseDown={(event) => event.preventDefault()}
+        >
+          <IconAction
+            icon={GhostIcon}
+            label={t("tools.cafePlanner.firstPerson.noclip")}
+            shortcut="V"
+            aria-pressed={isNoclip}
+            className="aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+            onClick={() => sceneRef.current?.toggleNoclip()}
+          />
 
-      <IconAction
-        icon={PlusIcon}
-        label={t("tools.cafePlanner.view.zoomIn")}
-        className={ZOOM_BUTTON_CLASS}
-        onClick={() => sceneRef.current?.zoom(1 / ZOOM_STEP)}
-      />
+          <CafeMusic />
+        </div>
+      ) : (
+        <>
+          <IconAction
+            icon={MinusIcon}
+            label={t("tools.cafePlanner.view.zoomOut")}
+            className={ZOOM_BUTTON_CLASS}
+            onClick={() => sceneRef.current?.zoom(ZOOM_STEP)}
+          />
 
-      <IconAction
-        icon={MaximizeIcon}
-        label={t("tools.cafePlanner.view.fit")}
-        onClick={() => sceneRef.current?.resetView()}
-      />
+          <IconAction
+            icon={PlusIcon}
+            label={t("tools.cafePlanner.view.zoomIn")}
+            className={ZOOM_BUTTON_CLASS}
+            onClick={() => sceneRef.current?.zoom(1 / ZOOM_STEP)}
+          />
+
+          <IconAction
+            icon={MaximizeIcon}
+            label={t("tools.cafePlanner.view.fit")}
+            onClick={() => sceneRef.current?.resetView()}
+          />
+        </>
+      )}
     </div>
   );
 }

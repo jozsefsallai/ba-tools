@@ -8,6 +8,7 @@ type PlannerShortcuts = {
   redo: () => void;
   rotate: () => void;
   duplicate: () => void;
+  toggleInteraction: () => void;
   remove: () => void;
   deselect: () => void;
   /** Moves the selected piece by cells, as seen on the screen. */
@@ -32,6 +33,7 @@ function actionFor(event: KeyboardEvent, shortcuts: PlannerShortcuts) {
   const actions: Record<string, () => void> = {
     r: shortcuts.rotate,
     d: shortcuts.duplicate,
+    i: shortcuts.toggleInteraction,
     delete: shortcuts.remove,
     backspace: shortcuts.remove,
     escape: shortcuts.deselect,

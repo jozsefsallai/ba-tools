@@ -81,6 +81,13 @@ export function getShorthand(student: LayoutStudent) {
   return `${shorthand}.${student.name.replace(VARIANT_RE, "").trim()}`;
 }
 
+export function getBaseStudentId({
+  id,
+  baseVariantId,
+}: Pick<LayoutStudent, "id" | "baseVariantId">) {
+  return baseVariantId ?? id;
+}
+
 export function getStudentModes<T extends Pick<LayoutStudent, "devName">>(
   student: T,
   students: T[],

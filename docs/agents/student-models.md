@@ -1,0 +1,19 @@
+# Student models
+
+Read this before working on `pnpm game-data student-models`, `src/lib/student-models.ts` or anything that shows the students' 3D models. So far only the [cafe planner](cafe-planner.md) does, but the models are exported whole, so that other pages can use them too.
+
+`pnpm game-data student-models` extracts every released student's 3D model with all of their animations and publishes them under `v2/models/students/` on the CDN, about 305 MB in 10,450 files. There's no database table. `--dry-run` writes the files to `.cache/game-data/student-models/` without uploading them.
+
+- **Files** work like the cafe's: named after their contents, never overwritten, and listed in `manifest.json` (`StudentModelCatalog`), which goes last. A student has one file for the model and one per animation, so a page only loads what it plays. The formats are in `contract.ts` (`ModelRigHeader`, `StudentAnimationHeader`). Load them through `studentModelAssets`, which also keeps them for offline use.
+- **Animation names** are the game's own: `Cafe_Walk`, `Formation_Idle`, `Normal_Reload`, `Exs1`, `Victory_Start`... They're the same for everyone where they come from an animator. The rest (mostly cut-ins) have the clip's name without the student's. Which ones a student has differs, apart from the four in `CommonStudentAnimation`, which the cafe needs: the sync fails when a released student lacks one or can't be exported at all, rather than publish a manifest without them.
+- **Weapons** are part of the model. The cafe's animations shrink them away instead of hiding them, so an outline as wide as usual would leave a dot (`HIDDEN_SCALE` in `student.vert.glsl`).
+- **Mouths** are tiles of a sheet, chosen by the animations' events. An animation without any shows the prefab's default one (`MouthDefaultUV`), or the face material's where that was never filled in, like Sena's.
+- **Halos** are exported as a child of the head (or a node in it), where the game's own script puts them (`halo.ts` in `mx-data-sync`). Their place in the prefab is no use: some are in the head there. Animations only change a halo's size, to hide it from students who sleep. They trail behind the head as it moves (`FloatingHalo`), with the strengths and limits the game has for each student (`HaloMotion`). The game's script itself wasn't read, so that the strengths are per frame at 60 a second is a guess. Unlike in the game, halos never get closer to the head than at rest, because quick moves took some of them through the hair.
+- **Node ids** are made from the node's path in the prefab, so animations fit any version of the model, and the cafe sync's interactions can name nodes too. A track for a node that isn't there is skipped.
+- **It's the cafe's prefab** (`Cafe_...`). The battle one has the same skeleton, so its animations fit, but a few students have extra parts there that aren't exported.
+- **Forms.** Dual-form students only have the game's main form, apart from Shunling (Swimsuit) (`CAFE_FORMS`), who has a cafe prefab but no cafe animations. Her idle, walk and headpat are Shun (Small)'s, moved to fit her proportions.
+- **Not exported:** particles, sounds, effect shaders (`DSFX/...`), the cameras, props and extras of the cut-ins, and anything an animation does with materials. A cut-in therefore only has the student in it.
+- When several of a student's clips end up with the same name, only the first is exported, the animator's before any other. It affects about ten clips, mostly the same move with the root moving along.
+- `pnpm game-data check` only notices students who are new or gone. Run the sync by hand when the game changes a model or an animation.
+
+`RigLibrary` and `RigActor` (`src/lib/cafe-planner/`) load and play them. The shaders are our own, see Shading in [cafe-planner.md](cafe-planner.md).

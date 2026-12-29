@@ -4,15 +4,16 @@ import type { FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
 import { CopyIcon, PencilIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useMemo, useRef } from "react";
-import { CafeCanvas } from "@/app/[locale]/cafe-planner/_components/cafe-canvas";
+import { useMemo, useRef, useState } from "react";
 import { CatalogStatus } from "@/app/[locale]/cafe-planner/_components/cafe-planner";
-import { ComfortReadout } from "@/app/[locale]/cafe-planner/_components/comfort-readout";
-import { ViewControls } from "@/app/[locale]/cafe-planner/_components/view-controls";
+import { RoomView } from "@/app/[locale]/cafe-planner/_components/room-view";
 import {
   cafeDataContext,
   useCafeCatalog,
+  usePresentIds,
+  useVisitors,
 } from "@/app/[locale]/cafe-planner/_lib/cafe-data";
+import { useVisitTracking } from "@/app/[locale]/cafe-planner/_lib/use-visit-tracking";
 import { CreatorByline } from "@/components/common/creator-byline";
 import { Button } from "@/components/ui/button";
 import { useCafeLayoutUser } from "@/hooks/use-cafe-layouts";
@@ -21,7 +22,7 @@ import { track } from "@/lib/analytics/posthog.client";
 import { createKey } from "@/lib/cafe-planner/layout";
 import { layoutStore } from "@/lib/cafe-planner/layout-store";
 import { toLayout } from "@/lib/cafe-planner/saved-layout";
-import type { CafeScene } from "@/lib/cafe-planner/scene";
+import type { CafeScene, CafeView } from "@/lib/cafe-planner/scene";
 import { useQueryWithStatus } from "@/lib/convex";
 import { api } from "~convex/api";
 
@@ -40,19 +41,45 @@ function LayoutView({ shared }: LayoutViewProps) {
 
   const isUserKnown = useCafeLayoutUser();
 
+  const [view, setView] = useState<CafeView>("angled");
+
   const sceneRef = useRef<CafeScene>(null);
 
-  const layout = useMemo(
-    () => toLayout(shared),
+  const students = useVisitors(usePresentIds(shared.characterIds));
+
+  const { trackView, trackHeadpat, trackPickUp } = useVisitTracking("shared");
+
+  const callbacks = useMemo(
+    () => ({
+      onHeadpat: trackHeadpat,
+      onPickUp: trackPickUp,
+    }),
     [
-      shared,
+      trackHeadpat,
+      trackPickUp,
+    ],
+  );
+
+  const { room, pieces, disabledInteractions } = shared;
+
+  const furniture = JSON.stringify({
+    room,
+    pieces,
+    disabledInteractions,
+  });
+
+  // Other changes to the layout don't disturb the students
+  const layout = useMemo(
+    () => toLayout(JSON.parse(furniture)),
+    [
+      furniture,
     ],
   );
 
   const { ownId } = shared;
 
   function copyLayout() {
-    const { name, room, pieces } = shared;
+    const { name, characterIds } = shared;
 
     layoutStore.save(
       createKey(),
@@ -60,6 +87,8 @@ function LayoutView({ shared }: LayoutViewProps) {
         name,
         room,
         pieces,
+        characterIds,
+        disabledInteractions,
         visibility: "private",
         showCreator: false,
       },
@@ -72,6 +101,11 @@ function LayoutView({ shared }: LayoutViewProps) {
     });
 
     router.push("/cafe-planner");
+  }
+
+  function changeView(next: CafeView) {
+    setView(next);
+    trackView(next, students?.length ?? 0);
   }
 
   return (
@@ -97,14 +131,16 @@ function LayoutView({ shared }: LayoutViewProps) {
         )}
       </div>
 
-      <div className="relative min-h-0 flex-1">
-        <CafeCanvas sceneRef={sceneRef} layout={layout} selectedKey={null} />
-
-        <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-wrap items-end justify-between gap-2 *:pointer-events-auto">
-          <ComfortReadout layout={layout} />
-          <ViewControls sceneRef={sceneRef} />
-        </div>
-      </div>
+      <RoomView
+        sceneRef={sceneRef}
+        layout={layout}
+        selectedKey={null}
+        isEditable={false}
+        students={students}
+        view={view}
+        onViewChange={changeView}
+        callbacks={callbacks}
+      />
     </div>
   );
 }
@@ -112,7 +148,7 @@ function LayoutView({ shared }: LayoutViewProps) {
 export function SharedLayout({ id }: SharedLayoutProps) {
   const t = useTranslations();
 
-  const { state, retry } = useCafeCatalog();
+  const { data, hasFailed, retry } = useCafeCatalog();
 
   const query = useQueryWithStatus(api.cafeLayouts.getById, {
     id,
@@ -140,12 +176,12 @@ export function SharedLayout({ id }: SharedLayoutProps) {
     );
   }
 
-  if (state.status !== "ready" || query.status === "pending") {
-    return <CatalogStatus failed={state.status === "failed"} onRetry={retry} />;
+  if (!data || query.status === "pending") {
+    return <CatalogStatus failed={!data && hasFailed} onRetry={retry} />;
   }
 
   return (
-    <cafeDataContext.Provider value={state.data}>
+    <cafeDataContext.Provider value={data}>
       <LayoutView shared={query.data} />
     </cafeDataContext.Provider>
   );

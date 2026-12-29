@@ -1,21 +1,24 @@
 "use client";
 
 import { LoaderCircleIcon } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { PlannerEditor } from "@/app/[locale]/cafe-planner/_components/planner-editor";
 import { blankContent } from "@/app/[locale]/cafe-planner/_lib/blank-layout";
 import {
   cafeDataContext,
   useCafeCatalog,
+  useCafeData,
+  usePresentIds,
 } from "@/app/[locale]/cafe-planner/_lib/cafe-data";
 import { useOfflinePage } from "@/app/[locale]/cafe-planner/_lib/use-offline-page";
 import { Button } from "@/components/ui/button";
-import type { CafeCatalog } from "@/lib/game-data/contract";
-
-type OpenPlannerProps = {
-  catalog: CafeCatalog;
-};
+import { track } from "@/lib/analytics/posthog.client";
+import {
+  parseVisitors,
+  VISITORS_PARAM,
+} from "@/lib/cafe-planner/visitors-link";
 
 type CatalogStatusProps = {
   failed: boolean;
@@ -45,8 +48,38 @@ export function CatalogStatus({ failed, onRetry }: CatalogStatusProps) {
   );
 }
 
-function OpenPlanner({ catalog }: OpenPlannerProps) {
+function OpenPlanner() {
   const t = useTranslations();
+
+  const { catalog, students } = useCafeData();
+
+  const searchParams = useSearchParams();
+
+  const visitors = searchParams.get(VISITORS_PARAM);
+
+  const linkedIds = useMemo(
+    () => parseVisitors(visitors),
+    [
+      visitors,
+    ],
+  );
+
+  const visitorCount = usePresentIds(linkedIds).length;
+
+  const [guests, setGuests] = useState(linkedIds.length > 0 ? linkedIds : null);
+
+  // The students load after the planner
+  const isUnknown = guests === linkedIds && students && visitorCount === 0;
+
+  useEffect(() => {
+    if (visitorCount > 0) {
+      track("cafe_visitors_opened", {
+        student_count: visitorCount,
+      });
+    }
+  }, [
+    visitorCount,
+  ]);
 
   const blank = useMemo(
     () => blankContent(catalog, t("tools.cafePlanner.layouts.defaultName")),
@@ -56,21 +89,35 @@ function OpenPlanner({ catalog }: OpenPlannerProps) {
     ],
   );
 
-  return <PlannerEditor blank={blank} />;
-}
+  function changeGuests(next: number[] | null) {
+    setGuests(next);
 
-export function CafePlanner() {
-  const { state, retry } = useCafeCatalog();
-
-  useOfflinePage();
-
-  if (state.status !== "ready") {
-    return <CatalogStatus failed={state.status === "failed"} onRetry={retry} />;
+    if (next === null) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
   }
 
   return (
-    <cafeDataContext.Provider value={state.data}>
-      <OpenPlanner catalog={state.data.catalog} />
+    <PlannerEditor
+      blank={blank}
+      guests={isUnknown ? null : guests}
+      onGuestsChange={changeGuests}
+    />
+  );
+}
+
+export function CafePlanner() {
+  const { data, hasFailed, retry } = useCafeCatalog();
+
+  useOfflinePage();
+
+  if (!data) {
+    return <CatalogStatus failed={hasFailed} onRetry={retry} />;
+  }
+
+  return (
+    <cafeDataContext.Provider value={data}>
+      <OpenPlanner />
     </cafeDataContext.Provider>
   );
 }

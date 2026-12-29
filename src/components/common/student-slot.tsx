@@ -1,7 +1,6 @@
 "use client";
 
 import { PlusIcon, XIcon } from "lucide-react";
-import { useTranslations } from "next-intl";
 import { type KeyboardEvent, useRef } from "react";
 import { StudentIconTile } from "@/components/common/student-icon-tile";
 import { StudentPicker } from "@/components/common/student-picker";
@@ -19,7 +18,11 @@ type StudentSlotProps = {
   studentId: string | null;
   students: LayoutStudent[];
   label: string;
+  searchPlaceholder: string;
+  clearLabel: (name: string) => string;
   disabled?: boolean;
+  /** Needed inside dialogs, where the picker can't scroll otherwise. */
+  modal?: boolean;
   onSelect: (studentId: string) => void;
   onClear: () => void;
 };
@@ -37,17 +40,21 @@ export function StudentSlot({
   studentId,
   students,
   label,
+  searchPlaceholder,
+  clearLabel,
   disabled,
+  modal,
   onSelect,
   onClear,
 }: StudentSlotProps) {
-  const t = useTranslations();
-
   const { studentMap } = useStudents();
 
   const slotRef = useRef<HTMLButtonElement>(null);
 
-  const student = studentId ? studentMap[studentId] : undefined;
+  // The page may have its own names for them
+  const student =
+    students.find(({ id }) => id === studentId) ?? studentMap[studentId ?? ""];
+
   const lines = student ? nameLines(student.name) : null;
 
   function handleKeyDown(event: KeyboardEvent) {
@@ -67,7 +74,8 @@ export function StudentSlot({
       <StudentPicker
         students={students}
         onStudentSelected={(selected) => onSelect(selected.id)}
-        placeholder={t("tools.cafeVisitTracker.searchStudent")}
+        placeholder={searchPlaceholder}
+        modal={modal}
       >
         <button
           ref={slotRef}
@@ -119,9 +127,7 @@ export function StudentSlot({
           // Tab goes from student to student, where Delete does the same
           tabIndex={-1}
           onClick={handleClearClick}
-          aria-label={t("tools.cafeVisitTracker.removeStudent", {
-            name: student.name,
-          })}
+          aria-label={clearLabel(student.name)}
           className="absolute -top-1.5 -right-0.5 rounded-full border bg-background p-0.5 text-muted-foreground hover:text-foreground"
         >
           <XIcon className="size-3" />

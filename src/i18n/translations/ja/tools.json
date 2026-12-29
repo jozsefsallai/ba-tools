@@ -3051,6 +3051,7 @@
       "angle": "視点",
       "angled": "3D",
       "top": "真上",
+      "firstPerson": "一人称",
       "zoomOut": "縮小",
       "zoomIn": "拡大",
       "fit": "部屋全体を表示"
@@ -3084,7 +3085,8 @@
       "label": "カフェの模様替え",
       "furniture": "家具",
       "placed": "配置中",
-      "room": "内装"
+      "room": "内装",
+      "students": "生徒"
     },
     "room": {
       "wallpaper": "壁紙",
@@ -3101,6 +3103,47 @@
       "clearDescription": "配置中の家具をすべて収納します。壁紙、床、背景はそのまま残ります。",
       "remove": "{count, plural, =1 {収納} other {#個すべて収納}}"
     },
+    "students": {
+      "count": "生徒 {count} / {max}人",
+      "empty": "まだ誰もいません。生徒は部屋を歩き回ります。自分のモーション家具があれば、それを使います。",
+      "addStudent": "生徒を追加",
+      "search": "生徒を検索...",
+      "add": "{name}を追加",
+      "remove": "{name}を外す",
+      "suggested": "配置中の家具を使える生徒",
+      "headpatHint": "部屋にいる生徒をクリックするとなでなで、ドラッグすると別の場所に移動できます。家具を使っている生徒には、どちらもできません。",
+      "guests": "カフェ訪問記録の訪問中の生徒を表示しています。レイアウトには保存されません。",
+      "dismissGuests": "レイアウトの生徒を表示",
+      "using": "{piece}を使用中",
+      "status": {
+        "loading": "向かっています...",
+        "failed": "読み込めませんでした",
+        "walking": "散歩中",
+        "interacting": "家具を使用中",
+        "noSpace": "空いている場所が必要です"
+      }
+    },
+
+    "firstPerson": {
+      "mute": "ミュート",
+      "unmute": "ミュートを解除",
+      "volume": "音量",
+      "noclip": "ノークリップ",
+      "noclipMouseHint": "ノークリップ中：見ている方向へ、何でもすり抜けて飛べます。Spaceで上昇、Cで下降、Vで着地します。",
+      "noclipTouchHint": "ノークリップ中：見ている方向へ、何でもすり抜けて飛べます。",
+      "mouseHint": "WASDで歩き、Wを2回押すかShiftを押し続けると走ります。部屋をクリックするとマウスで見回せます。Escでカーソルが元に戻ります。",
+      "touchHint": "画面の左半分をドラッグすると歩き、右半分をドラッグすると見回せます。",
+      "pat": "{name}をなでなで",
+      "patAnyone": "なでなで",
+      "pickUp": "持ち上げる",
+      "putDown": "下ろす"
+    },
+
+    "interaction": {
+      "turnOff": "モーションをオフにする",
+      "turnOn": "モーションをオンにする"
+    },
+
     "selection": {
       "details": "{width} × {depth}、快適度{comfort, number}",
       "rotate": "回転",
@@ -3179,6 +3222,8 @@
       "description": "公開したレイアウトは、リンクを知っている人なら誰でも見られ、自分のレイアウトにコピーできます。",
       "empty": "レイアウトを共有するには、まず家具を配置してください。",
       "deviceOnly": "このレイアウトはこの端末にしか保存されていません。共有するにはアカウントに保存してください。",
+      "students": "生徒",
+      "studentsHint": "レイアウトに表示する生徒を{max}人まで選べます。生徒は部屋を歩き回るか、自分のモーション家具を使います。",
       "link": "レイアウトのリンク",
       "copy": "リンクをコピー",
       "copied": "リンクをコピーしました",
@@ -3262,6 +3307,7 @@
     "emptySlot": "空欄",
     "searchStudent": "生徒を検索...",
     "removeStudent": "{name}を外す",
+    "openInPlanner": "自分のカフェで見る",
     "history": "履歴",
     "noVisits": "訪問の記録がまだありません。",
     "noVisitsHint": "カフェの訪問生徒リストにいる生徒を上で選ぶか、リストのスクリーンショットをインポートしてください。",

@@ -1835,6 +1835,20 @@ export type CafePiece = {
    * right wall for wall pieces). Only on furniture and wall pieces.
    */
   relief?: string;
+  /** Missing in catalogs from before there were students. */
+  interactions?: CafeInteraction[];
+  /** The asset name of the model that moves during `interactions`, shown instead of `main`. */
+  rig?: string;
+};
+
+/** A piece can have several, even for the same student. */
+export type CafeInteraction = {
+  /** Everyone who has to be there. */
+  characterIds: number[];
+  /** Those who join in if they're there. */
+  optionalIds?: number[];
+  /** The asset name of the animations (`CafeInteractionHeader`). */
+  asset: string;
 };
 
 export type CafeFurnitureSet = {
@@ -1951,6 +1965,193 @@ export type CafeModelHeader = {
   parts: CafeModelPart[];
 };
 
+export type ModelRigNode = {
+  /** Made from the node's path, so it's the same in every version of the model. */
+  id: number;
+  /** An index. Parents come before their children. */
+  parent: number | null;
+  position: [
+    x: number,
+    y: number,
+    z: number,
+  ];
+  rotation: [
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+  ];
+  scale: [
+    x: number,
+    y: number,
+    z: number,
+  ];
+  hidden?: true;
+};
+
+/**
+ * How a part is lit:
+ * - `room`: like the rest of the furniture.
+ * - `body` and `face`: in two tones, with an outline.
+ * - `features`: the eyes, and the mouth in the texture's bottom left corner.
+ * - `brow`: seen through the hair.
+ * - `flat`: always the same color.
+ */
+export type ModelRigShading =
+  | "room"
+  | "body"
+  | "face"
+  | "features"
+  | "brow"
+  | "flat";
+
+/**
+ * Its buffers are the ones of a `CafeModelPart`, except that positions are within its own
+ * `min` and `size`. Skinned parts have three more: joints (`uint8`, 4 per vertex, indices in
+ * `joints`), weights (`uint8`, 4 per vertex) and the joints' inverse bind matrices (`float32`,
+ * column by column). `outlined` ones have the outline's width (`uint8` per vertex) after that.
+ */
+export type ModelRigPart = CafeModelPart & {
+  node: number;
+  shading: ModelRigShading;
+  min: CafeModelHeader["min"];
+  size: CafeModelHeader["size"];
+  /** The nodes that move a skinned part, instead of `node`. */
+  joints?: number[];
+  outlined?: true;
+  /** Multiplies the texture on the outline. */
+  outlineTint?: CafeModelPart["color"];
+  layers?: ShadeLayer[];
+  mask?: ShadeMask;
+  shine?: HairShine;
+  glow?: HaloGlow;
+};
+
+export type ShadeLayer = {
+  /** Multiplies the texture in the shade. */
+  tint: LightTint;
+  /** From 0 to 1: how much of it is in the shade. */
+  threshold: number;
+  /** How much the shade creeps in from the edges. */
+  edge: number;
+};
+
+/** Red is where the shade is more (over 0.5) or less likely, and green the layer, in thirds. */
+export type ShadeMask = {
+  /** Holds numbers, not colors. */
+  texture: string;
+  strength: number;
+};
+
+/**
+ * The bands of light on hair. The picture has the strands' directions in the mesh's space (its
+ * blue, green and red are -x, -y and z), and how bright they get in its alpha.
+ */
+export type HairShine = {
+  /** Holds numbers, not colors. */
+  texture: string;
+  strength: number;
+};
+
+/** Light that's added to a halo where its texture is about the color of `near`. */
+export type HaloGlow = {
+  color: LightTint;
+  near: LightTint;
+  strictness: number;
+};
+
+type LightTint = [
+  red: number,
+  green: number,
+  blue: number,
+];
+
+/**
+ * An animation has three buffers: the keys' times (`uint16`, in 30ths of a second, each as the
+ * difference from the one before it in its track), the `min` and `size` of each position and
+ * scale track (6 `float32`), and the keys' values (`uint16`, packed like positions). Rotations
+ * are quaternions, from -1 to 1. Values between keys are interpolated.
+ *
+ * Nodes are the `id`s of `ModelRigNode`s, so animations and models can come from different
+ * syncs. A model may not have all of them.
+ */
+export type ModelAnimation = {
+  duration: number;
+  tracks: [
+    nodeId: number,
+    property: "position" | "rotation" | "scale",
+    keyCount: number,
+  ][];
+  /** When nodes are shown and hidden. Until then they're as in the model. */
+  shown?: [
+    seconds: number,
+    nodeId: number,
+    shown: boolean,
+  ][];
+  /** The mouth from a moment on, as `row * 100 + column` of the sheet, or null for the usual. */
+  mouths?: [
+    seconds: number,
+    tile: number | null,
+    flipped: boolean,
+  ][];
+};
+
+export type StudentFace = {
+  mouths: string;
+  columns: number;
+  rows: number;
+  /** How much of the sheet the part's texture coordinates cover. */
+  scale: number;
+  /** Where the usual mouth is, from the sheet's bottom left. */
+  usual: [
+    u: number,
+    v: number,
+  ];
+};
+
+export type HaloMotion = {
+  /** Its index in `nodes`. It's a child of what it follows, and at rest where it wants to be. */
+  node: number;
+  /** How much of the way there it moves and turns in every frame of the game. */
+  position: number;
+  rotation: number;
+  /** The limits of its position in what it follows. */
+  min: [
+    x: number,
+    y: number,
+    z: number,
+  ];
+  max: [
+    x: number,
+    y: number,
+    z: number,
+  ];
+};
+
+/** Files are packed like `CafeModelHeader`'s, with the parts' buffers one after another. */
+export type ModelRigHeader = {
+  nodes: ModelRigNode[];
+  parts: ModelRigPart[];
+  student?: {
+    /** Its index in `nodes`. */
+    head: number;
+    haloMotion: HaloMotion | null;
+    /** Of the walk in the cafe, in the game's units per second. */
+    speed: number;
+    face: StudentFace | null;
+  };
+};
+
+/** Animations that play together, over and over. They're all relative to the piece's origin. */
+export type CafeInteractionHeader = {
+  duration: number;
+  /** In the order of their buffers. `characterId` is null for the piece's own. */
+  actors: {
+    characterId: number | null;
+    animation: ModelAnimation;
+  }[];
+};
+
 export type ListCafeOptions = GameFilesOptions;
 
 /** The part of `CafeCatalog` that's in the game's tables. */
@@ -1958,7 +2159,10 @@ export type ListCafeResult = Pick<
   CafeCatalog,
   "gameVersion" | "comfortLimits" | "sets"
 > & {
-  pieces: Omit<CafePiece, "icon" | "models">[];
+  pieces: Omit<
+    CafePiece,
+    "icon" | "models" | "relief" | "interactions" | "rig"
+  >[];
   presets: Omit<CafePreset, "image">[];
 };
 
@@ -1967,14 +2171,60 @@ export type ExtractCafeOptions = GameFilesOptions & {
   outDir: string;
 };
 
-export type ExtractCafeResult = {
-  gameVersion: GameVersions;
-  catalog: CafeCatalog;
+type ExtractModelsResult<Catalog extends CafeCatalog | StudentModelCatalog> = {
+  gameVersion: Catalog["gameVersion"];
+  catalog: Catalog;
   files: ExtractedImage[];
   /** Lists the files, so it's uploaded after them. */
   manifest: ExtractedImage;
   warnings: string[];
 };
+
+export type ExtractCafeResult = ExtractModelsResult<CafeCatalog>;
+
+export type CommonStudentAnimation =
+  | "Cafe_Idle"
+  | "Cafe_Walk"
+  | "Cafe_Reaction"
+  | "Formation_Pickup";
+
+export type StudentModel = {
+  /** Of the form that has the model, for students with two. */
+  characterId: number;
+  /** The asset name of the model (`ModelRigHeader`). */
+  model: string;
+  /** The asset names (`StudentAnimationHeader`) by the game's, like `Victory_Start`. */
+  animations: Record<CommonStudentAnimation, string> &
+    Partial<Record<string, string>>;
+};
+
+/** `v2/models/students/manifest.json`, whose assets are like `CafeCatalog`'s. */
+export type StudentModelCatalog = {
+  version: number;
+  /** JP's. */
+  gameVersion: string;
+  students: StudentModel[];
+  /** The models' textures, which only the models themselves refer to. */
+  textures: string[];
+  totalBytes: number;
+};
+
+export type StudentAnimationHeader = ModelAnimation & {
+  /** Missing when the game plays it once. */
+  loops?: true;
+};
+
+export type ListStudentModelsOptions = GameFilesOptions;
+
+export type ListStudentModelsResult = {
+  gameVersion: string;
+  studentIds: number[];
+};
+
+export type ExtractStudentModelsOptions = ExtractCafeOptions;
+
+export type ExtractStudentModelsResult =
+  ExtractModelsResult<StudentModelCatalog>;
 
 export type ExtractMissionsOptions = GameFilesOptions;
 
@@ -2055,6 +2305,15 @@ export type DataSyncModule = {
 
   /** The cafe planner's catalog and 3D models. */
   extractCafe(options: ExtractCafeOptions): Promise<ExtractCafeResult>;
+
+  /** Which students `extractStudentModels` would have, from the tables alone. */
+  listStudentModels(
+    options: ListStudentModelsOptions,
+  ): Promise<ListStudentModelsResult>;
+
+  extractStudentModels(
+    options: ExtractStudentModelsOptions,
+  ): Promise<ExtractStudentModelsResult>;
 
   /** The JP maintenance window the game announces, or `null` when there is none. */
   getJpMaintenance(

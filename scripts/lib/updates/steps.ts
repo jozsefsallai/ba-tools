@@ -51,8 +51,14 @@ import {
 import { createPublishedReader } from "@/lib/game-data/upload-assets.server";
 import { missionLabel } from "@/lib/missions/labels";
 import { syncAudioAssets } from "../audio-assets";
-import { CAFE_DIR, readPublishedCafe, uploadCafe } from "../cafe-assets";
 import { syncImageAssets } from "../image-assets";
+import {
+  CAFE_DIR,
+  readPublishedCafe,
+  readPublishedStudentModels,
+  STUDENT_MODELS_DIR,
+  uploadModels,
+} from "../model-assets";
 import {
   diffRow,
   diffRows,
@@ -1037,10 +1043,82 @@ async function planCafe(context: UpdateContext): Promise<UpdatePlan> {
         outDir: CAFE_DIR,
       });
 
-      const uploaded = await uploadCafe(result);
+      const uploaded = await uploadModels(result);
 
       return {
         summary: `${result.catalog.pieces.length} pieces, ${uploaded} new files uploaded`,
+        problems: result.warnings,
+      };
+    },
+  };
+}
+
+/** Changed models need a sync by hand. */
+async function planStudentModels(context: UpdateContext): Promise<UpdatePlan> {
+  const listed = await context.mx.listStudentModels(context.files);
+  const published = await readPublishedStudentModels();
+
+  const before =
+    published?.students.map(({ characterId }) => characterId) ?? [];
+
+  const added = listed.studentIds.filter((id) => !before.includes(id));
+  const removed = before.filter((id) => !listed.studentIds.includes(id));
+
+  const students = await db.student.findMany({
+    where: {
+      schaleDbId: {
+        in: [
+          ...added,
+          ...removed,
+        ],
+      },
+    },
+    select: {
+      schaleDbId: true,
+      name: true,
+    },
+  });
+
+  const names = new Map(
+    students.map(({ schaleDbId, name }) => [
+      schaleDbId,
+      name,
+    ]),
+  );
+
+  function changeOf(kind: UpdateChange["kind"], id: number): UpdateChange {
+    return {
+      kind,
+      servers: [
+        "JP",
+      ],
+      label: names.get(id) ?? String(id),
+    };
+  }
+
+  const changes = [
+    ...added.map((id) => changeOf("new", id)),
+    ...removed.map((id) => changeOf("removed", id)),
+  ];
+
+  return {
+    changes,
+    warnings: [],
+    fullSync: simpleFullSync(
+      changes,
+      listed.studentIds.length,
+      "students' models",
+    ),
+    apply: async () => {
+      const result = await context.mx.extractStudentModels({
+        ...context.files,
+        outDir: STUDENT_MODELS_DIR,
+      });
+
+      const uploaded = await uploadModels(result);
+
+      return {
+        summary: `${result.catalog.students.length} students, ${uploaded} new files uploaded`,
         problems: result.warnings,
       };
     },
@@ -1516,6 +1594,11 @@ export const UPDATE_STEPS: UpdateStep[] = [
     id: "cafe",
     title: "Cafe planner",
     plan: planCafe,
+  },
+  {
+    id: "student-models",
+    title: "Student models",
+    plan: planStudentModels,
   },
   {
     id: "missions",

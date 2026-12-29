@@ -20,6 +20,8 @@ export function blankContent(
       background: firstOf("background"),
     },
     pieces: [],
+    characterIds: [],
+    disabledInteractions: [],
   };
 }
 

@@ -254,6 +254,8 @@ export class LayoutSync {
         showCreator: sent.showCreator,
         room: sent.room,
         pieces: sent.pieces,
+        characterIds: sent.characterIds,
+        disabledInteractions: sent.disabledInteractions,
       },
     );
 

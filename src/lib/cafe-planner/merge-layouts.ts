@@ -1,4 +1,5 @@
 import {
+  type AccountLayoutContent,
   isSameContent,
   type LayoutContent,
 } from "@/lib/cafe-planner/saved-layout";
@@ -18,7 +19,7 @@ export type LocalLayout = LayoutContent & {
   deleted: boolean;
 };
 
-type AccountLayout = LayoutContent & {
+type AccountLayout = AccountLayoutContent & {
   clientId: string;
   docId: string;
   revision: number;
@@ -45,6 +46,8 @@ function fromAccount(
     showCreator: layout.showCreator,
     room: layout.room,
     pieces: layout.pieces,
+    characterIds: layout.characterIds ?? [],
+    disabledInteractions: layout.disabledInteractions ?? [],
     updatedAt: layout.updatedAt,
     owner: userId,
     docId: layout.docId,

@@ -17,4 +17,6 @@ export const extractGameItems = undefined;
 export const listFurniture = undefined;
 export const listCafe = undefined;
 export const extractCafe = undefined;
+export const listStudentModels = undefined;
+export const extractStudentModels = undefined;
 export const getJpMaintenance = undefined;

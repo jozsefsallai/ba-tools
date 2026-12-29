@@ -1,4 +1,4 @@
-import { loadCafeAsset } from "@/lib/cafe-planner/assets";
+import { cafeAssets } from "@/lib/cafe-planner/assets";
 
 function loadImage(source: string) {
   return new Promise<HTMLImageElement>((resolve, reject) => {
@@ -23,7 +23,7 @@ export async function roomPicture(room: string, background: string | null) {
   canvas.height = front.height;
 
   if (background) {
-    const response = await loadCafeAsset(background, "webp");
+    const response = await cafeAssets.load(background, "webp");
     const back = await createImageBitmap(await response.blob());
 
     const scale = Math.max(

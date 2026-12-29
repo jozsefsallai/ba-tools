@@ -2,66 +2,83 @@
 
 import { useTranslations } from "next-intl";
 import { type RefObject, useEffect, useRef, useState } from "react";
-import {
-  type CafeData,
-  useCafeData,
-} from "@/app/[locale]/cafe-planner/_lib/cafe-data";
-import { cafeAssetUrl } from "@/lib/cafe-planner/assets";
+import { useCafeData } from "@/app/[locale]/cafe-planner/_lib/cafe-data";
+import { cafeAssets } from "@/lib/cafe-planner/assets";
+import type { PieceIndex } from "@/lib/cafe-planner/layout";
 import type {
   CafeScene,
   CafeSceneCallbacks,
   CafeSceneState,
+  CafeView,
 } from "@/lib/cafe-planner/scene";
 
 type CafeCanvasProps = CafeSceneState & {
   sceneRef: RefObject<CafeScene | null>;
-  /** Left out when the room can only be looked at. */
-  callbacks?: CafeSceneCallbacks;
+  view: CafeView;
+  callbacks: CafeSceneCallbacks;
 };
 
-function backgroundUrl({ index }: CafeData, id: number | null) {
+function backgroundUrl(index: PieceIndex, id: number | null) {
   const picture = id === null ? null : index.get(id)?.models.main;
 
-  return picture ? cafeAssetUrl(picture, "webp") : null;
+  return picture ? cafeAssets.url(picture, "webp") : null;
 }
 
 export function CafeCanvas({
   sceneRef,
   layout,
   selectedKey,
+  isEditable,
+  students,
+  view,
   callbacks,
 }: CafeCanvasProps) {
   const t = useTranslations();
 
-  const data = useCafeData();
-  const background = backgroundUrl(data, layout.room.background);
+  const { index } = useCafeData();
+
+  const background = backgroundUrl(index, layout.room.background);
 
   const [failed, setFailed] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  // The scene outlives renders, so it reads these when something happens
-  const latest = useRef({
+  const state = {
     layout,
     selectedKey,
+    isEditable,
+    students,
+  };
+
+  // The scene outlives renders, so it reads these when something happens
+  const latest = useRef({
+    state,
+    view,
     callbacks,
   });
 
   useEffect(() => {
     latest.current = {
-      layout,
-      selectedKey,
+      state,
+      view,
       callbacks,
     };
+  });
 
-    sceneRef.current?.update({
-      layout,
-      selectedKey,
-    });
+  useEffect(() => {
+    sceneRef.current?.update(latest.current.state);
   }, [
     layout,
     selectedKey,
-    callbacks,
+    isEditable,
+    students,
+    sceneRef,
+  ]);
+
+  useEffect(() => {
+    sceneRef.current?.setView(view);
+  }, [
+    view,
     sceneRef,
   ]);
 
@@ -90,19 +107,22 @@ export function CafeCanvas({
           return;
         }
 
-        sceneRef.current = new CafeScene(
-          target,
-          data.index,
-          latest.current,
-          latest.current.callbacks
-            ? {
-                onSelect: (key) => latest.current.callbacks?.onSelect(key),
-                onMove: (key, spot) =>
-                  latest.current.callbacks?.onMove(key, spot),
-              }
-            : null,
-        );
+        const scene = new CafeScene(target, index, latest.current.state, {
+          onSelect: (key) => latest.current.callbacks.onSelect?.(key),
+          onMove: (key, spot) => latest.current.callbacks.onMove?.(key, spot),
+          onActivity: (activity) =>
+            latest.current.callbacks.onActivity?.(activity),
+          onHeadpat: (id, from) =>
+            latest.current.callbacks.onHeadpat?.(id, from),
+          onPickUp: (id, from) => latest.current.callbacks.onPickUp?.(id, from),
+          onStick: (stick) => latest.current.callbacks.onStick?.(stick),
+          onReach: (reach) => latest.current.callbacks.onReach?.(reach),
+          onHold: (id) => latest.current.callbacks.onHold?.(id),
+          onNoclip: (isOn) => latest.current.callbacks.onNoclip?.(isOn),
+        });
 
+        scene.setView(latest.current.view);
+        sceneRef.current = scene;
         observer.observe(target);
       } catch {
         setFailed(true);
@@ -118,7 +138,7 @@ export function CafeCanvas({
       sceneRef.current = null;
     };
   }, [
-    data,
+    index,
     sceneRef,
   ]);
 
@@ -135,6 +155,8 @@ export function CafeCanvas({
 
       <canvas
         ref={canvasRef}
+        // First person takes the focus, so the arrow keys don't move anything else
+        tabIndex={-1}
         role="img"
         aria-label={t("tools.cafePlanner.view.label")}
         className="absolute inset-0 size-full touch-none outline-none"

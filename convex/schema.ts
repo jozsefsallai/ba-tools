@@ -42,6 +42,10 @@ export const cafeLayoutContent = {
       rotation: v.number(),
     }),
   ),
+  // The game's character ids
+  characterIds: v.optional(v.array(v.number())),
+  // `Furniture` ids
+  disabledInteractions: v.optional(v.array(v.number())),
 };
 
 export const gameServer = v.union(

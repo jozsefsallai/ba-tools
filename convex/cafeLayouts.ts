@@ -1,8 +1,12 @@
 import { type Infer, v } from "convex/values";
-import { MAX_LAYOUT_PIECES, surfaceSize } from "@/lib/cafe-planner/layout";
 import {
+  MAX_LAYOUT_PIECES,
+  MAX_LAYOUT_STUDENTS,
+  surfaceSize,
+} from "@/lib/cafe-planner/layout";
+import {
+  type AccountLayoutContent,
   isSameContent,
-  type LayoutContent,
   MAX_LAYOUT_NAME_LENGTH,
 } from "@/lib/cafe-planner/saved-layout";
 import type { Doc } from "./_generated/dataModel";
@@ -32,8 +36,16 @@ const baseValidator = v.optional(
   }),
 );
 
+function isGameId(value: number) {
+  return Number.isSafeInteger(value) && value > 0;
+}
+
+function areDistinctIds(values: number[]) {
+  return values.every(isGameId) && new Set(values).size === values.length;
+}
+
 function isPieceId(value: number | null) {
-  return value === null || (Number.isSafeInteger(value) && value > 0);
+  return value === null || isGameId(value);
 }
 
 function isCell(value: number, size: number) {
@@ -42,7 +54,13 @@ function isCell(value: number, size: number) {
 
 // The furniture's sizes aren't known here, so pieces may still overlap; pages
 // draw whatever they get
-function assertValidContent({ name, room, pieces }: LayoutContent) {
+function assertValidContent({
+  name,
+  room,
+  pieces,
+  characterIds = [],
+  disabledInteractions = [],
+}: AccountLayoutContent) {
   if (!name.trim() || name.length > MAX_LAYOUT_NAME_LENGTH) {
     throw invalid(
       `Layout names must be between 1 and ${MAX_LAYOUT_NAME_LENGTH} characters.`,
@@ -74,6 +92,21 @@ function assertValidContent({ name, room, pieces }: LayoutContent) {
 
   if (!validRoom || !validPieces) {
     throw invalid("The layout has a piece that can't be placed.");
+  }
+
+  if (characterIds.length > MAX_LAYOUT_STUDENTS) {
+    throw invalid(`Layouts can have at most ${MAX_LAYOUT_STUDENTS} students.`);
+  }
+
+  if (!areDistinctIds(characterIds)) {
+    throw invalid("The layout has a student that can't be placed.");
+  }
+
+  if (
+    disabledInteractions.length > MAX_LAYOUT_PIECES ||
+    !areDistinctIds(disabledInteractions)
+  ) {
+    throw invalid("The layout's turned off interactions aren't valid.");
   }
 }
 
@@ -226,6 +259,8 @@ export const getById = query({
       name: layout.name,
       room: layout.room,
       pieces: layout.pieces,
+      characterIds: layout.characterIds ?? [],
+      disabledInteractions: layout.disabledInteractions ?? [],
       updatedAt: layout.updatedAt,
       // Only the owner's planner has the layout under this id
       ownId: isOwn ? layout.clientId : null,
