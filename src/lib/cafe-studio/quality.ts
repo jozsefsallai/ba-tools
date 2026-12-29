@@ -58,6 +58,6 @@ export function sceneQuality(choice: GraphicsChoice): SceneQuality {
     maxUnusedModels:
       isLow || isPhone ? UNUSED_MODELS.phone : UNUSED_MODELS.computer,
     adaptsResolution: choice !== "high",
-    limitsFrameRate: choice !== "high",
+    limitsFrameRate: isLow || (isPhone && choice === "auto"),
   };
 }
