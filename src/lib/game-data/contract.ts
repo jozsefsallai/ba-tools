@@ -1935,6 +1935,8 @@ export type CafeModelPart = {
     b: number,
     a: number,
   ];
+  /** On foam, steam and light, which move and aren't lit. */
+  effect?: ModelEffect;
   vertexCount: number;
   indexCount: number;
   uvMin: [
@@ -1945,6 +1947,48 @@ export type CafeModelPart = {
     u: number,
     v: number,
   ];
+};
+
+/**
+ * How much of an effect there is at a point is its texture's red (or its alpha) times its mask's
+ * red. A scrolling `distortion` pushes both around. The parts are of the kind `glow`, which is
+ * how they were drawn before they had this.
+ */
+export type ModelEffect = {
+  blending: "mix" | "add" | "multiply";
+  opacity: number;
+  /** Less than this much of it isn't drawn, which gives it hard edges. */
+  cutoff?: number;
+  /** The texture has colors and an alpha, instead of only the red. */
+  usesAlpha?: true;
+  /** Of the texture's coordinates, per second. */
+  speed?: EffectVector;
+  clamped?: EffectAxes;
+  mask?: EffectTexture;
+  distortion?: EffectTexture & {
+    /** How far the brightest red moves the coordinates. */
+    strength: EffectVector;
+    movesMask?: true;
+  };
+};
+
+type EffectVector = [
+  u: number,
+  v: number,
+];
+
+/** Where a texture's edges go on forever, instead of the texture repeating. It doesn't scroll there. */
+export type EffectAxes = "u" | "v" | "both";
+
+/** Its coordinates are the part's times `scale`, plus `offset`. */
+export type EffectTexture = {
+  texture: string;
+  scale: EffectVector;
+  offset: EffectVector;
+  speed?: EffectVector;
+  clamped?: EffectAxes;
+  /** It isn't in sRGB, like pictures are. */
+  isLinear?: true;
 };
 
 /**
@@ -2094,6 +2138,14 @@ export type ModelAnimation = {
     tile: number | null,
     flipped: boolean,
   ][];
+  /** The opacity of the parts in some nodes, instead of their own. */
+  fades?: [
+    nodeId: number,
+    keys: [
+      seconds: number,
+      opacity: number,
+    ][],
+  ][];
 };
 
 export type StudentFace = {
@@ -2128,10 +2180,43 @@ export type HaloMotion = {
   ];
 };
 
+/**
+ * Bones that swing after the ones that hold them, on top of the animations. Each has a point
+ * that's pulled to where the animation has it.
+ */
+export type SpringChain = {
+  /** Downwards, in the game's units per second squared. */
+  gravity: number;
+  joints: SpringJoint[];
+};
+
+/** The first one of a chain only moves with the animation, and turns to its child. */
+export type SpringJoint = {
+  /** An index in `nodes`, or null for an end that isn't a node. */
+  node: number | null;
+  /** An index in the chain's joints, which come after their parents. */
+  parent: number | null;
+  /** Where an end is in its parent. */
+  end?: [
+    x: number,
+    y: number,
+    z: number,
+  ];
+  /** How much of its speed it loses in every frame of the game. */
+  damping: number;
+  /** How much of the way back it goes in every frame. */
+  elasticity: number;
+  /** From 0 to 1: how little it can bend. */
+  stiffness: number;
+  /** How much of the model's own movement it goes along with. */
+  inertia: number;
+};
+
 /** Files are packed like `CafeModelHeader`'s, with the parts' buffers one after another. */
 export type ModelRigHeader = {
   nodes: ModelRigNode[];
   parts: ModelRigPart[];
+  springs?: SpringChain[];
   student?: {
     /** Its index in `nodes`. */
     head: number;

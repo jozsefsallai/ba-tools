@@ -20,6 +20,7 @@ export class FloatingHalo {
 
   private readonly position = new Vector3();
   private readonly rotation = new Quaternion();
+  private readonly clamped = new Vector3();
 
   private isPlaced = false;
 
@@ -30,22 +31,33 @@ export class FloatingHalo {
   ) {
     this.min = new Vector3(...motion.min);
     this.max = new Vector3(...motion.max);
-    this.restPosition = halo.position.clone().clamp(this.min, this.max);
+    this.restPosition = halo.position.clone();
     this.restRotation = halo.quaternion.clone();
   }
 
-  /** For when the student's pose jumps. */
+  /** For when the student's pose jumps. The halo has to be where the animation has it. */
   reset() {
     this.isPlaced = false;
+    this.readRest();
+  }
+
+  /** Has to come before the animation, which only writes what changes. */
+  restore() {
+    this.halo.position.copy(this.restPosition);
+    this.halo.quaternion.copy(this.restRotation);
   }
 
   update(delta: number) {
+    this.readRest();
+
+    const rest = this.clamped.copy(this.restPosition).clamp(this.min, this.max);
+
     const head = this.headMatrix();
     const headRotation = new Quaternion();
 
     head.decompose(new Vector3(), headRotation, new Vector3());
 
-    const position = this.restPosition.clone().applyMatrix4(head);
+    const position = rest.clone().applyMatrix4(head);
     const rotation = headRotation.clone().multiply(this.restRotation);
 
     this.position.lerp(
@@ -67,11 +79,17 @@ export class FloatingHalo {
 
     // Not in the game, where quick moves can take halos through the hair
     this.halo.position.setLength(
-      Math.max(this.halo.position.length(), this.restPosition.length()),
+      Math.max(this.halo.position.length(), rest.length()),
     );
 
     this.halo.quaternion.copy(headRotation.invert()).multiply(this.rotation);
     this.position.copy(this.halo.position).applyMatrix4(head);
+  }
+
+  /** Some animations move it around the head. */
+  private readRest() {
+    this.restPosition.copy(this.halo.position);
+    this.restRotation.copy(this.halo.quaternion);
   }
 
   private headMatrix() {

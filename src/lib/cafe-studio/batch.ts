@@ -20,6 +20,11 @@ import {
   Vector2,
   Vector3,
 } from "three";
+import {
+  createEffectMaterial,
+  type EffectUniforms,
+  isScrolling,
+} from "@/lib/cafe-studio/effect-material";
 import type { Model, ModelPart } from "@/lib/cafe-studio/model";
 import outlineFragment from "@/lib/cafe-studio/shaders/outline.frag.glsl";
 import outlineVertex from "@/lib/cafe-studio/shaders/outline.vert.glsl";
@@ -40,6 +45,9 @@ const ORDER_INTERIOR = -20;
 const ORDER_ROOM = -10;
 const ORDER_PIECE = 0;
 
+// After the water that foam and steam are on
+const ORDER_EFFECT = 1;
+
 /** `room` is what holes open: tiles, walls and rugs. */
 export type BatchRole = "room" | "piece";
 
@@ -54,7 +62,7 @@ type PartMeshes = {
   outline: InstancedMesh | null;
 };
 
-type DrawnPart = Pick<ModelPart, "info" | "texture">;
+type DrawnPart = Pick<ModelPart, "info" | "texture" | "effectTextures">;
 
 export type OutlineUniforms = {
   resolution: IUniform<Vector2>;
@@ -130,7 +138,7 @@ export function createOutlineMaterial(
   return material;
 }
 
-function stencilOf({ info }: DrawnPart, role: BatchRole) {
+function stencilOf({ info }: Pick<DrawnPart, "info">, role: BatchRole) {
   if (info.kind === "hole") {
     return {
       stencilWrite: true,
@@ -156,6 +164,7 @@ export function createMaterial(
   part: DrawnPart,
   role: BatchRole,
   tint: TintUniforms | null,
+  effects: EffectUniforms,
 ): Material {
   const { info, texture } = part;
   const stencil = stencilOf(part, role);
@@ -167,6 +176,12 @@ export function createMaterial(
       side: DoubleSide,
       ...stencil,
     });
+  }
+
+  if (info.effect) {
+    const material = createEffectMaterial(part, info.effect, effects);
+
+    return Object.assign(material, stencil);
   }
 
   const [r, g, b, a] = info.color;
@@ -205,13 +220,20 @@ export function isSolid({ kind }: Pick<CafeModelPart, "kind">) {
   return kind === "opaque" || kind === "cutout";
 }
 
-export function renderOrder({ info }: DrawnPart, role: BatchRole) {
+export function renderOrder(
+  { info }: Pick<DrawnPart, "info">,
+  role: BatchRole,
+) {
   if (info.kind === "hole") {
     return ORDER_HOLE;
   }
 
   if (info.interior) {
     return ORDER_INTERIOR;
+  }
+
+  if (info.effect) {
+    return ORDER_EFFECT;
   }
 
   return role === "room" ? ORDER_ROOM : ORDER_PIECE;
@@ -229,11 +251,16 @@ export class ModelBatch {
     private readonly role: BatchRole,
     private readonly outline: ShaderMaterial | null,
     tint: TintUniforms,
+    effects: EffectUniforms,
     private readonly parent: Object3D,
   ) {
     this.materials = model.parts.map((part) =>
-      createMaterial(part, role, tint),
+      createMaterial(part, role, tint, effects),
     );
+  }
+
+  get isScrolling() {
+    return this.model.parts.some(({ info }) => isScrolling(info));
   }
 
   get pickable() {

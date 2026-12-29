@@ -1,5 +1,6 @@
 import { type Object3D, type Ray, Vector3 } from "three";
 import type { OutlineUniforms } from "@/lib/cafe-studio/batch";
+import type { EffectUniforms } from "@/lib/cafe-studio/effect-material";
 import {
   type PlannedInteraction,
   planInteractions,
@@ -57,6 +58,7 @@ type VisitOptions = {
   studentLibrary: RigLibrary;
   index: PieceIndex;
   outline: OutlineUniforms;
+  effects: EffectUniforms;
   wanders: () => boolean;
   onChange: () => void;
 };
@@ -466,7 +468,7 @@ export class CafeVisit {
   }
 
   private createActor(rig: Rig) {
-    const actor = new RigActor(rig, this.options.outline);
+    const actor = new RigActor(rig, this.options.outline, this.options.effects);
 
     actor.root.visible = false;
     this.options.parent.add(actor.root);

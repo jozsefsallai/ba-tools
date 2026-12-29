@@ -13,6 +13,7 @@ import {
   LoopOnce,
   LoopRepeat,
   type Material,
+  MathUtils,
   Matrix4,
   Mesh,
   ShaderMaterial,
@@ -31,6 +32,7 @@ import {
   type OutlineUniforms,
   renderOrder,
 } from "@/lib/cafe-studio/batch";
+import type { EffectUniforms } from "@/lib/cafe-studio/effect-material";
 import { FloatingHalo } from "@/lib/cafe-studio/floating-halo";
 import {
   nodeName,
@@ -41,6 +43,7 @@ import {
 import { SUN_DIRECTION } from "@/lib/cafe-studio/room-space";
 import studentFragment from "@/lib/cafe-studio/shaders/student.frag.glsl";
 import studentVertex from "@/lib/cafe-studio/shaders/student.vert.glsl";
+import { SpringBones } from "@/lib/cafe-studio/spring-bones";
 import type {
   HaloGlow,
   ModelRigPart,
@@ -90,7 +93,9 @@ type FaceUniforms = {
 
 type ShownPart = {
   node: number;
-  meshes: Mesh[];
+  meshes: Mesh<BufferGeometry, Material>[];
+  opacity: number;
+  isBlended: boolean;
 };
 
 type PlayOptions = {
@@ -102,6 +107,48 @@ function toColor(tint: number[] | undefined, fallback: string) {
   return tint
     ? new Color(...(tint.slice(0, 3) as Parameters<Color["set"]>))
     : new Color(fallback);
+}
+
+function setOpacity(material: Material, opacity: number, isBlended: boolean) {
+  if (material instanceof ShaderMaterial) {
+    const { opacity: own, tint } = material.uniforms;
+
+    if (own) {
+      own.value = opacity;
+    } else {
+      tint.value.w = opacity;
+    }
+  } else {
+    material.opacity = opacity;
+  }
+
+  const isTransparent = isBlended || opacity < 1;
+
+  if (material.transparent !== isTransparent) {
+    material.transparent = isTransparent;
+    material.needsUpdate = true;
+  }
+}
+
+function opacityAt(
+  keys: NonNullable<RigMotion["fades"]>[number][1],
+  time: number,
+) {
+  const next = keys.findIndex(([seconds]) => seconds >= time);
+
+  if (next === -1) {
+    return keys[keys.length - 1][1];
+  }
+
+  const [to, opacity] = keys[next];
+
+  if (next === 0) {
+    return opacity;
+  }
+
+  const [from, before] = keys[next - 1];
+
+  return MathUtils.mapLinear(time, from, to, before, opacity);
 }
 
 function isShaded({ shading }: ModelRigPart) {
@@ -156,7 +203,7 @@ function glowUniforms({ color, near, strictness }: HaloGlow) {
  * Three measures skinned meshes in the first pose it draws, so they're culled by the reach of the
  * whole rig instead. Their own bounds still sort the transparent ones.
  */
-class RigMesh extends SkinnedMesh {
+class RigMesh extends SkinnedMesh<BufferGeometry, Material> {
   private readonly worldReach = new Sphere();
 
   constructor(
@@ -180,6 +227,7 @@ export class RigActor {
   private readonly nodes: Bone[];
   private readonly nodeIndex: ReadonlyMap<number, number>;
   private readonly parts: ShownPart[] = [];
+  private readonly faded = new Set<ShownPart>();
   private readonly materials: Material[] = [];
   private readonly skeleton: Skeleton | null;
   private readonly head: Bone;
@@ -197,6 +245,7 @@ export class RigActor {
   };
 
   private readonly halo: FloatingHalo | null;
+  private readonly springs: SpringBones;
 
   private action: AnimationAction | null = null;
   private motion: RigMotion | null = null;
@@ -205,6 +254,7 @@ export class RigActor {
   constructor(
     readonly rig: Rig,
     private readonly outline: OutlineUniforms,
+    private readonly effects: EffectUniforms,
   ) {
     const { header } = rig;
 
@@ -234,6 +284,7 @@ export class RigActor {
 
     this.root.updateMatrixWorld(true);
     this.head = this.nodes[header.student?.head ?? 0];
+    this.springs = new SpringBones(this.root, header, this.nodes);
 
     const { joints, inverseBinds } = rig.skin;
 
@@ -272,9 +323,14 @@ export class RigActor {
       return;
     }
 
+    // Three saves the pose it's in as the one that bones go back to
+    this.springs.restore();
+    this.halo?.restore();
+
     if (!fade) {
       this.mixer.stopAllAction();
       this.halo?.reset();
+      this.springs.reset();
     }
 
     next.reset();
@@ -291,7 +347,10 @@ export class RigActor {
   }
 
   update(delta: number) {
+    this.springs.restore();
+    this.halo?.restore();
     this.mixer.update(delta);
+    this.springs.update(delta);
     this.halo?.update(delta);
 
     if (this.isCulled) {
@@ -299,6 +358,7 @@ export class RigActor {
     }
 
     this.showNodes(this.time);
+    this.fadeParts(this.time);
     this.moveMouth(this.time);
   }
 
@@ -332,7 +392,7 @@ export class RigActor {
     const isRoom = info.shading === "room";
 
     const material = isRoom
-      ? createMaterial(part, "piece", null)
+      ? createMaterial(part, "piece", null, this.effects)
       : this.studentMaterial(part);
 
     const body = this.createMesh(part, material);
@@ -355,6 +415,8 @@ export class RigActor {
             ]
           : []),
       ],
+      opacity: info.effect?.opacity ?? info.color[3],
+      isBlended: material.transparent,
     });
   }
 
@@ -524,6 +586,37 @@ export class RigActor {
     for (const { node, meshes } of this.parts) {
       for (const mesh of meshes) {
         mesh.visible = shown[node];
+      }
+    }
+  }
+
+  private fadeParts(time: number) {
+    const { fades } = this.motion ?? {};
+
+    if (!fades && this.faded.size === 0) {
+      return;
+    }
+
+    for (const part of this.parts) {
+      const { id } = this.rig.header.nodes[part.node];
+      const keys = fades?.find(([nodeId]) => nodeId === id)?.[1];
+
+      if (!keys && !this.faded.has(part)) {
+        continue;
+      }
+
+      const opacity = keys ? opacityAt(keys, time) : part.opacity;
+
+      for (const mesh of part.meshes) {
+        mesh.visible &&= opacity > 0;
+
+        setOpacity(mesh.material, opacity, part.isBlended);
+      }
+
+      if (keys) {
+        this.faded.add(part);
+      } else {
+        this.faded.delete(part);
       }
     }
   }

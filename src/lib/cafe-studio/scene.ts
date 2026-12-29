@@ -37,6 +37,7 @@ import {
   ModelBatch,
 } from "@/lib/cafe-studio/batch";
 import { CafeVisit, type VisitActivity } from "@/lib/cafe-studio/cafe-visit";
+import { createEffectUniforms } from "@/lib/cafe-studio/effect-material";
 import {
   FirstPerson,
   type FirstPersonCallbacks,
@@ -142,7 +143,7 @@ const MAX_FRAME_SECONDS = 0.1;
 // Skips every second frame of a 120 Hz screen. A limit of exactly 60 a second would stutter
 // on screens between the two.
 const MIN_FRAME_MS = 9;
-const PULSE_FRAME_MS = 32;
+const IDLE_FRAME_MS = 32;
 
 // Things move too little in this time for anyone to notice that their shadows are behind
 const SHADOW_MS = 45;
@@ -333,12 +334,14 @@ export class CafeScene {
   private readonly raycaster = new Raycaster();
   private readonly models = new Group();
   private readonly outlineUniforms = createOutlineUniforms();
+  private readonly effectUniforms = createEffectUniforms();
   private readonly tint = createTintUniforms();
   private readonly outline = createOutlineMaterial(
     this.outlineUniforms,
     this.tint,
   );
   private readonly batches = new Map<string, ModelBatch>();
+  private hasScrollingPieces = false;
   private readonly library: ModelLibrary;
   private readonly rigs: RigLibrary;
   private readonly studentRigs: RigLibrary;
@@ -700,6 +703,7 @@ export class CafeScene {
         studentLibrary: this.studentRigs,
         index: this.index,
         outline: this.outlineUniforms,
+        effects: this.effectUniforms,
         wanders: () => !this.reducedMotion.matches,
         onChange: () => {
           this.callbacks.onActivity?.(this.visit?.activity ?? new Map());
@@ -880,8 +884,9 @@ export class CafeScene {
       this.firstPerson !== null ||
       this.hasStudents;
 
-    const isPulsing =
-      this.highlightedKey !== null && !this.reducedMotion.matches;
+    const isAnimated =
+      (this.highlightedKey !== null || this.hasScrollingPieces) &&
+      !this.reducedMotion.matches;
 
     if (isBusy) {
       this.busyAt = now;
@@ -891,14 +896,14 @@ export class CafeScene {
     const ratio = isResting ? this.fullPixelRatio : this.pixelRatio;
     const isResized = ratio !== this.renderer.getPixelRatio();
     const minBusyFrame = this.quality.limitsFrameRate ? MIN_FRAME_MS : 0;
-    const minFrame = isBusy ? minBusyFrame : PULSE_FRAME_MS;
+    const minFrame = isBusy ? minBusyFrame : IDLE_FRAME_MS;
     const gap = now - this.drawnAt;
 
     if (!isBusy) {
       this.isContinuous = false;
     }
 
-    if ((isBusy || isPulsing || isResized) && gap >= minFrame) {
+    if ((isBusy || isAnimated || isResized) && gap >= minFrame) {
       this.drawMeasured(ratio, this.isContinuous ? gap : null);
       this.drawnAt = now;
       this.isContinuous = isBusy;
@@ -907,7 +912,7 @@ export class CafeScene {
     // One frame more than needed, which tells a pause from a slow frame
     if (
       isBusy ||
-      isPulsing ||
+      isAnimated ||
       this.renderer.getPixelRatio() !== this.fullPixelRatio
     ) {
       this.requestFrame();
@@ -970,6 +975,10 @@ export class CafeScene {
     const delta = Math.min(MAX_FRAME_SECONDS, (now - this.lastFrame) / 1000);
 
     this.lastFrame = now;
+
+    if (!this.reducedMotion.matches) {
+      this.effectUniforms.time.value += delta;
+    }
 
     if (this.visit) {
       this.visit.advance(delta);
@@ -1158,6 +1167,7 @@ export class CafeScene {
           role,
           role === "piece" ? this.outline : null,
           this.tint,
+          this.effectUniforms,
           this.models,
         );
 
@@ -1166,6 +1176,10 @@ export class CafeScene {
 
       batch.set(instances);
     }
+
+    this.hasScrollingPieces = [
+      ...this.batches.values(),
+    ].some((batch) => batch.isScrolling);
 
     this.library.trim(used);
 

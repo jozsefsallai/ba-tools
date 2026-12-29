@@ -1,14 +1,25 @@
 import { BufferAttribute, BufferGeometry, type Texture } from "three";
 import { cafeAssets } from "@/lib/cafe-studio/assets";
+import {
+  type EffectTextures,
+  effectTextureNames,
+  pickEffectTextures,
+} from "@/lib/cafe-studio/effect-material";
 import { dequantize, PackedFile, STEPS } from "@/lib/cafe-studio/packed-file";
 import type { SceneQuality } from "@/lib/cafe-studio/quality";
 import type { TextureLibrary } from "@/lib/cafe-studio/textures";
 import type { CafeModelHeader, CafeModelPart } from "@/lib/game-data/contract";
 
+export const NO_EFFECT_TEXTURES: EffectTextures = {
+  mask: null,
+  distortion: null,
+};
+
 export type ModelPart = {
   info: CafeModelPart;
   geometry: BufferGeometry;
   texture: Texture | null;
+  effectTextures: EffectTextures;
 };
 
 export type Model = {
@@ -127,11 +138,23 @@ async function readParts(
       hasOutlines && info.kind === "opaque" && !info.interior,
     ),
     texture: null,
+    effectTextures: NO_EFFECT_TEXTURES,
   }));
 }
 
 function textureNames(parts: ModelPart[]) {
-  return parts.flatMap(({ info }) => info.texture ?? []);
+  return parts.flatMap(({ info }) => [
+    ...(info.texture
+      ? [
+          info.texture,
+        ]
+      : []),
+    ...effectTextureNames(info, "colors"),
+  ]);
+}
+
+function numberTextureNames(parts: ModelPart[]) {
+  return parts.flatMap(({ info }) => effectTextureNames(info, "numbers"));
 }
 
 /** A scene's models. They take a lot of memory, so it only keeps some of those not in use. */
@@ -188,12 +211,17 @@ export class ModelLibrary {
     try {
       const { textures: library, hasFurnitureOutlines } = this.options;
       const parts = await readParts(name, hasFurnitureOutlines);
-      const textures = await library.acquire(textureNames(parts));
+
+      const textures = await library.acquire(
+        textureNames(parts),
+        numberTextureNames(parts),
+      );
 
       this.models.set(name, {
         parts: parts.map((part) => ({
           ...part,
           texture: textures.get(part.info.texture ?? "") ?? null,
+          effectTextures: pickEffectTextures(part.info, textures),
         })),
       });
     } catch {
@@ -219,7 +247,10 @@ export class ModelLibrary {
       return;
     }
 
-    this.options.textures.release(textureNames(model.parts));
+    this.options.textures.release([
+      ...textureNames(model.parts),
+      ...numberTextureNames(model.parts),
+    ]);
 
     for (const { geometry } of model.parts) {
       geometry.dispose();

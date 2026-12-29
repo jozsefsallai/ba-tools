@@ -8,7 +8,12 @@ import {
   type Texture,
   VectorKeyframeTrack,
 } from "three";
-import { readGeometry } from "@/lib/cafe-studio/model";
+import {
+  type EffectTextures,
+  effectTextureNames,
+  pickEffectTextures,
+} from "@/lib/cafe-studio/effect-material";
+import { NO_EFFECT_TEXTURES, readGeometry } from "@/lib/cafe-studio/model";
 import { dequantize, PackedFile } from "@/lib/cafe-studio/packed-file";
 import type { TextureLibrary } from "@/lib/cafe-studio/textures";
 import type {
@@ -43,6 +48,7 @@ export type RigPart = {
   texture: Texture | null;
   mask: Texture | null;
   shine: Texture | null;
+  effectTextures: EffectTextures;
 };
 
 type RigSkin = {
@@ -51,7 +57,7 @@ type RigSkin = {
   inverseBinds: Matrix4[];
 };
 
-export type RigMotion = Pick<ModelAnimation, "shown" | "mouths"> & {
+export type RigMotion = Pick<ModelAnimation, "shown" | "mouths" | "fades"> & {
   clip: AnimationClip;
 };
 
@@ -108,7 +114,7 @@ function componentsOf(property: ModelAnimation["tracks"][number][1]) {
 
 function readMotion(
   file: PackedFile<unknown>,
-  { duration, tracks, shown, mouths }: ModelAnimation,
+  { duration, tracks, shown, mouths, fades }: ModelAnimation,
 ): RigMotion {
   const keyCount = tracks.reduce((sum, [, , count]) => sum + count, 0);
   const bounded = tracks.filter(([, property]) => property !== "rotation");
@@ -153,6 +159,7 @@ function readMotion(
     clip: new AnimationClip("", duration, read),
     shown,
     mouths,
+    fades,
   };
 }
 
@@ -233,12 +240,14 @@ function readPart(
     texture: null,
     mask: null,
     shine: null,
+    effectTextures: NO_EFFECT_TEXTURES,
   };
 }
 
 function textureNames({ parts, student }: ModelRigHeader) {
   return [
     ...parts.flatMap(({ texture }) => texture ?? []),
+    ...parts.flatMap((part) => effectTextureNames(part, "colors")),
     ...(student?.face
       ? [
           student.face.mouths,
@@ -247,18 +256,19 @@ function textureNames({ parts, student }: ModelRigHeader) {
   ];
 }
 
-function shadeMapNames({ parts }: ModelRigHeader) {
-  return parts.flatMap(({ mask, shine }) => [
-    ...(mask
+function numberTextureNames({ parts }: ModelRigHeader) {
+  return parts.flatMap((part) => [
+    ...(part.mask
       ? [
-          mask.texture,
+          part.mask.texture,
         ]
       : []),
-    ...(shine
+    ...(part.shine
       ? [
-          shine.texture,
+          part.shine.texture,
         ]
       : []),
+    ...effectTextureNames(part, "numbers"),
   ]);
 }
 
@@ -365,7 +375,7 @@ export class RigLibrary {
 
     const textures = await this.textures.acquire(
       textureNames(header),
-      shadeMapNames(header),
+      numberTextureNames(header),
     );
 
     try {
@@ -376,6 +386,7 @@ export class RigLibrary {
         texture: textures.get(info.texture ?? "") ?? null,
         mask: textures.get(info.mask?.texture ?? "") ?? null,
         shine: textures.get(info.shine?.texture ?? "") ?? null,
+        effectTextures: pickEffectTextures(info, textures),
       }));
 
       return {
@@ -394,7 +405,7 @@ export class RigLibrary {
   private releaseTextures(header: ModelRigHeader) {
     this.textures.release([
       ...textureNames(header),
-      ...shadeMapNames(header),
+      ...numberTextureNames(header),
     ]);
   }
 

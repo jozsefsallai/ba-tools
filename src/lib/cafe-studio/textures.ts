@@ -6,7 +6,7 @@ const ANISOTROPY = 4;
 // Halving smaller ones saves little memory and loses fine details
 const MIN_HALVED_SIZE = 256;
 
-type TextureContent = "colors" | "numbers";
+export type TextureContent = "colors" | "numbers";
 
 type SharedTexture = {
   users: number;
