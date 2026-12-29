@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { toGameIds, toLayoutStudentIds } from "@/lib/cafe-planner/layout";
-import type { LocalLayout } from "@/lib/cafe-planner/merge-layouts";
+import { toGameIds, toLayoutStudentIds } from "@/lib/cafe-studio/layout";
+import type { LocalLayout } from "@/lib/cafe-studio/merge-layouts";
 import type { CafePlacement, CafeSurface } from "@/lib/game-data/contract";
 import { Storage } from "@/lib/storage";
 

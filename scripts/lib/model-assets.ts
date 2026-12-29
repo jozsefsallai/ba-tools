@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 
-import { CAFE_ASSET_DIR } from "@/lib/cafe-planner/caches";
+import { CAFE_ASSET_DIR } from "@/lib/cafe-studio/caches";
 import type {
   CafeCatalog,
   ExtractCafeResult,

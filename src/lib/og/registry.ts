@@ -505,7 +505,7 @@ export const OG_CARDS = {
     variant: "formation",
   },
 
-  "cafe-planner": {
+  "cafe-studio": {
     title: {
       message: "tools.cafePlanner.title",
     },

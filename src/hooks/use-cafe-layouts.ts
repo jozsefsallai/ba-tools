@@ -4,9 +4,9 @@ import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { useCurrentUser } from "@/hooks/use-current-user";
-import { layoutStore, visibleLayouts } from "@/lib/cafe-planner/layout-store";
-import { LayoutSync } from "@/lib/cafe-planner/layout-sync";
-import { MAX_LAYOUT_NAME_LENGTH } from "@/lib/cafe-planner/saved-layout";
+import { layoutStore, visibleLayouts } from "@/lib/cafe-studio/layout-store";
+import { LayoutSync } from "@/lib/cafe-studio/layout-sync";
+import { MAX_LAYOUT_NAME_LENGTH } from "@/lib/cafe-studio/saved-layout";
 
 const NO_FAILURES: ReadonlySet<string> = new Set();
 

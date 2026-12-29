@@ -444,7 +444,7 @@ export type AnalyticsEvents = {
     currently_placed: boolean;
   };
 
-  // Cafe planner
+  // Cafe Studio
   cafe_layout_created: {
     source: "blank" | "preset" | "duplicate" | "shared";
     piece_count: number;
@@ -479,17 +479,17 @@ export type AnalyticsEvents = {
   };
 
   cafe_first_person_opened: {
-    source: "planner" | "shared";
+    source: "studio" | "shared";
     student_count: number;
   };
 
   cafe_student_patted: {
-    source: "planner" | "shared";
+    source: "studio" | "shared";
     view: "angled" | "top" | "first-person";
   };
 
   cafe_student_picked_up: {
-    source: "planner" | "shared";
+    source: "studio" | "shared";
     view: "angled" | "top" | "first-person";
   };
 

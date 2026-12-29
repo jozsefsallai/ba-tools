@@ -3256,8 +3256,8 @@
   },
 
   "cafePlanner": {
-    "title": "Cafe Planner",
-    "description": "Furnish your cafe in 3D with every piece of furniture in the game, or have the interactive furniture you want placed for you.",
+    "title": "Cafe Studio",
+    "description": "Furnish your cafe in 3D with every piece of furniture in the game, watch your students use it, and join them in first person.",
     "failedToLoad": "The list of furniture couldn't be loaded. Check your connection and try again.",
     "retry": "Try again",
     "undo": "Undo",
@@ -3467,10 +3467,10 @@
 
     "shared": {
       "copy": "Copy to my layouts",
-      "open": "Open in the planner",
+      "open": "Open in Cafe Studio",
       "failed": "The layout couldn't be loaded. Try reloading the page.",
       "notFound": "This layout doesn't exist, or it's private.",
-      "back": "Open the Cafe Planner"
+      "back": "Open Cafe Studio"
     },
 
     "toasts": {

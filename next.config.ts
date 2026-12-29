@@ -383,7 +383,17 @@ const nextConfig: NextConfig = {
           destination: `${prefix}/recruitment-tracker/:path*`,
           statusCode: 307 as const,
         },
+        {
+          source: `${prefix}/cafe-planner/:path*`,
+          destination: `${prefix}/cafe-studio/:path*`,
+          statusCode: 307 as const,
+        },
       ]),
+      {
+        source: "/api/og/:locale/cafe-planner",
+        destination: "/api/og/:locale/cafe-studio",
+        statusCode: 307,
+      },
     ];
   },
 

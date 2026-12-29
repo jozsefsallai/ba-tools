@@ -5,8 +5,8 @@ export type FullHeightLayout = "always" | "wide";
 export function getFullHeightLayout(pathname: string): FullHeightLayout | null {
   if (
     pathname.startsWith("/plana-ai") ||
-    pathname === "/cafe-planner" ||
-    pathname.startsWith("/cafe-planner/")
+    pathname === "/cafe-studio" ||
+    pathname.startsWith("/cafe-studio/")
   ) {
     return "always";
   }

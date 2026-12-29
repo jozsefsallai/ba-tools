@@ -1,6 +1,6 @@
 # Student models
 
-Read this before working on `pnpm game-data student-models`, `src/lib/student-models.ts` or anything that shows the students' 3D models. So far only the [cafe planner](cafe-planner.md) does, but the models are exported whole, so that other pages can use them too.
+Read this before working on `pnpm game-data student-models`, `src/lib/student-models.ts` or anything that shows the students' 3D models. So far only [Cafe Studio](cafe-studio.md) does, but the models are exported whole, so that other pages can use them too.
 
 `pnpm game-data student-models` extracts every released student's 3D model with all of their animations and publishes them under `v2/models/students/` on the CDN, about 305 MB in 10,450 files. There's no database table. `--dry-run` writes the files to `.cache/game-data/student-models/` without uploading them.
 
@@ -16,4 +16,4 @@ Read this before working on `pnpm game-data student-models`, `src/lib/student-mo
 - When several of a student's clips end up with the same name, only the first is exported, the animator's before any other. It affects about ten clips, mostly the same move with the root moving along.
 - `pnpm game-data check` only notices students who are new or gone. Run the sync by hand when the game changes a model or an animation.
 
-`RigLibrary` and `RigActor` (`src/lib/cafe-planner/`) load and play them. The shaders are our own, see Shading in [cafe-planner.md](cafe-planner.md).
+`RigLibrary` and `RigActor` (`src/lib/cafe-studio/`) load and play them. The shaders are our own, see Shading in [cafe-studio.md](cafe-studio.md).

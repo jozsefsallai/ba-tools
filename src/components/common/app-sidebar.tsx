@@ -331,7 +331,7 @@ function getNavigationGroups(t: Translate, access: NavigationAccess) {
       icon: CoffeeIcon,
     },
     {
-      href: "/cafe-planner",
+      href: "/cafe-studio",
       text: t("common.header.nav.misc.cafePlanner"),
       icon: ArmchairIcon,
     },

@@ -3,12 +3,12 @@ import {
   MAX_LAYOUT_PIECES,
   MAX_LAYOUT_STUDENTS,
   surfaceSize,
-} from "@/lib/cafe-planner/layout";
+} from "@/lib/cafe-studio/layout";
 import {
   type AccountLayoutContent,
   isSameContent,
   MAX_LAYOUT_NAME_LENGTH,
-} from "@/lib/cafe-planner/saved-layout";
+} from "@/lib/cafe-studio/saved-layout";
 import type { Doc } from "./_generated/dataModel";
 import { query } from "./_generated/server";
 import { authenticatedMutation, authenticatedQuery } from "./lib/auth";
@@ -262,7 +262,7 @@ export const getById = query({
       characterIds: layout.characterIds ?? [],
       disabledInteractions: layout.disabledInteractions ?? [],
       updatedAt: layout.updatedAt,
-      // Only the owner's planner has the layout under this id
+      // Only the owner's studio has the layout under this id
       ownId: isOwn ? layout.clientId : null,
       user: layout.showCreator ? creatorOf(owner) : null,
     };

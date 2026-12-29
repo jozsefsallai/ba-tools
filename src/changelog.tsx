@@ -39,7 +39,7 @@ export const CHANGELOG_SCOPES = {
   memorialLobby: "Recollection Lobby",
   api: "API",
   cafeVisits: "Cafe Visit Tracker",
-  cafePlanner: "Cafe Planner",
+  cafeStudio: "Cafe Studio",
 } as const;
 
 export const CHANGELOG: ChangelogItemData[] = [
@@ -47,53 +47,58 @@ export const CHANGELOG: ChangelogItemData[] = [
     date: "December 28, 2026",
     features: [
       {
-        scope: CHANGELOG_SCOPES.cafePlanner,
+        scope: CHANGELOG_SCOPES.cafeStudio,
         description: (
           <>
-            You can now place up to 7 students in the{" "}
-            <Link href="/cafe-planner">Cafe Planner</Link>. They walk around,
-            and use their interactive furniture if it's in the room, together
-            when the game has a scene for it. Click a student who isn't busy to
-            give them a headpat, or drag them to put them somewhere else.
+            You can now place up to 7 students in{" "}
+            <Link href="/cafe-studio">Cafe Studio</Link>. They walk around, and
+            use their interactive furniture if it's in the room, together when
+            the game has a scene for it. Click a student who isn't busy to give
+            them a headpat, or drag them to put them somewhere else.
           </>
         ),
       },
       {
-        scope: CHANGELOG_SCOPES.cafePlanner,
+        scope: CHANGELOG_SCOPES.cafeStudio,
         description:
           "Like in the game, you can turn off a piece of furniture's interaction, and students will leave it alone.",
       },
       {
-        scope: CHANGELOG_SCOPES.cafePlanner,
+        scope: CHANGELOG_SCOPES.cafeStudio,
         description:
           "Added a first person view with music, for walking around your cafe among the students. With noclip, you can also fly through everything.",
       },
       {
-        scope: CHANGELOG_SCOPES.cafePlanner,
+        scope: CHANGELOG_SCOPES.cafeStudio,
         description:
           "Students are saved with the layout. You can also pick them when sharing one, and everyone with the link sees them.",
       },
       {
         scope: CHANGELOG_SCOPES.cafeVisits,
         description:
-          "You can now see a cafe's visitors and invited students in one of your Cafe Planner layouts.",
+          "You can now see a cafe's visitors and invited students in one of your Cafe Studio layouts.",
       },
     ],
     changes: [
       {
-        scope: CHANGELOG_SCOPES.cafePlanner,
+        scope: CHANGELOG_SCOPES.cafeStudio,
+        description:
+          "The Cafe Planner is now called Cafe Studio. Links to your layouts still work.",
+      },
+      {
+        scope: CHANGELOG_SCOPES.cafeStudio,
         description:
           "Removing all furniture from a layout now asks for confirmation first.",
       },
       {
-        scope: CHANGELOG_SCOPES.cafePlanner,
+        scope: CHANGELOG_SCOPES.cafeStudio,
         description:
           "The colors and shadows of the room are now closer to the game's.",
       },
     ],
     fixes: [
       {
-        scope: CHANGELOG_SCOPES.cafePlanner,
+        scope: CHANGELOG_SCOPES.cafeStudio,
         description:
           "Furniture can no longer go through windows and other wall pieces, and neither can wall pieces that meet in the corner. Layouts where they already do stay as they are until you move something.",
       },
@@ -103,10 +108,10 @@ export const CHANGELOG: ChangelogItemData[] = [
     date: "December 27, 2026",
     features: [
       {
-        scope: CHANGELOG_SCOPES.cafePlanner,
+        scope: CHANGELOG_SCOPES.cafeStudio,
         description: (
           <>
-            Added the <Link href="/cafe-planner">Cafe Planner</Link>. Furnish
+            Added the <Link href="/cafe-studio">Cafe Planner</Link>. Furnish
             your cafe in 3D with every piece of furniture in the game, starting
             from an empty room or one of the game's presets. You can also pick
             the interactive furniture you want, and have as many copies of it as

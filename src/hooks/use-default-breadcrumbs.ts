@@ -72,7 +72,7 @@ function buildPathLabels(t: Translate): Record<string, PathLabel> {
       label: t("common.header.nav.misc.cafeVisits"),
       group: t("common.header.nav.misc.title"),
     },
-    "/cafe-planner": {
+    "/cafe-studio": {
       label: t("common.header.nav.misc.cafePlanner"),
       group: t("common.header.nav.misc.title"),
     },

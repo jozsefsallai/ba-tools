@@ -1888,7 +1888,7 @@ export type CafePreset = {
 };
 
 /**
- * Everything the cafe planner shows (`v2/models/cafe/manifest.json`). Assets are files next
+ * Everything Cafe Studio shows (`v2/models/cafe/manifest.json`). Assets are files next
  * to it, named after their contents: `{name}.bin` for models, `{name}.webp` for pictures.
  *
  * A model is gzipped: a `uint32` with the byte length of the JSON header
@@ -2303,7 +2303,7 @@ export type DataSyncModule = {
   /** `extractCafe`'s catalog without the models, to look for changes. */
   listCafe(options: ListCafeOptions): Promise<ListCafeResult>;
 
-  /** The cafe planner's catalog and 3D models. */
+  /** Cafe Studio's catalog and 3D models. */
   extractCafe(options: ExtractCafeOptions): Promise<ExtractCafeResult>;
 
   /** Which students `extractStudentModels` would have, from the tables alone. */

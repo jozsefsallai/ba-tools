@@ -212,7 +212,7 @@ export async function ToolDirectory() {
           badge: "new",
         },
         {
-          path: "/cafe-planner",
+          path: "/cafe-studio",
           icon: ArmchairIcon,
           iconClassName: "text-rose-500",
           name: t("static.home.toollist.cafePlanner.title"),

@@ -20,7 +20,7 @@ A tracker's name and server come from its game account ([game-accounts.md](game-
 
 ## Seeing the visitors in a layout
 
-Each cafe of a cycle links to the Cafe Planner with its visitors and that cycle's invites, up to 7 in all. See [cafe-planner.md](cafe-planner.md).
+Each cafe of a cycle links to Cafe Studio with its visitors and that cycle's invites, up to 7 in all. See [cafe-studio.md](cafe-studio.md).
 
 ## Adding a cafe
 

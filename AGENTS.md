@@ -89,7 +89,7 @@ Read the matching doc before working in one of these areas. They hold the constr
 | [pvp.md](docs/agents/pvp.md)                                 | PVP season statistics, opponent name recognition                                                                        |
 | [game-accounts.md](docs/agents/game-accounts.md)             | game accounts, the migration page, and anything that creates or edits a roster, tracker, PVP log or gift inventory      |
 | [cafe-visits.md](docs/agents/cafe-visits.md)                 | the cafe visit tracker: cycles, invites, interactive furniture statistics                                               |
-| [cafe-planner.md](docs/agents/cafe-planner.md)               | the 3D cafe planner: its models and manifest, the renderer, automatic placement, saving and offline use                 |
+| [cafe-studio.md](docs/agents/cafe-studio.md)                 | Cafe Studio: its models and manifest, the renderer, automatic placement, saving and offline use                         |
 | [student-models.md](docs/agents/student-models.md)           | the students' 3D models and animations, and anything that shows them                                                    |
 | [public-api-and-mcp.md](docs/agents/public-api-and-mcp.md)   | `/api/v1`, MCP tools, rate limits, the API docs                                                                         |
 | [plana-ai.md](docs/agents/plana-ai.md)                       | the Plana AI chat                                                                                                       |

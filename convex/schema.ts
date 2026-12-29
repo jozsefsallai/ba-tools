@@ -459,7 +459,7 @@ export default defineSchema({
     "userId",
   ]),
 
-  // Cafe planner layouts. They're made on the device first (they work offline) and
+  // Cafe Studio layouts. They're made on the device first (they work offline) and
   // sent here later, so `clientId`, not `_id`, says which layout is which.
   cafeLayout: defineTable({
     userId: v.id("users"),

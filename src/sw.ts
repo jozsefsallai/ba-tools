@@ -17,8 +17,8 @@ import {
   CAFE_ASSET_CACHE,
   CAFE_ASSET_DIR,
   CAFE_PAGE_CACHE,
-  isPlannerPage,
-} from "@/lib/cafe-planner/caches";
+  isStudioPage,
+} from "@/lib/cafe-studio/caches";
 import {
   getPvpIconAssetBaseUrl,
   getPvpIconCatalogUrl,
@@ -86,12 +86,10 @@ const serwist = new Serwist({
       }),
     },
     {
-      // Without a connection, the page the planner stored itself: its files are kept
+      // Without a connection, the page the studio stored itself: its files are kept
       // with it, unlike those of pages in the shared caches
       matcher: ({ request, sameOrigin, url }) =>
-        sameOrigin &&
-        request.mode === "navigate" &&
-        isPlannerPage(url.pathname),
+        sameOrigin && request.mode === "navigate" && isStudioPage(url.pathname),
       handler: async ({ event, request, url }) => {
         try {
           const preloaded = await (event as FetchEvent).preloadResponse;

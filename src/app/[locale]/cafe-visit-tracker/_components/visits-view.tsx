@@ -28,7 +28,7 @@ import { Button } from "@/components/ui/button";
 import { useStudents } from "@/hooks/use-students";
 import { Link } from "@/i18n/navigation";
 import { track } from "@/lib/analytics/posthog.client";
-import { visitorsHref } from "@/lib/cafe-planner/visitors-link";
+import { visitorsHref } from "@/lib/cafe-studio/visitors-link";
 import { CAFES, type CafeNumber, MAX_VISITORS } from "@/lib/cafe-visits/cafes";
 import {
   CAFE_CYCLE_MS,
@@ -61,7 +61,7 @@ type CycleEditorProps = {
   students: LayoutStudent[];
 };
 
-type PlannerLinkProps = {
+type StudioLinkProps = {
   studentIds: string[];
 };
 
@@ -300,7 +300,7 @@ function CycleEditor({ accountId, cycleStart, students }: CycleEditorProps) {
                 })}
               </h2>
 
-              <PlannerLink
+              <StudioLink
                 studentIds={[
                   ...(visit?.studentIds ?? []),
                   ...invites
@@ -335,7 +335,7 @@ function CycleEditor({ accountId, cycleStart, students }: CycleEditorProps) {
   );
 }
 
-function PlannerLink({ studentIds }: PlannerLinkProps) {
+function StudioLink({ studentIds }: StudioLinkProps) {
   const t = useTranslations();
 
   const { studentMap } = useStudents();

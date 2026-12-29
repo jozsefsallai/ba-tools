@@ -1592,7 +1592,7 @@ export const UPDATE_STEPS: UpdateStep[] = [
   },
   {
     id: "cafe",
-    title: "Cafe planner",
+    title: "Cafe Studio",
     plan: planCafe,
   },
   {
