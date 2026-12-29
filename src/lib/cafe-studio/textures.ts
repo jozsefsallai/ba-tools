@@ -3,6 +3,9 @@ import type { ModelAssets } from "@/lib/model-assets";
 
 const ANISOTROPY = 4;
 
+// Halving smaller ones saves little memory and loses fine details
+const MIN_HALVED_SIZE = 256;
+
 type TextureContent = "colors" | "numbers";
 
 type SharedTexture = {
@@ -10,10 +13,36 @@ type SharedTexture = {
   loading: Promise<Texture>;
 };
 
+type TextureLibraryOptions = {
+  halves?: boolean;
+};
+
+async function halve(image: ImageBitmap) {
+  if (Math.max(image.width, image.height) <= MIN_HALVED_SIZE) {
+    return image;
+  }
+
+  const half = await createImageBitmap(image, {
+    premultiplyAlpha: "none",
+    resizeWidth: Math.ceil(image.width / 2),
+    resizeHeight: Math.ceil(image.height / 2),
+    resizeQuality: "medium",
+  }).catch(() => null);
+
+  if (!half) {
+    return image;
+  }
+
+  image.close();
+
+  return half;
+}
+
 async function readTexture(
   assets: Pick<ModelAssets, "load">,
   name: string,
   content: TextureContent,
+  halves: boolean,
 ) {
   const response = await assets.load(name, "webp");
 
@@ -22,7 +51,10 @@ async function readTexture(
     colorSpaceConversion: content === "numbers" ? "none" : "default",
   });
 
-  const texture = new Texture(image);
+  // Shrinking the numbers would mix up the layers of the masks
+  const texture = new Texture(
+    halves && content === "colors" ? await halve(image) : image,
+  );
 
   texture.flipY = false;
   texture.colorSpace = content === "numbers" ? NoColorSpace : SRGBColorSpace;
@@ -42,7 +74,10 @@ function disposeTexture(texture: Texture) {
 export class TextureLibrary {
   private readonly textures = new Map<string, SharedTexture>();
 
-  constructor(private readonly assets: Pick<ModelAssets, "load">) {}
+  constructor(
+    private readonly assets: Pick<ModelAssets, "load">,
+    private readonly options: TextureLibraryOptions = {},
+  ) {}
 
   /** Every name has to be released again. `numberNames` hold numbers instead of colors. */
   async acquire(names: string[], numberNames: string[] = []) {
@@ -89,7 +124,12 @@ export class TextureLibrary {
   private load(name: string, content: TextureContent) {
     const shared = this.textures.get(name) ?? {
       users: 0,
-      loading: readTexture(this.assets, name, content),
+      loading: readTexture(
+        this.assets,
+        name,
+        content,
+        this.options.halves ?? false,
+      ),
     };
 
     shared.users++;

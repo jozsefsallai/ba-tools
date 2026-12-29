@@ -121,7 +121,7 @@ function isTyping(target: EventTarget | null) {
   return (
     target instanceof HTMLElement &&
     target.closest(
-      "input, textarea, select, [contenteditable], [role=dialog], [role=slider]",
+      "input, textarea, select, [contenteditable], [role=dialog], [role=menu], [role=slider]",
     )
   );
 }

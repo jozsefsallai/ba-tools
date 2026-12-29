@@ -3,9 +3,11 @@ import {
   AnimationMixer,
   BackSide,
   Bone,
+  type BufferGeometry,
   Color,
   DoubleSide,
   FrontSide,
+  type Frustum,
   Group,
   type IUniform,
   LoopOnce,
@@ -16,6 +18,7 @@ import {
   ShaderMaterial,
   Skeleton,
   SkinnedMesh,
+  Sphere,
   Vector2,
   Vector3,
   Vector4,
@@ -76,6 +79,9 @@ const ROOM_OUTLINE = {
 /** From above, so that noses and cheeks don't cast odd shapes. */
 const FACE_LIGHT_DIRECTION = new Vector3(0, 1, 0);
 const FACE_THRESHOLD = 0.2;
+
+// Around the head. The animations of walking students reach up to 1.9.
+const STUDENT_RADIUS = 2.5;
 
 type FaceUniforms = {
   mouthTile: IUniform<Vector2>;
@@ -146,6 +152,28 @@ function glowUniforms({ color, near, strictness }: HaloGlow) {
   };
 }
 
+/**
+ * Three measures skinned meshes in the first pose it draws, so they're culled by the reach of the
+ * whole rig instead. Their own bounds still sort the transparent ones.
+ */
+class RigMesh extends SkinnedMesh {
+  private readonly worldReach = new Sphere();
+
+  constructor(
+    geometry: BufferGeometry,
+    material: Material,
+    private readonly reach: Sphere,
+  ) {
+    super(geometry, material);
+  }
+
+  intersectsFrustum(frustum: Frustum) {
+    this.worldReach.copy(this.reach).applyMatrix4(this.matrixWorld);
+
+    return frustum.intersectsSphere(this.worldReach);
+  }
+}
+
 export class RigActor {
   readonly root = new Group();
 
@@ -153,7 +181,10 @@ export class RigActor {
   private readonly nodeIndex: ReadonlyMap<number, number>;
   private readonly parts: ShownPart[] = [];
   private readonly materials: Material[] = [];
-  private readonly skeletons: Skeleton[] = [];
+  private readonly skeleton: Skeleton | null;
+  private readonly head: Bone;
+  private readonly reach = new Sphere(new Vector3(), STUDENT_RADIUS);
+  private readonly skinnedMeshes: RigMesh[] = [];
   private readonly mixer: AnimationMixer;
 
   private readonly face: FaceUniforms = {
@@ -169,6 +200,7 @@ export class RigActor {
 
   private action: AnimationAction | null = null;
   private motion: RigMotion | null = null;
+  private isCulled = false;
 
   constructor(
     readonly rig: Rig,
@@ -201,6 +233,17 @@ export class RigActor {
     });
 
     this.root.updateMatrixWorld(true);
+    this.head = this.nodes[header.student?.head ?? 0];
+
+    const { joints, inverseBinds } = rig.skin;
+
+    this.skeleton =
+      joints.length > 0
+        ? new Skeleton(
+            joints.map((joint) => this.nodes[joint]),
+            inverseBinds,
+          )
+        : null;
 
     for (const part of rig.parts) {
       this.addPart(part);
@@ -250,14 +293,26 @@ export class RigActor {
   update(delta: number) {
     this.mixer.update(delta);
     this.halo?.update(delta);
+
+    if (this.isCulled) {
+      this.root.worldToLocal(this.head.getWorldPosition(this.reach.center));
+    }
+
     this.showNodes(this.time);
     this.moveMouth(this.time);
   }
 
-  headPosition(target: Vector3) {
-    const head = this.nodes[this.rig.header.student?.head ?? 0];
+  /** Only for walking students, since some furniture moves parts of them far away. */
+  setFrustumCulling(isCulled: boolean) {
+    this.isCulled = isCulled;
 
-    return target.setFromMatrixPosition(head.matrixWorld);
+    for (const mesh of this.skinnedMeshes) {
+      mesh.frustumCulled = isCulled;
+    }
+  }
+
+  headPosition(target: Vector3) {
+    return target.setFromMatrixPosition(this.head.matrixWorld);
   }
 
   dispose() {
@@ -265,11 +320,10 @@ export class RigActor {
     this.mixer.stopAllAction();
     this.mixer.uncacheRoot(this.root);
 
-    for (const disposable of [
-      ...this.materials,
-      ...this.skeletons,
-    ]) {
-      disposable.dispose();
+    this.skeleton?.dispose();
+
+    for (const material of this.materials) {
+      material.dispose();
     }
   }
 
@@ -281,18 +335,7 @@ export class RigActor {
       ? createMaterial(part, "piece", null)
       : this.studentMaterial(part);
 
-    const skeleton = info.joints
-      ? new Skeleton(
-          info.joints.map((joint) => this.nodes[joint]),
-          part.inverseBinds,
-        )
-      : null;
-
-    if (skeleton) {
-      this.skeletons.push(skeleton);
-    }
-
-    const body = this.createMesh(part, material, skeleton);
+    const body = this.createMesh(part, material);
 
     const isLit = isSolid(info) && !info.interior && (isRoom || isShaded(info));
 
@@ -308,34 +351,44 @@ export class RigActor {
         body,
         ...(hasOutline
           ? [
-              this.createMesh(part, this.outlineMaterial(part), skeleton),
+              this.createMesh(part, this.outlineMaterial(part)),
             ]
           : []),
       ],
     });
   }
 
-  private createMesh(
-    part: RigPart,
-    material: Material,
-    skeleton: Skeleton | null,
-  ) {
+  private createMesh(part: RigPart, material: Material) {
     this.materials.push(material);
 
-    const mesh = skeleton
-      ? new SkinnedMesh(part.geometry, material)
-      : new Mesh(part.geometry, material);
+    const mesh = part.info.joints
+      ? this.createSkinnedMesh(part, material)
+      : this.createRigidMesh(part, material);
 
-    // The bounds are the ones of the model at rest
-    mesh.frustumCulled = false;
     mesh.renderOrder = renderOrder(part, "piece");
 
-    if (skeleton && mesh instanceof SkinnedMesh) {
-      // Only the bones move it, not the node it's in
-      this.root.add(mesh);
-      mesh.bind(skeleton, new Matrix4());
-    } else {
-      this.nodes[part.info.node].add(mesh);
+    return mesh;
+  }
+
+  private createRigidMesh({ info, geometry }: RigPart, material: Material) {
+    const mesh = new Mesh(geometry, material);
+
+    this.nodes[info.node].add(mesh);
+
+    return mesh;
+  }
+
+  private createSkinnedMesh({ geometry }: RigPart, material: Material) {
+    const mesh = new RigMesh(geometry, material, this.reach);
+
+    mesh.frustumCulled = false;
+    this.skinnedMeshes.push(mesh);
+
+    // Only the bones move it, not the node it's in
+    this.root.add(mesh);
+
+    if (this.skeleton) {
+      mesh.bind(this.skeleton, new Matrix4());
     }
 
     return mesh;

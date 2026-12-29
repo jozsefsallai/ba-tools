@@ -1,10 +1,9 @@
 import { BufferAttribute, BufferGeometry, type Texture } from "three";
 import { cafeAssets } from "@/lib/cafe-studio/assets";
 import { dequantize, PackedFile, STEPS } from "@/lib/cafe-studio/packed-file";
+import type { SceneQuality } from "@/lib/cafe-studio/quality";
 import type { TextureLibrary } from "@/lib/cafe-studio/textures";
 import type { CafeModelHeader, CafeModelPart } from "@/lib/game-data/contract";
-
-const MAX_UNUSED_MODELS = 60;
 
 export type ModelPart = {
   info: CafeModelPart;
@@ -14,6 +13,14 @@ export type ModelPart = {
 
 export type Model = {
   parts: ModelPart[];
+};
+
+type ModelLibraryOptions = Pick<
+  SceneQuality,
+  "hasFurnitureOutlines" | "maxUnusedModels"
+> & {
+  textures: TextureLibrary;
+  onLoad: () => void;
 };
 
 /**
@@ -105,7 +112,10 @@ export function readGeometry(
   return geometry;
 }
 
-async function readParts(name: string): Promise<ModelPart[]> {
+async function readParts(
+  name: string,
+  hasOutlines: boolean,
+): Promise<ModelPart[]> {
   const file = await PackedFile.open<CafeModelHeader>(cafeAssets, name);
 
   return file.header.parts.map((info) => ({
@@ -114,7 +124,7 @@ async function readParts(name: string): Promise<ModelPart[]> {
       file,
       info,
       file.header,
-      info.kind === "opaque" && !info.interior,
+      hasOutlines && info.kind === "opaque" && !info.interior,
     ),
     texture: null,
   }));
@@ -129,10 +139,7 @@ export class ModelLibrary {
   private readonly models = new Map<string, Model | null>();
   private disposed = false;
 
-  constructor(
-    private readonly textures: TextureLibrary,
-    private readonly onLoad: () => void,
-  ) {}
+  constructor(private readonly options: ModelLibraryOptions) {}
 
   get(name: string): Model | null {
     const known = this.models.get(name);
@@ -162,7 +169,7 @@ export class ModelLibrary {
       ...this.models.keys(),
     ].filter((name) => this.models.get(name) && !used.has(name));
 
-    for (const name of unused.slice(0, -MAX_UNUSED_MODELS)) {
+    for (const name of unused.slice(0, -this.options.maxUnusedModels)) {
       this.drop(name);
     }
   }
@@ -179,8 +186,9 @@ export class ModelLibrary {
 
   private async load(name: string) {
     try {
-      const parts = await readParts(name);
-      const textures = await this.textures.acquire(textureNames(parts));
+      const { textures: library, hasFurnitureOutlines } = this.options;
+      const parts = await readParts(name, hasFurnitureOutlines);
+      const textures = await library.acquire(textureNames(parts));
 
       this.models.set(name, {
         parts: parts.map((part) => ({
@@ -198,7 +206,7 @@ export class ModelLibrary {
     if (this.disposed) {
       this.drop(name);
     } else {
-      this.onLoad();
+      this.options.onLoad();
     }
   }
 
@@ -211,7 +219,7 @@ export class ModelLibrary {
       return;
     }
 
-    this.textures.release(textureNames(model.parts));
+    this.options.textures.release(textureNames(model.parts));
 
     for (const { geometry } of model.parts) {
       geometry.dispose();

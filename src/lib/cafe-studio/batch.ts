@@ -275,9 +275,13 @@ export class ModelBatch {
         });
 
         mesh.instanceMatrix.needsUpdate = true;
-        // Raycasts skip the whole batch by its bounds, which are only
-        // computed once
-        mesh.boundingSphere = null;
+      }
+
+      // Three doesn't update the bounds by itself, and both drawing and raycasts rely on them
+      body.computeBoundingSphere();
+
+      if (outline) {
+        outline.boundingSphere = body.boundingSphere;
       }
     }
   }
@@ -304,7 +308,6 @@ export class ModelBatch {
   private createMesh(part: ModelPart, material: Material) {
     const mesh = new InstancedMesh(part.geometry, material, this.capacity);
 
-    mesh.frustumCulled = false;
     this.parent.add(mesh);
 
     return mesh;

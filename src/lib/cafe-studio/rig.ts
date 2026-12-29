@@ -43,6 +43,11 @@ export type RigPart = {
   texture: Texture | null;
   mask: Texture | null;
   shine: Texture | null;
+};
+
+type RigSkin = {
+  /** Indices in the header's nodes. */
+  joints: number[];
   inverseBinds: Matrix4[];
 };
 
@@ -53,6 +58,7 @@ export type RigMotion = Pick<ModelAnimation, "shown" | "mouths"> & {
 export type Rig = {
   header: ModelRigHeader;
   parts: RigPart[];
+  skin: RigSkin;
   mouths: Texture | null;
 };
 
@@ -150,20 +156,49 @@ function readMotion(
   };
 }
 
-function readPart(file: PackedFile<unknown>, info: ModelRigPart): RigPart {
+/** Most parts list the same joints. Merged, each is only computed once a frame. */
+class SkinBuilder {
+  readonly skin: RigSkin = {
+    joints: [],
+    inverseBinds: [],
+  };
+
+  private readonly known = new Map<string, number>();
+
+  add(joint: number, inverseBind: Float32Array) {
+    const key = `${joint}:${inverseBind.join()}`;
+    const known = this.known.get(key);
+
+    if (known !== undefined) {
+      return known;
+    }
+
+    const index = this.skin.joints.length;
+
+    this.skin.joints.push(joint);
+    this.skin.inverseBinds.push(new Matrix4().fromArray(inverseBind));
+    this.known.set(key, index);
+
+    return index;
+  }
+}
+
+function readPart(
+  file: PackedFile<unknown>,
+  info: ModelRigPart,
+  skin: SkinBuilder,
+  hasFurnitureOutlines: boolean,
+): RigPart {
   const { vertexCount, joints } = info;
 
   const isOutlined =
-    info.outlined === true || (info.shading === "room" && !info.interior);
+    info.outlined === true ||
+    (hasFurnitureOutlines && info.shading === "room" && !info.interior);
 
   const geometry = readGeometry(file, info, info, isOutlined);
-  const inverseBinds: Matrix4[] = [];
 
   if (joints) {
-    geometry.setAttribute(
-      "skinIndex",
-      new BufferAttribute(file.uint8(vertexCount * 4), 4),
-    );
+    const ownIndices = file.uint8(vertexCount * 4);
 
     geometry.setAttribute(
       "skinWeight",
@@ -172,9 +207,17 @@ function readPart(file: PackedFile<unknown>, info: ModelRigPart): RigPart {
 
     const matrices = file.float32(joints.length * 16);
 
-    joints.forEach((_, index) => {
-      inverseBinds.push(new Matrix4().fromArray(matrices, index * 16));
-    });
+    const sharedIndices = joints.map((joint, index) =>
+      skin.add(joint, matrices.subarray(index * 16, (index + 1) * 16)),
+    );
+
+    geometry.setAttribute(
+      "skinIndex",
+      new BufferAttribute(
+        Uint16Array.from(ownIndices, (index) => sharedIndices[index] ?? 0),
+        4,
+      ),
+    );
   }
 
   if (info.outlined) {
@@ -190,7 +233,6 @@ function readPart(file: PackedFile<unknown>, info: ModelRigPart): RigPart {
     texture: null,
     mask: null,
     shine: null,
-    inverseBinds,
   };
 }
 
@@ -253,6 +295,7 @@ export class RigLibrary {
   constructor(
     private readonly assets: Pick<ModelAssets, "load">,
     private readonly textures: TextureLibrary,
+    private readonly hasFurnitureOutlines: boolean,
   ) {}
 
   /** Has to be released again, even if it fails to load. */
@@ -326,8 +369,10 @@ export class RigLibrary {
     );
 
     try {
+      const builder = new SkinBuilder();
+
       const parts = header.parts.map((info) => ({
-        ...readPart(file, info),
+        ...readPart(file, info, builder, this.hasFurnitureOutlines),
         texture: textures.get(info.texture ?? "") ?? null,
         mask: textures.get(info.mask?.texture ?? "") ?? null,
         shine: textures.get(info.shine?.texture ?? "") ?? null,
@@ -336,6 +381,7 @@ export class RigLibrary {
       return {
         header,
         parts,
+        skin: builder.skin,
         mouths: textures.get(header.student?.face?.mouths ?? "") ?? null,
       };
     } catch (error) {

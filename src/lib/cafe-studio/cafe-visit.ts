@@ -566,6 +566,7 @@ export class CafeVisit {
 
         matrix.decompose(position, quaternion, scale);
         actor.root.visible = true;
+        actor.setFrustumCulling(false);
 
         actor.play(interaction.motions[index], {
           fade: false,
@@ -605,6 +606,7 @@ export class CafeVisit {
     if (cell) {
       actor.root.scale.set(1, 1, 1);
       actor.root.rotation.set(0, 0, 0);
+      actor.setFrustumCulling(true);
 
       visitor.walker = new Walker(
         actor,

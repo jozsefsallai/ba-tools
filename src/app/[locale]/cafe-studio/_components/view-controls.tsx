@@ -4,9 +4,11 @@ import { GhostIcon, MaximizeIcon, MinusIcon, PlusIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { RefObject } from "react";
 import { CafeMusic } from "@/app/[locale]/cafe-studio/_components/cafe-music";
+import { GraphicsMenu } from "@/app/[locale]/cafe-studio/_components/graphics-menu";
 import { useCafeData } from "@/app/[locale]/cafe-studio/_lib/cafe-data";
 import { ChoiceToggle } from "@/components/common/choice-toggle";
 import { IconAction } from "@/components/common/icon-action";
+import type { GraphicsChoice } from "@/lib/cafe-studio/quality";
 import type { CafeScene, CafeView } from "@/lib/cafe-studio/scene";
 
 const ZOOM_STEP = 1.3;
@@ -33,14 +35,18 @@ type ViewControlsProps = {
   sceneRef: RefObject<CafeScene | null>;
   view: CafeView;
   isNoclip: boolean;
+  graphics: GraphicsChoice;
   onViewChange: (view: CafeView) => void;
+  onGraphicsChange: (graphics: GraphicsChoice) => void;
 };
 
 export function ViewControls({
   sceneRef,
   view,
   isNoclip,
+  graphics,
   onViewChange,
+  onGraphicsChange,
 }: ViewControlsProps) {
   const t = useTranslations();
 
@@ -49,6 +55,11 @@ export function ViewControls({
   const options = VIEWS.filter(
     ({ value }) => value !== "first-person" || students !== null,
   );
+
+  function focusRoom(event: Event) {
+    event.preventDefault();
+    sceneRef.current?.focus();
+  }
 
   return (
     <div className="flex items-center gap-1 rounded-lg bg-background/90 p-1 shadow-sm">
@@ -102,6 +113,12 @@ export function ViewControls({
           />
         </>
       )}
+
+      <GraphicsMenu
+        value={graphics}
+        onChange={onGraphicsChange}
+        onCloseAutoFocus={view === "first-person" ? focusRoom : undefined}
+      />
     </div>
   );
 }

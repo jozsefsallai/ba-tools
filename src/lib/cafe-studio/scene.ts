@@ -26,6 +26,7 @@ import {
   WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { AdaptiveScale } from "@/lib/cafe-studio/adaptive-scale";
 import { cafeAssets } from "@/lib/cafe-studio/assets";
 import {
   type BatchInstance,
@@ -40,6 +41,7 @@ import {
   FirstPerson,
   type FirstPersonCallbacks,
 } from "@/lib/cafe-studio/first-person";
+import { FrameMeter } from "@/lib/cafe-studio/frame-meter";
 import {
   type CafeLayout,
   canPlace,
@@ -54,6 +56,7 @@ import {
   surfacesOf,
 } from "@/lib/cafe-studio/layout";
 import { type Model, ModelLibrary } from "@/lib/cafe-studio/model";
+import { FULL_SHADOW_SIZE, type SceneQuality } from "@/lib/cafe-studio/quality";
 import { RigLibrary } from "@/lib/cafe-studio/rig";
 import {
   CARRY_MARGIN,
@@ -135,6 +138,20 @@ const STUDENT_TOUCH_RADIUS = 0.42;
 const STUDENT_COVER = 0.35;
 
 const MAX_FRAME_SECONDS = 0.1;
+
+// Skips every second frame of a 120 Hz screen. A limit of exactly 60 a second would stutter
+// on screens between the two.
+const MIN_FRAME_MS = 9;
+const PULSE_FRAME_MS = 32;
+
+// Things move too little in this time for anyone to notice that their shadows are behind
+const SHADOW_MS = 45;
+
+const REST_MS = 250;
+
+const SHADOW_BLUR = 3;
+const SHADOW_NORMAL_BIAS = 0.02;
+
 const TAP_REACH = 1.8;
 
 const CARRY_HEIGHT = 0.5;
@@ -189,6 +206,22 @@ type SurfaceHit = {
   y: number;
   distance: number;
 };
+
+function isSamePreview(a: Preview | null, b: Preview | null) {
+  if (!a || !b) {
+    return a === b;
+  }
+
+  return (
+    a.piece === b.piece &&
+    a.key === b.key &&
+    a.valid === b.valid &&
+    a.spot.surface === b.spot.surface &&
+    a.spot.x === b.spot.x &&
+    a.spot.y === b.spot.y &&
+    a.spot.rotation === b.spot.rotation
+  );
+}
 
 function placeholderMatrix(piece: CafePiece, spot: Spot) {
   const { x, y, width, depth } = placedRect(piece, spot);
@@ -306,14 +339,12 @@ export class CafeScene {
     this.tint,
   );
   private readonly batches = new Map<string, ModelBatch>();
-  private readonly textures = new TextureLibrary(cafeAssets);
-  private readonly library = new ModelLibrary(this.textures, () => this.sync());
-  private readonly rigs = new RigLibrary(cafeAssets, this.textures);
-
-  private readonly studentRigs = new RigLibrary(
-    studentModelAssets,
-    new TextureLibrary(studentModelAssets),
-  );
+  private readonly library: ModelLibrary;
+  private readonly rigs: RigLibrary;
+  private readonly studentRigs: RigLibrary;
+  private readonly sun: DirectionalLight;
+  private readonly resolution = new AdaptiveScale();
+  private readonly meter: FrameMeter | null;
 
   private readonly abort = new AbortController();
   private readonly reducedMotion = window.matchMedia(
@@ -352,6 +383,14 @@ export class CafeScene {
   private visit: CafeVisit | null = null;
   private firstPerson: FirstPerson | null = null;
   private lastFrame = 0;
+  private drawnAt = 0;
+  private busyAt = 0;
+  private shadowsAt = 0;
+  private hadShadows = false;
+  private areShadowsStale = false;
+  private isStale = false;
+  private isChanged = false;
+  private isContinuous = false;
   private preview: Preview | null = null;
   private drag: Drag | null = null;
   private carry: Carry | null = null;
@@ -369,13 +408,37 @@ export class CafeScene {
     private readonly canvas: HTMLCanvasElement,
     private readonly index: PieceIndex,
     initial: CafeSceneState,
+    private readonly quality: SceneQuality,
     private readonly callbacks: CafeSceneCallbacks,
   ) {
     this.state = initial;
 
+    const { hasFurnitureOutlines, halvesTextures, maxUnusedModels } = quality;
+
+    const textures = new TextureLibrary(cafeAssets, {
+      halves: halvesTextures,
+    });
+
+    this.library = new ModelLibrary({
+      textures,
+      hasFurnitureOutlines,
+      maxUnusedModels,
+      onLoad: () => this.sync(),
+    });
+
+    this.rigs = new RigLibrary(cafeAssets, textures, hasFurnitureOutlines);
+
+    this.studentRigs = new RigLibrary(
+      studentModelAssets,
+      new TextureLibrary(studentModelAssets, {
+        halves: halvesTextures,
+      }),
+      hasFurnitureOutlines,
+    );
+
     this.renderer = new WebGLRenderer({
       canvas,
-      antialias: true,
+      antialias: quality.isAntialiased,
       alpha: true,
       stencil: true,
     });
@@ -385,7 +448,12 @@ export class CafeScene {
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.setClearColor(new Color("#000000"), 0);
 
-    this.addLights();
+    this.meter =
+      process.env.NODE_ENV === "development"
+        ? new FrameMeter(this.renderer)
+        : null;
+
+    this.sun = this.addLights();
 
     this.placeholders.frustumCulled = false;
     this.footprint.visible = false;
@@ -422,9 +490,7 @@ export class CafeScene {
   }
 
   resize(width: number, height: number) {
-    const ratio = Math.min(MAX_PIXEL_RATIO, window.devicePixelRatio);
-
-    this.renderer.setPixelRatio(ratio);
+    this.resolution.retry();
     this.renderer.setSize(width, height, false);
     this.outlineUniforms.resolution.value.set(width, height);
     this.camera.aspect = width / height;
@@ -435,12 +501,26 @@ export class CafeScene {
       this.fit();
     }
 
-    this.renderNow();
+    // Right away, since a new size clears the canvas
+    this.draw(this.pixelRatio);
+    this.drawnAt = performance.now();
+    this.requestFrame();
+  }
+
+  focus() {
+    this.canvas.focus({
+      preventScroll: true,
+    });
+  }
+
+  readStats() {
+    return this.meter?.read() ?? null;
   }
 
   setView(view: CafeView) {
     this.cancel();
     this.view = view;
+    this.resolution.retry();
     this.syncFirstPerson();
     this.setUpControls();
     this.fit();
@@ -523,7 +603,9 @@ export class CafeScene {
       selectedKey: null,
     });
 
-    this.renderNow();
+    this.shadowsAt = 0;
+    this.hadShadows = false;
+    this.draw(this.fullPixelRatio);
 
     const picture = this.canvas.toDataURL("image/png");
 
@@ -547,6 +629,7 @@ export class CafeScene {
     this.library.dispose();
     this.outline.dispose();
     this.placeholders.dispose();
+    this.sun.dispose();
 
     for (const { geometry, material } of [
       this.placeholders,
@@ -565,6 +648,8 @@ export class CafeScene {
   private addLights() {
     const shadow = new Color(...SHADOW_COLOR);
     const sun = new DirectionalLight(new Color(1, 1, 1).sub(shadow));
+    const { shadowMapSize } = this.quality;
+    const shadowScale = shadowMapSize / FULL_SHADOW_SIZE;
     const { target } = sun;
 
     target.position.set(ROOM / 2, 0, -ROOM / 2);
@@ -576,10 +661,10 @@ export class CafeScene {
     // Lit floors get the color of their texture: surfaces give back a π-th of the light
     sun.intensity = Math.PI / SUN_DIRECTION.y;
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.radius = 3;
+    sun.shadow.mapSize.set(shadowMapSize, shadowMapSize);
+    sun.shadow.radius = SHADOW_BLUR * shadowScale;
     sun.shadow.bias = -0.0004;
-    sun.shadow.normalBias = 0.02;
+    sun.shadow.normalBias = SHADOW_NORMAL_BIAS / shadowScale;
 
     const { camera } = sun.shadow;
 
@@ -591,6 +676,8 @@ export class CafeScene {
     camera.far = ROOM * 4;
 
     this.scene.add(new AmbientLight(shadow, Math.PI), sun, target);
+
+    return sun;
   }
 
   private syncVisit() {
@@ -603,6 +690,10 @@ export class CafeScene {
       this.syncLanding(null);
       this.canvas.style.cursor = "";
     } else {
+      if (!this.visit) {
+        this.resolution.retry();
+      }
+
       this.visit ??= new CafeVisit({
         parent: this.scene,
         furnitureLibrary: this.rigs,
@@ -756,27 +847,120 @@ export class CafeScene {
     this.fitted = true;
   }
 
+  private get hasStudents() {
+    return (this.state.students ?? []).length > 0;
+  }
+
+  private get fullPixelRatio() {
+    return Math.min(MAX_PIXEL_RATIO, window.devicePixelRatio);
+  }
+
+  private get pixelRatio() {
+    return this.fullPixelRatio * this.resolution.scale;
+  }
+
   private render() {
-    if (this.frame === 0) {
-      this.frame = requestAnimationFrame(() => {
-        this.renderNow();
-      });
+    this.isChanged = true;
+    this.requestFrame();
+  }
+
+  private requestFrame() {
+    // Disposing the first person view can still change the room
+    if (this.frame === 0 && !this.abort.signal.aborted) {
+      this.frame = requestAnimationFrame((now) => this.onFrame(now));
     }
   }
 
-  private renderNow() {
-    cancelAnimationFrame(this.frame);
+  private onFrame(now: number) {
     this.frame = 0;
+
+    const isBusy =
+      this.isChanged ||
+      this.areShadowsStale ||
+      this.firstPerson !== null ||
+      this.hasStudents;
+
+    const isPulsing =
+      this.highlightedKey !== null && !this.reducedMotion.matches;
+
+    if (isBusy) {
+      this.busyAt = now;
+    }
+
+    const isResting = now - this.busyAt > REST_MS;
+    const ratio = isResting ? this.fullPixelRatio : this.pixelRatio;
+    const isResized = ratio !== this.renderer.getPixelRatio();
+    const minBusyFrame = this.quality.limitsFrameRate ? MIN_FRAME_MS : 0;
+    const minFrame = isBusy ? minBusyFrame : PULSE_FRAME_MS;
+    const gap = now - this.drawnAt;
+
+    if (!isBusy) {
+      this.isContinuous = false;
+    }
+
+    if ((isBusy || isPulsing || isResized) && gap >= minFrame) {
+      this.drawMeasured(ratio, this.isContinuous ? gap : null);
+      this.drawnAt = now;
+      this.isContinuous = isBusy;
+    }
+
+    // One frame more than needed, which tells a pause from a slow frame
+    if (
+      isBusy ||
+      isPulsing ||
+      this.renderer.getPixelRatio() !== this.fullPixelRatio
+    ) {
+      this.requestFrame();
+    }
+  }
+
+  private drawMeasured(pixelRatio: number, gap: number | null) {
+    if (gap !== null && this.quality.adaptsResolution) {
+      this.resolution.add(gap);
+    }
+
+    if (this.meter) {
+      this.meter.measure(gap, () => this.draw(pixelRatio));
+    } else {
+      this.draw(pixelRatio);
+    }
+  }
+
+  private draw(pixelRatio: number) {
     this.advance();
+
+    if (this.isStale) {
+      this.syncPieces();
+    }
+
+    this.isChanged = false;
     this.tint.tintStrength.value = this.pulse();
+
+    if (pixelRatio !== this.renderer.getPixelRatio()) {
+      this.renderer.setPixelRatio(pixelRatio);
+    }
+
+    const hasShadows = this.areShadowsDue();
+
+    this.renderer.shadowMap.needsUpdate = hasShadows;
+    this.hadShadows = hasShadows;
+
+    if (hasShadows) {
+      this.areShadowsStale = false;
+      this.shadowsAt = performance.now();
+    }
+
     this.renderer.render(this.scene, this.shownCamera);
 
-    const isMoving =
-      this.firstPerson !== null || (this.state.students ?? []).length > 0;
+    return hasShadows;
+  }
 
-    if (isMoving || (this.highlightedKey && !this.reducedMotion.matches)) {
-      this.render();
-    }
+  private areShadowsDue() {
+    return (
+      (this.areShadowsStale || this.hasStudents) &&
+      !this.hadShadows &&
+      performance.now() - this.shadowsAt >= SHADOW_MS
+    );
   }
 
   private advance() {
@@ -791,7 +975,6 @@ export class CafeScene {
       this.visit.advance(delta);
       this.firstPerson?.advance(delta);
       this.syncLanding(this.visit.landing);
-      this.renderer.shadowMap.needsUpdate = true;
     }
   }
 
@@ -860,7 +1043,15 @@ export class CafeScene {
     ];
   }
 
+  /** Models load one by one and pointers move often, so the next frame updates the room once. */
   private sync() {
+    this.isStale = true;
+    this.render();
+  }
+
+  private syncPieces() {
+    this.isStale = false;
+
     const wanted = new Map<
       string,
       {
@@ -986,9 +1177,8 @@ export class CafeScene {
 
     this.placeholders.instanceMatrix.needsUpdate = true;
 
-    this.renderer.shadowMap.needsUpdate = true;
+    this.areShadowsStale = true;
     this.syncFootprint();
-    this.render();
   }
 
   private roomTiles() {
@@ -1257,7 +1447,7 @@ export class CafeScene {
   }
 
   private setPreview(piece: CafePiece, key: string | null, spot: Spot | null) {
-    this.preview = spot && {
+    const preview = spot && {
       piece,
       key,
       spot,
@@ -1270,7 +1460,10 @@ export class CafeScene {
       ),
     };
 
-    this.sync();
+    if (!isSamePreview(this.preview, preview)) {
+      this.preview = preview;
+      this.sync();
+    }
   }
 
   private listen() {
@@ -1290,11 +1483,13 @@ export class CafeScene {
     canvas.addEventListener(
       "webglcontextrestored",
       () => {
-        this.renderer.shadowMap.needsUpdate = true;
+        this.areShadowsStale = true;
         this.render();
       },
       options,
     );
+
+    this.reducedMotion.addEventListener("change", () => this.render(), options);
 
     canvas.addEventListener(
       "wheel",

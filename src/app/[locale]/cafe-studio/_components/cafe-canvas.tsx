@@ -5,6 +5,7 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import { useCafeData } from "@/app/[locale]/cafe-studio/_lib/cafe-data";
 import { cafeAssets } from "@/lib/cafe-studio/assets";
 import type { PieceIndex } from "@/lib/cafe-studio/layout";
+import { type GraphicsChoice, sceneQuality } from "@/lib/cafe-studio/quality";
 import type {
   CafeScene,
   CafeSceneCallbacks,
@@ -15,6 +16,7 @@ import type {
 type CafeCanvasProps = CafeSceneState & {
   sceneRef: RefObject<CafeScene | null>;
   view: CafeView;
+  graphics: GraphicsChoice;
   callbacks: CafeSceneCallbacks;
 };
 
@@ -31,6 +33,7 @@ export function CafeCanvas({
   isEditable,
   students,
   view,
+  graphics,
   callbacks,
 }: CafeCanvasProps) {
   const t = useTranslations();
@@ -107,7 +110,10 @@ export function CafeCanvas({
           return;
         }
 
-        const scene = new CafeScene(target, index, latest.current.state, {
+        const { current } = latest;
+        const quality = sceneQuality(graphics);
+
+        const scene = new CafeScene(target, index, current.state, quality, {
           onSelect: (key) => latest.current.callbacks.onSelect?.(key),
           onMove: (key, spot) => latest.current.callbacks.onMove?.(key, spot),
           onActivity: (activity) =>
@@ -121,11 +127,14 @@ export function CafeCanvas({
           onNoclip: (isOn) => latest.current.callbacks.onNoclip?.(isOn),
         });
 
-        scene.setView(latest.current.view);
         sceneRef.current = scene;
+        scene.setView(current.view);
         observer.observe(target);
+        setFailed(false);
       } catch {
-        setFailed(true);
+        if (!cancelled) {
+          setFailed(true);
+        }
       }
     }
 
@@ -139,6 +148,7 @@ export function CafeCanvas({
     };
   }, [
     index,
+    graphics,
     sceneRef,
   ]);
 
@@ -154,6 +164,8 @@ export function CafeCanvas({
       )}
 
       <canvas
+        // The antialiasing of a canvas can't be changed later
+        key={graphics}
         ref={canvasRef}
         // First person takes the focus, so the arrow keys don't move anything else
         tabIndex={-1}

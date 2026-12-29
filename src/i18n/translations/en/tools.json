@@ -3277,6 +3277,16 @@
       "fit": "Show the whole room"
     },
 
+    "graphics": {
+      "label": "Graphics",
+      "auto": "Auto",
+      "autoHint": "Suits your device and lowers the resolution when it can't keep up.",
+      "high": "High",
+      "highHint": "Always in full detail, at your screen's full refresh rate.",
+      "low": "Low",
+      "lowHint": "No outlines on furniture, simpler shadows and blurrier textures."
+    },
+
     "start": {
       "hint": "Add furniture from the list to begin.",
       "preset": "Use a game preset"

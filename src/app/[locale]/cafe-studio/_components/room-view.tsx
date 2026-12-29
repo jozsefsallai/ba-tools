@@ -4,7 +4,9 @@ import { type ReactNode, type RefObject, useMemo, useState } from "react";
 import { CafeCanvas } from "@/app/[locale]/cafe-studio/_components/cafe-canvas";
 import { ComfortReadout } from "@/app/[locale]/cafe-studio/_components/comfort-readout";
 import { FirstPersonOverlay } from "@/app/[locale]/cafe-studio/_components/first-person-overlay";
+import { FrameStats } from "@/app/[locale]/cafe-studio/_components/frame-stats";
 import { ViewControls } from "@/app/[locale]/cafe-studio/_components/view-controls";
+import { useGraphics } from "@/app/[locale]/cafe-studio/_lib/use-graphics";
 import type {
   FirstPersonCallbacks,
   Reach,
@@ -33,6 +35,8 @@ export function RoomView({
   children,
   ...state
 }: RoomViewProps) {
+  const [graphics, setGraphics] = useGraphics();
+
   const [stick, setStick] = useState<Stick | null>(null);
   const [reach, setReach] = useState<Reach | null>(null);
   const [carried, setCarried] = useState<number | null>(null);
@@ -59,6 +63,7 @@ export function RoomView({
         {...state}
         sceneRef={sceneRef}
         view={view}
+        graphics={graphics}
         callbacks={allCallbacks}
       />
 
@@ -75,6 +80,10 @@ export function RoomView({
 
       {children}
 
+      {process.env.NODE_ENV === "development" && (
+        <FrameStats sceneRef={sceneRef} />
+      )}
+
       <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-wrap items-end justify-between gap-2 *:pointer-events-auto">
         {isFirstPerson ? <span /> : <ComfortReadout layout={state.layout} />}
 
@@ -82,7 +91,9 @@ export function RoomView({
           sceneRef={sceneRef}
           view={view}
           isNoclip={isNoclip}
+          graphics={graphics}
           onViewChange={onViewChange}
+          onGraphicsChange={setGraphics}
         />
       </div>
     </div>
