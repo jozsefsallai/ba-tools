@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { Plana } from "@/components/plana";
 import type { PlanaExpression } from "@/lib/plana-expressions";
+import { getPlanaLabels } from "@/lib/plana-labels";
 
 export function ScenePlana({ expression }: { expression: PlanaExpression }) {
   const t = useTranslations();
@@ -52,8 +53,8 @@ export function ScenePlana({ expression }: { expression: PlanaExpression }) {
         <Plana
           displayScale={scale}
           expression={expression}
-          headpatLabel={t("common.plana.headpat")}
           inline
+          labels={getPlanaLabels(t)}
         />
       </div>
     </div>

@@ -44,6 +44,27 @@ export const CHANGELOG_SCOPES = {
 
 export const CHANGELOG: ChangelogItemData[] = [
   {
+    date: "December 30, 2026",
+    features: [
+      {
+        scope: CHANGELOG_SCOPES.plana,
+        description: "Added cheek pinching to Plana.",
+      },
+      {
+        scope: CHANGELOG_SCOPES.plana,
+        description:
+          "Added static fallback for when Plana fails to load or crashes.",
+      },
+    ],
+    changes: [
+      {
+        scope: CHANGELOG_SCOPES.plana,
+        description: "Optimized loading and destroying the Plana renderer.",
+      },
+    ],
+    fixes: [],
+  },
+  {
     date: "December 28, 2026",
     features: [
       {

@@ -5,6 +5,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { Plana } from "@/components/plana";
 import { redirect } from "@/i18n/navigation";
 import { getCardMetadata } from "@/lib/og-metadata.server";
+import { getPlanaLabels } from "@/lib/plana-labels";
 
 export async function generateMetadata() {
   return getCardMetadata("plana", await getLocale());
@@ -25,5 +26,5 @@ export default async function PlanaPage() {
 
   const t = await getTranslations();
 
-  return <Plana centered headpatLabel={t("common.plana.headpat")} />;
+  return <Plana centered labels={getPlanaLabels(t)} />;
 }

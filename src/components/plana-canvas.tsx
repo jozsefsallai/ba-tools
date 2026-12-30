@@ -13,8 +13,9 @@ import {
 import planaStill from "@/assets/plana/plana-still.webp";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { clamp } from "@/lib/math";
-import { Plana } from "@/lib/plana";
+import { Plana, type PlanaArea, type PlanaCheekSide } from "@/lib/plana";
 import type { PlanaExpression } from "@/lib/plana-expressions";
+import type { PlanaLabels } from "@/lib/plana-labels";
 import { PLANA_HEIGHT, PLANA_WIDTH } from "@/lib/plana-size";
 import { cn } from "@/lib/utils";
 
@@ -26,14 +27,26 @@ const NARROW_WINDOW_SCALE = 0.75;
 const MIN_RESOLUTION = 1;
 const MAX_RESOLUTION = 3;
 
-const PAT_KEYS = [
+const TOUCH_KEYS = [
   " ",
   "Enter",
 ];
 
 const POINTER_SOURCE = "pointer";
 
-type HeadArea = NonNullable<Awaited<ReturnType<Plana["load"]>>>;
+const TOUCH_AREA_CLASSES =
+  "pointer-events-auto absolute cursor-grab touch-none rounded-full outline-none [-webkit-touch-callout:none] focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing";
+
+type TouchAreas = NonNullable<Awaited<ReturnType<Plana["load"]>>>;
+
+type CheekButtonProps = {
+  area: PlanaArea;
+  label: string;
+  onPinch: (event: PointerEvent<HTMLButtonElement>) => void;
+  onKeyPinch: () => void;
+  onPull: (event: PointerEvent<HTMLButtonElement>) => void;
+  onRelease: () => void;
+};
 
 export type PlanaCanvasProps = {
   centered?: boolean;
@@ -43,11 +56,11 @@ export type PlanaCanvasProps = {
 
   expression?: PlanaExpression;
 
-  // Passed in, as the root 404 page has no translations to read it from.
-  headpatLabel: string;
-
   /** Always 500x850 and laid out by its parent, not fixed to the window. */
   inline?: boolean;
+
+  // Passed in, as the root 404 page has no translations to read them from.
+  labels: PlanaLabels;
 };
 
 // Moving the window to another screen can change the ratio without a resize.
@@ -75,7 +88,12 @@ function getPixelRatio() {
   return window.devicePixelRatio || 1;
 }
 
-function getHeadStyle({ x, y, width, height }: HeadArea) {
+// Each finger is its own pointer, and two can hold a cheek each.
+function getPointerSource(event: PointerEvent) {
+  return `${POINTER_SOURCE}-${event.pointerId}`;
+}
+
+function getAreaStyle({ x, y, width, height }: PlanaArea) {
   return {
     left: `${(x / PLANA_WIDTH) * 100}%`,
     top: `${(y / PLANA_HEIGHT) * 100}%`,
@@ -84,12 +102,82 @@ function getHeadStyle({ x, y, width, height }: HeadArea) {
   };
 }
 
+function CheekButton({
+  area,
+  label,
+  onPinch,
+  onKeyPinch,
+  onPull,
+  onRelease,
+}: CheekButtonProps) {
+  // The key or pointer that pinches it, so that only letting go of it stops.
+  const sourceRef = useRef<string | null>(null);
+
+  function release() {
+    if (sourceRef.current !== null) {
+      sourceRef.current = null;
+      onRelease();
+    }
+  }
+
+  function releaseFrom(source: string) {
+    if (sourceRef.current === source) {
+      release();
+    }
+  }
+
+  function handlePointerDown(event: PointerEvent<HTMLButtonElement>) {
+    if (event.button !== 0 || sourceRef.current !== null) {
+      return;
+    }
+
+    event.currentTarget.setPointerCapture(event.pointerId);
+    sourceRef.current = getPointerSource(event);
+    onPinch(event);
+  }
+
+  function handlePointerMove(event: PointerEvent<HTMLButtonElement>) {
+    if (sourceRef.current === getPointerSource(event)) {
+      onPull(event);
+    }
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    if (!TOUCH_KEYS.includes(event.key)) {
+      return;
+    }
+
+    event.preventDefault();
+
+    if (sourceRef.current === null) {
+      sourceRef.current = event.key;
+      onKeyPinch();
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      className={TOUCH_AREA_CLASSES}
+      style={getAreaStyle(area)}
+      onBlur={release}
+      onContextMenu={(event) => event.preventDefault()}
+      onKeyDown={handleKeyDown}
+      onKeyUp={(event) => releaseFrom(event.key)}
+      onLostPointerCapture={(event) => releaseFrom(getPointerSource(event))}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+    />
+  );
+}
+
 export function PlanaCanvas({
   centered,
   displayScale = 1,
   expression = "idle",
-  headpatLabel,
   inline = false,
+  labels,
 }: PlanaCanvasProps) {
   const isWideWindow = useMediaQuery(WIDE_WINDOW_QUERY);
   const reducedMotion = useMediaQuery(REDUCED_MOTION_QUERY);
@@ -100,7 +188,7 @@ export function PlanaCanvas({
     () => 1,
   );
 
-  const [headArea, setHeadArea] = useState<HeadArea | null>(null);
+  const [touchAreas, setTouchAreas] = useState<TouchAreas | null>(null);
   const [failed, setFailed] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -155,7 +243,7 @@ export function PlanaCanvas({
 
     planaRef.current = plana;
 
-    plana.load().then(setHeadArea, handleError);
+    plana.load().then(setTouchAreas, handleError);
 
     return stop;
   }, []);
@@ -240,7 +328,7 @@ export function PlanaCanvas({
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
-    if (!PAT_KEYS.includes(event.key)) {
+    if (!TOUCH_KEYS.includes(event.key)) {
       return;
     }
 
@@ -257,6 +345,35 @@ export function PlanaCanvas({
   function handlePointerEnd() {
     if (patSourceRef.current === POINTER_SOURCE) {
       endPat();
+    }
+  }
+
+  function getCanvasPoint(event: PointerEvent) {
+    const canvas = canvasRef.current?.getBoundingClientRect();
+
+    if (!canvas) {
+      return null;
+    }
+
+    return {
+      x: ((event.clientX - canvas.left) / canvas.width) * PLANA_WIDTH,
+      y: ((event.clientY - canvas.top) / canvas.height) * PLANA_HEIGHT,
+    };
+  }
+
+  function startPinch(side: PlanaCheekSide, event: PointerEvent) {
+    const point = getCanvasPoint(event);
+
+    if (point) {
+      planaRef.current?.startPinch(side, point);
+    }
+  }
+
+  function pullCheek(side: PlanaCheekSide, event: PointerEvent) {
+    const point = getCanvasPoint(event);
+
+    if (point) {
+      planaRef.current?.pullCheek(side, point);
     }
   }
 
@@ -286,26 +403,46 @@ export function PlanaCanvas({
           ref={canvasRef}
           className={cn(
             "transition-opacity duration-300 motion-reduce:transition-none",
-            !headArea && "opacity-0",
+            !touchAreas && "opacity-0",
           )}
         />
       )}
 
-      {headArea && (
-        <button
-          ref={headRef}
-          type="button"
-          aria-label={headpatLabel}
-          className="pointer-events-auto absolute cursor-grab touch-none rounded-full outline-none [-webkit-touch-callout:none] focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
-          style={getHeadStyle(headArea)}
-          onBlur={endPat}
-          onContextMenu={(event) => event.preventDefault()}
-          onKeyDown={handleKeyDown}
-          onKeyUp={handleKeyUp}
-          onLostPointerCapture={handlePointerEnd}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-        />
+      {touchAreas && (
+        <>
+          <button
+            ref={headRef}
+            type="button"
+            aria-label={labels.headpat}
+            className={TOUCH_AREA_CLASSES}
+            style={getAreaStyle(touchAreas.head)}
+            onBlur={endPat}
+            onContextMenu={(event) => event.preventDefault()}
+            onKeyDown={handleKeyDown}
+            onKeyUp={handleKeyUp}
+            onLostPointerCapture={handlePointerEnd}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+          />
+
+          <CheekButton
+            area={touchAreas.leftCheek}
+            label={labels.leftCheek}
+            onPinch={(event) => startPinch("left", event)}
+            onKeyPinch={() => planaRef.current?.startKeyPinch("left")}
+            onPull={(event) => pullCheek("left", event)}
+            onRelease={() => planaRef.current?.endPinch("left")}
+          />
+
+          <CheekButton
+            area={touchAreas.rightCheek}
+            label={labels.rightCheek}
+            onPinch={(event) => startPinch("right", event)}
+            onKeyPinch={() => planaRef.current?.startKeyPinch("right")}
+            onPull={(event) => pullCheek("right", event)}
+            onRelease={() => planaRef.current?.endPinch("right")}
+          />
+        </>
       )}
     </div>
   );

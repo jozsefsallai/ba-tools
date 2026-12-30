@@ -414,7 +414,9 @@
   },
 
   "plana": {
-    "headpat": "Pat Plana's head"
+    "headpat": "Pat Plana's head",
+    "pinchLeftCheek": "Pinch Plana's cheek on the left",
+    "pinchRightCheek": "Pinch Plana's cheek on the right"
   },
 
   "maintenance": {

@@ -1,4 +1,5 @@
 import { clamp } from "@/lib/math";
+import { PlanaCheek, type Point } from "@/lib/plana-cheek";
 import type { PlanaExpression } from "@/lib/plana-expressions";
 import { PLANA_HEIGHT, PLANA_WIDTH } from "@/lib/plana-size";
 import { type SpineFiles, SpineRenderer } from "@/lib/spine";
@@ -24,6 +25,36 @@ const HEAD = {
   top: 60,
   bottom: 25,
 };
+
+/** Around the `Mouth_01` bone. The sides are as seen on the screen. */
+const CHEEKS = {
+  left: {
+    x: -33,
+    y: -7,
+  },
+  right: {
+    x: 33,
+    y: -8,
+  },
+};
+
+const CHEEK_RADIUS = 20;
+
+/** Her skin and what's drawn on it. The rest of her face stays in place. */
+const CHEEK_SLOTS = [
+  "Head_01",
+  "Head_Shadow_07",
+  "Head_Shadow_08",
+  "Head_Shadow_05",
+  "Head_Shadow_04",
+  "Head_Shadow_02",
+  "Head_Shadow_01",
+  "L_Flush_01",
+  "R_Flush_01",
+  "Flush_02",
+];
+
+const CHEEK_MAX_EDGE = 16;
 
 // Higher tracks draw over lower ones, and an animation that ended keeps its
 // last frame on until its track is cleared.
@@ -81,6 +112,21 @@ const BLINK_OPEN_AT = 0.16;
 const HEART_HALO_AFTER = 6;
 const EMBARRASSED_AFTER = 10;
 
+const PINCH_EMBARRASSED_AFTER = 5;
+
+const KEY_PULL: Record<PlanaCheekSide, Point> = {
+  left: {
+    x: -40,
+    y: 8,
+  },
+  right: {
+    x: 40,
+    y: 8,
+  },
+};
+
+const PULL_LOOK = 0.4;
+
 const PAT_STEP = 2;
 const PAT_RANGE = 30;
 const PAT_RETURN_SPEED = 200;
@@ -106,9 +152,12 @@ const LOOK_RANGE = 60;
 const LOOK_DISTANCE = 400;
 const LOOK_SPEED = 8;
 
-type Point = {
-  x: number;
-  y: number;
+export type PlanaCheekSide = keyof typeof CHEEKS;
+
+/** On the canvas, before `scale`. */
+export type PlanaArea = Point & {
+  width: number;
+  height: number;
 };
 
 type PlanaOptions = {
@@ -137,6 +186,15 @@ function getLookTarget({ x, y }: Point): Point {
   return {
     x: (x / distance) * reach,
     y: (y / distance) * reach,
+  };
+}
+
+function getCheekArea(mouth: Point, side: PlanaCheekSide): PlanaArea {
+  return {
+    x: mouth.x + CHEEKS[side].x - CHEEK_RADIUS,
+    y: mouth.y + CHEEKS[side].y - CHEEK_RADIUS,
+    width: CHEEK_RADIUS * 2,
+    height: CHEEK_RADIUS * 2,
   };
 }
 
@@ -176,6 +234,16 @@ export class Plana {
   private patTime: number | null = null;
   private patStartedAt = 0;
 
+  private cheeks: Record<PlanaCheekSide, PlanaCheek> = {
+    left: new PlanaCheek(-1),
+    right: new PlanaCheek(1),
+  };
+
+  /** Seconds since the pinch started, `null` when there's none. */
+  private pinchTime: number | null = null;
+
+  private headBone: ReturnType<SpineRenderer["findBone"]> = null;
+
   private shaking: Animation | null = null;
 
   constructor(
@@ -196,7 +264,7 @@ export class Plana {
     });
   }
 
-  /** Resolves to where her head is, or `null` if she was destroyed first. */
+  /** Resolves to what can be touched, or `null` if she was destroyed first. */
   async load() {
     const loaded = await this.renderer.load(FILES, PLACEMENT);
 
@@ -216,20 +284,30 @@ export class Plana {
       };
     }
 
+    this.headBone = this.renderer.findBone("Head_Rot");
+
     this.playBody();
     this.showExpression(this.expression);
 
+    const mouth = this.renderer.getBonePosition("Mouth_01");
     const head = this.renderer.getBonePosition("Touch_Point");
 
-    if (!head) {
-      throw new Error("Plana's skeleton has no Touch_Point bone");
+    if (!head || !mouth) {
+      throw new Error("Plana's skeleton has no Touch_Point or Mouth_01 bone");
     }
 
+    this.placeCheek("left", mouth);
+    this.placeCheek("right", mouth);
+
     return {
-      x: head.x - HEAD.left,
-      y: head.y - HEAD.top,
-      width: HEAD.left + HEAD.right,
-      height: HEAD.top + HEAD.bottom,
+      head: {
+        x: head.x - HEAD.left,
+        y: head.y - HEAD.top,
+        width: HEAD.left + HEAD.right,
+        height: HEAD.top + HEAD.bottom,
+      },
+      leftCheek: getCheekArea(mouth, "left"),
+      rightCheek: getCheekArea(mouth, "right"),
     };
   }
 
@@ -269,13 +347,12 @@ export class Plana {
 
     this.expression = expression;
 
-    this.endPat();
-    this.showExpression(expression);
-
-    // Changing the face behind closed eyes hides the cut.
-    if (!this.reducedMotion) {
-      this.blink(BLINK_CLOSED_AT);
+    if (this.pinchTime !== null) {
+      return;
     }
+
+    this.endPat();
+    this.changeFace(expression);
   }
 
   /** Makes her look towards an offset from her head, `null` for ahead. */
@@ -289,7 +366,7 @@ export class Plana {
   }
 
   startPat() {
-    if (this.patTime !== null) {
+    if (this.patTime !== null || this.pinchTime !== null) {
       return;
     }
 
@@ -340,8 +417,89 @@ export class Plana {
     this.showExpression(this.expression);
   }
 
+  startPinch(side: PlanaCheekSide, point: Point) {
+    const fingers = this.renderer.toSkeleton(point);
+
+    if (!this.headBone || !fingers || this.patTime !== null) {
+      return;
+    }
+
+    this.renderer.setDeformation({
+      slots: CHEEK_SLOTS,
+      maxEdge: CHEEK_MAX_EDGE,
+      deform: (vertices) => this.deformCheeks(vertices),
+    });
+
+    this.cheeks[side].pinch(fingers, this.headBone.matrix);
+
+    if (this.pinchTime === null) {
+      this.pinchTime = 0;
+      this.changeFace("worried");
+    }
+
+    if (this.cheeks.left.isPinched && this.cheeks.right.isPinched) {
+      this.embarrass();
+    }
+  }
+
+  startKeyPinch(side: PlanaCheekSide) {
+    const mouth = this.renderer.getBonePosition("Mouth_01");
+
+    if (!mouth) {
+      return;
+    }
+
+    const point = {
+      x: mouth.x + CHEEKS[side].x,
+      y: mouth.y + CHEEKS[side].y,
+    };
+
+    this.startPinch(side, point);
+
+    this.pullCheek(side, {
+      x: point.x + KEY_PULL[side].x,
+      y: point.y + KEY_PULL[side].y,
+    });
+  }
+
+  pullCheek(side: PlanaCheekSide, point: Point) {
+    const fingers = this.renderer.toSkeleton(point);
+
+    if (fingers) {
+      this.cheeks[side].moveTo(fingers);
+    }
+  }
+
+  endPinch(side: PlanaCheekSide) {
+    if (!this.cheeks[side].isPinched) {
+      return;
+    }
+
+    this.cheeks[side].release();
+
+    if (this.cheeks.left.isPinched || this.cheeks.right.isPinched) {
+      return;
+    }
+
+    this.pinchTime = null;
+    this.stopShaking();
+    this.changeFace(this.expression);
+  }
+
+  private placeCheek(side: PlanaCheekSide, mouth: Point) {
+    const center = this.renderer.toSkeleton({
+      x: mouth.x + CHEEKS[side].x,
+      y: mouth.y + CHEEKS[side].y,
+    });
+
+    if (this.headBone && center) {
+      this.cheeks[side].place(center, this.headBone.matrix);
+    }
+  }
+
   private update(elapsed: number) {
     this.updatePat();
+    this.updatePinch(elapsed);
     this.returnHead(elapsed);
     this.updateLook(elapsed);
     this.updateBlinking(elapsed);
@@ -378,6 +536,52 @@ export class Plana {
     this.touchPoint.y += clamp(this.touchRest - this.touchPoint.y, -step, step);
   }
 
+  private updatePinch(elapsed: number) {
+    if (this.headBone) {
+      const { matrix } = this.headBone;
+
+      this.cheeks.left.update(elapsed, matrix, !this.reducedMotion);
+      this.cheeks.right.update(elapsed, matrix, !this.reducedMotion);
+    }
+
+    if (this.pinchTime === null) {
+      return;
+    }
+
+    this.pinchTime += elapsed;
+
+    if (this.pinchTime >= PINCH_EMBARRASSED_AFTER) {
+      this.embarrass();
+    }
+  }
+
+  private embarrass() {
+    if (this.shownExpression === "embarrassed") {
+      return;
+    }
+
+    this.showExpression("embarrassed");
+    this.shake();
+  }
+
+  private getPull(): Point {
+    const { left, right } = this.cheeks;
+
+    return {
+      x: left.pull.x + right.pull.x,
+      y: left.pull.y + right.pull.y,
+    };
+  }
+
+  private deformCheeks(vertices: Float32Array) {
+    if (!this.headBone) {
+      return;
+    }
+
+    this.cheeks.left.deform(vertices, this.headBone.matrix);
+    this.cheeks.right.deform(vertices, this.headBone.matrix);
+  }
+
   private updateLook(elapsed: number) {
     const bone = this.lookPoint;
 
@@ -386,8 +590,9 @@ export class Plana {
     }
 
     const looksAhead = this.reducedMotion || this.patTime !== null;
-    const targetX = looksAhead ? 0 : this.lookTarget.x;
-    const targetY = looksAhead ? 0 : this.lookTarget.y;
+    const pull = this.getPull();
+    const targetX = looksAhead ? 0 : this.lookTarget.x + pull.x * PULL_LOOK;
+    const targetY = looksAhead ? 0 : this.lookTarget.y + pull.y * PULL_LOOK;
     const easing = 1 - Math.exp(-LOOK_SPEED * elapsed);
 
     this.look.x += (targetX - this.look.x) * easing;
@@ -446,6 +651,15 @@ export class Plana {
 
   private playBody() {
     this.playLoop(TRACKS.body, EXPRESSION_ANIMATIONS.idle);
+  }
+
+  private changeFace(expression: PlanaExpression) {
+    this.showExpression(expression);
+
+    // Changing the face behind closed eyes hides the cut.
+    if (!this.reducedMotion) {
+      this.blink(BLINK_CLOSED_AT);
+    }
   }
 
   private showExpression(expression: PlanaExpression) {

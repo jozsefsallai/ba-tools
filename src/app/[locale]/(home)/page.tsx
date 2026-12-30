@@ -8,6 +8,7 @@ import { TodayBoard } from "@/app/[locale]/(home)/_components/today-board";
 import { ToolDirectory } from "@/app/[locale]/(home)/_components/tool-directory";
 import { Plana } from "@/components/plana";
 import { getCardMetadata } from "@/lib/og-metadata.server";
+import { getPlanaLabels } from "@/lib/plana-labels";
 
 export async function generateMetadata() {
   return getCardMetadata("home", await getLocale());
@@ -44,7 +45,7 @@ export default async function Home() {
         <AboutNote showPlanaLink={isMobile} />
       </div>
 
-      {!isMobile && <Plana headpatLabel={t("common.plana.headpat")} />}
+      {!isMobile && <Plana labels={getPlanaLabels(t)} />}
     </article>
   );
 }

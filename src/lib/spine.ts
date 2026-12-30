@@ -1,4 +1,4 @@
-import { TextureAtlas } from "@pixi-spine/base";
+import { type ISlot, TextureAtlas } from "@pixi-spine/base";
 import {
   AtlasAttachmentLoader,
   SkeletonBinary,
@@ -7,6 +7,11 @@ import {
 import * as PIXI from "pixi.js-v7";
 
 import { fetchOk, loadImage } from "@/lib/memorial-lobby/load";
+import {
+  type MeshRefinement,
+  placeAddedVertices,
+  refineMesh,
+} from "@/lib/mesh-refinement";
 
 export type SpineFiles = {
   /** Gzipped, as hosts don't compress files of unknown types themselves. */
@@ -23,6 +28,14 @@ type SpineRendererOptions = {
   resolution: number;
   /** Runs before every frame, with the seconds since the last one. */
   onUpdate: (elapsed: number) => void;
+};
+
+type SpineDeformation = {
+  slots: string[];
+  maxEdge: number;
+
+  /** Moves the vertices (x, y pairs in skeleton units), after every pose. */
+  deform: (vertices: Float32Array) => void;
 };
 
 type SpinePlacement = {
@@ -45,6 +58,9 @@ export class SpineRenderer {
   private spine: Spine | null = null;
   private texture: PIXI.BaseTexture | null = null;
   private loading = new AbortController();
+
+  private deformation: SpineDeformation | null = null;
+  private refinements = new WeakMap<PIXI.SimpleMesh, MeshRefinement>();
 
   private width: number;
   private height: number;
@@ -82,6 +98,7 @@ export class SpineRenderer {
 
       onUpdate(elapsed);
       this.spine.update(elapsed);
+      this.deformMeshes();
     });
   }
 
@@ -153,8 +170,24 @@ export class SpineRenderer {
     this.spine?.state.addEmptyAnimation(track, mix, 0);
   }
 
+  /** Bends what's in the slots in ways the skeleton has no bones for. */
+  setDeformation(deformation: SpineDeformation) {
+    this.deformation = deformation;
+  }
+
   findBone(name: string) {
     return this.spine?.skeleton.findBone(name) ?? null;
+  }
+
+  toSkeleton({ x, y }: { x: number; y: number }) {
+    if (!this.spine) {
+      return null;
+    }
+
+    return {
+      x: (x - this.spine.x) / this.spine.scale.x,
+      y: (y - this.spine.y) / this.spine.scale.y,
+    };
   }
 
   /** Where a bone is on the canvas, before `scale`. */
@@ -190,6 +223,34 @@ export class SpineRenderer {
 
     this.pixi.renderer.resolution = resolution;
     this.resize();
+  }
+
+  // Spine has just posed the original vertices, and leaves the added ones to us.
+  private deformMeshes() {
+    if (!this.spine || !this.deformation) {
+      return;
+    }
+
+    const { slots, maxEdge, deform } = this.deformation;
+
+    for (const name of slots) {
+      const slot: ISlot | null = this.spine.skeleton.findSlot(name);
+      const mesh = slot?.getAttachment() ? slot.currentMesh : null;
+
+      if (!mesh) {
+        continue;
+      }
+
+      let refinement = this.refinements.get(mesh);
+
+      if (!refinement) {
+        refinement = refineMesh(mesh, maxEdge);
+        this.refinements.set(mesh, refinement);
+      }
+
+      placeAddedVertices(refinement.vertices, refinement);
+      deform(refinement.vertices);
+    }
   }
 
   // Not from `pixi.screen`, which is rounded to whole canvas pixels and would

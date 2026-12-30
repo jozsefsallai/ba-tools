@@ -4,6 +4,7 @@ import { HomeIcon } from "lucide-react";
 import type { ElementType } from "react";
 import { Plana } from "@/components/plana";
 import { Button } from "@/components/ui/button";
+import type { PlanaLabels } from "@/lib/plana-labels";
 
 const PLANA_SCALE = 0.72;
 
@@ -12,8 +13,8 @@ export type NotFoundViewProps = {
   title: string;
   description: string;
   quote: string;
-  headpatLabel: string;
   homeLabel: string;
+  planaLabels: PlanaLabels;
   homeHref?: string;
   LinkComponent?: ElementType;
 };
@@ -23,8 +24,8 @@ export function NotFoundView({
   title,
   description,
   quote,
-  headpatLabel,
   homeLabel,
+  planaLabels,
   homeHref = "/",
   LinkComponent = "a",
 }: NotFoundViewProps) {
@@ -71,8 +72,8 @@ export function NotFoundView({
               <Plana
                 displayScale={PLANA_SCALE}
                 expression="confused"
-                headpatLabel={headpatLabel}
                 inline
+                labels={planaLabels}
               />
             </div>
           </div>

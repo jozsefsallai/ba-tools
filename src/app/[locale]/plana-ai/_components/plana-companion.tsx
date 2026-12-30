@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Plana } from "@/components/plana";
 import { clamp } from "@/lib/math";
 import type { PlanaExpression } from "@/lib/plana-expressions";
+import { getPlanaLabels } from "@/lib/plana-labels";
 import { PLANA_HEIGHT, PLANA_WIDTH } from "@/lib/plana-size";
 import { cn } from "@/lib/utils";
 
@@ -75,8 +76,8 @@ export function PlanaCompanion({
             <Plana
               displayScale={scale}
               expression={expression}
-              headpatLabel={t("common.plana.headpat")}
               inline
+              labels={getPlanaLabels(t)}
             />
           </div>
         </div>
