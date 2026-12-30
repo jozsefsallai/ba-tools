@@ -11,6 +11,7 @@ It used to be called Cafe Planner, at `/cafe-planner`, which redirects here (`ne
 - **Names are hashes of the contents**, so files never change, and an upload skips the ones that are there. Only `manifest.json` (`CafeCatalog`) is overwritten, last, since it refers to all the others.
 - **Interactions name the nodes of students' models by id** (`ModelRigNode.id`), so this sync and `student-models` can run at different times and in any order.
 - `CafeCatalog` and `CafeModelHeader` in `contract.ts` describe the formats. After changing one in a way older clients can't read, raise the version in both repos (`CATALOG_VERSION` in `assets.ts`).
+- **Still models show the idle pose, not the prefab as it's saved.** Prefabs keep the things students hold wherever they were last edited, often floating above the piece. The `Object_Idle` group in the piece's timeline puts them away, usually by shrinking them to 0.01, so the exporter takes the pose from its first moment (`readIdlePose`). Parts that small are left out: outlines are equally wide at any size, so they'd show as dots. Whether the group is muted means nothing.
 - `pnpm game-data check` compares the tables with the published manifest. A model that changes without its row changing goes unnoticed; run `pnpm game-data cafe` for that.
 - A download or texture that fails stops the extraction on purpose: a catalog with missing models would look up to date to `check`.
 
