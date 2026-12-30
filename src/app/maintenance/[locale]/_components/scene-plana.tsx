@@ -1,21 +1,18 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { Plana } from "@/components/plana";
-import { clamp } from "@/lib/math";
 import type { PlanaExpression } from "@/lib/plana-expressions";
 
-const MAX_RESOLUTION = 3;
-
 export function ScenePlana({ expression }: { expression: PlanaExpression }) {
+  const t = useTranslations();
+
   const [scale, setScale] = useState(0);
-  const [resolution, setResolution] = useState(1);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const spriteRef = useRef<HTMLDivElement>(null);
 
-  // Scaled with a transform because headpats are hit-tested in the canvas's
-  // own pixels, which resizing it with CSS would throw off.
   useEffect(() => {
     if (!stageRef.current || !spriteRef.current) {
       return;
@@ -29,12 +26,7 @@ export function ScenePlana({ expression }: { expression: PlanaExpression }) {
         return;
       }
 
-      const newScale = stageHeight / spriteHeight;
-
-      setScale(newScale);
-      setResolution(
-        clamp(newScale * window.devicePixelRatio, 1, MAX_RESOLUTION),
-      );
+      setScale(stageHeight / spriteHeight);
     }
 
     const observer = new ResizeObserver(fitToStage);
@@ -42,20 +34,12 @@ export function ScenePlana({ expression }: { expression: PlanaExpression }) {
     observer.observe(stageRef.current);
     observer.observe(spriteRef.current);
 
-    // The pixel ratio can change without the elements' sizes, like when the
-    // window moves to another screen.
-    window.addEventListener("resize", fitToStage);
-
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", fitToStage);
-    };
+    return () => observer.disconnect();
   }, []);
 
   return (
     <div
       ref={stageRef}
-      aria-hidden
       className="absolute inset-x-0 top-560 -bottom-100 -z-10 flex items-end justify-center landscape:top-0 landscape:left-[34%]"
     >
       <div
@@ -65,7 +49,12 @@ export function ScenePlana({ expression }: { expression: PlanaExpression }) {
           transform: `scale(${scale})`,
         }}
       >
-        <Plana expression={expression} inline resolution={resolution} />
+        <Plana
+          displayScale={scale}
+          expression={expression}
+          headpatLabel={t("common.plana.headpat")}
+          inline
+        />
       </div>
     </div>
   );

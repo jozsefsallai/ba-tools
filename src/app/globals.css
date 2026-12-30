@@ -230,26 +230,6 @@ html[lang="ja"] {
   }
 }
 
-@keyframes embarrassed-shake {
-  0%,
-  100% {
-    transform: translateX(0);
-  }
-
-  25%,
-  75% {
-    transform: translateX(-5px);
-  }
-
-  50% {
-    transform: translateX(5px);
-  }
-}
-
-.embarrassed-shake {
-  animation: embarrassed-shake 200ms ease-in-out;
-}
-
 .story-scene {
   --spacing: max(0.36px, min(100vw / 900, 100svh / 1600));
 

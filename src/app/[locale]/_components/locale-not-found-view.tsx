@@ -12,6 +12,7 @@ export function LocaleNotFoundView() {
       LinkComponent={Link}
       code={t("common.notFound.code")}
       description={t("common.notFound.description")}
+      headpatLabel={t("common.plana.headpat")}
       homeLabel={t("common.notFound.home")}
       quote={t("common.notFound.quote")}
       title={t("common.notFound.title")}

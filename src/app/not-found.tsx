@@ -21,6 +21,7 @@ export default function GlobalNotFound() {
           <NotFoundView
             code="404"
             description="The path you requested is not in my database."
+            headpatLabel="Pat Plana's head"
             homeLabel="Go back home"
             quote="Sensei, I searched every directory I have access to. This page does not exist."
             title="Record not found"

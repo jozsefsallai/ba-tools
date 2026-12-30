@@ -44,7 +44,7 @@ export default async function Home() {
         <AboutNote showPlanaLink={isMobile} />
       </div>
 
-      {!isMobile && <Plana />}
+      {!isMobile && <Plana headpatLabel={t("common.plana.headpat")} />}
     </article>
   );
 }

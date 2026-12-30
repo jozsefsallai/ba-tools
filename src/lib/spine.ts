@@ -1,218 +1,186 @@
-import "pixi-spine";
-
+import { TextureAtlas } from "@pixi-spine/base";
+import {
+  AtlasAttachmentLoader,
+  SkeletonBinary,
+  Spine,
+} from "@pixi-spine/runtime-3.8";
 import * as PIXI from "pixi.js-v7";
-import { Spine as PixiSpine } from "pixi-spine";
 
-const CHARA_BASE_PATH = "/assets/{charaId}/";
-const CHARA_SKEL_PATH = `${CHARA_BASE_PATH}/{charaId}_spr.skel`;
+import { fetchOk, loadImage } from "@/lib/memorial-lobby/load";
 
-type CharaOptions = {
-  charaId: string;
-  charaName: string;
+export type SpineFiles = {
+  /** Gzipped, as hosts don't compress files of unknown types themselves. */
+  skeletonUrl: string;
+  atlasUrl: string;
+  textureUrl: string;
 };
 
-export type SpineRendererOpts = {
+type SpineRendererOptions = {
   canvas: HTMLCanvasElement;
   width: number;
   height: number;
-  resolution?: number;
+  scale: number;
+  resolution: number;
+  /** Runs before every frame, with the seconds since the last one. */
+  onUpdate: (elapsed: number) => void;
 };
 
+type SpinePlacement = {
+  x: number;
+  y: number;
+  scale: number;
+};
+
+async function fetchGzipped(url: string, signal: AbortSignal) {
+  const response = await fetchOk(url, signal);
+  const blob = await response.blob();
+  const stream = blob.stream().pipeThrough(new DecompressionStream("gzip"));
+
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+/** Draws one Spine 3.8 skeleton. Sizes and positions are before `scale`. */
 export class SpineRenderer {
   private pixi: PIXI.Application;
-  private chara?: PixiSpine;
-  private loop = true;
-  private destroyed = false;
+  private spine: Spine | null = null;
+  private texture: PIXI.BaseTexture | null = null;
+  private loading = new AbortController();
 
   private width: number;
   private height: number;
+  private scale: number;
 
-  constructor({ canvas, width, height, resolution = 1 }: SpineRendererOpts) {
+  constructor({
+    canvas,
+    width,
+    height,
+    scale,
+    resolution,
+    onUpdate,
+  }: SpineRendererOptions) {
     this.width = width;
     this.height = height;
+    this.scale = scale;
 
     this.pixi = new PIXI.Application({
       view: canvas,
-      width: width,
-      height: height,
+      width: width * scale,
+      height: height * scale,
       backgroundAlpha: 0,
       resolution,
       autoDensity: true,
     });
+
+    this.pixi.stage.scale.set(scale);
+
+    this.pixi.ticker.add(() => {
+      if (!this.spine) {
+        return;
+      }
+
+      const elapsed = this.pixi.ticker.deltaMS / 1000;
+
+      onUpdate(elapsed);
+      this.spine.update(elapsed);
+    });
   }
 
-  clear() {
-    this.pixi.stage.removeChildren();
+  /** Resolves to `false` if the renderer was destroyed in the meantime. */
+  async load(
+    { skeletonUrl, atlasUrl, textureUrl }: SpineFiles,
+    { x, y, scale }: SpinePlacement,
+  ) {
+    const { signal } = this.loading;
+
+    try {
+      const [skeleton, atlasText, image] = await Promise.all([
+        fetchGzipped(skeletonUrl, signal),
+        fetchOk(atlasUrl, signal).then((response) => response.text()),
+        loadImage(textureUrl, signal),
+      ]);
+
+      if (signal.aborted) {
+        return false;
+      }
+
+      const texture = new PIXI.BaseTexture(image);
+      this.texture = texture;
+
+      const atlas = new TextureAtlas(atlasText, (_path, onLoad) =>
+        onLoad(texture),
+      );
+
+      const binary = new SkeletonBinary(new AtlasAttachmentLoader(atlas));
+
+      this.spine = new Spine(binary.readSkeletonData(skeleton));
+      this.spine.autoUpdate = false;
+      this.spine.position.set(x, y);
+      this.spine.scale.set(scale);
+      this.pixi.stage.addChild(this.spine);
+
+      return true;
+    } catch (error) {
+      if (signal.aborted) {
+        return false;
+      }
+
+      throw error;
+    }
   }
 
   destroy() {
-    this.destroyed = true;
+    this.loading.abort();
+    this.spine = null;
 
     this.pixi.destroy(false, {
       children: true,
     });
 
-    PIXI.Assets.loader.reset();
+    this.texture?.destroy();
+    this.texture = null;
   }
 
-  async loadChara({ charaId, charaName }: CharaOptions) {
-    const skelPath = CHARA_SKEL_PATH.replace(/{charaId}/g, charaId);
-
-    // biome-ignore lint/style/noNonNullAssertion: pixi-spine always registers its .skel and .atlas loader parsers
-    const oldSkelParser = PIXI.Assets.loader.parsers.find((p) =>
-      p.test?.("a.skel"),
-    )!;
-
-    // biome-ignore lint/style/noNonNullAssertion: pixi-spine always registers its .skel and .atlas loader parsers
-    const oldAtlasParser = PIXI.Assets.loader.parsers.find((p) =>
-      p.test?.("a.atlas"),
-    )!;
-
-    try {
-      PIXI.Assets.loader.parsers.unshift(oldSkelParser, oldAtlasParser);
-
-      const data = await PIXI.Assets.load(skelPath);
-
-      if (this.destroyed) {
-        return null;
-      }
-
-      const spine = new PixiSpine(data.spineData);
-      spine.name = charaName;
-      this.pixi.stage.addChild(spine);
-
-      this.scaleToFit(spine);
-      this.center(spine);
-
-      return spine;
-    } catch (err) {
-      console.error("Failed to load chara", err);
-
-      return null;
-    }
+  playAnimation(track: number, name: string, loop = false) {
+    return this.spine?.state.setAnimation(track, name, loop);
   }
 
-  private scaleToFit(spine: PixiSpine) {
-    const width = spine.spineData.width;
-    const height = spine.spineData.height;
-
-    const widthScale = this.pixi.screen.width / width;
-    const heightScale = this.pixi.screen.height / height;
-
-    const min = Math.min(widthScale, heightScale);
-    const scale = Math.ceil(min * 10) / 10;
-
-    spine.scale.set(scale);
+  stopAnimation(track: number) {
+    this.spine?.state.setEmptyAnimation(track, 0);
   }
 
-  private center(spine: PixiSpine) {
-    spine.x = this.pixi.screen.width / 2;
-
-    spine.y = this.pixi.screen.height / 2 + (spine.height * spine.scale.y) / 2;
-  }
-
-  get animationNames(): string[] {
-    if (!this.chara) {
-      return [];
-    }
-
-    return this.chara.state.data.skeletonData.animations.map(
-      (anim) => anim.name,
-    );
-  }
-
-  playAnimation(track: number, name: string, loopOverride?: boolean) {
-    if (!this.chara) {
-      return;
-    }
-
-    this.chara.state.setAnimation(track, name, loopOverride ?? this.loop);
-  }
-
-  stopAnimation(track: number, mixDuration?: number) {
-    if (!this.chara) {
-      return;
-    }
-
-    if (mixDuration) {
-      this.chara.state.addEmptyAnimation(track, mixDuration, 0);
-    } else {
-      this.chara.state.setEmptyAnimation(track, 0);
-    }
-  }
-
-  async addChara({
-    charaId,
-    charaName,
-    startAnim,
-  }: CharaOptions & {
-    startAnim?: string;
-  }) {
-    this.clear();
-
-    const chara = await this.loadChara({
-      charaId,
-      charaName,
-    });
-
-    if (this.destroyed) {
-      return;
-    }
-
-    if (!chara) {
-      console.error("Failed to load chara");
-
-      return;
-    }
-
-    this.chara = chara;
-
-    const animation = this.animationNames.find((name) => name === startAnim);
-
-    if (animation) {
-      this.playAnimation(0, animation);
-    } else {
-      const firstAnimation = this.chara.state.data.skeletonData.animations[0];
-      this.playAnimation(0, firstAnimation.name);
-    }
-  }
-
-  setLoop(loop: boolean) {
-    this.loop = loop;
-
-    if (!this.chara) {
-      return;
-    }
-
-    if (this.chara.state.tracks.length === 0) {
-      return;
-    }
-
-    if (!this.chara.state.tracks[0]) {
-      return;
-    }
-
-    this.chara.state.tracks[0].loop = loop;
+  /** Clears the track once its animation ends. */
+  queueStop(track: number, { mix = 0 } = {}) {
+    this.spine?.state.addEmptyAnimation(track, mix, 0);
   }
 
   findBone(name: string) {
-    if (!this.chara) {
+    return this.spine?.skeleton.findBone(name) ?? null;
+  }
+
+  /** Where a bone is on the canvas, before `scale`. */
+  getBonePosition(name: string) {
+    const bone = this.findBone(name);
+
+    if (!this.spine || !bone) {
       return null;
     }
 
-    return this.chara.skeleton.findBone(name);
+    this.spine.skeleton.updateWorldTransform();
+
+    return {
+      x: this.spine.x + bone.worldX * this.spine.scale.x,
+      y: this.spine.y + bone.worldY * this.spine.scale.y,
+    };
   }
 
-  resize(width: number, height: number) {
-    this.width = width;
-    this.height = height;
-
-    this.pixi.renderer.resize(width, height);
-
-    if (this.chara) {
-      this.scaleToFit(this.chara);
-      this.center(this.chara);
+  setScale(scale: number) {
+    if (this.scale === scale) {
+      return;
     }
+
+    this.scale = scale;
+    this.pixi.stage.scale.set(scale);
+    this.resize();
   }
 
   setResolution(resolution: number) {
@@ -221,50 +189,15 @@ export class SpineRenderer {
     }
 
     this.pixi.renderer.resolution = resolution;
-
-    // Not `pixi.screen`, which is rounded to whole canvas pixels and would
-    // drift a little further with every change.
-    this.pixi.renderer.resize(this.width, this.height);
+    this.resize();
   }
 
-  drawDebugRect(
-    x: number,
-    y: number,
-    width: number,
-    height: number,
-    color: number,
-    filled = false,
-  ) {
-    const graphics = new PIXI.Graphics();
-
-    graphics.lineStyle(1, color);
-
-    if (filled) {
-      graphics.beginFill(color);
-    }
-
-    graphics.drawRect(x, y, width, height);
-
-    if (filled) {
-      graphics.endFill();
-    }
-
-    this.pixi.stage.addChild(graphics);
-  }
-
-  drawDebugText(text: string, x: number, y: number, color: number) {
-    const style = new PIXI.TextStyle({
-      fill: color,
-      fontSize: 12,
-      fontFamily: "courier-new, monospace",
-    });
-
-    const debugText = new PIXI.Text(text, style);
-    debugText.x = x;
-    debugText.y = y;
-
-    this.pixi.stage.addChild(debugText);
-
-    return debugText;
+  // Not from `pixi.screen`, which is rounded to whole canvas pixels and would
+  // drift a little further with every change.
+  private resize() {
+    this.pixi.renderer.resize(
+      this.width * this.scale,
+      this.height * this.scale,
+    );
   }
 }

@@ -30,11 +30,9 @@ type SpineInternals = {
   meshesCache: Map<Slot, PIXI.DisplayObject>;
 };
 
-// We build skeletons by hand instead of going through PIXI.Assets, because
-// pixi-spine (used by Plana) registers its own `.skel`/`.atlas` parsers on the
-// same loader and they would clash with this runtime's. The textures made are
-// added to `textures`: Pixi caches them globally and destroying a skeleton
-// doesn't free them, so the caller has to.
+// We build skeletons by hand instead of going through PIXI.Assets, to choose
+// how their textures are made. Those are added to `textures`: Pixi caches them
+// globally and destroying a skeleton doesn't free them, so the caller has to.
 export async function loadSkeleton(
   skeleton: MemorialLobbySkeletonUrls,
   linear: boolean,

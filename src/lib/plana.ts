@@ -1,508 +1,484 @@
-import type * as PIXI from "pixi.js-v7";
 import { clamp } from "@/lib/math";
 import type { PlanaExpression } from "@/lib/plana-expressions";
-import { SpineRenderer } from "@/lib/spine";
+import { PLANA_HEIGHT, PLANA_WIDTH } from "@/lib/plana-size";
+import { type SpineFiles, SpineRenderer } from "@/lib/spine";
 
-type SpineBone = {
+const FILES: SpineFiles = {
+  skeletonUrl: new URL("../assets/plana/plana.skel.gz", import.meta.url).href,
+  atlasUrl: new URL("../assets/plana/plana.atlas", import.meta.url).href,
+  textureUrl: new URL("../assets/plana/plana.webp", import.meta.url).href,
+};
+
+// Leaves room above for the halos. Her feet are cut off on purpose, as she
+// stands at the bottom edge of whatever shows her.
+const PLACEMENT = {
+  x: 260,
+  y: 602,
+  scale: 0.4,
+};
+
+/** What can be patted, around the `Touch_Point` bone. */
+const HEAD = {
+  left: 45,
+  right: 85,
+  top: 60,
+  bottom: 25,
+};
+
+// Higher tracks draw over lower ones, and an animation that ended keeps its
+// last frame on until its track is cleared.
+const TRACKS = {
+  body: 0,
+  expression: 1,
+  blink: 2,
+  patMotion: 3,
+  patFace: 4,
+  halo: 5,
+};
+
+const EXPRESSION_ANIMATIONS: Record<PlanaExpression, string> = {
+  idle: "Idle_01",
+  slight_smile: "03",
+  serious: "04",
+  yelling: "05",
+  worried: "06",
+  shocked: "07",
+  shocked_normal_halo: "08",
+  sparkly_eyes: "09",
+  loudly_yelling: "10",
+  attentive: "11",
+  sad: "12",
+  disappointed: "12",
+  confused: "13",
+  embarrassed: "14",
+  mouth_open: "15",
+  happy: "16",
+  loved: "17",
+  intense_stare: "19",
+  mad: "20",
+  sleeping: "99",
+  thinking: "99",
+  closed_eyes: "99",
+};
+
+const CLOSED_EYE_EXPRESSIONS = new Set<PlanaExpression>([
+  "confused",
+  "embarrassed",
+  "happy",
+  "loved",
+  "sleeping",
+  "thinking",
+  "closed_eyes",
+]);
+
+const MIN_BLINK_GAP = 3;
+const MAX_BLINK_GAP = 7;
+
+/** When `Eye_Close_01` closes and opens the eyes, in seconds. */
+const BLINK_CLOSED_AT = 0.067;
+const BLINK_OPEN_AT = 0.16;
+
+const HEART_HALO_AFTER = 6;
+const EMBARRASSED_AFTER = 10;
+
+const PAT_STEP = 2;
+const PAT_RANGE = 30;
+const PAT_RETURN_SPEED = 200;
+const PAT_MIX_DURATION = 0.1;
+
+const SHAKE_KEYFRAMES = {
+  transform: [
+    "translateX(0)",
+    "translateX(-5px)",
+    "translateX(5px)",
+    "translateX(-5px)",
+    "translateX(0)",
+  ],
+};
+
+const SHAKE_TIMING = {
+  duration: 200,
+  easing: "ease-in-out",
+};
+
+/** How far the look target moves, and how far away the pointer has to be. */
+const LOOK_RANGE = 60;
+const LOOK_DISTANCE = 400;
+const LOOK_SPEED = 8;
+
+type Point = {
   x: number;
   y: number;
 };
 
-export type PlanaOpts = {
-  expression?: PlanaExpression;
-  resolution?: number;
+type PlanaOptions = {
+  expression: PlanaExpression;
+  reducedMotion: boolean;
+  resolution: number;
+  scale: number;
 };
+
+function randomBlinkGap() {
+  return MIN_BLINK_GAP + Math.random() * (MAX_BLINK_GAP - MIN_BLINK_GAP);
+}
+
+function getLookTarget({ x, y }: Point): Point {
+  const distance = Math.hypot(x, y);
+
+  if (distance === 0) {
+    return {
+      x: 0,
+      y: 0,
+    };
+  }
+
+  const reach = LOOK_RANGE * Math.min(1, distance / LOOK_DISTANCE);
+
+  return {
+    x: (x / distance) * reach,
+    y: (y / distance) * reach,
+  };
+}
 
 export class Plana {
   private renderer: SpineRenderer;
   private canvas: HTMLCanvasElement;
 
-  private isPatting = false;
-  private destroyed = false;
+  /** The one asked for; a pat shows others for a while. */
+  private expression: PlanaExpression;
+  private shownExpression: PlanaExpression = "idle";
 
-  private touchPoint: SpineBone | null = null;
+  private reducedMotion: boolean;
 
-  private originalX = 0;
-  private originalY = 0;
+  private touchPoint: Point | null = null;
+  private touchRest = 0;
 
-  private lastTouchX: number | null = null;
-  private lastTouchY: number | null = null;
+  private lookPoint: ReturnType<SpineRenderer["findBone"]> = null;
 
-  private scaleModifier = 1;
-
-  private blinkIntervalId: NodeJS.Timeout | number | null = null;
-  private heartHaloTimeoutId: NodeJS.Timeout | number | null = null;
-  private embarrassedFaceTimeoutId: NodeJS.Timeout | number | null = null;
-
-  private listeners: AbortController | null = null;
-
-  static CANVAS_WIDTH = 500;
-  static CANVAS_HEIGHT = 850;
-
-  static HEADPAT_HITBOX = {
-    x: 200,
-    y: 180,
-    dx: 310,
-    dy: 220,
+  private lookRest: Point = {
+    x: 0,
+    y: 0,
   };
 
-  // Set this to true to draw debug info and hitboxes
-  private debug = false;
-
-  static HEADPAT_INCREMENT = 2;
-  static HEADPAT_CLAMP = 30;
-  static BLINK_INTERVAL = 10000;
-  static HEART_HALO_TIMEOUT = 6000;
-  static EMBARRASSED_FACE_TIMEOUT = 10000;
-
-  private requestedExpression: PlanaExpression = "idle";
-  private expression: PlanaExpression = "idle";
-
-  static EXPRESSION_ANIM_MAP: Record<PlanaExpression, string> = {
-    idle: "Idle_01",
-    slight_smile: "03",
-    serious: "04",
-    yelling: "05",
-    worried: "06",
-    shocked: "07",
-    shocked_normal_halo: "08",
-    sparkly_eyes: "09",
-    loudly_yelling: "10",
-    attentive: "11",
-    sad: "12",
-    disappointed: "12",
-    confused: "13",
-    embarrassed: "14",
-    mouth_open: "15",
-    happy: "16",
-    loved: "17",
-    intense_stare: "19",
-    mad: "20",
-    sleeping: "99",
-    thinking: "99",
-    closed_eyes: "99",
+  private look: Point = {
+    x: 0,
+    y: 0,
   };
 
-  constructor(canvas: HTMLCanvasElement, opts: PlanaOpts = {}) {
-    this.updateScaleModifier();
+  private lookTarget: Point = {
+    x: 0,
+    y: 0,
+  };
 
+  private blinkIn = randomBlinkGap();
+
+  /** Seconds since the pat started, `null` when there's none. */
+  private patTime: number | null = null;
+  private patStartedAt = 0;
+
+  private shaking: Animation | null = null;
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    { expression, reducedMotion, resolution, scale }: PlanaOptions,
+  ) {
     this.canvas = canvas;
-
-    if (opts.expression) {
-      this.expression = opts.expression;
-      this.requestedExpression = opts.expression;
-    }
+    this.expression = expression;
+    this.reducedMotion = reducedMotion;
 
     this.renderer = new SpineRenderer({
-      canvas: this.canvas,
-      width: this.width,
-      height: this.height,
-      resolution: opts.resolution,
+      canvas,
+      width: PLANA_WIDTH,
+      height: PLANA_HEIGHT,
+      resolution,
+      scale,
+      onUpdate: (elapsed) => this.update(elapsed),
     });
   }
 
-  private get expressionAnim() {
-    return Plana.EXPRESSION_ANIM_MAP[this.expression];
-  }
+  /** Resolves to where her head is, or `null` if she was destroyed first. */
+  async load() {
+    const loaded = await this.renderer.load(FILES, PLACEMENT);
 
-  updateScaleModifier() {
-    if (window.innerWidth < 1780) {
-      this.scaleModifier = 0.75;
-    } else {
-      this.scaleModifier = 1;
-    }
-  }
-
-  async init() {
-    await this.renderer.addChara({
-      charaId: "NP0035",
-      charaName: "Plana",
-      startAnim: Plana.EXPRESSION_ANIM_MAP.idle,
-    });
-
-    if (this.destroyed) {
-      return;
+    if (!loaded) {
+      return null;
     }
 
-    this.touchPoint = this.renderer.findBone("Touch_Point") as SpineBone | null;
+    this.touchPoint = this.renderer.findBone("Touch_Point");
+    this.touchRest = this.touchPoint?.y ?? 0;
 
-    if (this.touchPoint) {
-      this.originalX = this.touchPoint.x;
-      this.originalY = this.touchPoint.y;
+    this.lookPoint = this.renderer.findBone("Touch_Eye");
+
+    if (this.lookPoint) {
+      this.lookRest = {
+        x: this.lookPoint.x,
+        y: this.lookPoint.y,
+      };
     }
 
-    this.listeners = new AbortController();
+    this.playBody();
+    this.showExpression(this.expression);
 
-    const options = {
-      signal: this.listeners.signal,
+    const head = this.renderer.getBonePosition("Touch_Point");
+
+    if (!head) {
+      throw new Error("Plana's skeleton has no Touch_Point bone");
+    }
+
+    return {
+      x: head.x - HEAD.left,
+      y: head.y - HEAD.top,
+      width: HEAD.left + HEAD.right,
+      height: HEAD.top + HEAD.bottom,
     };
-
-    this.canvas.addEventListener(
-      "mousedown",
-      this.handleMouseDown.bind(this),
-      options,
-    );
-
-    this.canvas.addEventListener(
-      "mousemove",
-      this.handleMouseMove.bind(this),
-      options,
-    );
-
-    document.addEventListener(
-      "mouseup",
-      this.handleMouseUp.bind(this),
-      options,
-    );
-
-    this.canvas.addEventListener(
-      "touchstart",
-      this.handleTouchStart.bind(this),
-      options,
-    );
-
-    this.canvas.addEventListener(
-      "touchmove",
-      this.handleTouchMove.bind(this),
-      options,
-    );
-
-    document.addEventListener(
-      "touchend",
-      this.handleTouchEnd.bind(this),
-      options,
-    );
-
-    document.addEventListener(
-      "touchcancel",
-      this.handleTouchEnd.bind(this),
-      options,
-    );
-
-    window.addEventListener("resize", this.handleResize.bind(this), options);
-
-    this.refreshExpression();
-
-    this.debugDraw();
   }
 
-  deinit() {
-    this.destroyed = true;
+  destroy() {
+    this.stopShaking();
     this.renderer.destroy();
-
-    this.listeners?.abort();
-    this.listeners = null;
-
-    this.stopBlinking();
-
-    if (this.heartHaloTimeoutId) {
-      clearTimeout(this.heartHaloTimeoutId);
-    }
-
-    if (this.embarrassedFaceTimeoutId) {
-      clearTimeout(this.embarrassedFaceTimeoutId);
-    }
-  }
-
-  async refreshExpression() {
-    this.stopBlinking();
-
-    if (this.expression === "idle") {
-      this.renderer.stopAnimation(1);
-
-      this.blinkIntervalId = setInterval(
-        this.blink.bind(this),
-        Plana.BLINK_INTERVAL,
-      );
-
-      return;
-    }
-
-    this.renderer.playAnimation(1, this.expressionAnim, true);
-  }
-
-  setExpression(expression: PlanaExpression) {
-    if (this.requestedExpression === expression) {
-      return;
-    }
-
-    this.requestedExpression = expression;
-
-    if (this.isPatting) {
-      this.unpat();
-    }
-
-    this.showExpression(expression);
-  }
-
-  private showExpression(expression: PlanaExpression) {
-    if (this.expression === expression) {
-      return;
-    }
-
-    this.expression = expression;
-    this.refreshExpression();
   }
 
   setResolution(resolution: number) {
     this.renderer.setResolution(resolution);
   }
 
-  private get width() {
-    return Plana.CANVAS_WIDTH * this.scaleModifier;
+  setScale(scale: number) {
+    this.renderer.setScale(scale);
   }
 
-  private get height() {
-    return Plana.CANVAS_HEIGHT * this.scaleModifier;
-  }
-
-  private getHeadpatHitbox() {
-    if (this.scaleModifier === 0.75) {
-      return {
-        x: Plana.HEADPAT_HITBOX.x * this.scaleModifier,
-        y: Plana.HEADPAT_HITBOX.y * this.scaleModifier - 40,
-        dx: Plana.HEADPAT_HITBOX.dx * this.scaleModifier,
-        dy: Plana.HEADPAT_HITBOX.dy * this.scaleModifier - 40,
-      };
-    }
-
-    return Plana.HEADPAT_HITBOX;
-  }
-
-  private isInHeadpatHitbox(x: number, y: number) {
-    const hitbox = this.getHeadpatHitbox();
-
-    return x >= hitbox.x && x <= hitbox.dx && y >= hitbox.y && y <= hitbox.dy;
-  }
-
-  private handleMouseDown(e: MouseEvent) {
-    if (this.isInHeadpatHitbox(e.offsetX, e.offsetY)) {
-      this.pat();
-    }
-  }
-
-  private handleMouseMove(e: MouseEvent) {
-    this.rub(e.offsetX, e.movementX);
-  }
-
-  private handleMouseUp() {
-    this.unpat();
-  }
-
-  private getTouchPos(touchEvent: TouchEvent) {
-    const rect = this.canvas.getBoundingClientRect();
-    const touch = touchEvent.touches[0];
-
-    return {
-      x: (touch.clientX - rect.left) / (rect.width / this.width),
-      y: (touch.clientY - rect.top) / (rect.height / this.height),
-    };
-  }
-
-  private handleTouchStart(e: TouchEvent) {
-    e.preventDefault();
-
-    const { x, y } = this.getTouchPos(e);
-
-    if (this.isInHeadpatHitbox(x, y)) {
-      this.pat();
-    }
-  }
-
-  private handleTouchMove(e: TouchEvent) {
-    e.preventDefault();
-
-    const { x, y } = this.getTouchPos(e);
-
-    if (this.lastTouchX !== null && this.lastTouchY !== null) {
-      this.rub(x, x - this.lastTouchX);
-    }
-
-    this.lastTouchX = x;
-    this.lastTouchY = y;
-  }
-
-  private handleTouchEnd() {
-    this.unpat();
-
-    this.lastTouchX = null;
-    this.lastTouchY = null;
-  }
-
-  private handleResize() {
-    const previousWidth = this.width;
-
-    this.updateScaleModifier();
-
-    if (this.width === previousWidth) {
+  setReducedMotion(reducedMotion: boolean) {
+    if (this.reducedMotion === reducedMotion) {
       return;
     }
 
-    this.renderer.resize(this.width, this.height);
+    this.reducedMotion = reducedMotion;
+
+    this.stopShaking();
+    this.playBody();
+    this.showExpression(this.shownExpression);
+
+    if (this.patTime !== null && this.patTime >= HEART_HALO_AFTER) {
+      this.playHeartHalo();
+    }
   }
 
-  private pat() {
-    if (this.isPatting) {
+  setExpression(expression: PlanaExpression) {
+    if (this.expression === expression) {
       return;
     }
 
-    this.isPatting = true;
+    this.expression = expression;
+
+    this.endPat();
+    this.showExpression(expression);
+
+    // Changing the face behind closed eyes hides the cut.
+    if (!this.reducedMotion) {
+      this.blink(BLINK_CLOSED_AT);
+    }
+  }
+
+  /** Makes her look towards an offset from her head, `null` for ahead. */
+  lookTowards(offset: Point | null) {
+    this.lookTarget = getLookTarget(
+      offset ?? {
+        x: 0,
+        y: 0,
+      },
+    );
+  }
+
+  startPat() {
+    if (this.patTime !== null) {
+      return;
+    }
+
+    this.patTime = 0;
+    this.patStartedAt = performance.now();
 
     this.showExpression("idle");
-
-    this.renderer.playAnimation(2, "Pat_01_M", false);
-    this.renderer.playAnimation(3, "Pat_01_A", false);
-
-    this.canvas.style.cursor = "grab";
-
-    this.heartHaloTimeoutId = setTimeout(() => {
-      this.renderer.playAnimation(4, "Dev_Halo_love", true);
-    }, Plana.HEART_HALO_TIMEOUT);
-
-    this.embarrassedFaceTimeoutId = setTimeout(() => {
-      this.showExpression("embarrassed");
-      this.renderer.stopAnimation(3);
-
-      this.canvas.classList.add("embarrassed-shake");
-
-      setTimeout(() => {
-        this.canvas.classList.remove("embarrassed-shake");
-      }, 300);
-    }, Plana.EMBARRASSED_FACE_TIMEOUT);
+    this.renderer.stopAnimation(TRACKS.blink);
+    this.renderer.playAnimation(TRACKS.patMotion, "Pat_01_M");
+    this.renderer.playAnimation(TRACKS.patFace, "Pat_01_A");
   }
 
-  private rub(x: number, dx: number) {
-    if (!this.touchPoint || !this.isPatting) {
+  // The bone's y runs across her head, so that's what rubbing sideways moves.
+  rub(movement: number) {
+    if (!this.touchPoint || this.patTime === null) {
       return;
     }
 
-    if (x >= this.width / 3 && dx > 0) {
-      this.touchPoint.y = clamp(
-        this.touchPoint.y - Plana.HEADPAT_INCREMENT,
-        this.originalY - Plana.HEADPAT_CLAMP,
-        this.originalY + Plana.HEADPAT_CLAMP,
-      );
-    } else if (x < (2 * this.width) / 3 && dx < 0) {
-      this.touchPoint.y = clamp(
-        this.touchPoint.y + Plana.HEADPAT_INCREMENT,
-        this.originalY - Plana.HEADPAT_CLAMP,
-        this.originalY + Plana.HEADPAT_CLAMP,
-      );
-    }
-  }
-
-  private unpat() {
-    if (!this.isPatting) {
-      return;
-    }
-
-    this.isPatting = false;
-
-    if (this.expression === "idle") {
-      this.renderer.playAnimation(2, "PatEnd_01_M", false);
-      this.renderer.playAnimation(3, "PatEnd_01_A", false);
-    }
-
-    this.renderer.stopAnimation(2, 0.1);
-    this.renderer.stopAnimation(3, 0.1);
-
-    this.canvas.style.cursor = "default";
-
-    if (this.heartHaloTimeoutId) {
-      clearTimeout(this.heartHaloTimeoutId);
-      this.renderer.stopAnimation(4);
-    }
-
-    if (this.embarrassedFaceTimeoutId) {
-      clearTimeout(this.embarrassedFaceTimeoutId);
-      this.showExpression(this.requestedExpression);
-      this.canvas.classList.remove("embarrassed-shake");
-    }
-
-    // Eases the head back to where it was before the pat.
-    const interval = setInterval(() => {
-      if (!this.touchPoint) {
-        return clearInterval(interval);
-      }
-
-      if (
-        Math.abs(this.touchPoint.x - this.originalX) <=
-          Plana.HEADPAT_INCREMENT &&
-        Math.abs(this.touchPoint.y - this.originalY) <= Plana.HEADPAT_INCREMENT
-      ) {
-        this.touchPoint.x = this.originalX;
-        this.touchPoint.y = this.originalY;
-        clearInterval(interval);
-      }
-
-      if (this.touchPoint.x < this.originalX) {
-        this.touchPoint.x += Plana.HEADPAT_INCREMENT;
-      }
-
-      if (this.touchPoint.x > this.originalX) {
-        this.touchPoint.x -= Plana.HEADPAT_INCREMENT;
-      }
-
-      if (this.touchPoint.y < this.originalY) {
-        this.touchPoint.y += Plana.HEADPAT_INCREMENT;
-      }
-
-      if (this.touchPoint.y > this.originalY) {
-        this.touchPoint.y -= Plana.HEADPAT_INCREMENT;
-      }
-    }, 10);
-  }
-
-  private stopBlinking() {
-    if (this.blinkIntervalId) {
-      clearInterval(this.blinkIntervalId);
-      this.blinkIntervalId = null;
-    }
-  }
-
-  private blink() {
-    if (this.isPatting) {
-      return;
-    }
-
-    this.renderer.playAnimation(2, "Eye_Close_01", false);
-  }
-
-  private renderDebugInfo(debugText: PIXI.Text) {
-    if (!this.debug) {
-      return;
-    }
-
-    const debugInfo = [
-      `Touch Point Y: ${this.touchPoint?.y.toFixed(2) ?? "N/A"}`,
-      `Expression: ${this.expression}`,
-      `Spine Anim: ${this.expressionAnim}`,
-      `Is Patting: ${this.isPatting}`,
-      `Scale Modifier: ${this.scaleModifier}`,
-    ];
-
-    debugText.text = debugInfo.join("\n");
-
-    requestAnimationFrame(() => this.renderDebugInfo(debugText));
-  }
-
-  private debugDraw() {
-    if (!this.debug) {
-      return;
-    }
-
-    const headpatHitbox = this.getHeadpatHitbox();
-
-    this.renderer.drawDebugRect(
-      headpatHitbox.x,
-      headpatHitbox.y,
-      headpatHitbox.dx - headpatHitbox.x,
-      headpatHitbox.dy - headpatHitbox.y,
-      0xff0000,
+    this.touchPoint.y = clamp(
+      this.touchPoint.y - Math.sign(movement) * PAT_STEP,
+      this.touchRest - PAT_RANGE,
+      this.touchRest + PAT_RANGE,
     );
+  }
 
-    const debugText = this.renderer.drawDebugText("init", 30, 80, 0xff0000);
+  endPat() {
+    if (this.patTime === null) {
+      return;
+    }
 
-    this.renderDebugInfo(debugText);
+    this.patTime = null;
+    this.stopShaking();
+
+    if (this.shownExpression === "idle") {
+      this.renderer.playAnimation(TRACKS.patMotion, "PatEnd_01_M");
+      this.renderer.playAnimation(TRACKS.patFace, "PatEnd_01_A");
+    }
+
+    this.renderer.queueStop(TRACKS.patMotion, {
+      mix: PAT_MIX_DURATION,
+    });
+
+    this.renderer.queueStop(TRACKS.patFace, {
+      mix: PAT_MIX_DURATION,
+    });
+
+    this.renderer.stopAnimation(TRACKS.halo);
+    this.showExpression(this.expression);
+  }
+
+  private update(elapsed: number) {
+    this.updatePat();
+    this.returnHead(elapsed);
+    this.updateLook(elapsed);
+    this.updateBlinking(elapsed);
+  }
+
+  private updatePat() {
+    if (this.patTime === null) {
+      return;
+    }
+
+    const before = this.patTime;
+    const now = (performance.now() - this.patStartedAt) / 1000;
+
+    this.patTime = now;
+
+    if (before < HEART_HALO_AFTER && now >= HEART_HALO_AFTER) {
+      this.playHeartHalo();
+    }
+
+    if (before < EMBARRASSED_AFTER && now >= EMBARRASSED_AFTER) {
+      this.showExpression("embarrassed");
+      this.renderer.stopAnimation(TRACKS.patFace);
+      this.shake();
+    }
+  }
+
+  private returnHead(elapsed: number) {
+    if (!this.touchPoint || this.patTime !== null) {
+      return;
+    }
+
+    const step = PAT_RETURN_SPEED * elapsed;
+
+    this.touchPoint.y += clamp(this.touchRest - this.touchPoint.y, -step, step);
+  }
+
+  private updateLook(elapsed: number) {
+    const bone = this.lookPoint;
+
+    if (!bone?.parent) {
+      return;
+    }
+
+    const looksAhead = this.reducedMotion || this.patTime !== null;
+    const targetX = looksAhead ? 0 : this.lookTarget.x;
+    const targetY = looksAhead ? 0 : this.lookTarget.y;
+    const easing = 1 - Math.exp(-LOOK_SPEED * elapsed);
+
+    this.look.x += (targetX - this.look.x) * easing;
+    this.look.y += (targetY - this.look.y) * easing;
+
+    // The bone moves along its tilted parent, the target along the screen.
+    const { a, b, c, d } = bone.parent.matrix;
+    const determinant = a * d - b * c;
+
+    bone.x =
+      this.lookRest.x + (d * this.look.x - c * this.look.y) / determinant;
+
+    bone.y =
+      this.lookRest.y + (a * this.look.y - b * this.look.x) / determinant;
+  }
+
+  private updateBlinking(elapsed: number) {
+    if (
+      this.reducedMotion ||
+      this.patTime !== null ||
+      CLOSED_EYE_EXPRESSIONS.has(this.shownExpression)
+    ) {
+      return;
+    }
+
+    this.blinkIn -= elapsed;
+
+    if (this.blinkIn <= 0) {
+      this.blink();
+    }
+  }
+
+  private blink(from = 0) {
+    this.blinkIn = randomBlinkGap();
+
+    const entry = this.renderer.playAnimation(TRACKS.blink, "Eye_Close_01");
+
+    if (!entry) {
+      return;
+    }
+
+    entry.trackTime = from;
+
+    // The animation opens the eyes into the idle face, so other expressions
+    // only get the part with closed eyes.
+    if (this.shownExpression !== "idle") {
+      entry.animationEnd = BLINK_OPEN_AT;
+    }
+
+    this.renderer.queueStop(TRACKS.blink);
+  }
+
+  private playHeartHalo() {
+    this.playLoop(TRACKS.halo, "Dev_Halo_love");
+  }
+
+  private playBody() {
+    this.playLoop(TRACKS.body, EXPRESSION_ANIMATIONS.idle);
+  }
+
+  private showExpression(expression: PlanaExpression) {
+    this.shownExpression = expression;
+
+    if (expression === "idle") {
+      this.renderer.stopAnimation(TRACKS.expression);
+
+      return;
+    }
+
+    this.playLoop(TRACKS.expression, EXPRESSION_ANIMATIONS[expression]);
+  }
+
+  /** Holds the first frame instead for people who prefer less motion. */
+  private playLoop(track: number, animation: string) {
+    const entry = this.renderer.playAnimation(track, animation, true);
+
+    if (entry && this.reducedMotion) {
+      entry.timeScale = 0;
+    }
+  }
+
+  private shake() {
+    if (this.reducedMotion) {
+      return;
+    }
+
+    this.shaking = this.canvas.animate(SHAKE_KEYFRAMES, SHAKE_TIMING);
+  }
+
+  private stopShaking() {
+    this.shaking?.cancel();
+    this.shaking = null;
   }
 }

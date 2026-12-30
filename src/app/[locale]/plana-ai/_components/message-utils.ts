@@ -5,32 +5,12 @@ import {
   type UIMessage,
 } from "ai";
 import { PREPARE_CHANGES_TOOL } from "@/lib/ai/tool-parts";
-import type { PlanaExpression } from "@/lib/plana-expressions";
+import {
+  type PlanaExpression,
+  planaExpressions,
+} from "@/lib/plana-expressions";
 
-const ALLOWED_EXPRESSIONS = new Set<string>([
-  "idle",
-  "slight_smile",
-  "serious",
-  "yelling",
-  "worried",
-  "shocked",
-  "shocked_normal_halo",
-  "sparkly_eyes",
-  "loudly_yelling",
-  "attentive",
-  "sad",
-  "disappointed",
-  "confused",
-  "embarrassed",
-  "mouth_open",
-  "happy",
-  "loved",
-  "intense_stare",
-  "mad",
-  "sleeping",
-  "thinking",
-  "closed_eyes",
-]);
+const ALLOWED_EXPRESSIONS = new Set<string>(planaExpressions.options);
 
 const EXPRESSION_ALIASES: Record<string, PlanaExpression> = {
   angry: "mad",

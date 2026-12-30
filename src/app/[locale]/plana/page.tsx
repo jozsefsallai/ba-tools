@@ -1,6 +1,6 @@
 import checkMobile from "ismobilejs";
 import { headers } from "next/headers";
-import { getLocale } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 
 import { Plana } from "@/components/plana";
 import { redirect } from "@/i18n/navigation";
@@ -23,5 +23,7 @@ export default async function PlanaPage() {
     });
   }
 
-  return <Plana centered />;
+  const t = await getTranslations();
+
+  return <Plana centered headpatLabel={t("common.plana.headpat")} />;
 }

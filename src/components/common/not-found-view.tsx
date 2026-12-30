@@ -5,11 +5,14 @@ import type { ElementType } from "react";
 import { Plana } from "@/components/plana";
 import { Button } from "@/components/ui/button";
 
+const PLANA_SCALE = 0.72;
+
 export type NotFoundViewProps = {
   code: string;
   title: string;
   description: string;
   quote: string;
+  headpatLabel: string;
   homeLabel: string;
   homeHref?: string;
   LinkComponent?: ElementType;
@@ -20,6 +23,7 @@ export function NotFoundView({
   title,
   description,
   quote,
+  headpatLabel,
   homeLabel,
   homeHref = "/",
   LinkComponent = "a",
@@ -61,10 +65,15 @@ export function NotFoundView({
             <div
               className="origin-bottom"
               style={{
-                transform: "translateY(28%) scale(0.72)",
+                transform: `translateY(28%) scale(${PLANA_SCALE})`,
               }}
             >
-              <Plana expression="confused" inline />
+              <Plana
+                displayScale={PLANA_SCALE}
+                expression="confused"
+                headpatLabel={headpatLabel}
+                inline
+              />
             </div>
           </div>
         </div>

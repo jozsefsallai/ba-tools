@@ -92,7 +92,7 @@ Read the matching doc before working in one of these areas. They hold the constr
 | [cafe-studio.md](docs/agents/cafe-studio.md)                 | Cafe Studio: its models and manifest, the renderer, automatic placement, saving and offline use                         |
 | [student-models.md](docs/agents/student-models.md)           | the students' 3D models and animations, and anything that shows them                                                    |
 | [public-api-and-mcp.md](docs/agents/public-api-and-mcp.md)   | `/api/v1`, MCP tools, rate limits, the API docs                                                                         |
-| [plana-ai.md](docs/agents/plana-ai.md)                       | the Plana AI chat                                                                                                       |
+| [plana-ai.md](docs/agents/plana-ai.md)                       | the Plana AI chat, drawing Plana                                                                                        |
 | [auth.md](docs/agents/auth.md)                               | Clerk, the user webhook, display names, roles                                                                           |
 | [analytics.md](docs/agents/analytics.md)                     | PostHog events, consent, source maps                                                                                    |
 | [feedback.md](docs/agents/feedback.md)                       | the Feedback button, the vendored Kikoe SDK                                                                             |

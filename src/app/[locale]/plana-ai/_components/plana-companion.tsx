@@ -1,20 +1,20 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { Plana } from "@/components/plana";
 import { clamp } from "@/lib/math";
 import type { PlanaExpression } from "@/lib/plana-expressions";
+import { PLANA_HEIGHT, PLANA_WIDTH } from "@/lib/plana-size";
 import { cn } from "@/lib/utils";
 
-const CANVAS_WIDTH = 500;
-const CANVAS_HEIGHT = 850;
 const MIN_SCALE = 0.6;
 const MAX_SCALE = 1.4;
 
 function getCompanionScale(width: number, height: number) {
   const fit = Math.min(
-    width / (CANVAS_WIDTH * 0.8),
-    height / (CANVAS_HEIGHT * 0.9),
+    width / (PLANA_WIDTH * 0.8),
+    height / (PLANA_HEIGHT * 0.9),
   );
 
   return clamp(fit, MIN_SCALE, MAX_SCALE);
@@ -27,9 +27,12 @@ export function PlanaCompanion({
   expression: PlanaExpression;
   visible: boolean;
 }) {
-  const panelRef = useRef<HTMLElement>(null);
+  const t = useTranslations();
 
-  const [scale, setScale] = useState(1);
+  // Null while the panel is hidden, so that she isn't loaded or drawn then.
+  const [scale, setScale] = useState<number | null>(null);
+
+  const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const panel = panelRef.current;
@@ -41,11 +44,9 @@ export function PlanaCompanion({
     const observer = new ResizeObserver(([entry]) => {
       const { height, width } = entry.contentRect;
 
-      if (width === 0 || height === 0) {
-        return;
-      }
-
-      setScale(getCompanionScale(width, height));
+      setScale(
+        width === 0 || height === 0 ? null : getCompanionScale(width, height),
+      );
     });
 
     observer.observe(panel);
@@ -56,24 +57,30 @@ export function PlanaCompanion({
   }, []);
 
   return (
-    <aside
-      aria-hidden
+    <div
       className={cn(
         "relative hidden min-h-0 w-[300px] shrink-0 overflow-hidden border-l bg-gradient-to-b from-background to-muted/50 xl:w-[400px]",
         visible && "lg:block",
       )}
       ref={panelRef}
     >
-      <div className="absolute inset-x-0 bottom-0 flex justify-center">
-        <div
-          style={{
-            transform: `translateY(8%) scale(${scale})`,
-            transformOrigin: "bottom center",
-          }}
-        >
-          <Plana expression={expression} inline />
+      {visible && scale !== null && (
+        <div className="absolute inset-x-0 bottom-0 flex justify-center">
+          <div
+            style={{
+              transform: `translateY(8%) scale(${scale})`,
+              transformOrigin: "bottom center",
+            }}
+          >
+            <Plana
+              displayScale={scale}
+              expression={expression}
+              headpatLabel={t("common.plana.headpat")}
+              inline
+            />
+          </div>
         </div>
-      </div>
-    </aside>
+      )}
+    </div>
   );
 }

@@ -413,6 +413,10 @@
     "home": "Go back home"
   },
 
+  "plana": {
+    "headpat": "Pat Plana's head"
+  },
+
   "maintenance": {
     "title": "Under maintenance",
     "description": "Joe's Blue Archive Tools is closed while a bigger update is in the works. Please check back later.",
