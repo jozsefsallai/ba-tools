@@ -44,6 +44,24 @@ export const CHANGELOG_SCOPES = {
 
 export const CHANGELOG: ChangelogItemData[] = [
   {
+    date: "December 31, 2026",
+    features: [],
+    changes: [
+      {
+        scope: CHANGELOG_SCOPES.roster,
+        description:
+          "Exports to Justin's Planner now always use the Tank form of Hoshino (Armed) and the grown-up form of Shun (Swimsuit).",
+      },
+    ],
+    fixes: [
+      {
+        scope: CHANGELOG_SCOPES.roster,
+        description:
+          "Importing from Justin's Planner no longer leaves out Hoshino (Armed) if you have her Tank form there.",
+      },
+    ],
+  },
+  {
     date: "December 30, 2026",
     features: [
       {

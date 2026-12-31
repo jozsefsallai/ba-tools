@@ -16,6 +16,7 @@ import { useStudents } from "@/hooks/use-students";
 import { track } from "@/lib/analytics/posthog.client";
 import {
   rosterItemsToJustinPlanner,
+  toJustinPlannerForms,
   updateJustinPlannerFile,
 } from "@/lib/justin";
 import { JUSTIN_PLANNER } from "@/lib/justin-planner";
@@ -91,14 +92,18 @@ function UnavailableStudents({
 }
 
 function JustinRosterExport({
-  items,
+  items: rosterItems,
   plannerStudentIds,
 }: JustinRosterExportProps) {
   const t = useTranslations();
 
+  const { students } = useStudents();
+
   const knownIds = use(plannerStudentIds);
 
   const [includedIds, setIncludedIds] = useState<string[]>([]);
+
+  const items = toJustinPlannerForms(rosterItems, students);
 
   // The planner refuses the whole file over a student it doesn't have
   const unavailable = knownIds

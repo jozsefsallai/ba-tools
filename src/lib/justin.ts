@@ -8,6 +8,11 @@ import {
 import { ROSTER_EXCLUDED_DEV_NAME } from "@/lib/student-utils";
 import type { StarLevel, UELevel } from "@/lib/types";
 
+const EXPORTED_FORMS: Record<string, string | undefined> = {
+  hoshino_battle_dealer: "hoshino_battle_tank",
+  shunling_swimsuit: "shun_swimsuit",
+};
+
 // Only the parts of Justin's planner export that rosters import and export.
 export type JustinPlannerCharacterStats = {
   level: string;
@@ -166,27 +171,61 @@ export function justinToRosterItems(
   students: LayoutStudent[],
   data: JustinPlannerExportData,
 ): RosterItem[] {
-  const items: RosterItem[] = [];
+  const items = new Map<string, RosterItem>();
+  const dealer = students.find(({ id }) => id === "hoshino_battle_dealer");
 
   for (const chara of data.characters) {
-    const student = students.find(
+    const plannerStudent = students.find(
       (s) => s.schaleDbId === Number.parseInt(chara.id, 10),
     );
 
-    if (!student || student.devName === ROSTER_EXCLUDED_DEV_NAME) {
+    const isTank = plannerStudent?.devName === ROSTER_EXCLUDED_DEV_NAME;
+    const student = isTank ? dealer : plannerStudent;
+
+    if (!student || (!isTank && items.has(student.id))) {
       continue;
     }
 
     const defaults = createDefaultRosterItem(student);
     const fields = justinStatsToRosterFields(chara.current, defaults);
 
-    items.push({
+    items.set(student.id, {
       student,
       ...fields,
     });
   }
 
-  return items;
+  return Array.from(items.values());
+}
+
+export function toJustinPlannerForms(
+  items: RosterItem[],
+  students: LayoutStudent[],
+): RosterItem[] {
+  return items.flatMap((item) => {
+    const formId = EXPORTED_FORMS[item.student.id];
+
+    if (!formId) {
+      return [
+        item,
+      ];
+    }
+
+    if (items.some(({ student }) => student.id === formId)) {
+      return [];
+    }
+
+    const student = students.find(({ id }) => id === formId);
+
+    return [
+      student
+        ? {
+            ...item,
+            student,
+          }
+        : item,
+    ];
+  });
 }
 
 /**
