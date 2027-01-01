@@ -44,6 +44,22 @@ export const CHANGELOG_SCOPES = {
 
 export const CHANGELOG: ChangelogItemData[] = [
   {
+    date: "January 1, 2027",
+    features: [],
+    changes: [],
+    fixes: [
+      {
+        scope: CHANGELOG_SCOPES.cafeStudio,
+        description:
+          "Fixed some students not interacting with certain furniture with joint interaction.",
+      },
+      {
+        scope: CHANGELOG_SCOPES.cafeStudio,
+        description: "Fixed halos of Ayane, Shizuko, and Shizuko (Swimsuit).",
+      },
+    ],
+  },
+  {
     date: "December 31, 2026",
     features: [],
     changes: [
